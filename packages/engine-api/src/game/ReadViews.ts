@@ -28,7 +28,7 @@ export interface PlayerLike {
   troops(): number;
   gold(): Gold;
   units(type: UnitType): readonly UnitLike[];
-  /** The continents it has land on, one bit each (engine-lib/game/Continents). */
+  /** The continents and seas it has land on, one bit each (engine-lib Continents). */
   continents(): number;
 }
 
@@ -39,8 +39,13 @@ export interface UnitLike {
   lastTile(): TileRef;
   isActive(): boolean;
   isUnderConstruction(): boolean;
-  /** Built, but out of service for a while: just captured, or struck. */
+  /**
+   * Built, but out of service for a while: just captured, struck, or switched
+   * off by an EMP missile.
+   */
   isConverting(): boolean;
+  /** SovNation: switched off by an EMP missile. */
+  isDisabled(): boolean;
   troops(): number;
   level(): number;
   health(): number;
@@ -66,6 +71,7 @@ export interface GameLike extends GameMap {
     searchRange: number,
     types: UnitType | readonly UnitType[],
     predicate?: UnitPredicate,
+    includeUnderConstruction?: boolean,
   ): Array<{ unit: UnitLike; distSquared: number }>;
 }
 

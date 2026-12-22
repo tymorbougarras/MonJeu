@@ -20,6 +20,9 @@ import {
 } from "../../src/client/InputHandler";
 import { KEYBOARD_DETECTED_EVENT } from "../../src/client/Platform";
 
+/** The first tile of the first category, which is what most tests press. */
+const FIRST_UNIT = BUILD_CATEGORIES[0].items[0].type;
+
 /** A building of mine; as a silo, one with its missile ready. */
 const loadedSilo = {
   type: () => UnitType.MissileSilo,
@@ -65,6 +68,7 @@ function makeDisplay(
       defensePostRange: () => 30,
       samRange: () => 70,
       SiloCooldown: () => 300,
+      spawnImmunityDuration: () => 0,
       nukeMagnitudes: () => ({ inner: 12, outer: 30 }),
     }),
   } as any;
@@ -350,7 +354,7 @@ describe("mobile UnitDisplay layout", () => {
           ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
         expect(inputHandler.setGhostStructure).toHaveBeenCalledWith(
-          UnitType.City,
+          FIRST_UNIT,
           "GUIclick",
         );
         expect(display.querySelector(".unit-display-tooltip")).toBeNull();
@@ -476,7 +480,7 @@ describe("mobile UnitDisplay layout", () => {
       button.dispatchEvent(new MouseEvent("mouseleave"));
 
       expect(highlights[highlights.length - 1]?.structureTypes).toEqual([
-        UnitType.City,
+        FIRST_UNIT,
       ]);
 
       // A real mouse leaving the button is a desktop hover ending: it clears.
@@ -494,7 +498,7 @@ describe("mobile UnitDisplay layout", () => {
   });
 
   test("mouse leave clears the hover highlight while a unit is selected", async () => {
-    const { display, eventBus } = makeDisplay(UnitType.City);
+    const { display, eventBus } = makeDisplay(FIRST_UNIT);
     try {
       const highlights: ToggleStructureEvent[] = [];
       eventBus.on(ToggleStructureEvent, (event) => highlights.push(event));
@@ -510,7 +514,7 @@ describe("mobile UnitDisplay layout", () => {
         }),
       );
       expect(highlights[highlights.length - 1]?.structureTypes).toEqual([
-        UnitType.City,
+        FIRST_UNIT,
       ]);
       button.dispatchEvent(
         new PointerEvent("pointerleave", {
@@ -578,7 +582,7 @@ describe("mobile UnitDisplay layout", () => {
 
       expect(selected).toHaveLength(1);
       expect(highlights[highlights.length - 1]?.structureTypes).toEqual([
-        UnitType.City,
+        FIRST_UNIT,
       ]);
     } finally {
       display.remove();
@@ -648,7 +652,7 @@ describe("mobile UnitDisplay layout", () => {
           ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
         expect(inputHandler.setGhostStructure).toHaveBeenCalledWith(
-          UnitType.City,
+          FIRST_UNIT,
           "GUIclick",
         );
       } finally {
@@ -921,7 +925,7 @@ describe("mobile UnitDisplay layout", () => {
         );
 
         expect(inputHandler.setGhostStructure).toHaveBeenCalledWith(
-          UnitType.City,
+          FIRST_UNIT,
           "GUIclick",
         );
       } finally {
@@ -1355,7 +1359,7 @@ describe("mobile UnitDisplay layout", () => {
   });
 
   test("tapping the selected item requests cancellation", async () => {
-    const { display, inputHandler } = makeDisplay(UnitType.City);
+    const { display, inputHandler } = makeDisplay(FIRST_UNIT);
     try {
       await display.updateComplete;
       const cityItem = display.querySelector(".grid")?.children[0] as
@@ -1406,7 +1410,7 @@ describe("dragging a build button onto the map", () => {
     if (gold !== 1000n) {
       (made.display.game.myPlayer() as any).gold = () => gold;
       (made.display as any).playerBuildables = [
-        { type: UnitType.City, cost: 500n },
+        { type: FIRST_UNIT, cost: 500n },
       ];
     }
     return { ...made, cityItem, moves, confirms };
@@ -1422,7 +1426,7 @@ describe("dragging a build button onto the map", () => {
 
       cityItem.dispatchEvent(touch("pointermove", 300, 230));
       expect(inputHandler.setGhostStructure).toHaveBeenCalledWith(
-        UnitType.City,
+        FIRST_UNIT,
         "GUIclick",
       );
       cityItem.dispatchEvent(touch("pointermove", 200, 260));
@@ -1451,14 +1455,14 @@ describe("dragging a build button onto the map", () => {
   test("dragging the unit that's already held keeps it as it was", async () => {
     const { display, inputHandler, cityItem, confirms } = await setup();
     try {
-      display.uiState.ghostStructure = UnitType.City;
+      display.uiState.ghostStructure = FIRST_UNIT;
       cityItem.dispatchEvent(touch("pointerdown", 365, 220));
       cityItem.dispatchEvent(touch("pointermove", 300, 230));
       cityItem.dispatchEvent(touch("pointerup", 200, 260));
 
       // Picking it again would raise its upgrade multiplier.
       expect(inputHandler.setGhostStructure).not.toHaveBeenCalled();
-      expect(display.uiState.ghostStructure).toBe(UnitType.City);
+      expect(display.uiState.ghostStructure).toBe(FIRST_UNIT);
       expect(confirms).toHaveLength(1);
     } finally {
       display.remove();
@@ -1718,7 +1722,7 @@ describe("UnitDisplay tiles", () => {
       // The port's category: its items, then the back tile.
       expect(tiles).toHaveLength(BUILD_CATEGORIES[0].items.length + 1);
       // The label replaces the tile's own text, so it carries the count.
-      expect(tiles[0].getAttribute("aria-label")).toBe("unit_type.city, 0");
+      expect(tiles[0].getAttribute("aria-label")).toBe("unit_type.farm, 0");
       const pressed = [...tiles].filter(
         (tile) => tile.getAttribute("aria-pressed") === "true",
       );
@@ -2081,10 +2085,11 @@ describe("what a build tile holds", () => {
         buildCity: { value: "Shift+Digit1", key: "!" },
       });
 
-      expect(key(display, "city")?.textContent?.trim()).toBe("1");
+      expect(key(display, "farm")?.textContent?.trim()).toBe("1");
+      expect(key(display, "city")?.textContent?.trim()).toBe("2");
       expect(key(display, "port")?.textContent?.trim()).toBe("4");
       expect(key(display, "defense_post")?.textContent?.trim()).toBe("1");
-      expect(key(display, "atom_bomb")?.textContent?.trim()).toBe("2");
+      expect(key(display, "atom_bomb")?.textContent?.trim()).toBe("3");
       expect(classes(key(display, "city"))).toEqual(
         expect.arrayContaining(["bg-white/10", "rounded-[5px]", "truncate"]),
       );
@@ -2302,7 +2307,7 @@ describe("what a build tile holds", () => {
         window.dispatchEvent(new Event(KEYBOARD_DETECTED_EVENT));
         await display.updateComplete;
 
-        expect(key(display, "city")?.textContent).toBe("1");
+        expect(key(display, "city")?.textContent).toBe("2");
         expect(
           classes(key(display, "city")).filter((c) => c.endsWith(":hidden")),
         ).toEqual([]);

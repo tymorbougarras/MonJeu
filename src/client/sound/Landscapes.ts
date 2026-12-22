@@ -1,0 +1,95 @@
+import type { GameMap } from "@sovnation/engine-api/game/GameMap";
+import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
+import { earthAt, styleMap, STYLES } from "../render/gl/places/Styles";
+import { isSnowy, winterAt } from "../render/gl/utils/Season";
+import type { BedName } from "./Sounds";
+
+/** What the open country sounds like, by its part of the world. */
+export type Landscape = Extract<
+  BedName,
+  | "amb/land"
+  | "amb/south"
+  | "amb/savanna"
+  | "amb/jungle"
+  | "amb/desert"
+  | "amb/cold"
+>;
+
+/** By the regions the towns and the countryside are drawn in (Styles.ts).
+ *  Whoever isn't here has mild fields and birds. */
+const BY_REGION: Partial<Record<Landscape, readonly string[]>> = {
+  "amb/south": [
+    ...["iberian", "italian", "aegean", "ottoman", "maghreb", "levant"],
+    ...["tunisian", "cape", "mexican", "platine"],
+  ],
+  "amb/savanna": [
+    ...["sahel", "savanna", "indian", "steppe", "brazilian", "andean"],
+  ],
+  "amb/jungle": [
+    ...["dravidian", "siamese", "malay", "guinean", "polynesian"],
+    ...["caribbean", "amazonian"],
+  ],
+  "amb/desert": ["saharan", "jerid", "nile", "gulf", "persian", "australian"],
+  "amb/cold": ["arctic", "siberian", "himalayan"],
+};
+
+/** Degrees from the equator past which it is cold, whatever the region. */
+const COLD_FROM = 63;
+
+/** How loud the night's insects are there: none on the snow. */
+export const CRICKETS: Readonly<Record<Landscape, number>> = {
+  "amb/land": 1,
+  "amb/south": 1,
+  "amb/savanna": 1,
+  "amb/jungle": 0.7,
+  "amb/desert": 0.3,
+  "amb/cold": 0,
+};
+
+/** Degrees from the equator under which there are no seasons. */
+const TROPIC = 24;
+/** Past this many degrees from the equator (the Mediterranean stays mild) the
+ *  birds leave for the winter, while it is this deep; the cicadas only sing in
+ *  the warm half of the year. */
+const WINTERS_FROM = 42;
+const DEEP_WINTER = 0.75;
+const CICADAS_UNTIL = 0.4;
+
+type Ground = Pick<
+  GameMap,
+  "width" | "height" | "ref" | "isWater" | "terrainType"
+>;
+
+/**
+ * Tells the landscape of a tile of dry land. High up there is only wind, and
+ * where the drawing has snow on the ground (render/gl/utils/Season.ts), too.
+ * `year`: 0 in January, 1 at its end; null where there are no seasons.
+ */
+export function landscapes(
+  map: Ground,
+): (x: number, y: number, year: number | null) => Landscape {
+  const beds = STYLES.map(({ name }): Landscape => {
+    const found = Object.entries(BY_REGION).find(([, regions]) =>
+      regions.includes(name),
+    );
+    return (found?.[0] as Landscape | undefined) ?? "amb/land";
+  });
+  const styleAt = styleMap(map.width(), map.height());
+  return (x, y, year) => {
+    const [lat] = earthAt(x, y, map.width(), map.height());
+    const away = Math.abs(lat);
+    if (
+      away > COLD_FROM ||
+      map.terrainType(map.ref(x, y)) === TerrainType.Mountain
+    ) {
+      return "amb/cold";
+    }
+    const bed = beds[styleAt(x, y)];
+    if (year === null || away < TROPIC) return bed;
+    const winter = winterAt(year, lat);
+    if (isSnowy(year, lat) || (away > WINTERS_FROM && winter > DEEP_WINTER)) {
+      return "amb/cold";
+    }
+    return bed === "amb/south" && winter > CICADAS_UNTIL ? "amb/land" : bed;
+  };
+}

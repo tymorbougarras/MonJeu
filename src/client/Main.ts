@@ -56,6 +56,7 @@ import {
   runBootInterrupt,
   steamGrantStringsReady,
 } from "./BootInterrupts";
+import { type CheatArrival, hasCheatArrival } from "./cheats/CheatRestart";
 import type { JoinLobbyResult } from "./ClientGameRunner";
 import {
   broadcastFreshUserMe,
@@ -234,6 +235,7 @@ import "./sovnation/SovFooter";
 import "./sovnation/SmallScreenNote";
 import "./sovnation/SovHome";
 import "./sovnation/SovNav";
+import { installDeskSounds } from "./sound/DeskSounds";
 import { startDaShell } from "./sovnation/DaShell";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
@@ -328,6 +330,9 @@ export interface JoinLobbyEvent {
   // "Test my PC" (sovnation/PcTest.ts): the snapshot is only watched, for a
   // minute, and never saved.
   pcTest?: boolean;
+  // The solo test panel goes on from another state of a game
+  // (cheats/CheatRestart.ts): the snapshot is that state.
+  cheatArrival?: CheatArrival;
   source?: "public" | "private" | "host" | "matchmaking" | "singleplayer";
   publicLobbyInfo?: GameInfo | PublicGameInfo;
   // Watch without playing.
@@ -495,6 +500,9 @@ class Client {
     // consuming an empty stash before the code was ever written, losing the
     // prefill for an already-signed-in visitor hitting /c/CODE directly.
     consumeCreatorCodePath();
+
+    // Every button of the page answers the touch, once the mixer is there.
+    installDeskSounds();
 
     // One mixer for the page: the menu theme here and the SoundManager a game
     // creates later both route through it, so the volume sliders reach both.
@@ -852,6 +860,9 @@ class Client {
     document.addEventListener("start-solo-guide", () =>
       startSolo((m) => m.startSoloWithGuide()),
     );
+    // SovNation: the solo test panel loaded the page again to go on from
+    // another state of its game.
+    if (hasCheatArrival()) startSolo((m) => m.startCheatRestart());
 
     this.storeModal = document.getElementById("page-item-store") as StoreModal;
 
@@ -2382,6 +2393,7 @@ class Client {
         snapshot: lobby.snapshot,
         autosaveID: lobby.autosaveID,
         pcTest: lobby.pcTest,
+        cheatArrival: lobby.cheatArrival,
         spectator: lobby.spectator,
         creatorToken: lobby.creatorToken,
       });

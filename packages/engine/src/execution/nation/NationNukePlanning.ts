@@ -203,6 +203,8 @@ export function isTrajectoryInterceptableBySam(
   }
 
   const targetRangeSquared = game.config().defaultNukeTargetableRange() ** 2;
+  // One tick for each step of the path
+  const landsAt = game.ticks() + trajectory.length;
 
   let untargetableStart = -1;
   let untargetableEnd = -1;
@@ -241,11 +243,20 @@ export function isTrajectoryInterceptableBySam(
       tile,
       game.config().maxSamRange(),
       UnitType.SAMLauncher,
+      undefined,
+      true,
     );
 
     for (const sam of nearbySams) {
       const owner = sam.unit.owner();
       if (owner === player || player.isFriendly(owner)) {
+        continue;
+      }
+      // Out of service, unless an EMP missile only holds it until the bomb is there
+      if (
+        sam.unit.isUnderConstruction() &&
+        (!sam.unit.isDisabled() || sam.unit.disabledEnd() > landsAt)
+      ) {
         continue;
       }
       // Skip SAMs we're intentionally overwhelming

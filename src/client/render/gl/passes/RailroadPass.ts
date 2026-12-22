@@ -2,9 +2,9 @@
  * RailroadPass — GPU railroad overlay rendering.
  *
  * Renders railroad tracks over the squares of the map that hold any
- * (MapChunks), reading rail orientation from an R8UI texture. Two LOD modes: detailed 3×3 sub-grid sprites at high
- * zoom, screen-space anti-aliased lines at medium zoom. Hidden below minimum
- * zoom threshold.
+ * (MapChunks), reading rail orientation from an R8UI texture. Up close every
+ * track shows, steel on sleepers, with girders over water; from further away
+ * the dashed line of a map, for the countries that matter now only.
  *
  * Also renders ghost railroad paths (semi-transparent) for build-mode preview.
  *
@@ -30,6 +30,20 @@ import {
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
 import { MapChunks } from "../utils/MapChunks";
 import { TILE_DEFINES } from "../utils/TileCodec";
+
+/**
+ * At rest, tracks are part of the countryside: none from afar, a hint of one
+ * from NEAR.from on, plain steel and wood at NEAR.full. The game lays them in
+ * long straight lines, which would cut the map into squares.
+ */
+const NEAR = { from: 4, hint: 0.3, hintAt: 5.5, full: 14, most: 0.72 };
+
+function nearness(zoom: number): number {
+  const ramp = (a: number, b: number) =>
+    Math.min(1, Math.max(0, (zoom - a) / (b - a)));
+  const { from, hint, hintAt, full, most } = NEAR;
+  return hint * ramp(from, hintAt) + (most - hint) * ramp(hintAt, full);
+}
 
 // ---------------------------------------------------------------------------
 // Rail orientation (0-5) → texture value (1-6, 0=none)
@@ -113,6 +127,7 @@ export class RailroadPass {
   private uRevealAll: WebGLUniformLocation;
   private uRestAlpha: WebGLUniformLocation;
   private uHasGhost: WebGLUniformLocation;
+  private uNear: WebGLUniformLocation;
   /** Placing or picking a building: every rail shows. */
   private revealAll = false;
 
@@ -218,6 +233,7 @@ export class RailroadPass {
     this.uRevealAll = gl.getUniformLocation(this.program, "uRevealAll")!;
     this.uRestAlpha = gl.getUniformLocation(this.program, "uRestAlpha")!;
     this.uHasGhost = gl.getUniformLocation(this.program, "uHasGhost")!;
+    this.uNear = gl.getUniformLocation(this.program, "uNear")!;
 
     // Texture unit bindings + ghost defaults
     gl.useProgram(this.program);
@@ -457,6 +473,7 @@ export class RailroadPass {
     gl.uniform1f(this.uHoverOwner, this.hoverOwner);
     gl.uniform1f(this.uRevealAll, this.revealAll ? 1 : 0);
     gl.uniform1f(this.uRestAlpha, rs.railRestAlpha);
+    gl.uniform1f(this.uNear, nearness(zoom));
     gl.uniform1f(this.uHasGhost, this.ghostTiles.size > 0 ? 1 : 0);
     gl.uniform3f(
       this.uLocalRailColor,
@@ -513,7 +530,8 @@ export class RailroadPass {
           from * this.mapW,
         );
         this.chunks.readRows(state, from, from + rows - 1);
-        this.ghostChunksDirty = true;
+        // It forgot the squares only the planned rails ran through.
+        if (this.ghostTiles.size > 0) this.ghostChunksDirty = true;
       }
       this.railroadDirty = false;
       this.railRowMin = Infinity;

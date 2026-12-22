@@ -37,6 +37,7 @@ import {
   BUILD_CATEGORIES,
   type BuildItem,
   isBulkBuyable,
+  unitTypeName,
 } from "../BuildCategories";
 import { buildFact } from "../BuildFacts";
 import { ticksToSeconds } from "../GameTicks";
@@ -300,7 +301,7 @@ function homeWheel(p: WheelParams): WheelModel {
         building === null
           ? text("state_home")
           : translateText("radial_menu.building", {
-              unit: unitName(building.type()),
+              unit: unitTypeName(building.type()),
               level: building.level(),
             }),
       tone: "peace",
@@ -681,10 +682,14 @@ function bombRing(p: WheelParams): WheelItem[] {
       label: text(`order_${order}`),
     }),
   );
-  return [...buildItems(p, (type) => BOMBS.includes(type)), ...strikes];
+  return [
+    ...buildItems(p, (type) => type === UnitType.EmpMissile),
+    ...buildItems(p, (type) => NUKES.includes(type)),
+    ...strikes,
+  ];
 }
 
-const BOMBS: readonly UnitType[] = [
+const NUKES: readonly UnitType[] = [
   UnitType.AtomBomb,
   UnitType.HydrogenBomb,
   UnitType.MIRV,
@@ -723,22 +728,26 @@ const COAST_BUILD_REACH = 15;
 
 function buildItem(p: WheelParams, { type, icon, key }: BuildItem): WheelItem {
   const { game, myPlayer: me } = p;
-  const bomb = BuildableAttacks.has(type) && BOMBS.includes(type);
+  const nuke = NUKES.includes(type);
+  const missile = type === UnitType.EmpMissile;
   const unit = buildable(p, type);
   const item: WheelItem = {
     id: `build_${type}`,
     icon: drawing(icon),
-    tone: bomb ? "war" : BuildableAttacks.has(type) ? "sea" : "build",
+    tone:
+      nuke || missile ? "war" : BuildableAttacks.has(type) ? "sea" : "build",
     label: translateText(`unit_type.${key}`),
-    title: translateText(`unit_type.${key}`),
+    title: missile
+      ? missileTitle(p, unit?.emp?.target ?? null)
+      : translateText(`unit_type.${key}`),
     detail: buildFact(game, me, type, key),
     ...(unit === undefined ? {} : { note: renderNumber(unit.cost) }),
     run: () =>
       p.eventBus.emit(
         new BuildUnitIntentEvent(
           type,
-          p.tile,
-          bomb && type !== UnitType.MIRV
+          (missile ? unit?.emp?.target : null) ?? p.tile,
+          nuke && type !== UnitType.MIRV
             ? p.uiState.rocketDirectionUp
             : undefined,
         ),
@@ -766,6 +775,17 @@ function buildItem(p: WheelParams, { type, icon, key }: BuildItem): WheelItem {
   };
 }
 
+/** An EMP missile's title names the building it would switch off. */
+function missileTitle(p: WheelParams, target: TileRef | null): string {
+  const building =
+    target === null
+      ? undefined
+      : p.game.nearbyUnits(target, 0, Structures.types, undefined, true)[0];
+  return building === undefined
+    ? translateText("unit_type.emp_missile")
+    : text("emp_title", { unit: unitTypeName(building.unit.type()) });
+}
+
 /** My building the click means: the nearest one, close enough. */
 function buildingNear(p: WheelParams): UnitView | null {
   let best: UnitView | null = null;
@@ -783,18 +803,11 @@ function buildingNear(p: WheelParams): UnitView | null {
   return best;
 }
 
-function unitName(type: UnitType): string {
-  const item = BUILD_CATEGORIES.flatMap((c) => c.items).find(
-    (i) => i.type === type,
-  );
-  return item === undefined ? type : translateText(`unit_type.${item.key}`);
-}
-
 /** One more level for the building clicked, and the hammer that razes it. */
 function buildingItems(p: WheelParams, building: UnitView): WheelItem[] {
   const { myPlayer: me } = p;
   const type = building.type();
-  const unit = unitName(type);
+  const unit = unitTypeName(type);
   const items: WheelItem[] = [];
   const sale = buildable(p, type);
   if (

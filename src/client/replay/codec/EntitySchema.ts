@@ -415,7 +415,7 @@ export const PLAYER_FIELDS: readonly FieldDef<PlayerFields>[] = [
   field(["alliances", list(ALLIANCE)]),
   field(["outgoingEmojis", list(EMOJI)]),
   // SovNation
-  field(["continents", maybe(U8, undefined)]),
+  field(["continents", maybe(U16, undefined)]),
   field(["landing", maybe(LANDING, null)]),
   field(["diplomacy", maybe(DIPLOMACY, null)]),
 ];
@@ -452,6 +452,8 @@ export const UNIT_FIELDS: readonly FieldDef<UnitFields>[] = [
     ["conversionStart", maybe(F64, null)],
     ["conversionEnd", maybe(F64, null)],
   ),
+  // SovNation: structures an EMP missile switched off.
+  field(["disabledStart", maybe(F64, null)], ["disabledEnd", maybe(F64, null)]),
 ];
 
 for (const [name, schema] of [

@@ -52,6 +52,7 @@ import { SpiralTrails } from "../render/frame/SpiralTrails";
 import { TrailManager } from "../render/frame/TrailManager";
 import type { DeadUnitFx, FrameData, NameEntry } from "../render/types";
 import { STRUCTURE_TYPES, TRAIL_TYPES } from "../render/types";
+import { isNation, localNationName } from "../sovnation/NationNames";
 import { UserSettings } from "../UserSettings";
 import { resolveTeamClanTag } from "../Utils";
 import { WorkerClient } from "../WorkerClient";
@@ -194,7 +195,7 @@ export class GameView implements GameLike {
     const mapH = this._map.height();
     this.trailManager = new TrailManager(mapW, mapH);
     this.spiralTrails = new SpiralTrails(mapW);
-    this.railroadCache = new RailroadCache(mapW, mapH);
+    this.railroadCache = new RailroadCache(mapW, mapH, true);
 
     // Long-lived FrameData. Most fields are mutable references to long-lived
     // buffers (tileState, trailState, etc.); changedTiles points at this
@@ -341,10 +342,18 @@ export class GameView implements GameLike {
       // Replace the local player's name/displayName with their own stored values.
       // This way the user does not know they are being censored. clientID is
       // static — present only on first emission — so this branch only runs once.
+      // One who took a nation's place (the test panel) goes by its name.
+      let countryTaken = false;
       if (pu.clientID !== undefined && pu.clientID === this._myClientID) {
-        pu.name = this._myUsername;
-        pu.displayName = myDisplayName;
-        pu.clanTag = this._myClanTag;
+        countryTaken = isNation(pu.name ?? "", pu.nationFlag ?? "");
+        if (countryTaken) {
+          pu.name = pu.displayName = localNationName(pu.name!);
+          pu.clanTag = null;
+        } else {
+          pu.name = this._myUsername;
+          pu.displayName = myDisplayName;
+          pu.clanTag = this._myClanTag;
+        }
       }
 
       if (pu.smallID !== undefined) {
@@ -378,8 +387,9 @@ export class GameView implements GameLike {
           // directly on the update (see PlayerUpdate.nationFlag) rather than
           // being looked up by name — some maps define multiple nations with
           // the same display name (e.g. India's and Pakistan's "Punjab").
-          this._cosmetics.get(pu.clientID ?? "") ??
-            (pu.playerType === PlayerType.Nation && pu.nationFlag
+          (countryTaken ? undefined : this._cosmetics.get(pu.clientID ?? "")) ??
+            ((pu.playerType === PlayerType.Nation || countryTaken) &&
+            pu.nationFlag
               ? ({
                   flag: `/flags/${pu.nationFlag}.svg`,
                 } satisfies PlayerCosmetics)
@@ -770,12 +780,14 @@ export class GameView implements GameLike {
     searchRange: number,
     types: UnitType | readonly UnitType[],
     predicate?: UnitPredicate,
+    includeUnderConstruction?: boolean,
   ): Array<{ unit: UnitView; distSquared: number }> {
     return this.unitGrid.nearbyUnits(
       tile,
       searchRange,
       types,
       predicate,
+      includeUnderConstruction,
     ) as Array<{
       unit: UnitView;
       distSquared: number;
@@ -917,7 +929,7 @@ export class GameView implements GameLike {
     return player;
   }
   hasPlayer(id: PlayerID): boolean {
-    return false;
+    return this._players.has(id);
   }
   playerViews(): PlayerView[] {
     return Array.from(this._players.values());

@@ -50,7 +50,7 @@ describe("endgameOpensAtSeconds", () => {
   it("opens at minute 30, minute 20 with a working uranium mine", () => {
     expect(endgameOpensAtSeconds(withMine(false), null)).toBe(30 * 60);
     expect(endgameOpensAtSeconds(withMine(true), null)).toBe(20 * 60);
-    // Nobody reaches another continent without a carrier: it opens sooner.
+    // Nobody crosses an ocean without a carrier: it opens sooner.
     const carrier = UnitType.AircraftCarrier;
     expect(endgameOpensAtSeconds(withMine(false), carrier)).toBe(20 * 60);
     expect(endgameOpensAtSeconds(withMine(true), carrier)).toBe(20 * 60);

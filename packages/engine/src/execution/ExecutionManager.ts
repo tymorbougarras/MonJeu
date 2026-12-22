@@ -17,6 +17,7 @@ import { ArmyExecution } from "./ArmyExecution";
 import { AttackExecution } from "./AttackExecution";
 import { BoatRetreatExecution } from "./BoatRetreatExecution";
 import { BorderGarrisonExecution } from "./BorderGarrisonExecution";
+import { CheatOrderExecution } from "./cheat/CheatOrderExecution";
 import { CheatExecution } from "./CheatExecution";
 import { ConstructionExecution } from "./ConstructionExecution";
 import { CrowdControlExecution } from "./CrowdControlExecution";
@@ -116,6 +117,8 @@ export class Executor {
         return new BorderGarrisonExecution(player, intent.troops);
       case "cheat":
         return new CheatExecution(player, intent.cheat);
+      case "cheat_order":
+        return new CheatOrderExecution(player, intent.order, this.gameID_);
       case "airlift":
         return new AirliftExecution(player, intent.tile, intent.troops);
       case "coastal_strike":

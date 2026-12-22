@@ -38,9 +38,10 @@ import { ClientID } from "@sovnation/engine-api/Schemas";
 import { PEACE_OFFER_TICKS } from "@sovnation/engine-lib/game/Balance";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import {
-  ALL_CONTINENTS,
-  continentsUnder,
+  ALL_SHORES,
+  shoresUnder,
 } from "@sovnation/engine-lib/game/Continents";
+import { EMP_PRICE_TICKS } from "@sovnation/engine-lib/game/EmpRules";
 import { andFN, manhattanDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   RESOURCES,
@@ -75,6 +76,7 @@ import {
 import { z } from "zod";
 import { freeHangar } from "../execution/air/AirRules";
 import type { Bridgehead } from "../execution/Bridgehead";
+import { empAim, planEmpShot } from "../execution/strike/EmpShot";
 import {
   newPlayerInfo,
   playerInfoData,
@@ -108,12 +110,14 @@ import {
   canBuildTransportShip,
 } from "./TransportShipUtils";
 import { UnitImpl } from "./UnitImpl";
+import { noteGift } from "./WonderState";
 
 /** SovNation: units that, sent at a country, make war on it. */
 const ACTS_OF_WAR: ReadonlySet<UnitType> = new Set([
   UnitType.TransportShip,
   UnitType.TransportPlane,
   UnitType.CruiseMissile,
+  UnitType.EmpMissile,
   UnitType.AtomBomb,
   UnitType.HydrogenBomb,
   UnitType.MIRV,
@@ -152,6 +156,8 @@ const diplomacies = new WeakMap<
   Player,
   { version: number; value: Diplomacy }
 >();
+/** Tiles between two buildings when the test panel lifts the usual rule. */
+const LAWLESS_MIN_DIST = 3;
 // Reusable buffers for hot loops. The simulation is single-threaded and these
 // are fully consumed before any re-entrant call, so sharing is safe.
 const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
@@ -184,6 +190,8 @@ export class PlayerImpl implements Player {
   private _piracyGold: bigint = 0n;
   /** Cumulative gold received from all sources (incremented in addGold). */
   private _goldEarned: bigint = 0n;
+  /** SovNation: ticks of the EMP missiles fired in the last minute or so. */
+  private _empShots: Tick[] = [];
 
   markedTraitorTick = -1;
   markedDoomsdayClockTick = -1;
@@ -499,11 +507,12 @@ export class PlayerImpl implements Player {
   }
 
   continents(): number {
-    if (!this.mg.config().continents()) return ALL_CONTINENTS;
+    const config = this.mg.config();
+    if (!config.continents() || config.isLawless(this)) return ALL_SHORES;
     if (this.continentsMemo?.version !== this._tileChangeVersion) {
       this.continentsMemo = {
         version: this._tileChangeVersion,
-        bits: continentsUnder(this.mg, this._borderTiles),
+        bits: shoresUnder(this.mg, this._borderTiles),
       };
     }
     return this.continentsMemo.bits;
@@ -650,6 +659,19 @@ export class PlayerImpl implements Player {
       owned: total,
     });
     return total;
+  }
+
+  empShotsLately(): number {
+    const since = this.mg.ticks() - EMP_PRICE_TICKS;
+    let n = 0;
+    for (const tick of this._empShots) if (tick > since) n++;
+    return n;
+  }
+
+  noteEmpShot(): void {
+    const now = this.mg.ticks();
+    this._empShots = this._empShots.filter((t) => t > now - EMP_PRICE_TICKS);
+    this._empShots.push(now);
   }
 
   sharesBorderWith(other: Player | TerraNullius): boolean {
@@ -1283,6 +1305,7 @@ export class PlayerImpl implements Player {
     // the only chance to record how broke they were when the gold landed.
     const recipientGoldBefore = recipient.gold();
     recipient.addGold(removed);
+    if (this.mg.config().wonders()) noteGift(this.mg, recipient, removed);
     this.mg
       .stats()
       .goldDonationReceived(recipient, removed, recipientGoldBefore);
@@ -1423,7 +1446,11 @@ export class PlayerImpl implements Player {
   }
 
   isPeacefulWith(other: Player): boolean {
-    return this.isFriendly(other) || this.mg.wars().atPeace(this, other);
+    return (
+      this.isFriendly(other) ||
+      this.mg.wars().atPeace(this, other) ||
+      this.mg.config().cheatShields(other, this)
+    );
   }
 
   gold(): Gold {
@@ -1512,6 +1539,12 @@ export class PlayerImpl implements Player {
   captureUnit(unit: Unit): void {
     if (unit.owner() === this) {
       throw new Error(`Cannot capture unit, ${this} already owns ${unit}`);
+    }
+    if (
+      !Structures.has(unit.type()) &&
+      this.mg.config().cheatApplies("invincible", unit.owner())
+    ) {
+      return;
     }
     unit.setOwner(this);
   }
@@ -1715,6 +1748,9 @@ export class PlayerImpl implements Player {
         ghostRailPaths: buildNew
           ? rail.computeGhostRailPaths(u, canBuild as TileRef)
           : [],
+        ...(u === UnitType.EmpMissile && tile !== null && !inSpawnPhase
+          ? { emp: empAim(mg, this, tile) }
+          : {}),
       };
     }
 
@@ -1764,6 +1800,10 @@ export class PlayerImpl implements Player {
         return targetTile;
       case UnitType.Bomber:
         return freeHangar(this.mg, this, targetTile)?.tile() ?? false;
+      case UnitType.EmpMissile: {
+        const shot = planEmpShot(this.mg, this, targetTile);
+        return "launcher" in shot ? shot.launcher.tile() : false;
+      }
       case UnitType.Shell:
       case UnitType.SAMMissile:
         return targetTile;
@@ -1796,7 +1836,9 @@ export class PlayerImpl implements Player {
         return this.landBasedStructureSpawn(
           targetTile,
           (validTiles ?? this.validStructureSpawnTiles(targetTile)).filter(
-            (t) => isFarmland(this.mg, t, this.mg.config().polarClimate()),
+            (t) =>
+              this.mg.config().isLawless(this) ||
+              isFarmland(this.mg, t, this.mg.config().polarClimate()),
           ),
         );
       default:
@@ -1823,6 +1865,12 @@ export class PlayerImpl implements Player {
         return false;
       }
       if (mg.wars().atPeace(this, owner)) return false;
+      if (
+        this.type() !== PlayerType.Human &&
+        mg.config().cheatShields(owner, this)
+      ) {
+        return false;
+      }
     }
     const config = mg.config();
 
@@ -1854,7 +1902,16 @@ export class PlayerImpl implements Player {
       (a, b) =>
         mg.manhattanDist(a.tile(), tile) - mg.manhattanDist(b.tile(), tile),
     );
+    if (readySilos.length === 0 && config.isLawless(this)) {
+      return this.nearestLand(tile);
+    }
     return readySilos[0]?.tile() ?? false;
+  }
+
+  /** The test panel's launch pad: the land of this country nearest `tile`. */
+  private nearestLand(tile: TileRef): TileRef | false {
+    const from = [...this._borderTiles];
+    return findClosestBy(from, (t) => this.mg.manhattanDist(t, tile)) ?? false;
   }
 
   /**
@@ -1869,6 +1926,9 @@ export class PlayerImpl implements Player {
     const regions = this.mg.config().resourceRegions();
     if (!regions) return false;
     const sites = this.mg.units(type);
+    if (this.mg.config().isLawless(this)) {
+      return (validTiles ?? this.validStructureSpawnTiles(tile))[0] ?? false;
+    }
     const full = fullResourceRegions(this.mg, type, sites, regions);
     if (full.size === RESOURCES[type].regions.length) return false;
     for (const t of validTiles ?? this.validStructureSpawnTiles(tile)) {
@@ -1903,6 +1963,7 @@ export class PlayerImpl implements Player {
         tileComponent !== null &&
         this.mg.hasWaterComponent(port.tile(), tileComponent),
     );
+    if (bestPort === null && this.mg.config().isLawless(this)) return tile;
 
     return bestPort?.tile() ?? false;
   }
@@ -1978,7 +2039,11 @@ export class PlayerImpl implements Player {
       map.forEachNeighbor(stack.pop()!, visit);
     }
 
-    const minDistSquared = this.mg.config().structureMinDist() ** 2;
+    // The test panel only keeps buildings from standing on each other.
+    const minDist = this.mg.config().isLawless(this)
+      ? LAWLESS_MIN_DIST
+      : this.mg.config().structureMinDist();
+    const minDistSquared = minDist ** 2;
     const valid: TileRef[] = [];
     for (const t of nearbyTiles) {
       let blocked = false;
@@ -2139,7 +2204,8 @@ export class PlayerImpl implements Player {
     return (
       !spawnImmunityBlocksAttack(this, player, this.mg) &&
       !this.isFriendly(player, treatAFKFriendly) &&
-      !this.mg.wars().atPeace(this, player)
+      !this.mg.wars().atPeace(this, player) &&
+      !this.mg.config().cheatShields(player, this)
     );
   }
 
@@ -2198,6 +2264,7 @@ export class PlayerImpl implements Player {
       trainGold: this._trainGold,
       piracyGold: this._piracyGold,
       goldEarned: this._goldEarned,
+      empShots: [...this._empShots],
       markedTraitorTick: this.markedTraitorTick,
       markedDoomsdayClockTick: this.markedDoomsdayClockTick,
       rottedAtTick: this.rottedAtTick,
@@ -2272,6 +2339,7 @@ export class PlayerImpl implements Player {
     this._trainGold = s.trainGold;
     this._piracyGold = s.piracyGold;
     this._goldEarned = s.goldEarned;
+    this._empShots = [...(s.empShots ?? [])];
     this.markedTraitorTick = s.markedTraitorTick;
     this.markedDoomsdayClockTick = s.markedDoomsdayClockTick;
     this.rottedAtTick = s.rottedAtTick;
@@ -2358,6 +2426,8 @@ export const PlayerSnapshot = snapshotType({
     trainGold: z.bigint(),
     piracyGold: z.bigint(),
     goldEarned: z.bigint(),
+    // Absent in snapshots from before EMP missiles.
+    empShots: z.array(zInt()).optional(),
     markedTraitorTick: zInt(),
     markedDoomsdayClockTick: zInt(),
     rottedAtTick: zInt(),

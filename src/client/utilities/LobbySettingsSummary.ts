@@ -64,6 +64,7 @@ export const DISABLED_UNIT_KEYS: Record<string, string> = {
   "Atom Bomb": "unit_type.atom_bomb",
   "Hydrogen Bomb": "unit_type.hydrogen_bomb",
   MIRV: "unit_type.mirv",
+  "EMP Missile": "unit_type.emp_missile",
   "Trade Ship": "player_stats_table.unit.trade",
   Transport: "player_stats_table.unit.trans",
   "MIRV Warhead": "player_stats_table.unit.mirvw",

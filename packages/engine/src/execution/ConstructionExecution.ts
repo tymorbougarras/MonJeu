@@ -34,6 +34,7 @@ import { NukeExecution } from "./NukeExecution";
 import { PortExecution } from "./PortExecution";
 import { ResourceSiteExecution } from "./ResourceSiteExecution";
 import { SAMLauncherExecution } from "./SAMLauncherExecution";
+import { EmpMissileExecution } from "./strike/EmpMissileExecution";
 import { SubmarineExecution } from "./SubmarineExecution";
 import { formationSpacing, formationTile } from "./utils/NavalFormation";
 import { WarshipExecution } from "./WarshipExecution";
@@ -155,7 +156,7 @@ export class ConstructionExecution implements Execution {
         spawnTile,
         {},
       );
-      const duration = info.constructionDuration ?? 0;
+      const duration = this.isInstant() ? 0 : (info.constructionDuration ?? 0);
       if (duration > 0) {
         this.structure.setUnderConstruction(true);
         this.ticksUntilComplete = duration;
@@ -176,13 +177,18 @@ export class ConstructionExecution implements Execution {
       this.player = this.structure.owner();
     }
 
-    if (this.ticksUntilComplete === 0) {
+    if (this.ticksUntilComplete <= 0 || this.isInstant()) {
       this.player = this.structure.owner();
       this.completeConstruction();
       this.active = false;
       return;
     }
     this.ticksUntilComplete--;
+  }
+
+  /** The test panel's instant building, for whoever it is on for. */
+  private isInstant(): boolean {
+    return this.mg.config().cheatApplies("instant", this.player);
   }
 
   private isBulkNukeBetrayalBlocked(
@@ -275,6 +281,11 @@ export class ConstructionExecution implements Execution {
               patrolTile: this.slot(i, UnitType.Submarine),
             }),
           );
+        }
+        break;
+      case UnitType.EmpMissile:
+        for (let i = 0; i < (this.amount ?? 1); i++) {
+          this.mg.addExecution(new EmpMissileExecution(player, this.tile));
         }
         break;
       case UnitType.Bomber:

@@ -39,6 +39,7 @@ import { LandingExecution } from "../strike/LandingExecution";
 import { isSheltered } from "../strike/Strike";
 import { StrikeSupport } from "../strike/SupportFire";
 import { nearestWater } from "../utils/NavalFormation";
+import type { NationEmp } from "./NationEmp";
 import { FLEET_UNITS, FleetUnit, wants } from "./NationNavalGoals";
 import type { NationSavings } from "./NationSavings";
 import { nationStance } from "./NationStance";
@@ -181,6 +182,8 @@ export class NationStrikeBehavior {
     private savings: NationSavings | null,
     /** Whether it may start (or keep up) a war on someone. */
     private mayAttack: (other: Player) => boolean,
+    /** Opens the way for its boats, when it can. */
+    private emp: NationEmp | null = null,
   ) {}
 
   /** Called on the nation's attack ticks. */
@@ -188,6 +191,9 @@ export class NationStrikeBehavior {
     this.buy();
     const t = STRIKE_TUNING[this.game.config().gameConfig().difficulty];
     const player = this.player;
+    if (player.landing?.phase === "boats") {
+      this.emp?.openBeach(player.landing.tile);
+    }
     const airBase =
       player.unitCount(UnitType.Airport) > 0 ||
       player.unitCount(UnitType.AircraftCarrier) > 0;

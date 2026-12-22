@@ -18,6 +18,7 @@ import type {
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import type { Cosmetics, Pattern } from "@sovnation/shared/CosmeticSchemas";
 import { EventBus } from "@sovnation/shared/EventBus";
+import type { Colord } from "colord";
 import { html, LitElement, nothing, PropertyValues, TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {
@@ -74,11 +75,11 @@ import { isDesktopShell } from "../../DesktopShell";
 import { COSMETICS_CHANGED } from "../../Experiments";
 import { gamePortal } from "../../GamePortal";
 import { lobbyPublicGameType } from "../../LobbyPublicGameType";
+import { lobbyLevelBadge } from "../../LobbyRosterLevels";
+import type { MatchmakingMode } from "../../Matchmaking";
 import "../../components/ProfileShare";
 import "../../components/PurchaseButton";
 import "../../components/SteamWishlist";
-import { lobbyLevelBadge } from "../../LobbyRosterLevels";
-import type { MatchmakingMode } from "../../Matchmaking";
 import {
   gameShareMoment,
   momentShareLabel,
@@ -106,10 +107,12 @@ import {
 } from "../../ProvisionalXpAtDeath";
 import { requeueModeForGame } from "../../RequeueUrl";
 import { PlaySoundEffectEvent } from "../../sound/Sounds";
+import { finalePlays, playFinale } from "../../sovnation/Finale";
 import { localNationName } from "../../sovnation/NationNames";
 import { PLAY_AGAIN_KEY } from "../../sovnation/PlayAgain";
 import { sovPromos } from "../../sovnation/SovFeatures";
 import { StoreTracker } from "../../StoreTracking";
+import { FrameCountryEvent } from "../../TransformHandler";
 import { SendWinnerEvent } from "../../Transport";
 import { UserSettings } from "../../UserSettings";
 import { shareGame } from "../../utilities/ShareGame";
@@ -1489,6 +1492,73 @@ export class WinModal extends LitElement implements Controller {
     this.requestUpdate();
   }
 
+  /**
+   * The end screen, once the game's last scene has been played over the map
+   * (sovnation/Finale.ts). At once for whoever watches, already fell, or asked
+   * for less motion.
+   */
+  private async showAfterFinale(line: () => string): Promise<void> {
+    const me = this.game.myPlayer();
+    const fell = me !== null && !me.isAlive();
+    if (
+      me === null ||
+      !me.hasSpawned() ||
+      (fell && this.finaleSeen && !this.isWin) ||
+      this.game.config().gameConfig().tutorial === true ||
+      this.game.config().isReplay() ||
+      !finalePlays()
+    ) {
+      return this.show();
+    }
+    this.finaleSeen = true;
+    this.eventBus.emit(new FrameCountryEvent(me, 2400));
+    const tone = ({ rgba: { r, g, b } }: Colord) => [r, g, b] as const;
+    const flag = me.cosmetics.flag;
+    await playFinale({
+      kind: this.isWin ? "victory" : "defeat",
+      title: this._title,
+      country: me.displayName(),
+      line: line(),
+      flag: flag ? assetUrl(flag) : null,
+      tones: [tone(me.territoryColor()), tone(me.borderColor())],
+    });
+    return this.show();
+  }
+  /** One last scene a game: a death, then someone's victory, plays only one. */
+  private finaleSeen = false;
+
+  private get played(): string {
+    return renderDuration(
+      this.statsAtDeath?.seconds ?? this.statsNow()?.seconds ?? 0,
+    );
+  }
+
+  private deathLine(): string {
+    const time = this.played;
+    return this.conquerorName === null
+      ? translateText("win_modal.finale_died", {
+          country: this.game.myPlayer()?.displayName() ?? "",
+          time,
+        })
+      : translateText("win_modal.finale_died_by", {
+          name: this.conquerorName,
+          time,
+        });
+  }
+
+  private winLine(winner: PlayerView | null | undefined): string {
+    if (!winner) return "";
+    const land = this.game.numLandTiles() - this.game.numTilesWithFallout();
+    const tiles = this.isWin
+      ? (this.game.myPlayer()?.numTilesOwned() ?? 0)
+      : winner.numTilesOwned();
+    return translateText(`win_modal.finale_${this.isWin ? "won" : "lost"}`, {
+      name: winner.displayName(),
+      pct: localPercent(tiles / Math.max(1, land)),
+      time: this.played,
+    });
+  }
+
   // The time I played and the place I finished at are mine, and stop at my
   // death. The land in a team game is my team's, which plays on without me.
   private statsNow(): EndScreenStats | null {
@@ -1949,9 +2019,9 @@ export class WinModal extends LitElement implements Controller {
       this.setEndCard(() =>
         eliminatedByCard(myPlayer, this.cardGame(), this.hasCard),
       );
-      this.eventBus.emit(new PlaySoundEffectEvent("defeat"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/defeat"));
       void this.updateXp(false);
-      void this.show();
+      void this.showAfterFinale(() => this.deathLine());
     }
     const winUpdates = updates?.[GameUpdateType.Win] ?? [];
     if (winUpdates.length > 0) this.gameOverSeen = true;
@@ -1995,7 +2065,7 @@ export class WinModal extends LitElement implements Controller {
         }
         this.playEndOfGameSound();
         history.replaceState(null, "", `${window.location.pathname}?replay`);
-        void this.show();
+        void this.showAfterFinale(() => this.winLine(this.game.myPlayer()));
       } else if (wu.winner[0] === "nation") {
         vote(wu.winner, wu.allPlayersStats);
         const nationName = wu.winner[1];
@@ -2010,7 +2080,7 @@ export class WinModal extends LitElement implements Controller {
         this.debriefLoss();
         this.setEndCard(() => ({ kind: "none" }));
         this.playEndOfGameSound();
-        void this.show();
+        void this.showAfterFinale(() => this.winLine(this.leadingNation()));
       } else {
         const winner = this.game.playerByClientID(wu.winner[1]);
         if (!winner?.isPlayer()) return;
@@ -2044,7 +2114,7 @@ export class WinModal extends LitElement implements Controller {
         this.outcome = this.buildOutcome(winner as PlayerView);
         this.playEndOfGameSound();
         history.replaceState(null, "", `${window.location.pathname}?replay`);
-        void this.show();
+        void this.showAfterFinale(() => this.winLine(winner as PlayerView));
       }
     });
     // After the vote, so a figure from the end has what was voted.
@@ -2087,12 +2157,12 @@ export class WinModal extends LitElement implements Controller {
 
   private playEndOfGameSound(): void {
     if (this.isWin) {
-      this.eventBus.emit(new PlaySoundEffectEvent("victory"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/victory"));
     } else if (!this.hasShownDeathModal && this.game.myPlayer()?.hasSpawned()) {
       // Spawned check: spectators and replay viewers shouldn't get a
       // personal defeat sting. The cue also already played if the player
       // died earlier (hasShownDeathModal).
-      this.eventBus.emit(new PlaySoundEffectEvent("defeat"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/defeat"));
     }
   }
 }

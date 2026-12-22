@@ -40,6 +40,7 @@ import { ClientEnv } from "../client/ClientEnv";
 import { exitGame, reloadForUpdate, translateText } from "../client/Utils";
 import { rememberAdmitted } from "./AdmittedLobbies";
 import { AimPace } from "./ArmyAim";
+import type { CheatArrival } from "./cheats/CheatRestart";
 import { clearSavedLooks } from "./components/card/SavedLooks";
 import {
   frontHoverRadius,
@@ -60,6 +61,7 @@ import {
   HUD_BUTTON_QUIET,
   hudModalHeader,
 } from "./hud/HudModal";
+import type { CheatGame } from "./hud/layers/CheatPanel";
 import { GameHealthIndicators } from "./hud/layers/GameHealthIndicators";
 import { goldRateTracker } from "./hud/layers/lib/GoldRateTracker";
 import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
@@ -185,6 +187,9 @@ export interface LobbyConfig {
   autosaveID?: string;
   // Set by "Test my PC" (sovnation/PcTest.ts).
   pcTest?: boolean;
+  // Set when the solo test panel goes on from another state of a game
+  // (cheats/CheatRestart.ts).
+  cheatArrival?: CheatArrival;
   // Watch without playing.
   spectator?: boolean;
   // Host only: the play token the lobby was created under, used for the
@@ -679,6 +684,28 @@ export function joinLobby(
   };
 }
 
+/** What the solo test panel needs of a game it can work on, else undefined. */
+function cheatGame(
+  lobby: LobbyConfig,
+  clientID: ClientID | undefined,
+): CheatGame | undefined {
+  const start = lobby.gameStartInfo;
+  if (
+    start?.config.gameType !== GameType.Singleplayer ||
+    clientID === undefined ||
+    lobby.gameRecord !== undefined ||
+    lobby.pcTest === true
+  ) {
+    return undefined;
+  }
+  return {
+    start,
+    clientID,
+    autosaveID: lobby.autosaveID ?? lobby.gameID,
+    arrival: lobby.cheatArrival,
+  };
+}
+
 // Build the WebGL view + its glCanvas. Must run before createRenderer so the
 // controllers can be wired directly to the view.
 function createWebGLView(
@@ -1132,6 +1159,7 @@ async function createClientGame(
       view,
       mapLayerController,
       lobbyConfig.gameStartInfo.visibleAt,
+      cheatGame(lobbyConfig, clientID),
     );
 
     // The one map that is the whole Earth can be seen from space.
@@ -1300,6 +1328,8 @@ export class ClientGameRunner {
   private hasGoneToPlayer = false;
   private goToMyCountryOnce(): void {
     if (this.hasGoneToPlayer || this.gameView.inSpawnPhase()) return;
+    // The test panel puts the view back where it was (CheatPanel.arrive).
+    if (this.lobby.cheatArrival?.camera) return;
     const me = this.gameView.myPlayer();
     if (!me?.nameLocation() || !this.userSettings.goToPlayer()) return;
     this.hasGoneToPlayer = true;
@@ -1795,7 +1825,8 @@ export class ClientGameRunner {
   }
 
   private autoUpgradeEvent(event: AutoUpgradeEvent) {
-    if (!this.isActive) {
+    // From space no building shows: none is upgraded blindly.
+    if (!this.isActive || this.renderer.transformHandler.onGlobe()) {
       return;
     }
 

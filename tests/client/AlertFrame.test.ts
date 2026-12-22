@@ -7,6 +7,7 @@ import { DangerEvent } from "../../src/client/hud/danger/DangerWatch";
 // Side-effect import: the @customElement decorator registers <alert-frame>.
 import type { AlertFrame } from "../../src/client/hud/layers/AlertFrame";
 import "../../src/client/hud/layers/AlertFrame";
+import type { TransformHandler } from "../../src/client/TransformHandler";
 import { UserSettings } from "../../src/client/UserSettings";
 import type { GameView } from "../../src/client/view";
 
@@ -91,6 +92,32 @@ describe("alert-frame", () => {
     betrayed();
     expect(heard.map((e) => e.threat.kind)).toEqual(["betrayal"]);
     expect(heard[0].threat.by).toBe(them);
+  });
+
+  it("says which side it lights", () => {
+    const { innerWidth: w, innerHeight: h } = window;
+    const at = { x: 0, y: 0 };
+    (them as { nameLocation: () => unknown }).nameLocation = () => at;
+    Object.assign(frame.game, {
+      isValidCoord: () => true,
+      ref: () => 5,
+      x: () => at.x,
+      y: () => at.y,
+    });
+    frame.transformHandler = {
+      worldToScreenCoordinates: () => at,
+    } as unknown as TransformHandler;
+    for (const [x, y] of [
+      [-w, h / 2],
+      [w * 3, h / 2],
+      [w / 2, h * 4],
+      [w, 0],
+    ]) {
+      Object.assign(at, { x, y });
+      betrayed();
+    }
+    expect(heard.map((e) => e.side)).toEqual([-1, 1, 0, 1]);
+    them.nameLocation = () => undefined;
   });
 
   it("stops with the game", () => {

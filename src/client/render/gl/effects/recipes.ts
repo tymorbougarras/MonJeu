@@ -229,6 +229,7 @@ export function omen(
   reach: number,
   seconds: number,
   tag: number,
+  color: Rgb = [0.95, 0.42, 0.24],
 ): void {
   const size = reach * 1.55;
   k.blast({
@@ -237,7 +238,7 @@ export function omen(
     y,
     size,
     life: seconds,
-    color: [0.95, 0.42, 0.24],
+    color,
     tag,
   });
 }

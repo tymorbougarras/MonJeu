@@ -96,6 +96,8 @@ export class MirvExecution implements Execution {
     private player: Player,
     private dst: TileRef,
     private allowBetrayal: boolean = true,
+    /** Given, and launched from here, with no silo (the test panel). */
+    private gift: TileRef | null = null,
   ) {}
 
   init(mg: Game, ticks: number): void {
@@ -115,7 +117,7 @@ export class MirvExecution implements Execution {
 
   tick(ticks: number): void {
     if (this.nuke === null) {
-      const spawn = this.player.canBuild(UnitType.MIRV, this.dst);
+      const spawn = this.gift ?? this.player.canBuild(UnitType.MIRV, this.dst);
       if (spawn === false) {
         console.warn(`cannot build MIRV`);
         this.active = false;
@@ -140,10 +142,12 @@ export class MirvExecution implements Execution {
       }
       this.targetPlayer = this.mg.owner(this.dst);
       this.spawnTile = spawn;
-      this.nuke = this.player.buildUnit(UnitType.MIRV, spawn, {
-        targetTile: this.dst,
-        targetPlayer: this.targetPlayer,
-      });
+      this.nuke = this.player.buildUnit(
+        UnitType.MIRV,
+        spawn,
+        { targetTile: this.dst, targetPlayer: this.targetPlayer },
+        this.gift !== null,
+      );
       this.mg.recordMirvLaunch();
       this.mg.stats().bombLaunch(this.player, this.targetPlayer, UnitType.MIRV);
 
@@ -592,6 +596,7 @@ export class MirvExecution implements Execution {
       warheadExecutions: this.warheadExecutions.map((e) => w.exec(e)),
       consecutiveOverlapFailures: this.consecutiveOverlapFailures,
       allowBetrayal: this.allowBetrayal,
+      gift: this.gift ?? undefined,
     });
   }
 
@@ -644,6 +649,7 @@ export class MirvExecution implements Execution {
     );
     this.consecutiveOverlapFailures = s.consecutiveOverlapFailures;
     this.allowBetrayal = s.allowBetrayal ?? true;
+    this.gift = s.gift ?? null;
     if (s.init === null || s.warheadsSpawned) {
       this.spatialGrid = new Int32Array(0);
     } else {
@@ -685,6 +691,7 @@ const MirvStateSchema = z.object({
   warheadExecutions: z.array(zRef()),
   consecutiveOverlapFailures: zInt().default(0),
   allowBetrayal: z.boolean().optional(),
+  gift: zTile().optional(),
 });
 type MirvState = z.infer<typeof MirvStateSchema>;
 

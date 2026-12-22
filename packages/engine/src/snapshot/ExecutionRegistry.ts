@@ -15,6 +15,9 @@ import { ArmyFieldSnapshot } from "../execution/ArmyFieldExecution";
 import { AttackExecutionSnapshot } from "../execution/AttackExecution";
 import { BoatRetreatExecutionSnapshot } from "../execution/BoatRetreatExecution";
 import { BorderGarrisonSnapshot } from "../execution/BorderGarrisonExecution";
+import { CheatDirectorSnapshot } from "../execution/cheat/CheatDirectorExecution";
+import { CheatOrderSnapshot } from "../execution/cheat/CheatOrderExecution";
+import { CheatStrikeSnapshot } from "../execution/cheat/CheatStrikeExecution";
 import { CheatExecutionSnapshot } from "../execution/CheatExecution";
 import { CityExecutionSnapshot } from "../execution/CityExecution";
 import { CoastalBatterySnapshot } from "../execution/CoastalBatteryExecution";
@@ -53,6 +56,7 @@ import { SpawnExecutionSnapshot } from "../execution/SpawnExecution";
 import { SpawnTimerExecutionSnapshot } from "../execution/SpawnTimerExecution";
 import { AirAssaultSnapshot } from "../execution/strike/AirAssaultExecution";
 import { CoastalStrikeSnapshot } from "../execution/strike/CoastalStrikeExecution";
+import { EmpMissileSnapshot } from "../execution/strike/EmpMissileExecution";
 import { LandingSnapshot } from "../execution/strike/LandingExecution";
 import { SaturationSnapshot } from "../execution/strike/SaturationExecution";
 import { SubmarineSnapshot } from "../execution/SubmarineExecution";
@@ -65,6 +69,7 @@ import { TribeExecutionSnapshot } from "../execution/TribeExecution";
 import { UpgradeStructureExecutionSnapshot } from "../execution/UpgradeStructureExecution";
 import { WarshipExecutionSnapshot } from "../execution/WarshipExecution";
 import { WinCheckExecutionSnapshot } from "../execution/WinCheckExecution";
+import { WonderSnapshot } from "../execution/WonderExecution";
 import { WorldEventsSnapshot } from "../execution/WorldEventsExecution";
 import type { ExecutionSnapshotType } from "./ExecutionSnapshot";
 
@@ -82,6 +87,7 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   AircraftCarrierSnapshot,
   SubmarineSnapshot,
   CoastalBatterySnapshot,
+  WonderSnapshot,
   WorldEventsSnapshot,
   ResourceSiteSnapshot,
   AirliftSnapshot,
@@ -89,6 +95,7 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   BomberSnapshot,
   BombRunSnapshot,
   CoastalStrikeSnapshot,
+  EmpMissileSnapshot,
   LandingSnapshot,
   AirAssaultSnapshot,
   SaturationSnapshot,
@@ -96,6 +103,9 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   ArmyFieldSnapshot,
   BorderGarrisonSnapshot,
   CheatExecutionSnapshot,
+  CheatDirectorSnapshot,
+  CheatOrderSnapshot,
+  CheatStrikeSnapshot,
   CargoPlaneSnapshot,
   FarmExecutionSnapshot,
   FighterJetSnapshot,

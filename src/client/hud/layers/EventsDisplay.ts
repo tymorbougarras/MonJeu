@@ -223,9 +223,11 @@ const COMING_FOR_ME: ReadonlySet<MessageType> = new Set([
 ]);
 
 const PEACE_SOUNDS: Partial<Record<PeaceUpdate["event"], SoundEffect>> = {
-  signed: "alliance-accepted",
-  refused: "alliance-declined",
-  expired: "alliance-declined",
+  offer: "state/peace-sent",
+  signed: "state/peace-signed",
+  refused: "state/peace-refused",
+  expired: "state/peace-expired",
+  over: "state/peace-over",
 };
 
 // The icon of each message type. A Record, so a new type does not build
@@ -970,8 +972,6 @@ export class EventsDisplay extends LitElement implements Controller {
   ): Record<string, string | number> {
     let params = event.params ?? {};
     if (
-      (event.message === "events_display.missile_intercepted" ||
-        event.message === "events_display.unit_destroyed") &&
       typeof params.unit === "string" &&
       params.unit.startsWith("unit_type.")
     ) {
@@ -1082,6 +1082,9 @@ export class EventsDisplay extends LitElement implements Controller {
       highlight: true,
       type: event.messageType,
       unsafeDescription: true,
+      icon: event.message.startsWith("events_display.emp_missile_")
+        ? "emp-missile"
+        : undefined,
       unitView: unitView,
       focusID: event.focusPlayerID,
       focusTile: event.focusTile,
@@ -1143,7 +1146,7 @@ export class EventsDisplay extends LitElement implements Controller {
       focusID: otherPlayerSmallID,
     });
     if (!sent) {
-      this.eventBus.emit(new PlaySoundEffectEvent("message"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/message"));
     }
   }
 
@@ -1219,7 +1222,7 @@ export class EventsDisplay extends LitElement implements Controller {
     });
     this.eventBus.emit(
       new PlaySoundEffectEvent(
-        update.accepted ? "alliance-accepted" : "alliance-declined",
+        update.accepted ? "state/alliance-signed" : "state/alliance-refused",
       ),
     );
   }
@@ -1286,7 +1289,7 @@ export class EventsDisplay extends LitElement implements Controller {
     if (betrayed.isDisconnected()) return; // Do not send the message if betraying a disconnected player
 
     if (!betrayed.isTraitor() && traitor === myPlayer) {
-      this.eventBus.emit(new PlaySoundEffectEvent("alliance-broken"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/betrayed"));
       const malusPercent = Math.round(
         (1 - this.game.config().traitorDefenseDebuff()) * 100,
       );
@@ -1317,7 +1320,6 @@ export class EventsDisplay extends LitElement implements Controller {
         focusID: update.betrayedID,
       });
     } else if (betrayed === myPlayer) {
-      this.eventBus.emit(new PlaySoundEffectEvent("alliance-broken"));
       this.addEvent({
         ...sentence(
           "events_display.betrayed_you",
@@ -1611,7 +1613,8 @@ export class EventsDisplay extends LitElement implements Controller {
         threatFrom: attack.attackerID,
         goTo: () => void this.goToAttack(attacker, attack.id),
       });
-      this.eventBus.emit(new PlaySoundEffectEvent("message"));
+      // The serious ones light the edge of the screen and have their alarm.
+      this.eventBus.emit(new PlaySoundEffectEvent("alert/skirmish"));
     }
     this.seenAttacks = current;
   }

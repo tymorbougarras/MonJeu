@@ -193,10 +193,23 @@ export class UnitView implements UnitLike {
   isUnderConstruction(): boolean {
     return this.state.underConstruction || this.isConverting();
   }
-  /** SovNation: captured and still converting to its new owner. */
+  /** SovNation: out of service: captured, struck, or hit by an EMP missile. */
   isConverting(): boolean {
     const end = this.state.conversionEnd ?? null;
+    return (end !== null && end > this.gameView.ticks()) || this.isDisabled();
+  }
+  /** SovNation: switched off by an EMP missile. */
+  isDisabled(): boolean {
+    const end = this.state.disabledEnd ?? null;
     return end !== null && end > this.gameView.ticks();
+  }
+  /** Seconds until it works again, 0 when it does. */
+  secondsOff(): number {
+    const end = Math.max(
+      this.state.conversionEnd ?? 0,
+      this.state.disabledEnd ?? 0,
+    );
+    return Math.max(0, Math.ceil((end - this.gameView.ticks()) / 10));
   }
   /** When its last stop ends or ended, 0 if it had none lately. */
   conversionEnd(): number {

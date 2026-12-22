@@ -492,6 +492,13 @@ export class NukeExecution implements Execution {
     const tilesPerPlayers = new Map<Player, number>();
     for (const tile of toDestroy) {
       const owner = mg.owner(tile);
+      // The test panel's invincibility: this land shrugs it off.
+      if (
+        owner.isPlayer() &&
+        config.cheatApplies("invincible", owner as Player)
+      ) {
+        continue;
+      }
       if (owner.isPlayer()) {
         owner.relinquish(tile);
         tilesPerPlayers.set(owner, (tilesPerPlayers.get(owner) ?? 0) + 1);
@@ -563,10 +570,12 @@ export class NukeExecution implements Execution {
         type === UnitType.HydrogenBomb ||
         type === UnitType.MIRVWarhead ||
         type === UnitType.MIRV ||
+        type === UnitType.EmpMissile ||
         type === UnitType.SAMMissile
       ) {
         continue;
       }
+      if (config.cheatApplies("invincible", unit.owner())) continue;
       if (mg.euclideanDistSquared(dst, unit.tile()) < outer2) {
         // treatAFKFriendly matches warship targeting: a disconnected
         // teammate's or ally's units are still not kills.

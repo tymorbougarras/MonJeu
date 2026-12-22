@@ -33,6 +33,7 @@ import { UpgradeStructureExecution } from "../UpgradeStructureExecution";
 import { closestTwoTiles } from "../Util";
 import { NationAttackBehavior } from "./NationAttackBehavior";
 import { EMOJI_NUKE, NationEmojiBehavior } from "./NationEmojiBehavior";
+import type { NationEmp } from "./NationEmp";
 import {
   isMirvWorthSavingFor,
   mirvPatience,
@@ -235,7 +236,8 @@ export class NationNukeBehavior {
     }));
   }
 
-  maybeSendNuke() {
+  /** `emp`: opens the way for its bombs, when it can. */
+  maybeSendNuke(emp: NationEmp | null = null) {
     const silos = this.player.units(UnitType.MissileSilo);
     const config = this.game.config();
     if (
@@ -290,7 +292,7 @@ export class NationNukeBehavior {
           : nukeTypes;
       if (types.length === 0) continue;
       if (!held) salvoTarget ??= target;
-      const launched = this.tryNuke(target, types, silos, incoming);
+      const launched = this.tryNuke(target, types, silos, incoming, emp);
       if (launched !== null) {
         if (target === leader) {
           // One paid for with the rest of the gold leaves the fund as it is
@@ -308,6 +310,9 @@ export class NationNukeBehavior {
       salvoTarget !== null &&
       this.random.chance(SAM_SALVO_ODDS[difficulty])
     ) {
+      // Two small missiles do for a while what a salvo does for good, at a
+      // fraction of the price: the bomb leaves next time.
+      if (emp?.openSky(salvoTarget, this.cost(UnitType.AtomBomb))) return;
       this.maybeDestroyEnemySam(
         salvoTarget,
         incoming,
@@ -364,6 +369,7 @@ export class NationNukeBehavior {
     nukeTypes: NukeType[],
     silos: Unit[],
     incoming: IncomingNuke[],
+    emp: NationEmp | null,
   ): NukeType | null {
     const strike = this.isStrike(target);
     const structures = target.units(Structures.types);
@@ -391,6 +397,7 @@ export class NationNukeBehavior {
         incoming,
       );
       if (tile === null) continue;
+      emp?.openSkyOver(tile, this.cost(nukeType));
       this.sendNuke(tile, nukeType, target);
       if (strike && this.followsUpStrikes()) {
         this.strikes.push({

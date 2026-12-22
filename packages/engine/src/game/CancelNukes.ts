@@ -5,7 +5,8 @@ import type { Game, Player } from "./Game";
 /**
  * Takes out of the sky the nukes `a` and `b` have in flight at each other,
  * once they are allies or at peace. Returns how many each had launched (a
- * MIRV that already split counts as one).
+ * MIRV that already split counts as one). EMP missiles go too, without a word:
+ * they are no nukes.
  */
 export function cancelNukesBetween(
   game: Game,
@@ -48,6 +49,17 @@ export function cancelNukesBetween(
         cancelledWarheadLaunchers.add(launcher);
       } else {
         neutralized.set(launcher, (neutralized.get(launcher) ?? 0) + 1);
+      }
+    }
+  }
+
+  for (const [launcher, other] of [
+    [a, b],
+    [b, a],
+  ]) {
+    for (const missile of launcher.units(UnitType.EmpMissile)) {
+      if (missile.isActive() && missile.targetUnit()?.owner() === other) {
+        missile.delete(false);
       }
     }
   }

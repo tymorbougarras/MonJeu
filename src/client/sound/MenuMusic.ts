@@ -1,6 +1,7 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { Howl } from "howler";
 import { AudioMixer, streamsMusic } from "./AudioMixer";
+import { MENU_TRACK } from "./Sounds";
 
 // Long enough not to sound like a cut, short enough that the lobby is not
 // still playing menu music when the map appears.
@@ -17,8 +18,7 @@ const MENU_FADE_IN_MS = 2000;
  * This is driven here rather than through Howler's fade() because fade() is
  * linear in AMPLITUDE, and loudness is roughly linear in dB -- so a linear
  * ramp is heavily front-loaded and does not sound like a fade at all. At the
- * real defaults (music slider 0.5, squared by perceptualGain, times the -1 dB
- * trim, so a target of 0.2225) Howler's 0.01 quantisation gives 22 steps, and
+ * old defaults (music slider 0.5, so a target near 0.22) Howler's 0.01 quantisation gives 22 steps, and
  * the first two of them cover the bottom 21 dB:
  *
  *     90ms  0.01  -26.9 dB      989ms  0.11   -6.1 dB
@@ -210,7 +210,7 @@ export function startMenuMusic(
       // browser's volume-lock state changes between two probes.
       const streaming = streamsMusic();
       theme = new Howl({
-        src: [assetUrl("sounds/music/menu-theme.mp3")],
+        src: [assetUrl(MENU_TRACK)],
         loop: true,
         volume: 0,
         // Stream rather than decode 2.2 MB up front -- see the gameplay track

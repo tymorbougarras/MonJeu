@@ -20,8 +20,24 @@ uniform vec3 uFriendlyTint;
 in vec2 vWorldPos;
 out vec4 fragColor;
 
+// From afar a pixel stands for several tiles: a border on any of them shows,
+// or the line would come out in dashes.
+ivec2 tileOf(vec2 pos) {
+  ivec2 tc = ivec2(floor(pos));
+  int across = min(int(ceil(fwidth(vWorldPos.x) - 0.2)), 3);
+  if (across <= 1) return tc;
+  ivec2 from = ivec2(floor(pos - 0.5 * float(across - 1)));
+  for (int y = 0; y < across; y++) {
+    for (int x = 0; x < across; x++) {
+      ivec2 at = from + ivec2(x, y);
+      if (texelFetch(uBorderTex, clamp(at, ivec2(0), ivec2(uMapSize) - 1), 0).r > 0.25) return at;
+    }
+  }
+  return tc;
+}
+
 void main() {
-  ivec2 tc = ivec2(floor(vWorldPos));
+  ivec2 tc = tileOf(vWorldPos);
   if (tc.x < 0 || tc.y < 0 || tc.x >= int(uMapSize.x) || tc.y >= int(uMapSize.y)) discard;
 
   uint raw = texelFetch(uTileTex, tc, 0).r;
@@ -61,6 +77,12 @@ void main() {
       }
     }
     fragColor = vec4(bc, 1.0);
+    return;
+  }
+
+  // The banks of its own rivers: the land falls to the water in the shade.
+  if (borderData.g > 0.5 && uAltView == 0) {
+    fragColor = vec4(0.04, 0.07, 0.12, 0.26);
     return;
   }
 

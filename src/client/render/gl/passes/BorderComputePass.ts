@@ -4,7 +4,8 @@
  * Runs a fullscreen quad at tile resolution (mapW × mapH) and writes to an
  * RGBA8 texture:
  *   R = border type: 0 = interior, 0.5 = normal border, 1.0 = highlight border
- *   G = unused (was ember intensity — moved to FalloutBloomPass/FalloutLightPass)
+ *   G = 1 on the bank of a river that runs inside one country, where there is
+ *       no border: the same land goes on across the water
  *   B = unused (was defense proximity — now computed per-tile by DefenseCoveragePass)
  *
  * Both MapOverlayPass (daytime) and the night stamp overlay read this buffer
@@ -21,6 +22,7 @@ import {
   createTexture2D,
   shaderSrc,
 } from "../utils/GlUtils";
+import { RIVER_REACH } from "../utils/Rivers";
 import { TILE_DEFINES } from "../utils/TileCodec";
 import { BorderScatterPass } from "./BorderScatterPass";
 
@@ -64,6 +66,9 @@ export class BorderComputePass {
     mapW: number,
     mapH: number,
     tileTex: WebGLTexture,
+    /** Alpha: the kind of each tile (ColorUtils.ts). */
+    private readonly terrainTex: WebGLTexture,
+    isLand: (x: number, y: number) => boolean,
     settings: RenderSettings,
   ) {
     this.gl = gl;
@@ -74,7 +79,7 @@ export class BorderComputePass {
     this.program = createProgram(
       gl,
       fullscreenNoUvVertSrc,
-      shaderSrc(borderComputeFragSrc, { ...TILE_DEFINES }),
+      shaderSrc(borderComputeFragSrc, { ...TILE_DEFINES, RIVER_REACH }),
       "BorderComputePass",
     );
 
@@ -92,6 +97,7 @@ export class BorderComputePass {
     gl.useProgram(this.program);
     gl.uniform1i(gl.getUniformLocation(this.program, "uTileTex"), 0);
     gl.uniform1i(gl.getUniformLocation(this.program, "uRelationTex"), 1);
+    gl.uniform1i(gl.getUniformLocation(this.program, "uTerrain"), 2);
 
     // --- Relationship texture (R8UI, RELATION_TEX_SIZE × RELATION_TEX_SIZE) ---
     this.relationTex = createTexture2D(gl, {
@@ -105,7 +111,7 @@ export class BorderComputePass {
     });
 
     // --- RGBA8 border buffer at tile resolution ---
-    // R = border type, G = unused, B = defense proximity flag
+    // R = border type, G = river bank, A = relation
     this.borderTex = createTexture2D(gl, {
       width: mapW,
       height: mapH,
@@ -141,6 +147,8 @@ export class BorderComputePass {
       this.borderTex,
       tileTex,
       this.relationTex,
+      terrainTex,
+      isLand,
       settings,
     );
   }
@@ -255,6 +263,8 @@ export class BorderComputePass {
       gl.bindTexture(gl.TEXTURE_2D, this._tileTex);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, this.relationTex);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.terrainTex);
 
       gl.bindVertexArray(this.vao);
       gl.drawArrays(gl.TRIANGLES, 0, 6);

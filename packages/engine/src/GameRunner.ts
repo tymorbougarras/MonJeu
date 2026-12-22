@@ -1,3 +1,4 @@
+import { NationMind } from "@sovnation/engine-api/Cheats";
 import {
   EditorCommand,
   EditorCommandSchema,
@@ -47,6 +48,7 @@ import { simpleHash } from "@sovnation/engine-lib/Util";
 import { EngineConfig } from "./configuration/EngineConfig";
 import { applyEditorCommand } from "./editor/EditorCommands";
 import { ArmyFieldExecution } from "./execution/ArmyFieldExecution";
+import { nationMind } from "./execution/cheat/CheatMind";
 import { structureExecution } from "./execution/ConstructionExecution";
 import { DoomsdayClockExecution } from "./execution/DoomsdayClockExecution";
 import { Executor } from "./execution/ExecutionManager";
@@ -60,6 +62,7 @@ import {
 } from "./execution/SpawnTimerExecution";
 import { WarshipExecution } from "./execution/WarshipExecution";
 import { WinCheckExecution } from "./execution/WinCheckExecution";
+import { WonderExecution } from "./execution/WonderExecution";
 import { WorldEventsExecution } from "./execution/WorldEventsExecution";
 import { armyField, LOCAL_RADIUS } from "./game/ArmyField";
 import { Game, Player } from "./game/Game";
@@ -202,7 +205,14 @@ export async function createGameRunnerFromSnapshot(
   if (gameStart.scenario !== undefined) {
     assignScenarioNations(game, gameStart);
   }
-  // No init(): the snapshot already holds every execution init() adds.
+  // No init(): the snapshot already holds every execution init() adds, but
+  // for the wonders in a game saved before they existed.
+  if (
+    game.config().wonders() &&
+    !game.executions().some((e) => e instanceof WonderExecution)
+  ) {
+    game.addExecution(new WonderExecution());
+  }
   return new GameRunner(
     game,
     new Executor(
@@ -327,6 +337,9 @@ export class GameRunner {
       this.game.addExecution(
         new WorldEventsExecution(simpleHash(this.execManager.gameID())),
       );
+    }
+    if (this.game.config().wonders()) {
+      this.game.addExecution(new WonderExecution());
     }
     if (this.game.config().doomsdayClockConfig().enabled) {
       this.game.addExecution(new DoomsdayClockExecution());
@@ -658,6 +671,19 @@ export class GameRunner {
     const profile = player.playerProfile();
     return stance === undefined ? profile : { ...profile, stance };
   }
+
+  /** What a country has and thinks, for the solo test panel only. */
+  public nationMind(playerID: number): NationMind {
+    if (this.game.config().gameConfig().gameType !== GameType.Singleplayer) {
+      throw new Error("only a solo game shows what nations think");
+    }
+    const player = this.game.playerBySmallID(playerID);
+    if (!player.isPlayer()) {
+      throw new Error(`player with id ${playerID} not found`);
+    }
+    return nationMind(this.game, player);
+  }
+
   public humanDisconnects(): HumanDisconnects {
     return humanDisconnects(this.game);
   }

@@ -5,7 +5,8 @@ import {
   FORWARDED_CLICK,
   FORWARDED_TOUCH_CLICK,
 } from "../../InputHandler";
-import { PlaySoundEffectEvent } from "../../sound/Sounds";
+import { playCue } from "../../sound/CuePlayer";
+import type { SoundEffect } from "../../sound/Sounds";
 import { uiIconUrl } from "../../sovnation/DaIcons";
 import { clickAt, ClickAt, isSecondClick } from "../../utilities/DoubleClick";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
@@ -73,6 +74,8 @@ const EDGE = 8;
 /** How long the wheel takes to leave the screen; clicks go through at once. */
 const LEAVE_MS = 200;
 const REOPEN_COOLDOWN_MS = 300;
+/** It opens under the cursor: what it slides under there isn't aimed at. */
+const OPENING_MS = 220;
 
 export interface RingLayout {
   /** Size of an item, and how far from the middle it sits. */
@@ -153,6 +156,7 @@ export class RadialMenu implements Controller {
   private visible = false;
   private anchor = { x: 0, y: 0 };
   private lastHideTime = -Infinity;
+  private shownAt = -Infinity;
   private leaving: number | null = null;
   private lastPointerType: string | null = null;
   /** Whether a press has started on the wheel since it opened. */
@@ -297,6 +301,7 @@ export class RadialMenu implements Controller {
     if (item.ring().length === 0) return false;
     this.ringOf = id;
     this.draw();
+    this.dealt(this.model?.items.find((i) => i.id === id)?.ring?.().length);
     return true;
   }
 
@@ -304,6 +309,14 @@ export class RadialMenu implements Controller {
     this.ringOf = null;
     this.ringOpenedBy = null;
     this.draw();
+    this.dealt(this.model?.items.length);
+  }
+
+  /** The sound of `keys` buttons that come out one after the other, each at
+   *  the moment its style deals it (hud-wheel.css, cues_ui.py). */
+  private dealt(keys = 0): void {
+    if (keys === 0 || prefersReducedMotion()) return;
+    playCue(keyRoll(keys));
   }
 
   /** Draws the ring that is open, keeping every node that still fits. */
@@ -428,13 +441,20 @@ export class RadialMenu implements Controller {
       act.tabIndex = -1;
       setText(act, button.label);
       act.addEventListener("click", () => {
-        this.hideRadialMenu();
+        this.hideRadialMenu(true);
         button.run();
       });
     }
   }
 
   private hover(slot: Slot | null) {
+    if (
+      slot !== null &&
+      slot !== this.hovered &&
+      performance.now() - this.shownAt > OPENING_MS
+    ) {
+      playCue("ui/wheel-hover");
+    }
     this.hovered = slot;
     const angle = slot?.button.dataset.angle;
     this.wheel.classList.toggle("is-aiming", angle !== undefined);
@@ -456,7 +476,7 @@ export class RadialMenu implements Controller {
     this.ringOpenedBy = null;
     const { item, button } = slot;
     if (slot === this.centre && this.ringOf !== null) {
-      this.eventBus.emit(new PlaySoundEffectEvent("click"));
+      playCue("ui/wheel-pick");
       this.closeRing();
       return;
     }
@@ -465,9 +485,10 @@ export class RadialMenu implements Controller {
       this.hovered = null;
       this.drawCaption();
       replay(button, "is-refused");
+      playCue("ui/wheel-blocked");
       return;
     }
-    this.eventBus.emit(new PlaySoundEffectEvent("click"));
+    playCue("ui/wheel-pick");
     if (item.ring !== undefined) {
       if (this.openSubMenu(item.id)) this.ringOpenedBy = clickAt(event);
       return;
@@ -479,7 +500,7 @@ export class RadialMenu implements Controller {
     }
     button.classList.add("is-picked");
     // Gone first: what it opens (a sheet, a dialog) must not be closed by it.
-    this.hideRadialMenu();
+    this.hideRadialMenu(true);
     item.run?.();
   }
 
@@ -506,10 +527,15 @@ export class RadialMenu implements Controller {
     // Under the cursor as it opens: no pointerenter will say so.
     if (this.lastPointerType !== "touch") this.drawCaption();
     replay(this.wheel, "is-opening");
+    this.shownAt = performance.now();
+    playCue("ui/wheel-open");
+    this.dealt(this.model.items.length);
   }
 
-  public hideRadialMenu(): void {
+  /** `picked`: it goes because a button was taken, which was heard. */
+  public hideRadialMenu(picked = false): void {
     if (!this.visible) return;
+    if (!picked) playCue("ui/wheel-close");
     this.visible = false;
     this.lastHideTime = performance.now();
     this.eventBus.emit(new CloseRadialMenuEvent());
@@ -559,6 +585,11 @@ export class RadialMenu implements Controller {
       `${((Math.atan2(dy, dx) * 180) / Math.PI).toFixed(1)}deg`,
     );
   };
+}
+
+function keyRoll(keys: number): SoundEffect {
+  if (keys <= 5) return "ui/wheel-few";
+  return keys <= 9 ? "ui/wheel-some" : "ui/wheel-many";
 }
 
 /** Plays a class's animation again, even if it is already on. */

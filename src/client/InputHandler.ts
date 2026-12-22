@@ -3,6 +3,7 @@ import {
   MAX_UPGRADE_AMOUNT,
   PlayerBuildableUnitType,
   PlayerID,
+  Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
@@ -13,7 +14,9 @@ import {
   digitOfCode,
   isBulkBuyable,
 } from "./hud/BuildCategories";
+import { PanelOpenedEvent } from "./hud/OnePanel";
 import { Platform } from "./Platform";
+import { playCue } from "./sound/CuePlayer";
 import { armedOrder, armOrder, UIState } from "./UIState";
 import {
   KEYBINDS_KEY,
@@ -150,6 +153,9 @@ export function highlightTypesForUnit(
       return [UnitType.Port];
     case UnitType.MIRV:
       return [UnitType.MissileSilo];
+    // Any building launches it, and any building is a target.
+    case UnitType.EmpMissile:
+      return [...Structures.types];
     case UnitType.Bomber:
       return [UnitType.Airport, UnitType.AircraftCarrier];
     default:
@@ -352,6 +358,11 @@ export class ReplaySpeedChangeEvent implements GameEvent {
 }
 
 export class TogglePauseIntentEvent implements GameEvent {}
+
+/** The solo test panel: a paused game goes on by this many ticks, no more. */
+export class StepTurnsEvent implements GameEvent {
+  constructor(public readonly turns: number) {}
+}
 
 export class GameSpeedUpIntentEvent implements GameEvent {}
 
@@ -1514,6 +1525,18 @@ export class InputHandler {
     }
     this.clearReleasedModifiers(event);
 
+    // SovNation: the solo test panel's tool takes the clicks; a drag still
+    // moves the map.
+    const tool = this.uiState.mapTool ?? null;
+    if (tool !== null) {
+      this.suppressNextTap = false;
+      const moved =
+        Math.abs(event.x - this.lastPointerDownX) +
+        Math.abs(event.y - this.lastPointerDownY);
+      if (moved < this.DRAG_THRESHOLD_PX) tool.click(event.x, event.y);
+      return;
+    }
+
     // macOS treats Ctrl+Left as secondary-click (context menu). Skip the
     // primary-click path so we don't also fire an attack (#4918), and do it
     // before modifier menus: if buildMenuModifier is rebound to ControlLeft,
@@ -1790,6 +1813,10 @@ export class InputHandler {
    */
   private putToolsDown(): boolean {
     const ui = this.uiState;
+    if (ui.mapTool) {
+      ui.mapTool.drop();
+      return true;
+    }
     const held = ui.ghostStructure !== null;
     const open =
       (ui.buildCategory ?? null) !== null || ui.operationsOpen === true;
@@ -1799,6 +1826,7 @@ export class InputHandler {
     ui.buildCategory = null;
     ui.operationsOpen = false;
     this.lineNext = false;
+    playCue("ui/close");
     this.eventBus.emit(new BuildBarChangedEvent());
     return true;
   }
@@ -1810,6 +1838,9 @@ export class InputHandler {
     const previousGhostStructure = this.uiState.ghostStructure;
     if (source === "GUIclick" && previousGhostStructure !== ghostStructure) {
       this.eventBus.emit(new CloseViewEvent());
+    }
+    if (ghostStructure !== null && previousGhostStructure !== ghostStructure) {
+      playCue("order/aim");
     }
     if (previousGhostStructure !== null && ghostStructure === null) {
       this.eventBus.emit(new ToggleStructureEvent(null));
@@ -2097,10 +2128,12 @@ export class InputHandler {
       if (digit > BUILD_CATEGORIES.length) return;
       this.lineNext = true;
       if (open !== digit - 1) {
+        this.eventBus.emit(new PanelOpenedEvent("build"));
         // Another menu: what the last one put in hand goes back.
         this.setGhostStructure(null);
         armOrder(ui, null);
         ui.buildCategory = digit - 1;
+        playCue("ui/select");
       }
       this.eventBus.emit(new BuildBarChangedEvent());
       return;

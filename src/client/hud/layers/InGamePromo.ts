@@ -29,12 +29,14 @@ export class InGamePromo extends LitElement implements Controller {
 
   tick() {
     if (!this.game.inSpawnPhase()) {
-      // Every tick, not behind cornerAdShown: this element outlives a match,
-      // and the next one's spawn phase must end too. Cheap: it returns at
-      // once after the first call of a match.
-      (
-        document.querySelector("homepage-promos") as HomepagePromos | null
-      )?.spawnPhaseEnded?.();
+      // Again and again, not behind cornerAdShown: this element outlives a
+      // match, and the next one's spawn phase must end too. Once a second:
+      // looking for it goes through the whole page.
+      if (this.game.ticks() % 10 === 0) {
+        (
+          document.querySelector("homepage-promos") as HomepagePromos | null
+        )?.spawnPhaseEnded?.();
+      }
       if (!this.cornerAdShown) {
         this.cornerAdShown = true;
         console.log("[InGamePromo] Spawn phase ended, triggering showAd");

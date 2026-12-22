@@ -1,6 +1,7 @@
 import { zb } from "@sovnation/zbin";
 import quickChatData from "resources/QuickChat.json";
 import { z } from "zod";
+import { CheatOrderSchema, CheatRulesSchema } from "./Cheats";
 import {
   AllPlayers,
   CustomGameMap,
@@ -38,6 +39,7 @@ export type Intent =
   | PeaceOfferIntent
   | PeaceReplyIntent
   | CheatIntent
+  | CheatOrderIntent
   | CancelBoatIntent
   | AllianceRequestIntent
   | AllianceRejectIntent
@@ -76,6 +78,7 @@ export type SaturationIntent = z.infer<typeof SaturationIntentSchema>;
 export type LandingIntent = z.infer<typeof LandingIntentSchema>;
 export type AirAssaultIntent = z.infer<typeof AirAssaultIntentSchema>;
 export type CheatIntent = z.infer<typeof CheatIntentSchema>;
+export type CheatOrderIntent = z.infer<typeof CheatOrderIntentSchema>;
 export type EmbargoAllIntent = z.infer<typeof EmbargoAllIntentSchema>;
 export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
 export type AllianceRequestIntent = z.infer<typeof AllianceRequestIntentSchema>;
@@ -410,6 +413,9 @@ export const GameConfigSchema = z.compile(
     // Made by a matchmaking queue. Set on casual (unrated) 1v1/2v2 matches,
     // which have no rankedType but play by the ranked rules (MatchRules.ts).
     matchmade: z.boolean().optional(),
+    // SovNation: the solo test panel's switches (Cheats.ts). They bend no
+    // rule outside a solo game (Config.cheats).
+    cheats: CheatRulesSchema.optional(),
   }),
 );
 
@@ -570,6 +576,13 @@ export const AirAssaultIntentSchema = z.object({
 export const CheatIntentSchema = z.object({
   type: z.literal("cheat"),
   cheat: z.enum(["gold", "troops", "unlock", "instant"]),
+});
+
+// SovNation: everything else the test panel does (Cheats.ts), under the same
+// condition.
+export const CheatOrderIntentSchema = z.object({
+  type: z.literal("cheat_order"),
+  order: CheatOrderSchema,
 });
 
 export const BoatAttackIntentSchema = z.object({
@@ -887,6 +900,7 @@ export const IntentSchema = z.compile(
     AirAssaultIntentSchema,
     PeaceOfferIntentSchema,
     PeaceReplyIntentSchema,
+    CheatOrderIntentSchema,
   ]),
 );
 

@@ -27,7 +27,7 @@ export function canBuildTransportShip(
   if (dst === null) {
     return false;
   }
-  // SovNation: another continent takes a carrier.
+  // SovNation: crossing an ocean takes a carrier.
   if (!canLandOn(game, player, dst)) {
     return false;
   }

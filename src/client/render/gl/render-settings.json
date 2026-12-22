@@ -115,9 +115,9 @@
     "enemyB": 0
   },
   "railroad": {
-    "railMinZoom": 3,
-    "railFadeRange": 2,
-    "railDetailZoom": 6,
+    "railMinZoom": 2.4,
+    "railFadeRange": 1.4,
+    "railDetailZoom": 4,
     "railAlpha": 1,
     "railThickness": 1,
     "railRestAlpha": 0.22

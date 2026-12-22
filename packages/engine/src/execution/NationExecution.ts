@@ -36,10 +36,12 @@ import type {
 import { isGreatPower, POWER_GOLD, POWER_TROOPS } from "./nation/GreatPowers";
 import { NationAttackBehavior } from "./nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "./nation/NationEmojiBehavior";
+import { NationEmp } from "./nation/NationEmp";
 import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationModernBehavior } from "./nation/NationModernBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
 import { answerOffers, seekPeace } from "./nation/NationPeace";
+import { NationSavings } from "./nation/NationSavings";
 import { NationStance } from "./nation/NationStance";
 import { NationStrikeBehavior } from "./nation/NationStrikeBehavior";
 import { NationStructureBehavior } from "./nation/NationStructureBehavior";
@@ -97,6 +99,13 @@ export class NationExecution implements Execution {
     this.attackTick = this.random.nextInt(0, this.attackRate);
   }
 
+  /** Its mind, for the test panel; null until it has made one up. */
+  mind(): { stance: NationStance; savings: NationSavings } | null {
+    return this.behaviorsInitialized
+      ? { stance: this.stance, savings: this.structureBehavior.savings }
+      : null;
+  }
+
   currentAttackRate(): number {
     return this.attackRate;
   }
@@ -134,6 +143,14 @@ export class NationExecution implements Execution {
   }
 
   tick(ticks: number) {
+    if (
+      this.player !== null &&
+      !this.mg.inSpawnPhase() &&
+      this.mg.config().isCheatFrozen(this.player)
+    ) {
+      return;
+    }
+
     // Ship tracking
     if (
       this.behaviorsInitialized &&
@@ -270,10 +287,17 @@ export class NationExecution implements Execution {
     this.warshipBehavior.maybeSpawnWarship();
     this.handleEmbargoesToHostileNations();
     seekPeace(this.mg, this.player, this.stance);
-    this.attackBehavior.maybeAttack();
+    const emp = new NationEmp(
+      this.random,
+      this.mg,
+      this.player,
+      this.structureBehavior.savings,
+    );
+    const assault = this.attackBehavior.maybeAttack();
+    if (assault !== null) emp.openAttack(assault);
     this.warshipBehavior.counterWarshipInfestation();
     this.warshipBehavior.answerCarriers();
-    this.nukeBehavior.maybeSendNuke();
+    this.nukeBehavior.maybeSendNuke(emp);
     new NationModernBehavior(
       this.random,
       this.mg,
@@ -286,6 +310,7 @@ export class NationExecution implements Execution {
       this.player,
       this.structureBehavior.savings,
       (other) => this.attackBehavior.shouldAttack(other),
+      emp,
     ).act();
   }
 
@@ -319,6 +344,7 @@ export class NationExecution implements Execution {
       this.mg,
       this.player,
       this.emojiBehavior,
+      this.structureBehavior,
     );
     this.stance = new NationStance(this.random, this.mg, this.player);
     this.warshipBehavior = new NationWarshipBehavior(
@@ -538,7 +564,7 @@ export class NationExecution implements Execution {
     const nuke = shell(NationNukeBehavior);
     const structure = shell(NationStructureBehavior);
     emoji.restoreSnapshot(b.emoji, r, random, player);
-    mirv.restoreSnapshot(b.mirv, r, random, player, emoji);
+    mirv.restoreSnapshot(b.mirv, r, random, player, emoji, structure);
     warship.restoreSnapshot(b.warship, r, random, player, emoji, structure);
     attack.restoreSnapshot(b.attack, r, random, player, stance, emoji, warship);
     nuke.restoreSnapshot(b.nuke, r, random, player, attack, emoji, structure);

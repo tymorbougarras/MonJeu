@@ -51,6 +51,7 @@ const WORLD = "../../../resources/maps/world4000";
 const TUNIS: [number, number] = [2040, 648];
 const ALGERIA: [number, number] = [2004, 644];
 const SICILY: [number, number] = [2086, 614];
+const BRAZIL: [number, number] = [1515, 1140];
 const SEA: [number, number] = [2068, 622];
 
 let game: Game;
@@ -326,8 +327,14 @@ describe("on a country", () => {
     const w = wheel(of(them, SICILY));
     expect(ids(w)[0]).toBe("ally");
     expect(ids(w)).not.toContain("peace");
-    // Another continent: no way by land, and by sea only with a carrier.
+    // No way by land, but boats cross the strait.
     expect(w.centre.off).toBeDefined();
+    expect(pick(w, "boat").off).toBeUndefined();
+  });
+
+  test("across an ocean, boats take a carrier", () => {
+    land(them, BRAZIL, 9);
+    const w = wheel(of(them, BRAZIL));
     expect(pick(w, "boat").off).toBe("refusal.needs_carrier_none");
   });
 
@@ -364,6 +371,7 @@ describe("on a country", () => {
     const w = wheel(of(foe, ALGERIA));
     const ring = pick(w, "bomb").ring!();
     expect(ids(ring)).toEqual([
+      "build_EMP Missile",
       "build_Atom Bomb",
       "build_Hydrogen Bomb",
       "build_MIRV",
@@ -375,6 +383,29 @@ describe("on a country", () => {
     for (const i of ring) expect(i.off, i.id).toBeDefined();
     expect(ring.filter((i) => i.locked).length).toBeGreaterThan(3);
     expect(pick(ring, "build_Atom Bomb").note).toBeDefined();
+  });
+
+  test("the EMP missile comes first, and names the building it goes for", () => {
+    const empty = pick(wheel(of(foe, ALGERIA)), "bomb").ring!()[0];
+    expect(empty.id).toBe("build_EMP Missile");
+    expect(empty.off).toBe("refusal.emp_no_target");
+    expect(empty.locked).toBe(false);
+
+    const tile = of(foe, ALGERIA);
+    const city = foe.buildUnit(UnitType.City, tile, {});
+    const at = near([game.x(tile) + 5, game.y(tile)], (t) => t !== tile);
+    const far = pick(wheel(at), "bomb").ring!()[0];
+    expect(far.off).toBe("refusal.emp_no_launcher");
+
+    me.buildUnit(UnitType.Farm, of(me, TUNIS), {});
+    const shot = pick(wheel(at), "bomb").ring!()[0];
+    expect(shot.off).toBeUndefined();
+    expect(shot.title).toBe("radial_menu.emp_title");
+    shot.run!();
+    // At the building itself, wherever the click fell around it.
+    expect(sent[0]).toEqual(
+      new BuildUnitIntentEvent(UnitType.EmpMissile, city.tile()),
+    );
   });
 });
 

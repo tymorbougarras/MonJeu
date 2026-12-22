@@ -39,6 +39,7 @@ import { AiAttackBehavior, BoatRoute } from "../utils/AiAttackBehavior";
 import { planBotAttacks, walledInBots } from "./BotAnnexation";
 import { isGreatPower } from "./GreatPowers";
 import { NationEmojiBehavior } from "./NationEmojiBehavior";
+import type { Assault } from "./NationEmp";
 import { NationStance, preyBoldness } from "./NationStance";
 import {
   borderBoundingBox,
@@ -150,6 +151,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private borders: Map<Player, Contact> | null = null;
   // The land a war we are starting expects to take (for NationStance's lessons)
   private plannedTiles = 0;
+  // Only set during a maybeAttack call: the attack on a country it ordered
+  private assault: Assault | null = null;
 
   constructor(
     random: PseudoRandom,
@@ -188,13 +191,16 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.heldBack = [];
     this.borders = null;
     this.plannedTiles = 0;
+    this.assault = null;
     this.botAttackTroopsSent = s.botAttackTroopsSent;
     this.followedLandings = s.followedLandings.map((i) => r.attack(i));
   }
 
-  maybeAttack() {
+  /** Attacks if it wants to; returns the attack on a country it ordered, if any. */
+  maybeAttack(): Assault | null {
     const routes = new Map<Player, BoatRoute | null>();
     this.boatRoutes = routes;
+    this.assault = null;
     let landFront = false;
     try {
       this.chooseAttack();
@@ -206,6 +212,9 @@ export class NationAttackBehavior extends AiAttackBehavior {
       this.boatRoutes = null;
     }
     this.clearBlockedLane(routes, landFront);
+    const assault = this.assault;
+    this.assault = null;
+    return assault;
   }
 
   // Called every tick. Hard & Impossible boats are beachheads: the moment one lands
@@ -1709,6 +1718,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (target.isPlayer()) {
       this.emojiBehavior.maybeSendAttackEmoji(target);
       this.stance.noteWar(target, troops, this.plannedTiles);
+      this.assault = { target, troops };
     }
 
     // Only count troops that will actually be sent, post-cap.

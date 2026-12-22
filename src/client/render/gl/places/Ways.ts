@@ -72,6 +72,12 @@ export const WAYS: Readonly<Record<string, Ways>> = {
     bridges: ["wood", "steel"],
   },
   maghreb: { ...DRY, bridges: ["wall2", "concrete"] },
+  tunisian: {
+    ...DRY,
+    along: ["olivetree", "palm"],
+    bridges: ["stone", "concrete"],
+  },
+  jerid: { ...DRY, bridges: ["stone", "concrete"] },
   saharan: { ...DRY, road: "flat", along: [] },
   nile: DRY,
   levant: { ...DRY, along: ["cypress"] },
