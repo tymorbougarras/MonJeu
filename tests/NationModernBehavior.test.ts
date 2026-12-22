@@ -539,9 +539,14 @@ describe("NationModernBehavior", () => {
     expect(structures["doHandleStructures"]()).toBe(true);
   });
 
-  test.each([UnitType.MissileSilo, UnitType.SAMLauncher] as const)(
-    "a site does not hold back the first %s it has saved up for",
-    async (goalType) => {
+  test.each([
+    [UnitType.MissileSilo, UnitType.MissileSilo],
+    [UnitType.SAMLauncher, UnitType.SAMLauncher],
+    // The silo its MIRV would leave from was destroyed
+    [UnitType.MIRV, UnitType.MissileSilo],
+  ] as const)(
+    "a site does not hold back what a nation that saves up for a %s builds first: a %s",
+    async (goalType, type) => {
       game = await setup(
         "big_plains",
         { gameMap: GameMapType.World4000, difficulty: Difficulty.Impossible },
@@ -558,7 +563,7 @@ describe("NationModernBehavior", () => {
         game,
         nation,
       );
-      const price = game.unitInfo(goalType).cost(game, nation);
+      const price = game.unitInfo(type).cost(game, nation);
       nation.addGold(price + 10_000n);
       structures.savings.restore({
         goalType,
@@ -570,7 +575,7 @@ describe("NationModernBehavior", () => {
       const add = vi.spyOn(game, "addExecution");
       expect(structures["doHandleStructures"]()).toBe(true);
       expect(add).toHaveBeenCalledWith(
-        expect.objectContaining({ constructionType: goalType }),
+        expect.objectContaining({ constructionType: type }),
       );
     },
   );
