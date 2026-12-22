@@ -114,6 +114,7 @@ import {
 
 /** In a terrain byte (GameMapImpl). */
 const LAND_BIT = 128;
+const MAGNITUDE_MASK = 31;
 
 /** Ghost types that trigger SAM radius overlay (matches upstream SAMRadiusLayer). */
 const SAM_RADIUS_GHOST_TYPES = new Set([
@@ -475,6 +476,7 @@ export class GPURenderer {
       gl,
       this.res.tileTex,
       this.paletteTex,
+      this.terrainBytesTex,
       mapW,
       mapH,
       {
@@ -482,6 +484,7 @@ export class GPURenderer {
         isLand: (x, y) => this.isLand(x, y),
         taken: (x, y) => this.railroadPass.railAt(x, y),
         styleAt: styleMap(mapW, mapH),
+        heightAt: (x, y) => this.terrain[y * mapW + x] & MAGNITUDE_MASK,
       },
     );
     this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);
@@ -1034,6 +1037,7 @@ export class GPURenderer {
     if (gameTick !== this.effectsTick) {
       this.effectsTick = gameTick;
       this.effects.tick(units, gameTick);
+      this.placesPass.tick(gameTick);
     }
     this.samRadiusPass.setTick(gameTick);
     // The rings round the tokens move with the game; nothing else tells that
@@ -1717,6 +1721,7 @@ export class GPURenderer {
     this.placesPass.drawStanding(
       cam,
       this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      this.gameSeconds(),
     );
     this.zonePass.draw(cam, this.screenZoom());
     this.unitPass.setZoom(this.screenZoom());

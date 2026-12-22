@@ -23,14 +23,17 @@ import {
   Ground,
   type Land,
   type Patch,
+  ROAM,
   type Site,
   type Thing,
 } from "../places/Plan";
 import { STYLES } from "../places/Styles";
+import { GLADE } from "../places/Wild";
 import { getPaletteSize } from "../utils/ColorUtils";
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
 import type { Daylight } from "../utils/SunPosition";
 import { TILE_DEFINES } from "../utils/TileCodec";
+import { RoadLayer } from "./RoadLayer";
 
 import groundFragSrc from "../shaders/places/ground.frag.glsl?raw";
 import groundVertSrc from "../shaders/places/ground.vert.glsl?raw";
@@ -41,11 +44,22 @@ import standingVertSrc from "../shaders/places/standing.vert.glsl?raw";
 export const PLACES_FROM_ZOOM = 1.1;
 const FLOATS = 8;
 const FRAMES_A_SECOND = 5;
-/** Milliseconds of planning a frame. */
+/** While places are being laid out, what is in view is sent this often, s. */
+const RESEND = 0.15;
+/** Milliseconds of planning a frame, or this share of a slow one. */
 const BUDGET = 2;
+const SHARE = 0.05;
+const MOST = 8;
 /** What lies over what, on the ground: fields first, squares last. */
 const LAYERS: readonly (readonly Ground[])[] = [
-  [Ground.Fields, Ground.Wheat, Ground.Rows, Ground.Forest],
+  [
+    Ground.Fields,
+    Ground.Wheat,
+    Ground.Rows,
+    Ground.Bloom,
+    Ground.Forest,
+    Ground.Pond,
+  ],
   [Ground.Rubble, Ground.Yard],
   [Ground.Pier, Ground.Down, Ground.Up],
   [Ground.Runway, Ground.RunwayUp, Ground.Plaza],
@@ -74,6 +88,7 @@ export class PlacesPass {
   private readonly atlas: WebGLTexture;
   private readonly table: WebGLTexture;
   private readonly paints: WebGLTexture;
+  private readonly roads: RoadLayer;
   private atlasReady = false;
   private groundCount = 0;
   private standingCount = 0;
@@ -81,6 +96,9 @@ export class PlacesPass {
   private ghost: Thing | null = null;
   /** What the buffers hold: the squares in view and their versions. */
   private held = "";
+  private seen = "";
+  private sentAt = 0;
+  private lastFrame = performance.now();
   private zoom = 1;
   private data = new Float32Array(1024 * FLOATS);
 
@@ -88,18 +106,22 @@ export class PlacesPass {
     private readonly gl: WebGL2RenderingContext,
     private readonly tileTex: WebGLTexture,
     private readonly paletteTex: WebGLTexture,
+    /** R8UI, bit 7: land. */
+    private readonly terrainTex: WebGLTexture,
     private readonly mapW: number,
     private readonly mapH: number,
     private readonly land: Land,
   ) {
-    this.map = new PlaceMap(land, mapW, () => this.now());
+    this.map = new PlaceMap(land, mapW, mapH, () => this.now());
     const defines = {
       OWNER_MASK: TILE_DEFINES.OWNER_MASK,
       PX,
+      ROAM,
       FRAMES_A_SECOND,
       SINKS,
       LONG_AGO,
       HEM,
+      GLADE,
       PALETTE_SIZE: getPaletteSize(),
       ...Object.fromEntries(
         PLACE_MATERIALS.map((name, i) => [`M_${name.toUpperCase()}`, i]),
@@ -161,6 +183,15 @@ export class PlacesPass {
       type: gl.UNSIGNED_BYTE,
       data: new Uint8Array(4),
     });
+    this.roads = new RoadLayer(
+      gl,
+      this.quad,
+      tileTex,
+      this.paints,
+      mapW,
+      mapH,
+      defines,
+    );
     void this.loadAtlas();
   }
 
@@ -224,6 +255,10 @@ export class PlacesPass {
     this.map.update(sites);
   }
 
+  tick(tick: number): void {
+    this.map.tick(tick);
+  }
+
   /** Tracks were laid or taken up in these rows. */
   railsLaid(from = 0, to = this.mapH - 1): void {
     this.map.railsLaid(from, to);
@@ -241,7 +276,8 @@ export class PlacesPass {
   /** Draws nothing until the next prepare(). */
   hide(): void {
     this.groundCount = this.standingCount = 0;
-    this.held = "";
+    this.roads.send([]);
+    this.seen = "";
   }
 
   /** Plans and sends what is in view. Call before the two draws. */
@@ -251,7 +287,10 @@ export class PlacesPass {
       this.hide();
       return;
     }
-    this.map.work(view, BUDGET);
+    const now = performance.now();
+    const share = (now - this.lastFrame) * SHARE;
+    this.lastFrame = now;
+    this.map.work(view, zoom, Math.min(MOST, Math.max(BUDGET, share)));
     // Towers reach up into view from below it.
     const wide = {
       minX: view.minX - 12,
@@ -265,12 +304,18 @@ export class PlacesPass {
     const from = near < 0 ? Infinity : NEAR[near];
     const { ghost } = this;
     const planned = ghost && `${ghost.picture.index},${ghost.x},${ghost.y}`;
-    const held = `${near}|${planned}|${ghost?.state}|${squares.map(([k, s]) => `${k}:${s.version}`).join()}`;
-    if (held === this.held) return;
+    const seen = `${near}|${planned}|${ghost?.state}|${squares.map(([k]) => k).join()}`;
+    const held = squares.map(([, s]) => s.version).join();
+    if (seen === this.seen) {
+      if (held === this.held || this.now() - this.sentAt < RESEND) return;
+    }
+    this.seen = seen;
     this.held = held;
+    this.sentAt = this.now();
     const shown = ({ least }: { least: number }) => least * 0.85 < from;
     const patches = squares.flatMap(([, s]) => s.patches.filter(shown));
     const things = squares.flatMap(([, s]) => s.things.filter(shown));
+    this.roads.send(squares.flatMap(([, s]) => s.spans.filter(shown)));
     patches.sort((a, b) => layerOf.get(a.kind)! - layerOf.get(b.kind)!);
     things.sort((a, b) => a.y - b.y || a.x - b.x);
     // Over all the rest: it is what the player looks at.
@@ -302,7 +347,7 @@ export class PlacesPass {
           Math.round(t.x - fx),
           Math.round(t.y - fy),
           t.picture.index + 256 * t.afloat,
-          t.style + 64 * t.state,
+          dressOf(t),
           t.seed,
           t.least,
           t.born,
@@ -321,6 +366,11 @@ export class PlacesPass {
 
   /** The ground, darkened by the night with the rest of the land. */
   drawGround(camera: Float32Array): void {
+    this.drawPatches(camera);
+    this.roads.drawRoads(camera, this.now(), this.zoom);
+  }
+
+  private drawPatches(camera: Float32Array): void {
     if (this.groundCount === 0) return;
     const { gl, groundUniforms: u } = this;
     gl.useProgram(this.ground);
@@ -332,14 +382,26 @@ export class PlacesPass {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.paints);
     gl.uniform1i(u("uPaints"), 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.terrainTex);
+    gl.uniform1i(u("uTerrain"), 2);
     gl.uniform1f(u("uZoom"), this.zoom);
     gl.bindVertexArray(this.groundVao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.groundCount);
     gl.bindVertexArray(null);
   }
 
-  /** What stands on it, in its own light. */
-  drawStanding(camera: Float32Array, { sun, ambient, night }: Daylight): void {
+  /** What stands on it, in its own light; `game`: seconds of the game. */
+  drawStanding(camera: Float32Array, light: Daylight, game: number): void {
+    this.roads.drawBridges(camera, this.now(), this.zoom, game, light);
+    this.drawThings(camera, light);
+    this.roads.drawCables(camera, this.now(), this.zoom, light);
+  }
+
+  private drawThings(
+    camera: Float32Array,
+    { sun, ambient, night }: Daylight,
+  ): void {
     if (this.standingCount === 0 || !this.atlasReady) return;
     const { gl, standingUniforms: u } = this;
     gl.useProgram(this.standing);
@@ -372,6 +434,7 @@ export class PlacesPass {
 
   dispose(): void {
     const gl = this.gl;
+    this.roads.dispose();
     gl.deleteProgram(this.ground);
     gl.deleteProgram(this.standing);
     gl.deleteVertexArray(this.groundVao);
@@ -390,7 +453,19 @@ function looksOf(p: Patch): number {
     (p.dress << 4) +
     (p.wide << 6) +
     (p.material << 9) +
-    (p.style << 15)
+    (p.style << 15) +
+    (p.wild ? 1 << 21 : 0)
+  );
+}
+
+/** ...and standing.vert.glsl. */
+function dressOf(t: Thing): number {
+  return (
+    t.style +
+    (t.state << 6) +
+    (t.wild ? 256 : 0) +
+    ((t.roam ?? 0) << 9) +
+    (t.rare ? 8192 : 0)
   );
 }
 

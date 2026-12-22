@@ -294,7 +294,8 @@ export class Estate implements Place {
       const step = { x: x - 1.5, y: y - 1.5, w: 3, h: 3 };
       if (!solid(land, step, 0, true)) return;
       for (const c of claims.hits(step)) {
-        if (c.bundle !== this.ground && c.held !== Held.Street) return;
+        if (c.bundle === this.ground || c.held === Held.Wild) continue;
+        if (c.held !== Held.Street) return;
       }
     }
     const road = roadOf(b.site, from, to, way, this.styleId, LEAST.part);

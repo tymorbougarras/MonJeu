@@ -207,6 +207,7 @@ export const STYLES: readonly Style[] = [
       [50.5, -4.5],
     ],
     paint: {
+      bloom: [148, 122, 186],
       roof: [104, 92, 104],
       roof2: [126, 122, 136],
       wall: [206, 146, 108],
@@ -243,6 +244,7 @@ export const STYLES: readonly Style[] = [
       [43.4, 3.5],
     ],
     paint: {
+      bloom: [152, 122, 204],
       roof: [116, 126, 150],
       roof2: [138, 146, 166],
       flat: [150, 158, 176],
@@ -280,6 +282,7 @@ export const STYLES: readonly Style[] = [
       [55.7, 11.5],
     ],
     paint: {
+      bloom: [232, 84, 112],
       roof: [186, 84, 58],
       roof2: [96, 88, 108],
       wall: [238, 212, 164],
@@ -319,6 +322,7 @@ export const STYLES: readonly Style[] = [
       [46.3, 25],
     ],
     paint: {
+      bloom: [244, 202, 64],
       roof: [190, 88, 58],
       roof2: [120, 78, 72],
       wall: [244, 226, 178],
@@ -348,6 +352,7 @@ export const STYLES: readonly Style[] = [
       [46.8, 14],
     ],
     paint: {
+      bloom: [126, 122, 206],
       roof: [122, 88, 74],
       roof2: [98, 104, 128],
       wood: [168, 112, 62],
@@ -383,6 +388,7 @@ export const STYLES: readonly Style[] = [
       [42.8, -7.5],
     ],
     paint: {
+      bloom: [238, 128, 58],
       roof: [214, 124, 76],
       roof2: [196, 104, 66],
       wall: [252, 244, 226],
@@ -421,6 +427,7 @@ export const STYLES: readonly Style[] = [
       [44.5, 16.5],
     ],
     paint: {
+      bloom: [246, 206, 70],
       roof: [206, 102, 60],
       roof2: [178, 112, 86],
       wall: [244, 206, 140],
@@ -455,6 +462,7 @@ export const STYLES: readonly Style[] = [
       [37, 27],
     ],
     paint: {
+      bloom: [226, 96, 152],
       wall: [254, 252, 248],
       wall2: [234, 236, 240],
       flat: [238, 238, 240],
@@ -495,6 +503,7 @@ export const STYLES: readonly Style[] = [
       [41, 20.5],
     ],
     paint: {
+      bloom: [222, 72, 66],
       roof: [202, 100, 70],
       roof2: [128, 142, 164],
       wall: [248, 230, 198],
@@ -532,6 +541,7 @@ export const STYLES: readonly Style[] = [
       [46.5, 38],
     ],
     paint: {
+      bloom: [246, 206, 66],
       roof: [84, 140, 112],
       roof2: [70, 120, 178],
       copper: [70, 150, 116],
@@ -566,6 +576,7 @@ export const STYLES: readonly Style[] = [
       [58, 14],
     ],
     paint: {
+      bloom: [146, 124, 212],
       roof: [86, 82, 98],
       roof2: [72, 70, 88],
       wall: [186, 66, 54],
@@ -610,6 +621,7 @@ export const STYLES: readonly Style[] = [
       [78, 16],
     ],
     paint: {
+      bloom: [214, 140, 190],
       flat: [236, 242, 250],
       roof: [98, 104, 124],
       roof2: [84, 90, 112],
@@ -647,6 +659,7 @@ export const STYLES: readonly Style[] = [
       [66, 172],
     ],
     paint: {
+      bloom: [196, 120, 186],
       roof: [96, 106, 112],
       roof2: [82, 130, 138],
       wall: [166, 118, 76],
@@ -683,6 +696,7 @@ export const STYLES: readonly Style[] = [
       [31, -8.5],
     ],
     paint: {
+      bloom: [236, 140, 80],
       wall: [252, 246, 232],
       wall2: [222, 158, 110],
       flat: [240, 226, 200],
@@ -723,6 +737,7 @@ export const STYLES: readonly Style[] = [
       [27, -11],
     ],
     paint: {
+      bloom: [238, 170, 90],
       wall: [226, 160, 104],
       wall2: [204, 134, 84],
       flat: [226, 180, 120],
@@ -761,6 +776,7 @@ export const STYLES: readonly Style[] = [
       [21, 31],
     ],
     paint: {
+      bloom: [232, 120, 150],
       wall: [240, 212, 164],
       wall2: [230, 188, 128],
       flat: [228, 204, 160],
@@ -800,6 +816,7 @@ export const STYLES: readonly Style[] = [
       [29, 37],
     ],
     paint: {
+      bloom: [214, 84, 92],
       wall: [250, 230, 192],
       wall2: [230, 200, 152],
       flat: [240, 218, 178],
@@ -836,6 +853,7 @@ export const STYLES: readonly Style[] = [
       [19, 51],
     ],
     paint: {
+      bloom: [232, 130, 150],
       wall: [246, 224, 184],
       wall2: [224, 184, 132],
       flat: [240, 218, 176],
@@ -878,6 +896,7 @@ export const STYLES: readonly Style[] = [
       [40.3, 47.5],
     ],
     paint: {
+      bloom: [172, 112, 200],
       wall: [234, 200, 146],
       wall2: [214, 170, 114],
       flat: [226, 196, 146],
@@ -919,6 +938,7 @@ export const STYLES: readonly Style[] = [
       [40, 95],
     ],
     paint: {
+      bloom: [224, 88, 78],
       wall: [240, 224, 190],
       wall2: [214, 150, 90],
       roof: [70, 128, 170],
@@ -958,6 +978,7 @@ export const STYLES: readonly Style[] = [
       [31, 73],
     ],
     paint: {
+      bloom: [250, 164, 52],
       wall: [240, 172, 132],
       wall2: [226, 128, 104],
       flat: [240, 204, 164],
@@ -996,6 +1017,7 @@ export const STYLES: readonly Style[] = [
       [10.5, 76.5],
     ],
     paint: {
+      bloom: [236, 96, 130],
       wall: [250, 214, 120],
       wall2: [96, 180, 170],
       flat: [226, 190, 146],
@@ -1031,6 +1053,7 @@ export const STYLES: readonly Style[] = [
       [35.5, 77],
     ],
     paint: {
+      bloom: [120, 146, 220],
       wall: [250, 246, 238],
       wall2: [168, 62, 54],
       white: [250, 246, 238],
@@ -1068,6 +1091,7 @@ export const STYLES: readonly Style[] = [
       [19, 99],
     ],
     paint: {
+      bloom: [238, 140, 190],
       roof: [222, 112, 50],
       roof2: [66, 138, 96],
       wood: [150, 92, 58],
@@ -1107,6 +1131,7 @@ export const STYLES: readonly Style[] = [
       [-3, 136],
     ],
     paint: {
+      bloom: [226, 110, 176],
       roof: [176, 84, 60],
       roof2: [112, 78, 62],
       wood: [162, 108, 66],
@@ -1150,6 +1175,7 @@ export const STYLES: readonly Style[] = [
       [25, 121],
     ],
     paint: {
+      bloom: [246, 216, 76],
       roof: [96, 104, 122],
       roof2: [116, 122, 140],
       wall: [238, 230, 214],
@@ -1188,6 +1214,7 @@ export const STYLES: readonly Style[] = [
       [35.5, 128],
     ],
     paint: {
+      bloom: [236, 122, 174],
       roof: [74, 86, 108],
       roof2: [66, 128, 116],
       gold: [84, 104, 124],
@@ -1225,6 +1252,7 @@ export const STYLES: readonly Style[] = [
       [39.5, 140.5],
     ],
     paint: {
+      bloom: [248, 184, 206],
       roof: [82, 100, 128],
       roof2: [98, 112, 136],
       wall: [250, 244, 230],
@@ -1265,6 +1293,7 @@ export const STYLES: readonly Style[] = [
       [13, 24],
     ],
     paint: {
+      bloom: [240, 170, 70],
       wall: [222, 152, 98],
       wall2: [200, 126, 78],
       flat: [214, 160, 106],
@@ -1305,6 +1334,7 @@ export const STYLES: readonly Style[] = [
       [4, 45],
     ],
     paint: {
+      bloom: [238, 150, 70],
       wall: [204, 124, 84],
       wall2: [226, 172, 112],
       roof: [218, 178, 96],
@@ -1342,6 +1372,7 @@ export const STYLES: readonly Style[] = [
       [1, 22],
     ],
     paint: {
+      bloom: [236, 110, 90],
       wall: [250, 206, 104],
       wall2: [96, 176, 160],
       roof: [190, 84, 58],
@@ -1376,6 +1407,7 @@ export const STYLES: readonly Style[] = [
       [-29.5, 30.5],
     ],
     paint: {
+      bloom: [234, 122, 136],
       wall: [252, 250, 244],
       wall2: [246, 240, 226],
       brick: [250, 246, 236],
@@ -1413,6 +1445,7 @@ export const STYLES: readonly Style[] = [
       [-34, 139],
     ],
     paint: {
+      bloom: [248, 208, 82],
       roof: [186, 88, 66],
       roof2: [170, 184, 188],
       wall: [250, 234, 200],
@@ -1455,6 +1488,7 @@ export const STYLES: readonly Style[] = [
       [-9, 160],
     ],
     paint: {
+      bloom: [240, 120, 150],
       roof: [196, 152, 88],
       roof2: [156, 112, 70],
       wood: [140, 84, 56],
@@ -1492,6 +1526,7 @@ export const STYLES: readonly Style[] = [
       [30.5, -90],
     ],
     paint: {
+      bloom: [228, 112, 70],
       roof: [124, 100, 96],
       roof2: [108, 122, 146],
       flat: [176, 168, 164],
@@ -1500,7 +1535,7 @@ export const STYLES: readonly Style[] = [
       brick: [168, 78, 60],
       copper: [98, 164, 140],
       door: [80, 56, 50],
-      leaf: [214, 140, 62],
+      leaf: [188, 128, 66],
       leaf2: [104, 146, 72],
     },
     houses: ["stoops", "home3", "ell", "stoops"],
@@ -1534,6 +1569,7 @@ export const STYLES: readonly Style[] = [
       [36, -96],
     ],
     paint: {
+      bloom: [248, 158, 54],
       roof: [198, 116, 80],
       roof2: [152, 142, 144],
       flat: [222, 200, 170],
@@ -1574,6 +1610,7 @@ export const STYLES: readonly Style[] = [
       [56, -95],
     ],
     paint: {
+      bloom: [176, 130, 212],
       roof: [118, 82, 70],
       roof2: [104, 112, 124],
       wood: [162, 108, 66],
@@ -1611,6 +1648,7 @@ export const STYLES: readonly Style[] = [
       [12.5, -86],
     ],
     paint: {
+      bloom: [236, 86, 130],
       wall: [252, 196, 90],
       wall2: [230, 102, 116],
       brick: [82, 162, 176],
@@ -1650,6 +1688,7 @@ export const STYLES: readonly Style[] = [
       [15, -61],
     ],
     paint: {
+      bloom: [244, 96, 96],
       wall: [255, 176, 156],
       wall2: [112, 200, 196],
       copper: [250, 214, 110],
@@ -1686,6 +1725,7 @@ export const STYLES: readonly Style[] = [
       [-22, -68],
     ],
     paint: {
+      bloom: [214, 82, 150],
       wall: [218, 158, 108],
       wall2: [240, 220, 186],
       roof: [184, 88, 60],
@@ -1724,6 +1764,7 @@ export const STYLES: readonly Style[] = [
       [3.5, -69],
     ],
     paint: {
+      bloom: [236, 96, 140],
       roof: [190, 146, 80],
       roof2: [150, 106, 64],
       wood: [150, 96, 62],
@@ -1762,6 +1803,7 @@ export const STYLES: readonly Style[] = [
       [-5, -41],
     ],
     paint: {
+      bloom: [248, 206, 64],
       wall: [250, 176, 88],
       wall2: [96, 178, 190],
       brick: [222, 110, 78],
@@ -1800,6 +1842,7 @@ export const STYLES: readonly Style[] = [
       [-24, -65],
     ],
     paint: {
+      bloom: [160, 134, 214],
       wall: [250, 238, 212],
       wall2: [152, 192, 214],
       brick: [226, 168, 120],

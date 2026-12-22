@@ -11,6 +11,19 @@ export function dice(a: number, b = 0, c = 0): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** 0..1, changing slowly from one whole number to the next. */
+export function smooth(x: number, y: number, die: number): number {
+  const i = Math.floor(x);
+  const j = Math.floor(y);
+  const u = x - i;
+  const v = y - j;
+  const s = u * u * (3 - 2 * u);
+  const t = v * v * (3 - 2 * v);
+  const up = dice(i, j, die) * (1 - s) + dice(i + 1, j, die) * s;
+  const down = dice(i, j + 1, die) * (1 - s) + dice(i + 1, j + 1, die) * s;
+  return up * (1 - t) + down * t;
+}
+
 /** A stream of them. */
 export class Dice {
   private n = 0;
