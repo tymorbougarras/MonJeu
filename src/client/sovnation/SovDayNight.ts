@@ -2,6 +2,7 @@ import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import "../components/OfIcon";
 import type { OfIconName } from "../components/OfIcon";
+import { mapWithoutLights, onMapQualityChoice } from "../MapQuality";
 import {
   DAY_NIGHT_MODES,
   type DayNightMode,
@@ -24,9 +25,20 @@ const ICON: Record<DayNightMode, OfIconName> = {
 @customElement("sov-day-night")
 export class SovDayNight extends LitElement {
   @state() private mode: DayNightMode = loadDayNightMode();
+  private stopListening: (() => void) | null = null;
 
   createRenderRoot() {
     return this;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.stopListening = onMapQualityChoice(() => this.requestUpdate());
+  }
+
+  disconnectedCallback() {
+    this.stopListening?.();
+    super.disconnectedCallback();
   }
 
   private pick(mode: DayNightMode) {
@@ -42,7 +54,11 @@ export class SovDayNight extends LitElement {
             >${translateText("sovnation.day_night")}</span
           >
           <span class="sn-daynight-desc"
-            >${translateText(`sovnation.day_night_${this.mode}_desc`)}</span
+            >${translateText(
+              mapWithoutLights()
+                ? "sovnation.day_night_no_lights"
+                : `sovnation.day_night_${this.mode}_desc`,
+            )}</span
           >
         </div>
         <div class="sn-daynight-keys" role="radiogroup">

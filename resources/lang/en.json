@@ -4454,6 +4454,7 @@
     "day_night_day_desc": "Always day.",
     "day_night_night": "Night",
     "day_night_night_desc": "Always night, city lights on.",
+    "day_night_no_lights": "The map is drawn in Low quality, always in daylight. For day and night, choose Medium or High.",
     "day_night_real": "Real time",
     "day_night_real_desc": "The sun where it really is right now.",
     "flag_colors": "Flag colors",

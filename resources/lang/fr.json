@@ -3832,6 +3832,7 @@
     "day_night_day_desc": "Toujours le jour.",
     "day_night_night": "Nuit",
     "day_night_night_desc": "Toujours la nuit, villes allumées.",
+    "day_night_no_lights": "La carte est dessinée en qualité Basse, toujours en plein jour. Pour le jour et la nuit, choisissez Moyenne ou Haute.",
     "day_night_real": "Temps réel",
     "day_night_real_desc": "Le soleil là où il est vraiment en ce moment.",
     "join_game": "Rejoindre une partie",
