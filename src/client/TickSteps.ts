@@ -1,6 +1,9 @@
 /** What a tick and a frame last until measured, in milliseconds. */
 const TICK_MS = 100;
 const FRAME_MS = 1000 / 60;
+const LEAST_FRAME_MS = 4;
+/** How fast a screen that turns slower is believed, a frame. */
+const SLOWS = 1.01;
 /** What a part takes until measured. */
 const PART_MS = 1;
 
@@ -18,6 +21,7 @@ export class TickSteps {
   private plannedAt = -Infinity;
   private tickMs = TICK_MS;
   private lastFrameAt = -Infinity;
+  /** What a frame lasts when nothing holds it up. */
   private frameMs = FRAME_MS;
   /** What each part takes, as measured. */
   private readonly costs = new Map<string, number>();
@@ -34,7 +38,11 @@ export class TickSteps {
   /** This frame's share of what is left; to call once it is drawn. */
   next(): void {
     const now = performance.now();
-    this.frameMs = follow(this.frameMs, now - this.lastFrameAt);
+    // The screen's own pace, not that of a late frame: to count on few frames
+    // because the last ones were slow would load each with more, and keep
+    // them slow.
+    const frame = Math.max(LEAST_FRAME_MS, now - this.lastFrameAt);
+    this.frameMs = Math.min(this.frameMs * SLOWS, frame);
     this.lastFrameAt = now;
     const frames = (this.plannedAt + this.tickMs - now) / this.frameMs;
     let left = 0;
