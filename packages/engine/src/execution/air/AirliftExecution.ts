@@ -19,8 +19,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
-import { AttackExecution } from "../AttackExecution";
-import { openBridgehead } from "../Bridgehead";
+import { seizeZone } from "../Bridgehead";
 import {
   AIRDROP_HOLD,
   AIRDROP_RADIUS,
@@ -29,13 +28,15 @@ import {
   Flight,
   nearestAirBase,
 } from "./AirRules";
+import { drawSamFire } from "./SamCover";
 
 /**
  * An airlift: a transport plane takes troops from the nearest airport or
  * carrier (within AIRLIFT_RANGE of the drop point) straight to a land tile,
  * over sea, mountains and ice alike. On its own land they take position
  * around the landing point; anywhere else it lands and attacks from the drop point, like a
- * beach landing. Hostile fighters can shoot it down, troops and all.
+ * beach landing. Hostile fighters and missile launchers can shoot it down,
+ * troops and all.
  */
 export class AirliftExecution implements Execution {
   private active = true;
@@ -125,6 +126,7 @@ export class AirliftExecution implements Execution {
     const tile = this.flight.tile(this.mg);
     if (tile !== plane.tile()) plane.move(tile);
     if (arrived) this.land(plane);
+    else drawSamFire(this.mg, plane);
   }
 
   private land(plane: Unit) {
@@ -158,35 +160,14 @@ export class AirliftExecution implements Execution {
     // while the rest attacks from it. Without a counter-attack (or fighters
     // to shoot the plane down), the drop gets a foothold. Walled in on every
     // side, it stands for a while all the same (Bridgehead.ts).
-    owner.conquer(this.dst);
-    const zone: TileRef[] = [this.dst];
-    const r = AIRDROP_RADIUS;
-    const x0 = this.mg.x(this.dst);
-    const y0 = this.mg.y(this.dst);
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (dx * dx + dy * dy > r * r) continue;
-        const x = x0 + dx;
-        const y = y0 + dy;
-        if (!this.mg.isValidCoord(x, y)) continue;
-        const t = this.mg.ref(x, y);
-        if (!this.mg.isLand(t) || this.mg.isImpassable(t)) continue;
-        if (this.mg.owner(t) !== target) continue;
-        owner.conquer(t);
-        zone.push(t);
-      }
-    }
-    if (target.isPlayer()) openBridgehead(this.mg, owner, this.dst);
-    const hold = Math.floor(troops * AIRDROP_HOLD);
-    returnTroopsAt(this.mg, owner, this.dst, hold, true);
-    // The others attack from the edge of the zone (its middle no longer
-    // touches the target's land).
-    const edge =
-      zone.find((t) =>
-        this.mg.neighbors(t).some((n) => this.mg.owner(n) === target),
-      ) ?? this.dst;
-    this.mg.addExecution(
-      new AttackExecution(troops - hold, owner, target.id(), edge, false),
+    seizeZone(
+      this.mg,
+      owner,
+      target,
+      this.dst,
+      troops,
+      AIRDROP_RADIUS,
+      AIRDROP_HOLD,
     );
   }
 

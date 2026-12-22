@@ -76,6 +76,8 @@ export class UnitImpl implements Unit {
   private _lastOwner: PlayerImpl | null = null;
   // Carriers only (guardedHull): damage taken lately, as of _hullTick.
   private _hullTaken = 0;
+  /** A plane a launcher has fired at (bombs keep it in their NukeState). */
+  private _chasedBySam = false;
   private _hullTick = 0;
   private _troops: number;
   // Number of missiles in cooldown, if empty all missiles are ready.
@@ -616,6 +618,22 @@ export class UnitImpl implements Unit {
     return this._conversionEnd;
   }
 
+  /**
+   * SovNation: hit by a missile or a bomb, or silenced by a carrier's planes:
+   * out of service for `ticks`, exactly as a captured structure being
+   * converted. Never shortens a longer stop.
+   */
+  knockOut(ticks: number): void {
+    const now = this.mg.ticks();
+    if (this._conversionEnd >= now + ticks) return;
+    if (!this.isConverting()) this._conversionStart = now;
+    this._conversionEnd = now + ticks;
+    this.mg.noteStructureChange(this);
+    this._owner._myUnitsVersion++;
+    this.mg.bumpUnitsVersion();
+    this.mg.addUpdate(this.toUpdate());
+  }
+
   setUnderConstruction(underConstruction: boolean): void {
     if (this._underConstruction !== underConstruction) {
       this._underConstruction = underConstruction;
@@ -698,11 +716,12 @@ export class UnitImpl implements Unit {
   }
 
   setTargetedBySAM(targeted: boolean): void {
-    this._nukeState!.targetedBySam = targeted;
+    if (this._nukeState !== undefined) this._nukeState.targetedBySam = targeted;
+    else this._chasedBySam = targeted;
   }
 
   targetedBySAM(): boolean {
-    return this._nukeState!.targetedBySam;
+    return this._nukeState?.targetedBySam ?? this._chasedBySam;
   }
 
   setReachedTarget(): void {
@@ -932,6 +951,7 @@ export class UnitImpl implements Unit {
       conversionStart: this._conversionStart,
       conversionEnd: this._conversionEnd,
       hullTaken: this._hullTaken,
+      chasedBySam: this._chasedBySam,
       hullTick: this._hullTick,
       lastOwner: w.playerOrNull(this._lastOwner),
       troops: this._troops,
@@ -988,6 +1008,7 @@ export class UnitImpl implements Unit {
     this._conversionStart = s.conversionStart ?? 0;
     this._conversionEnd = s.conversionEnd ?? 0;
     this._hullTaken = s.hullTaken ?? 0;
+    this._chasedBySam = s.chasedBySam ?? false;
     this._hullTick = s.hullTick ?? 0;
     this._lastOwner = r.playerOrNull(s.lastOwner) as PlayerImpl | null;
     this._troops = s.troops;
@@ -1048,6 +1069,7 @@ export const UnitSnapshot = snapshotType({
     conversionStart: zInt().optional(),
     conversionEnd: zInt().optional(),
     hullTaken: zInt().optional(),
+    chasedBySam: z.boolean().optional(),
     hullTick: zInt().optional(),
     lastOwner: zPlayerRef().nullable(),
     troops: zFinite(),

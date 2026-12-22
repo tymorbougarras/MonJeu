@@ -35,7 +35,9 @@ export function underCarrierCover(
     tile,
     CARRIER_TRADE_COVER,
     [UnitType.AircraftCarrier],
-    (c) => isCarrierInService(c) && (c.owner() === owner || c.owner().isFriendly(owner)),
+    (c) =>
+      isCarrierInService(c) &&
+      (c.owner() === owner || c.owner().isFriendly(owner)),
   );
 }
 

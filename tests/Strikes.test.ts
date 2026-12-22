@@ -1,0 +1,476 @@
+import {
+  GameMapType,
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import {
+  BOMBER_REARM_SECONDS,
+  isCoastal,
+  LANDING_REINFORCE_TICKS,
+  LANDING_SILENCE_TICKS,
+  SALVO_NOTICE_TICKS,
+  SALVO_PRICE,
+  STRIKE_KNOCKOUT_TICKS,
+  STRIKE_SHELTER_TICKS,
+} from "@sovnation/engine-lib/game/StrikeRules";
+import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
+import { AirliftExecution } from "@sovnation/engine/execution/air/AirliftExecution";
+import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
+import { BombRunExecution } from "@sovnation/engine/execution/air/BombRunExecution";
+import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatteryExecution";
+import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
+import { SAMLauncherExecution } from "@sovnation/engine/execution/SAMLauncherExecution";
+import { CoastalStrikeExecution } from "@sovnation/engine/execution/strike/CoastalStrikeExecution";
+import { LandingExecution } from "@sovnation/engine/execution/strike/LandingExecution";
+import { SaturationExecution } from "@sovnation/engine/execution/strike/SaturationExecution";
+import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
+import { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
+import { setup } from "./util/Setup";
+import { expectSnapshotRoundTrip } from "./util/Snapshot";
+import { executeTicks } from "./util/utils";
+
+/**
+ * SovNation: submarines' missiles, bombers, atom bombs that fall together and
+ * landings under a carrier, on the real Earth map (World 4000). `me` holds
+ * Tunisia's coast, `them` Sicily and the toe of Italy, across a strait.
+ */
+const WORLD = "../../../resources/maps/world4000";
+let game: Game;
+let me: Player;
+let them: Player;
+
+/** Land within `r` tiles of (x, y), for `p`. */
+function land(p: Player, x: number, y: number, r: number) {
+  for (let dx = -r; dx <= r; dx++) {
+    for (let dy = -r; dy <= r; dy++) {
+      const t = game.ref(x + dx, y + dy);
+      if (game.isLand(t) && !game.isImpassable(t)) p.conquer(t);
+    }
+  }
+}
+
+function waterNear(x: number, y: number) {
+  for (let r = 0; r < 30; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (const dy of [-r, r]) {
+        const t = game.ref(x + dx, y + dy);
+        if (game.isOcean(t)) return t;
+      }
+    }
+  }
+  throw new Error("no water");
+}
+
+/** The land tile nearest (x, y) that `p` owns and that passes `ok`. */
+function landNear(
+  p: Player,
+  x: number,
+  y: number,
+  ok: (t: number) => boolean = () => true,
+) {
+  for (let r = 0; r < 60; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dy = -r; dy <= r; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const t = game.ref(x + dx, y + dy);
+        if (game.owner(t) === p && ok(t)) return t;
+      }
+    }
+  }
+  throw new Error("no land");
+}
+
+function submarine(x: number, y: number): Unit {
+  const t = waterNear(x, y);
+  const sub = me.buildUnit(UnitType.Submarine, t, { patrolTile: t });
+  sub.setTargetable(false);
+  game.addExecution(new SubmarineExecution(sub));
+  return sub;
+}
+
+function carrier(p: Player, x: number, y: number): Unit {
+  const t = waterNear(x, y);
+  const c = p.buildUnit(UnitType.AircraftCarrier, t, { patrolTile: t });
+  game.addExecution(new AircraftCarrierExecution(c));
+  return c;
+}
+
+function landingOf(p: Player) {
+  return (p as unknown as PlayerImpl).landing;
+}
+
+const SICILY: [number, number] = [2086, 614];
+const TUNIS: [number, number] = [2040, 648];
+
+describe("strikes and landings", () => {
+  beforeEach(async () => {
+    game = await setup(
+      WORLD,
+      { gameMap: GameMapType.World4000, instantBuild: true },
+      [
+        new PlayerInfo("me", PlayerType.Human, null, "me_id"),
+        new PlayerInfo("them", PlayerType.Human, null, "them_id"),
+      ],
+    );
+    me = game.player("me_id");
+    them = game.player("them_id");
+    land(me, ...TUNIS, 20);
+    land(them, SICILY[0], SICILY[1], 16);
+    expect(me.numTilesOwned()).toBeGreaterThan(300);
+    expect(them.numTilesOwned()).toBeGreaterThan(200);
+    me.addTroops(2_000_000);
+    them.addTroops(500_000);
+    me.addGold(50_000_000n);
+    executeTicks(game, 2);
+  });
+
+  describe("submarine salvo", () => {
+    test("stops buildings of the coast, kills soldiers, and is paid for", () => {
+      submarine(2075, 632);
+      const city = them.buildUnit(UnitType.City, landNear(them, ...SICILY), {});
+      const goal = city.tile();
+      expect(isCoastal(game, goal)).toBe(true);
+      executeTicks(game, 2);
+      const troops = them.troops();
+      const gold = me.gold();
+      game.addExecution(new CoastalStrikeExecution(me, goal));
+      executeTicks(game, 2);
+      expect(me.gold()).toBeLessThanOrEqual(gold - BigInt(SALVO_PRICE) + 1000n);
+      // A notice first: nothing in the air yet.
+      expect(me.units(UnitType.CruiseMissile)).toHaveLength(0);
+      executeTicks(game, SALVO_NOTICE_TICKS);
+      expect(me.units(UnitType.CruiseMissile).length).toBe(4);
+      executeTicks(game, 60);
+      expect(me.units(UnitType.CruiseMissile)).toHaveLength(0);
+      expect(city.isActive()).toBe(true);
+      expect(city.isUnderConstruction()).toBe(true);
+      expect(them.troops()).toBeLessThan(troops);
+      executeTicks(game, STRIKE_KNOCKOUT_TICKS);
+      expect(city.isUnderConstruction()).toBe(false);
+    });
+
+    test("no launcher stops it", () => {
+      submarine(2075, 632);
+      const sam = them.buildUnit(
+        UnitType.SAMLauncher,
+        landNear(them, ...SICILY),
+        {},
+      );
+      game.addExecution(new SAMLauncherExecution(them, null, sam));
+      executeTicks(game, 2);
+      game.addExecution(new CoastalStrikeExecution(me, sam.tile()));
+      executeTicks(game, SALVO_NOTICE_TICKS + 40);
+      expect(sam.isUnderConstruction()).toBe(true);
+    });
+
+    test("the last city never falls, other buildings do, then are sheltered", () => {
+      submarine(2075, 632);
+      const city = them.buildUnit(UnitType.City, landNear(them, ...SICILY), {});
+      const port = them.buildUnit(
+        UnitType.Port,
+        landNear(them, 2078, 616, (t) => game.isOceanShore(t)),
+        {},
+      );
+      port.increaseLevel();
+      executeTicks(game, 2);
+      // Four missiles on two buildings: stopped, then damaged.
+      game.addExecution(new CoastalStrikeExecution(me, city.tile()));
+      executeTicks(game, SALVO_NOTICE_TICKS + 60);
+      expect(city.isActive()).toBe(true);
+      expect(city.level()).toBe(1);
+      expect(port.level()).toBe(1);
+      executeTicks(game, STRIKE_KNOCKOUT_TICKS + 100);
+      expect(port.isUnderConstruction()).toBe(false);
+      game.addExecution(new CoastalStrikeExecution(me, city.tile()));
+      executeTicks(game, SALVO_NOTICE_TICKS + 60);
+      // Back in service lately: left alone.
+      expect(port.isUnderConstruction()).toBe(false);
+      expect(port.isActive()).toBe(true);
+      executeTicks(game, STRIKE_SHELTER_TICKS);
+      game.addExecution(new CoastalStrikeExecution(me, city.tile()));
+      executeTicks(game, SALVO_NOTICE_TICKS + 60);
+      expect(port.isActive()).toBe(false);
+    });
+
+    test("a coastal battery nearby keeps buildings standing", () => {
+      submarine(2075, 632);
+      const port = them.buildUnit(
+        UnitType.Port,
+        landNear(them, 2078, 616, (t) => game.isOceanShore(t)),
+        {},
+      );
+      // Out of the salvo's reach, but its zone covers the port.
+      for (let i = 0; i < 6; i++) {
+        them.buildUnit(UnitType.Farm, landNear(them, 2096 + i, 622), {});
+      }
+      them.buildUnit(UnitType.CoastalBattery, landNear(them, 2090, 610), {});
+      executeTicks(game, 2);
+      game.addExecution(new CoastalStrikeExecution(me, port.tile()));
+      executeTicks(game, SALVO_NOTICE_TICKS + 60);
+      expect(port.isActive()).toBe(true);
+    });
+
+    test("sunk before it fires, a submarine sends nothing", () => {
+      const sub = submarine(2075, 632);
+      executeTicks(game, 2);
+      game.addExecution(
+        new CoastalStrikeExecution(me, landNear(them, ...SICILY)),
+      );
+      executeTicks(game, 10);
+      expect(sub.isTargetable()).toBe(true);
+      sub.delete(true, them);
+      executeTicks(game, SALVO_NOTICE_TICKS);
+      expect(me.units(UnitType.CruiseMissile)).toHaveLength(0);
+    });
+
+    test("only coasts within range, and never an ally's", () => {
+      submarine(2300, 700);
+      executeTicks(game, 2);
+      const gold = me.gold();
+      game.addExecution(
+        new CoastalStrikeExecution(me, landNear(them, ...SICILY)),
+      );
+      executeTicks(game, 2);
+      expect(me.gold()).toBeGreaterThanOrEqual(gold);
+    });
+  });
+
+  describe("bombers", () => {
+    let airport: Unit;
+    let city: Unit;
+    beforeEach(() => {
+      airport = me.buildUnit(UnitType.Airport, landNear(me, ...TUNIS), {});
+      them.buildUnit(UnitType.City, landNear(them, 2094, 620), {});
+      city = them.buildUnit(UnitType.City, landNear(them, ...SICILY), {});
+      city.increaseLevel();
+      executeTicks(game, 1);
+    });
+
+    function buyBombers(n: number): Unit[] {
+      for (let i = 0; i < n; i++) {
+        game.addExecution(new BomberExecution(me, airport.tile()));
+      }
+      executeTicks(game, 2);
+      return me.units(UnitType.Bomber);
+    }
+
+    test("wait in their hangar, two to an airport level", () => {
+      const bombers = buyBombers(3);
+      expect(bombers).toHaveLength(2);
+      expect(me.canBuild(UnitType.Bomber, airport.tile())).toBe(false);
+      for (const b of bombers) {
+        expect(b.tile()).toBe(airport.tile());
+        expect(b.isTargetable()).toBe(false);
+      }
+      airport.increaseLevel();
+      expect(me.canBuild(UnitType.Bomber, airport.tile())).toBe(airport.tile());
+    });
+
+    test("another continent takes a carrier near the target", () => {
+      const [bomber] = buyBombers(1);
+      game.addExecution(new BombRunExecution(me, city.tile()));
+      executeTicks(game, 5);
+      expect(bomber.targetTile()).toBeUndefined();
+      expect(bomber.isTargetable()).toBe(false);
+    });
+
+    test("bomb a building, come home and rearm", () => {
+      carrier(me, 2075, 632);
+      const [bomber] = buyBombers(1);
+      const troops = them.troops();
+      game.addExecution(new BombRunExecution(me, city.tile()));
+      executeTicks(game, 5);
+      expect(bomber.isTargetable()).toBe(true);
+      expect(bomber.isInCooldown()).toBe(true);
+      executeTicks(game, 60);
+      expect(city.level()).toBe(1);
+      expect(city.isUnderConstruction()).toBe(true);
+      expect(them.troops()).toBeLessThan(troops);
+      executeTicks(game, 60);
+      expect(bomber.tile()).toBe(airport.tile());
+      expect(bomber.isTargetable()).toBe(false);
+      expect(bomber.isInCooldown()).toBe(true);
+      executeTicks(game, BOMBER_REARM_SECONDS * 10);
+      expect(bomber.isInCooldown()).toBe(false);
+    });
+
+    test("a launcher shoots one down, the other gets through", () => {
+      carrier(me, 2075, 632);
+      buyBombers(2);
+      const sam = them.buildUnit(
+        UnitType.SAMLauncher,
+        landNear(them, 2080, 618),
+        {},
+      );
+      game.addExecution(new SAMLauncherExecution(them, null, sam));
+      executeTicks(game, 2);
+      game.addExecution(new BombRunExecution(me, city.tile()));
+      executeTicks(game, 80);
+      expect(me.units(UnitType.Bomber)).toHaveLength(1);
+    });
+
+    test("launchers shoot at troop planes that come for their country", () => {
+      carrier(me, 2075, 632);
+      const sam = them.buildUnit(
+        UnitType.SAMLauncher,
+        landNear(them, 2080, 618),
+        {},
+      );
+      game.addExecution(new SAMLauncherExecution(them, null, sam));
+      executeTicks(game, 2);
+      game.addExecution(new AirliftExecution(me, city.tile(), 100_000));
+      executeTicks(game, 60);
+      expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+      expect(game.owner(city.tile())).toBe(them);
+    });
+
+    test("sail with their carrier and go down with it", () => {
+      const c = carrier(me, 2075, 632);
+      game.addExecution(new BomberExecution(me, c.tile()));
+      executeTicks(game, 2);
+      const [bomber] = me.units(UnitType.Bomber);
+      expect(bomber.targetUnit()).toBe(c);
+      c.updateWarshipState({ patrolTile: waterNear(2060, 640) });
+      executeTicks(game, 60);
+      expect(bomber.tile()).toBe(c.tile());
+      airport.delete(false);
+      c.delete(true, them);
+      executeTicks(game, 2);
+      expect(bomber.isActive()).toBe(false);
+    });
+
+    test("find another base when theirs is gone", () => {
+      const [bomber] = buyBombers(1);
+      const other = me.buildUnit(
+        UnitType.Airport,
+        landNear(me, TUNIS[0], TUNIS[1] + 12),
+        {},
+      );
+      airport.delete(false);
+      executeTicks(game, 60);
+      expect(bomber.isActive()).toBe(true);
+      expect(bomber.targetUnit()).toBe(other);
+      expect(bomber.tile()).toBe(other.tile());
+    });
+  });
+
+  test("saturation: bombs from several silos fall in the same second", async () => {
+    for (const [x, y] of [
+      [2035, 640],
+      [2045, 660],
+      [2030, 660],
+    ]) {
+      const silo = me.buildUnit(UnitType.MissileSilo, landNear(me, x, y), {});
+      game.addExecution(new MissileSiloExecution(silo));
+    }
+    const goal = landNear(them, ...SICILY);
+    game.addExecution(new SaturationExecution(me, goal, 3));
+    await expectSnapshotRoundTrip(game, WORLD, 2);
+    const down: number[] = [];
+    let inAir = 0;
+    for (let i = 0; i < 400 && down.length < 3; i++) {
+      executeTicks(game, 1);
+      const now = me.units(UnitType.AtomBomb).length;
+      for (let k = now; k < inAir; k++) down.push(game.ticks());
+      inAir = now;
+    }
+    expect(down).toHaveLength(3);
+    expect(Math.max(...down) - Math.min(...down)).toBeLessThanOrEqual(10);
+  });
+
+  describe("landing", () => {
+    test("needs a carrier in service", () => {
+      game.addExecution(
+        new LandingExecution(me, landNear(them, ...SICILY), 400_000),
+      );
+      executeTicks(game, 10);
+      expect(me.units(UnitType.TransportShip)).toHaveLength(0);
+    });
+
+    test("goes step by step: carrier, boats side by side, silence, beachhead, planes", () => {
+      const c = carrier(me, 2010, 600);
+      const battery = them.buildUnit(
+        UnitType.CoastalBattery,
+        landNear(them, 2080, 618),
+        {},
+      );
+      game.addExecution(new CoastalBatteryExecution(battery));
+      executeTicks(game, 2);
+      const before = them.numTilesOwned();
+      const goal = landNear(them, 2078, 616, (t) => game.isOceanShore(t));
+      game.addExecution(new LandingExecution(me, goal, 900_000));
+      let boats = 0;
+      let silenced = 0;
+      let planes = 0;
+      let landed = 0;
+      for (let i = 0; i < 2000; i++) {
+        executeTicks(game, 1);
+        boats = Math.max(boats, me.units(UnitType.TransportShip).length);
+        if (battery.isActive() && battery.isConverting()) silenced++;
+        if (landed === 0 && them.numTilesOwned() < before - 50) {
+          landed = game.ticks();
+          // The carrier came along.
+          expect(game.euclideanDistSquared(c.tile(), goal)).toBeLessThan(
+            140 * 140,
+          );
+        }
+        if (me.units(UnitType.TransportPlane).length > 0) planes++;
+        if (
+          landed > 0 &&
+          game.ticks() > landed + LANDING_REINFORCE_TICKS + 60
+        ) {
+          break;
+        }
+      }
+      expect(boats).toBeGreaterThanOrEqual(2);
+      expect(silenced).toBeGreaterThan(0);
+      expect(silenced).toBeLessThanOrEqual(LANDING_SILENCE_TICKS + 5);
+      expect(landed).toBeGreaterThan(0);
+      expect(planes).toBeGreaterThan(0);
+    });
+
+    test("stops when the carrier is sunk", () => {
+      const c = carrier(me, 2010, 600);
+      executeTicks(game, 2);
+      const goal = landNear(them, 2078, 616, (t) => game.isOceanShore(t));
+      game.addExecution(new LandingExecution(me, goal, 900_000));
+      executeTicks(game, 20);
+      expect(landingOf(me)).not.toBeNull();
+      c.delete(true, them);
+      executeTicks(game, 700);
+      expect(me.units(UnitType.TransportShip)).toHaveLength(0);
+      expect(landingOf(me)).toBeNull();
+      expect(game.owner(goal)).toBe(them);
+    });
+  });
+
+  test("a saved game resumes them all where they were", async () => {
+    const c = carrier(me, 2010, 600);
+    submarine(2075, 632);
+    const airport = me.buildUnit(UnitType.Airport, landNear(me, ...TUNIS), {});
+    them.buildUnit(UnitType.City, landNear(them, 2094, 620), {});
+    const city = them.buildUnit(UnitType.City, landNear(them, ...SICILY), {});
+    executeTicks(game, 2);
+    game.addExecution(new BomberExecution(me, airport.tile()));
+    game.addExecution(new BomberExecution(me, c.tile()));
+    const goal = landNear(them, 2078, 616, (t) => game.isOceanShore(t));
+    // Ordered, not started yet.
+    game.addExecution(new CoastalStrikeExecution(me, city.tile()));
+    game.addExecution(new BombRunExecution(me, city.tile()));
+    game.addExecution(
+      new LandingExecution(me, goal, 300_000, { salvo: true, bombers: true }),
+    );
+    await expectSnapshotRoundTrip(game, WORLD, 5);
+    // The carrier on its way, missiles and a bomber in the air.
+    c.updateWarshipState({ patrolTile: c.tile() });
+    game.addExecution(new BombRunExecution(me, city.tile()));
+    let guard = 0;
+    while (me.units(UnitType.CruiseMissile).length === 0 && guard++ < 400) {
+      executeTicks(game, 1);
+    }
+    expect(me.units(UnitType.CruiseMissile).length).toBeGreaterThan(0);
+    await expectSnapshotRoundTrip(game, WORLD, 10);
+  }, 60_000);
+});

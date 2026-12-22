@@ -12,6 +12,7 @@ import {
   CARRIER_AIR_ZONE,
   CARRIER_FIGHTERS,
 } from "@sovnation/engine-lib/game/Balance";
+import { hangarSize } from "@sovnation/engine-lib/game/StrikeRules";
 import { Game, Player, Unit } from "../../game/Game";
 
 /**
@@ -55,6 +56,7 @@ export const AIR_UNITS = [
   UnitType.CargoPlane,
   UnitType.TransportPlane,
   UnitType.FighterJet,
+  UnitType.Bomber,
 ] as const;
 
 /** Whether `a`'s fighters shoot at `b`'s planes. */
@@ -73,6 +75,39 @@ export function nearestAirBase(
     owner.units(UnitType.Airport, UnitType.AircraftCarrier),
     tile,
   );
+}
+
+/** Whether `bomber`'s base still stands and is still its owner's. */
+export function isHome(bomber: Unit): boolean {
+  const base = bomber.targetUnit();
+  return (
+    base !== undefined && base.isActive() && base.owner() === bomber.owner()
+  );
+}
+
+/** The owner's airport or carrier nearest `tile` with room for a bomber. */
+export function freeHangar(
+  mg: Game,
+  owner: Player,
+  tile: TileRef,
+): Unit | null {
+  const taken = new Map<Unit, number>();
+  for (const bomber of owner.units(UnitType.Bomber)) {
+    const base = bomber.targetUnit();
+    if (base !== undefined) taken.set(base, (taken.get(base) ?? 0) + 1);
+  }
+  let best: Unit | null = null;
+  let bestD = Infinity;
+  for (const base of owner.units(UnitType.Airport, UnitType.AircraftCarrier)) {
+    if (!base.isActive() || base.isUnderConstruction()) continue;
+    if ((taken.get(base) ?? 0) >= hangarSize(base)) continue;
+    const d = mg.euclideanDistSquared(base.tile(), tile);
+    if (d < bestD || (d === bestD && best !== null && base.id() < best.id())) {
+      best = base;
+      bestD = d;
+    }
+  }
+  return best;
 }
 
 /**

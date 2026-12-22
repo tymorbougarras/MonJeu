@@ -1,0 +1,186 @@
+import { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { Structures, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  BOMB_RADIUS,
+  BOMB_TROOP_CAP,
+  BOMB_TROOP_SHARE,
+  isCoastal,
+  MISSILE_TROOP_CAP,
+  MISSILE_TROOP_SHARE,
+  STRIKE_KNOCKOUT_TICKS,
+  STRIKE_MAX_SHARE,
+  STRIKE_SHELTER_TICKS,
+} from "@sovnation/engine-lib/game/StrikeRules";
+import { armyField, takeTroopsNear } from "../../game/ArmyField";
+import type { Game, Player, Unit } from "../../game/Game";
+import { isWalledCoast } from "../CoastalBatteryExecution";
+
+/**
+ * SovNation: what a submarine's missile and a bomber's bomb do on the ground,
+ * and which buildings they go for (rules: engine-lib/game/StrikeRules.ts).
+ */
+
+/** What a strike did, for its report. */
+export interface StrikeToll {
+  /** Buildings put out of service. */
+  stopped: number;
+  /** Buildings that lost a level, or fell. */
+  broken: number;
+  troops: number;
+}
+
+export function noToll(): StrikeToll {
+  return { stopped: 0, broken: 0, troops: 0 };
+}
+
+/** The country `attacker` may strike at `tile`, or null. */
+export function strikeTarget(
+  mg: Game,
+  attacker: Player,
+  tile: TileRef,
+): Player | null {
+  if (!mg.isValidRef(tile) || !mg.isLand(tile)) return null;
+  const owner = mg.owner(tile);
+  if (!owner.isPlayer() || owner === attacker) return null;
+  return attacker.canAttackPlayer(owner as Player) ? (owner as Player) : null;
+}
+
+/** Hit lately and back in service: left alone for a while. */
+export function isSheltered(mg: Game, building: Unit): boolean {
+  const end = building.conversionEnd();
+  const now = mg.ticks();
+  return end > 0 && end <= now && now - end < STRIKE_SHELTER_TICKS;
+}
+
+/**
+ * The buildings of `victim` a strike on `tile` goes for, nearest first, at
+ * most STRIKE_MAX_SHARE of what the country has (two for a small one).
+ */
+export function strikeTargets(
+  mg: Game,
+  victim: Player,
+  tile: TileRef,
+  spread: number,
+  coastOnly: boolean,
+): Unit[] {
+  const buildings = victim.units(Structures.types).filter((u) => u.isActive());
+  const most = Math.max(2, Math.floor(buildings.length * STRIKE_MAX_SHARE));
+  const near = buildings
+    .map((unit) => ({ unit, d: mg.euclideanDistSquared(unit.tile(), tile) }))
+    .filter(({ unit, d }) => d <= spread * spread && !isSheltered(mg, unit))
+    .sort((a, b) => a.d - b.d || a.unit.id() - b.unit.id());
+  const out: Unit[] = [];
+  for (const { unit } of near) {
+    if (out.length >= most) break;
+    if (coastOnly && !isCoastal(mg, unit.tile())) continue;
+    out.push(unit);
+  }
+  return out;
+}
+
+/**
+ * Stops `building`; if it is stopped already, it loses a level instead,
+ * unless a coastal battery shields it or it is its country's last city.
+ */
+function hitBuilding(
+  mg: Game,
+  by: Player,
+  building: Unit,
+  hard: boolean,
+  toll: StrikeToll,
+): void {
+  if (isSheltered(mg, building)) return;
+  const owner = building.owner();
+  const wasStopped = building.isUnderConstruction();
+  const stopped = !building.isConverting();
+  building.knockOut(STRIKE_KNOCKOUT_TICKS);
+  if (stopped) toll.stopped++;
+  if (!wasStopped && !hard) return;
+  if (isLastCity(owner, building)) return;
+  if (isWalledCoast(mg, owner, building.tile())) return;
+  toll.broken++;
+  building.decreaseLevel(by);
+}
+
+function isLastCity(owner: Player, building: Unit): boolean {
+  return (
+    building.type() === UnitType.City &&
+    building.level() <= 1 &&
+    owner.units(UnitType.City).length <= 1
+  );
+}
+
+/** Kills part of the troops standing around `tile`; returns how many. */
+function killTroops(
+  mg: Game,
+  victim: Player,
+  tile: TileRef,
+  share: number,
+  cap: number,
+): number {
+  const field = armyField(mg);
+  const here =
+    field !== null
+      ? field.restNear(victim, tile, 1)
+      : (victim.troops() / Math.max(1, victim.numTilesOwned())) * 400;
+  return takeTroopsNear(
+    mg,
+    victim,
+    tile,
+    Math.min(here * share, victim.troops() * cap),
+    1,
+  );
+}
+
+/** A cruise missile falls on `tile`, aimed at `building` if it had one. */
+export function missileImpact(
+  mg: Game,
+  by: Player,
+  tile: TileRef,
+  building: Unit | null,
+  toll: StrikeToll,
+): void {
+  const victim = strikeTarget(mg, by, tile);
+  if (victim === null) return;
+  toll.troops += killTroops(
+    mg,
+    victim,
+    tile,
+    MISSILE_TROOP_SHARE,
+    MISSILE_TROOP_CAP,
+  );
+  if (building !== null && building.isActive() && building.owner() === victim) {
+    hitBuilding(mg, by, building, false, toll);
+  }
+}
+
+/** A bomber drops its load on `tile`: a level gone, its neighbours stopped. */
+export function bombImpact(
+  mg: Game,
+  by: Player,
+  tile: TileRef,
+  building: Unit | null,
+  toll: StrikeToll,
+): void {
+  const victim = strikeTarget(mg, by, tile);
+  if (victim === null) return;
+  toll.troops += killTroops(mg, victim, tile, BOMB_TROOP_SHARE, BOMB_TROOP_CAP);
+  if (building !== null && building.isActive() && building.owner() === victim) {
+    hitBuilding(mg, by, building, true, toll);
+  }
+  for (const near of victim.units(Structures.types)) {
+    if (near === building || !near.isActive() || near.isConverting()) continue;
+    if (
+      mg.euclideanDistSquared(near.tile(), tile) <= BOMB_RADIUS * BOMB_RADIUS &&
+      !isSheltered(mg, near)
+    ) {
+      near.knockOut(STRIKE_KNOCKOUT_TICKS);
+      toll.stopped++;
+    }
+  }
+}
+
+/** Being struck sours relations, as an attack does. */
+export function resentStrike(victim: Player, attacker: Player): void {
+  victim.updateRelation(attacker, -60);
+}

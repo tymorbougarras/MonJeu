@@ -9,6 +9,7 @@ import {
   GameMode,
   GameType,
   Gold,
+  LandingStatus,
   MAX_UPGRADE_AMOUNT,
   PlayerBuildable,
   PlayerBuildableUnitType,
@@ -69,6 +70,7 @@ import {
   within,
 } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
+import { freeHangar } from "../execution/air/AirRules";
 import type { Bridgehead } from "../execution/Bridgehead";
 import {
   newPlayerInfo,
@@ -238,6 +240,8 @@ export class PlayerImpl implements Player {
   largestClusterBoundingBox: { min: Cell; max: Cell } | null;
   bridgeheads: Bridgehead[] = [];
   private continentsMemo: { version: number; bits: number } | null = null;
+  /** Set by its LandingExecution, which restores it from a snapshot. */
+  landing: LandingStatus | null = null;
 
   /**
    * Build a PlayerUpdate for the worker→main wire.
@@ -438,6 +442,7 @@ export class PlayerImpl implements Player {
       // Only a person's client reads it, to explain and draw the rule.
       continents:
         this.type() === PlayerType.Human ? this.continents() : undefined,
+      landing: this.type() === PlayerType.Human ? this.landing : undefined,
     };
   }
 
@@ -446,6 +451,10 @@ export class PlayerImpl implements Player {
   }
 
   /** Every piece of its land has a border, so its borders say it all. */
+  setLanding(landing: LandingStatus | null): void {
+    this.landing = landing;
+  }
+
   continents(): number {
     if (!this.mg.config().continents()) return ALL_CONTINENTS;
     if (this.continentsMemo?.version !== this._tileChangeVersion) {
@@ -1698,7 +1707,10 @@ export class PlayerImpl implements Player {
       case UnitType.CargoPlane:
       case UnitType.FighterJet:
       case UnitType.TransportPlane:
+      case UnitType.CruiseMissile:
         return targetTile;
+      case UnitType.Bomber:
+        return freeHangar(this.mg, this, targetTile)?.tile() ?? false;
       case UnitType.Shell:
       case UnitType.SAMMissile:
         return targetTile;
@@ -1784,12 +1796,6 @@ export class PlayerImpl implements Player {
       (silo) =>
         silo.isActive() && !silo.isInCooldown() && !silo.isUnderConstruction(),
     );
-    // Submarines carry atom bombs only.
-    if (nukeType === UnitType.AtomBomb) {
-      for (const sub of this.units(UnitType.Submarine)) {
-        if (sub.isActive() && !sub.isInCooldown()) readySilos.push(sub);
-      }
-    }
     readySilos.sort(
       (a, b) =>
         mg.manhattanDist(a.tile(), tile) - mg.manhattanDist(b.tile(), tile),
@@ -2265,6 +2271,7 @@ export class PlayerImpl implements Player {
       : null;
     this._playable = s.playable;
     this.bridgeheads = s.bridgeheads.map((b) => ({ ...b }));
+    this.landing = null;
     this.lastSentUpdate = undefined;
     const box = s.largestClusterBoundingBox;
     this.largestClusterBoundingBox = box

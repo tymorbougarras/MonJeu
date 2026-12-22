@@ -1,6 +1,12 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { MessageType, Tick } from "@sovnation/engine-api/game/GameTypes";
+import {
+  MessageType,
+  TerraNullius,
+  Tick,
+} from "@sovnation/engine-api/game/GameTypes";
+import { returnTroopsAt } from "../game/ArmyField";
 import type { Game, Player } from "../game/Game";
+import { AttackExecution } from "./AttackExecution";
 import { isHeld } from "./Leftovers";
 
 /**
@@ -49,6 +55,50 @@ export function openBridgehead(game: Game, owner: Player, tile: TileRef): void {
     owner.id(),
     undefined,
     { seconds: BRIDGEHEAD_TICKS / 10 },
+  );
+}
+
+/**
+ * Troops of `owner` land at `dst`, on `target`'s land: they seize the ground
+ * within `radius` at once, `hold` (a share) of them digs in there, so the
+ * foothold stands while the others attack from its edge.
+ */
+export function seizeZone(
+  game: Game,
+  owner: Player,
+  target: Player | TerraNullius,
+  dst: TileRef,
+  troops: number,
+  radius: number,
+  hold: number,
+): void {
+  owner.conquer(dst);
+  const zone: TileRef[] = [dst];
+  const x0 = game.x(dst);
+  const y0 = game.y(dst);
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (dx * dx + dy * dy > radius * radius) continue;
+      const x = x0 + dx;
+      const y = y0 + dy;
+      if (!game.isValidCoord(x, y)) continue;
+      const t = game.ref(x, y);
+      if (!game.isLand(t) || game.isImpassable(t)) continue;
+      if (game.owner(t) !== target) continue;
+      owner.conquer(t);
+      zone.push(t);
+    }
+  }
+  if (target.isPlayer()) openBridgehead(game, owner, dst);
+  const staying = Math.floor(troops * hold);
+  returnTroopsAt(game, owner, dst, staying, true);
+  // The others attack from the edge of the zone (its middle no longer
+  // touches the target's land).
+  const edge =
+    zone.find((t) => game.neighbors(t).some((n) => game.owner(n) === target)) ??
+    dst;
+  game.addExecution(
+    new AttackExecution(troops - staying, owner, target.id(), edge, false),
   );
 }
 

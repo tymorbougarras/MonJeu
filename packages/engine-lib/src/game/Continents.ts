@@ -232,7 +232,6 @@ export function continentsUnder(
   return bits;
 }
 
-
 /** Whether a carrier of `player` covers `tile` with its air zone. */
 export function isCarrierNear(
   map: Pick<GameMap, "euclideanDistSquared">,

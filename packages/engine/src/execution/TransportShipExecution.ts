@@ -6,9 +6,11 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import { COASTAL_WALL_LANDING_LOSS } from "@sovnation/engine-lib/game/CoastalBattery";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import { LANDING_RADIUS } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   zFinite,
   zInt,
@@ -19,7 +21,10 @@ import {
 import { z } from "zod";
 import { armyField, returnTroopsAt } from "../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../game/Game";
-import { targetTransportTile } from "../game/TransportShipUtils";
+import {
+  bestShoreDeploymentSource,
+  targetTransportTile,
+} from "../game/TransportShipUtils";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
 import { SpatialQuery } from "../pathfinding/spatial/SpatialQuery";
 import { PathStatus } from "../pathfinding/types";
@@ -35,9 +40,15 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { AttackExecution } from "./AttackExecution";
+import { seizeZone } from "./Bridgehead";
 import { isWalledCoast } from "./CoastalBatteryExecution";
 
 const malusForRetreat = 25;
+
+/** Longest a landing's boat waits offshore for its carrier (ticks, 1 min). */
+const LANDING_WAIT_TICKS = 600;
+/** Share of a landing's troops that digs in on the beach. */
+const LANDING_HOLD = 0.35;
 
 /** Cells around the coast whose troops board a player's boat at once. */
 const BOARD_RADIUS = 2;
@@ -64,6 +75,8 @@ export class TransportShipExecution implements Execution {
 
   /** SovNation: nobody left to fight on arrival, so everyone sails home. */
   private turnedBack = false;
+  /** Ticks a landing's boat has waited offshore for its carrier. */
+  private waited = 0;
 
   constructor(
     private attacker: Player,
@@ -73,6 +86,12 @@ export class TransportShipExecution implements Execution {
     private fromField = false,
     /** Where they stand (a tile of that coast), for a transfer's start. */
     private from: TileRef | null = null,
+    /**
+     * One of a landing's boats (LandingExecution): it takes the troops
+     * nearest the coast, waits offshore for its carrier rather than turn
+     * back, and seizes a stretch of the beach instead of one tile.
+     */
+    private landing = false,
   ) {
     this.originalOwner = this.attacker;
   }
@@ -181,6 +200,9 @@ export class TransportShipExecution implements Execution {
           60,
         ) ?? false;
       if (src === this.dst) src = false;
+    } else if (this.landing) {
+      // Its carrier may still be on its way there (see waitsForCarrier).
+      src = bestShoreDeploymentSource(mg, this.attacker, this.dst) ?? false;
     } else {
       src = this.attacker.canBuild(UnitType.TransportShip, this.dst);
     }
@@ -214,6 +236,7 @@ export class TransportShipExecution implements Execution {
     if (
       field !== null &&
       !this.fromField &&
+      !this.landing &&
       this.attacker.type() === PlayerType.Human &&
       field.restNear(this.attacker, src, BOARD_RADIUS) < this.troops * 0.9
     ) {
@@ -397,6 +420,7 @@ export class TransportShipExecution implements Execution {
           return;
         }
         if (this.landingIsOff(this.dst)) {
+          if (this.waitsForCarrier(this.dst)) return;
           this.turnBack(this.dst);
           return;
         }
@@ -410,8 +434,25 @@ export class TransportShipExecution implements Execution {
             Math.floor(this.boat.troops() * (1 - COASTAL_WALL_LANDING_LOSS)),
           );
         }
-        this.attacker.conquer(this.dst);
-        if (this.target.isPlayer() && this.attacker.isFriendly(this.target)) {
+        if (this.landing) {
+          seizeZone(
+            this.mg,
+            this.attacker,
+            this.target,
+            this.dst,
+            this.boat.troops(),
+            LANDING_RADIUS,
+            LANDING_HOLD,
+          );
+        } else {
+          this.attacker.conquer(this.dst);
+        }
+        if (this.landing) {
+          // Ashore already.
+        } else if (
+          this.target.isPlayer() &&
+          this.attacker.isFriendly(this.target)
+        ) {
           returnTroopsAt(this.mg, this.attacker, this.dst, this.boat.troops());
         } else {
           this.mg.addExecution(
@@ -493,6 +534,16 @@ export class TransportShipExecution implements Execution {
     return holder !== this.target || !this.attacker.canAttackPlayer(holder);
   }
 
+  /** A landing's boats give their carrier a while to come. */
+  private waitsForCarrier(dst: TileRef): boolean {
+    if (!this.landing || this.mayLand(dst)) return false;
+    this.waited += this.ticksPerMove;
+    return (
+      this.waited <= LANDING_WAIT_TICKS &&
+      this.attacker.units(UnitType.AircraftCarrier).some(isCarrierInService)
+    );
+  }
+
   private mayLand(dst: TileRef): boolean {
     return canLandOn(this.mg, this.attacker, dst);
   }
@@ -556,6 +607,7 @@ export class TransportShipExecution implements Execution {
       ...(this.fromField ? { fromField: true } : {}),
       ...(this.from !== null ? { from: this.from } : {}),
       ...(this.turnedBack ? { turnedBack: true } : {}),
+      ...(this.landing ? { landing: true, waited: this.waited } : {}),
     });
   }
 
@@ -589,6 +641,8 @@ export class TransportShipExecution implements Execution {
     this.fromField = s.fromField ?? false;
     this.from = s.from ?? null;
     this.turnedBack = s.turnedBack ?? false;
+    this.landing = s.landing ?? false;
+    this.waited = s.waited ?? 0;
   }
 }
 
@@ -614,6 +668,8 @@ const TransportShipExecutionStateSchema = z.object({
   fromField: z.boolean().optional(),
   from: zTile().optional(),
   turnedBack: z.boolean().optional(),
+  landing: z.boolean().optional(),
+  waited: zInt().optional(),
 });
 type TransportShipExecutionState = z.infer<
   typeof TransportShipExecutionStateSchema

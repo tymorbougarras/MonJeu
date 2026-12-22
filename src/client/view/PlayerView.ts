@@ -4,6 +4,7 @@ import {
   Cell,
   EmojiMessage,
   Gold,
+  LandingStatus,
   NameViewData,
   PlayerActions,
   PlayerBorderTiles,
@@ -624,6 +625,11 @@ export class PlayerView implements PlayerLike {
   /** Known for people only: the engine sends no nation's. */
   continents(): number {
     return this.state.continents ?? ALL_CONTINENTS;
+  }
+
+  /** SovNation: this person's landing under way, if any. */
+  landing(): LandingStatus | null {
+    return this.state.landing ?? null;
   }
   outgoingEmojis(): EmojiMessage[] {
     return this.state.outgoingEmojis;

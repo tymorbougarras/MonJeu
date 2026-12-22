@@ -335,7 +335,10 @@ export class AircraftCarrierExecution implements Execution {
       let near = false;
       if (working && owner.canAttackPlayer(p, true)) {
         for (const tile of p.borderTiles()) {
-          if (this.mg.euclideanDistSquared(tile, carrier.tile()) <= reach * reach) {
+          if (
+            this.mg.euclideanDistSquared(tile, carrier.tile()) <=
+            reach * reach
+          ) {
             near = true;
             break;
           }

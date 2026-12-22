@@ -4,6 +4,7 @@ import {
   EmojiMessage,
   GameUpdates,
   Gold,
+  LandingStatus,
   MessageType,
   NameViewData,
   NukeState,
@@ -300,6 +301,8 @@ export interface PlayerUpdate {
   playable?: boolean;
   /** SovNation: the continents a person has land on (engine-lib Continents). */
   continents?: number;
+  /** SovNation: a person's landing under way, null when there is none. */
+  landing?: LandingStatus | null;
 }
 
 export interface AllianceView {

@@ -3,7 +3,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { CoastalStrikeExecution } from "@sovnation/engine/execution/strike/CoastalStrikeExecution";
 import {
   SUBMARINE_RELOAD_TICKS,
   SUBMARINE_REVEAL_TICKS,
@@ -16,7 +16,7 @@ import { executeTicks } from "./util/utils";
 
 /**
  * The SovNation nuclear submarine on half_land_half_ocean (16×16, land on
- * x < 8): a mobile, stealthy silo with one atom bomb.
+ * x < 8): a stealthy hunter that fires missiles at coasts.
  */
 let game: Game;
 let me: Player;
@@ -73,22 +73,17 @@ describe("nuclear submarine", () => {
     expect(sub.isTargetable()).toBe(true);
   });
 
-  test("fires one atom bomb without a silo, is revealed, then reloads", () => {
+  test("fires missiles at a coast, is revealed, then reloads; no atom bomb", () => {
     const sub = launchSub();
     executeTicks(game, 10);
-    expect(me.units(UnitType.MissileSilo)).toHaveLength(0);
-    game.addExecution(
-      new NukeExecution(UnitType.AtomBomb, me, game.ref(3, 12), null),
-    );
+    expect(me.canBuild(UnitType.AtomBomb, game.ref(3, 12))).toBe(false);
+    game.addExecution(new CoastalStrikeExecution(me, game.ref(6, 12)));
     executeTicks(game, 3);
-    expect(me.units(UnitType.AtomBomb)).toHaveLength(1);
     expect(sub.isInCooldown()).toBe(true);
     expect(sub.isTargetable()).toBe(true);
-    // Only atom bombs: no hydrogen bomb from a submarine.
-    expect(me.canBuild(UnitType.HydrogenBomb, game.ref(3, 12))).toBe(false);
     executeTicks(game, SUBMARINE_REVEAL_TICKS + 10);
     expect(sub.isTargetable()).toBe(false);
-    executeTicks(game, SUBMARINE_RELOAD_TICKS);
+    executeTicks(game, SUBMARINE_RELOAD_TICKS - SUBMARINE_REVEAL_TICKS);
     expect(sub.isInCooldown()).toBe(false);
   });
 

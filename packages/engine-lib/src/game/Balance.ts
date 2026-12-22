@@ -156,8 +156,8 @@ export const HYDROGEN_DEATHS = 1.5;
 
 /** Seconds a missile silo needs between two launches per level (OpenFront: 9). */
 export const SILO_RELOAD_SECONDS = 30;
-/** Seconds a nuclear submarine needs to reload its bomb (was 120). */
-export const SUBMARINE_RELOAD_SECONDS = 180;
+/** Seconds a submarine needs between two salvos (its atom bomb took 180). */
+export const SUBMARINE_RELOAD_SECONDS = 60;
 
 // ---- Navy and air ----------------------------------------------------------
 //
@@ -174,6 +174,10 @@ export const CARRIER_PRICE_BASE = 4_000_000;
 export const CARRIER_PRICE_STEP = 2_000_000;
 export const CARRIER_PRICE_MAX = 10_000_000;
 export const SUBMARINE_PRICE = 3_000_000;
+/** The n-th bomber costs BASE + n x STEP, up to MAX. */
+export const BOMBER_PRICE_BASE = 1_000_000;
+export const BOMBER_PRICE_STEP = 500_000;
+export const BOMBER_PRICE_MAX = 3_000_000;
 /** A carrier's hull (a warship has 1000). */
 export const CARRIER_MAX_HEALTH = 8000;
 /** Nothing sinks a whole carrier faster than this. */
@@ -258,6 +262,7 @@ export const ENDGAME_UNITS: ReadonlySet<UnitType> = new Set([
   UnitType.Submarine,
   UnitType.Airport,
   UnitType.AircraftCarrier,
+  UnitType.Bomber,
 ]);
 
 /** Minute of play the endgame opens for everyone. */

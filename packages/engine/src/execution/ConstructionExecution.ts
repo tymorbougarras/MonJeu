@@ -22,6 +22,7 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { AircraftCarrierExecution } from "./air/AircraftCarrierExecution";
 import { AirportExecution } from "./air/AirportExecution";
+import { BomberExecution } from "./air/BomberExecution";
 import { CityExecution } from "./CityExecution";
 import { CoastalBatteryExecution } from "./CoastalBatteryExecution";
 import { DefensePostExecution } from "./DefensePostExecution";
@@ -274,6 +275,11 @@ export class ConstructionExecution implements Execution {
               patrolTile: this.slot(i, UnitType.Submarine),
             }),
           );
+        }
+        break;
+      case UnitType.Bomber:
+        for (let i = 0; i < (this.amount ?? 1); i++) {
+          this.mg.addExecution(new BomberExecution(player, this.tile));
         }
         break;
       case UnitType.AircraftCarrier:

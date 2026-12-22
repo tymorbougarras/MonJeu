@@ -2,6 +2,8 @@
 import { AircraftCarrierSnapshot } from "../execution/air/AircraftCarrierExecution";
 import { AirliftSnapshot } from "../execution/air/AirliftExecution";
 import { AirportSnapshot } from "../execution/air/AirportExecution";
+import { BomberSnapshot } from "../execution/air/BomberExecution";
+import { BombRunSnapshot } from "../execution/air/BombRunExecution";
 import { CargoPlaneSnapshot } from "../execution/air/CargoPlaneExecution";
 import { FighterJetSnapshot } from "../execution/air/FighterJetExecution";
 import { AllianceExtensionExecutionSnapshot } from "../execution/alliance/AllianceExtensionExecution";
@@ -47,6 +49,9 @@ import { SAMMissileExecutionSnapshot } from "../execution/SAMMissileExecution";
 import { ShellExecutionSnapshot } from "../execution/ShellExecution";
 import { SpawnExecutionSnapshot } from "../execution/SpawnExecution";
 import { SpawnTimerExecutionSnapshot } from "../execution/SpawnTimerExecution";
+import { CoastalStrikeSnapshot } from "../execution/strike/CoastalStrikeExecution";
+import { LandingSnapshot } from "../execution/strike/LandingExecution";
+import { SaturationSnapshot } from "../execution/strike/SaturationExecution";
 import { SubmarineSnapshot } from "../execution/SubmarineExecution";
 import { TargetPlayerExecutionSnapshot } from "../execution/TargetPlayerExecution";
 import { TradeShipExecutionSnapshot } from "../execution/TradeShipExecution";
@@ -78,6 +83,11 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   ResourceSiteSnapshot,
   AirliftSnapshot,
   AirportSnapshot,
+  BomberSnapshot,
+  BombRunSnapshot,
+  CoastalStrikeSnapshot,
+  LandingSnapshot,
+  SaturationSnapshot,
   ArmyExecutionSnapshot,
   ArmyFieldSnapshot,
   BorderGarrisonSnapshot,

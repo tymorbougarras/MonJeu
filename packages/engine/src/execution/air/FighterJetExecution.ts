@@ -50,7 +50,7 @@ const SHIP_TARGETS = [
 /**
  * A fighter of a carrier's air wing (airports have none). It patrols over
  * its carrier and:
- * - shoots down hostile transport planes and fighters that come into its
+ * - shoots down hostile transports, bombers and fighters that come into its
  *   carrier's air zone (a dogfight is a coin toss), and captures the cargo
  *   planes trading with someone else, as warships capture trade ships;
  * - bombs enemy ships up to CARRIER_AIR_ZONE from the carrier, farther than
@@ -160,6 +160,8 @@ export class FighterJetExecution implements Execution {
   private validPlane(unit: Unit): boolean {
     const owner = this.jet!.owner();
     if (!isHostile(owner, unit.owner())) return false;
+    // In its hangar, nothing reaches a bomber.
+    if (unit.type() === UnitType.Bomber && !unit.isTargetable()) return false;
     // Like warships with trade ships: a cargo plane flying to our airport,
     // or an ally's, is trade, not a target.
     if (unit.type() === UnitType.CargoPlane) {
@@ -361,9 +363,14 @@ export class FighterJetExecution implements Execution {
   }
 
   private shotDown(unit: Unit, by: Player) {
-    if (unit.type() === UnitType.TransportPlane) {
+    if (
+      unit.type() === UnitType.TransportPlane ||
+      unit.type() === UnitType.Bomber
+    ) {
       this.mg.displayMessage(
-        "events_display.transport_plane_shot_down",
+        unit.type() === UnitType.Bomber
+          ? "events_display.bomber_shot_down"
+          : "events_display.transport_plane_shot_down",
         MessageType.UNIT_DESTROYED,
         unit.owner().id(),
         undefined,
@@ -430,6 +437,7 @@ function isPlane(unit: Unit): boolean {
 function planeRank(type: UnitType): number {
   switch (type) {
     case UnitType.TransportPlane:
+    case UnitType.Bomber:
       return 0;
     case UnitType.FighterJet:
       return 1;

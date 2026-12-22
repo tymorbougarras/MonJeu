@@ -30,6 +30,10 @@ export type Intent =
   | ArmyIntent
   | GarrisonIntent
   | AirliftIntent
+  | CoastalStrikeIntent
+  | BombRunIntent
+  | SaturationIntent
+  | LandingIntent
   | CheatIntent
   | CancelBoatIntent
   | AllianceRequestIntent
@@ -63,6 +67,10 @@ export type BoatAttackIntent = z.infer<typeof BoatAttackIntentSchema>;
 export type ArmyIntent = z.infer<typeof ArmyIntentSchema>;
 export type GarrisonIntent = z.infer<typeof GarrisonIntentSchema>;
 export type AirliftIntent = z.infer<typeof AirliftIntentSchema>;
+export type CoastalStrikeIntent = z.infer<typeof CoastalStrikeIntentSchema>;
+export type BombRunIntent = z.infer<typeof BombRunIntentSchema>;
+export type SaturationIntent = z.infer<typeof SaturationIntentSchema>;
+export type LandingIntent = z.infer<typeof LandingIntentSchema>;
 export type CheatIntent = z.infer<typeof CheatIntentSchema>;
 export type EmbargoAllIntent = z.infer<typeof EmbargoAllIntentSchema>;
 export type CancelBoatIntent = z.infer<typeof CancelBoatIntentSchema>;
@@ -510,6 +518,35 @@ export const AirliftIntentSchema = z.object({
   tile: zb.uint(),
 });
 
+// SovNation: every loaded submarine in range fires on an enemy coast.
+export const CoastalStrikeIntentSchema = z.object({
+  type: z.literal("coastal_strike"),
+  tile: zb.uint(),
+});
+
+// SovNation: every ready bomber in range bombs an enemy spot.
+export const BombRunIntentSchema = z.object({
+  type: z.literal("bomb_run"),
+  tile: zb.uint(),
+});
+
+// SovNation: atom bombs from several silos, timed to fall together.
+export const SaturationIntentSchema = z.object({
+  type: z.literal("saturation"),
+  tile: zb.uint(),
+  amount: zb.uint(),
+});
+
+// SovNation: an aircraft carrier and landing boats sent together at an enemy
+// coast, with the submarines' salvo and the bombers just before they land.
+export const LandingIntentSchema = z.object({
+  type: z.literal("landing"),
+  tile: zb.uint(),
+  troops: zb.float({ min: 0 }),
+  salvo: z.boolean().optional(),
+  bombers: z.boolean().optional(),
+});
+
 // SovNation solo cheat code (typed in game): only a solo game's human may
 // use it; CheatExecution ignores it anywhere else.
 export const CheatIntentSchema = z.object({
@@ -812,6 +849,10 @@ export const IntentSchema = z.compile(
     AirliftIntentSchema,
     GarrisonIntentSchema,
     CheatIntentSchema,
+    CoastalStrikeIntentSchema,
+    BombRunIntentSchema,
+    SaturationIntentSchema,
+    LandingIntentSchema,
   ]),
 );
 
