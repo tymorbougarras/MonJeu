@@ -388,9 +388,13 @@ describe("A peace with a neighbour", () => {
     const { prize, nation, attacked, peace } = await between(PlayerType.Human);
     expect(attacked()[0]).toBe("prize");
     peace(nation, prize);
+    const later = game.ticks() + 1_200;
     expect(attacked()).toEqual([]);
-    // Once the person is the better war, they are a target like any other.
+    // Once the person is the better war, they are a target like any other,
+    // but not in the first two minutes of that peace.
     take(nation, prize, prize.numTilesOwned() - 1_000);
+    expect(attacked()).toEqual([]);
+    vi.spyOn(game, "ticks").mockReturnValue(later);
     expect(attacked()).toEqual(["second"]);
   });
 
@@ -436,6 +440,33 @@ describe("A person who just made peace", () => {
     mine.delete();
     // It lasts two minutes, not the whole peace.
     vi.spyOn(game, "ticks").mockReturnValue(signed + 1_199);
+    expect(behavior.shouldAttack(human)).toBe(false);
+    vi.spyOn(game, "ticks").mockReturnValue(signed + 1_200);
+    expect(behavior.shouldAttack(human)).toBe(true);
+  });
+});
+
+describe("A nation that just made peace with another", () => {
+  it("starts no war on a person with the army it freed, but answers one", async () => {
+    const [other, nation, human] = await stripes(Difficulty.Impossible, [
+      ["other", PlayerType.Nation, 60],
+      ["nation", PlayerType.Nation, 80],
+      ["human", PlayerType.Human, 60],
+    ]);
+    vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(9 * 60);
+    const behavior = behaviorOf(nation);
+    expect(behavior.shouldAttack(human)).toBe(true);
+    const signed = game.ticks();
+    game.wars().sign(nation, other, signed, signed + PEACE_TICKS);
+    expect(behavior.shouldAttack(human)).toBe(false);
+    const theirs = human.createAttack(nation, 1_000, null, new Set());
+    expect(behavior.shouldAttack(human)).toBe(true);
+    theirs.delete();
+    // A war it was already fighting goes on.
+    const atWar = vi.spyOn(behavior["stance"], "atWarWith");
+    atWar.mockReturnValue(true);
+    expect(behavior.shouldAttack(human)).toBe(true);
+    atWar.mockReturnValue(false);
     expect(behavior.shouldAttack(human)).toBe(false);
     vi.spyOn(game, "ticks").mockReturnValue(signed + 1_200);
     expect(behavior.shouldAttack(human)).toBe(true);
