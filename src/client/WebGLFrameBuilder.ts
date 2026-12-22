@@ -464,10 +464,16 @@ export class WebGLFrameBuilder {
 
   /** What was drawn of SeaIce's changes. */
   private iceVersion = 0;
+  private coldVersion = 0;
 
-  /** SovNation: the holes and channels in the ice of the seas. */
+  /** SovNation: the ice of the cold waves, the holes and channels in all of
+   *  it. */
   private syncBrokenIce(gameView: GameView): void {
     const { seaIce } = gameView;
+    if (seaIce.closedVersion() !== this.coldVersion) {
+      this.coldVersion = seaIce.closedVersion();
+      this.view.setColdIce(seaIce.coldCells());
+    }
     const version = seaIce.version();
     if (version === this.iceVersion) return;
     const broken =

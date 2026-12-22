@@ -26,8 +26,12 @@ import {
 } from "@sovnation/engine-lib/game/BridgeRules";
 import { EMP_AIM_RADIUS } from "@sovnation/engine-lib/game/EmpRules";
 import { GUERRILLA_RADIUS } from "@sovnation/engine-lib/game/InfluenceRules";
+import { riversOf } from "@sovnation/engine-lib/game/Rivers";
 import { BOMB_SPREAD } from "@sovnation/engine-lib/game/StrikeRules";
 import {
+  ClosedBy,
+  findsGround,
+  scaledRadius,
   WORLD_EVENTS,
   type WorldEventKind,
 } from "@sovnation/engine-lib/game/WorldEvents";
@@ -564,33 +568,26 @@ export class CheatTools {
         return this.influenceReading(tool, tile);
       case "event": {
         const info = WORLD_EVENTS[tool.event];
-        const land = this.desk.game.isLand(tile);
-        const bad =
-          (info.surface === "land" && !land) ||
-          (info.surface === "sea" && land);
-        const scale = this.desk.game.width() / 4000;
+        const { game } = this.desk;
+        const on = game.worldEvents.all().some((e) => e.kind === tool.event);
+        const bad = on || !findsGround(game, tool.event, tile);
+        const radius = scaledRadius(game, info.radius);
         return {
           title: eventName(tool.event),
           detail: bad
             ? translateText(
-                land
-                  ? "cheat_panel.refusal.needs_water"
-                  : "cheat_panel.refusal.needs_land",
+                on
+                  ? "cheat_panel.refusal.running"
+                  : game.isLand(tile)
+                    ? "cheat_panel.refusal.needs_water"
+                    : "cheat_panel.refusal.needs_land",
               )
-            : "",
+            : this.waterNote(tool.event, tile, radius),
           bad,
           zones:
             info.radius === 0
               ? []
-              : [
-                  this.zone(
-                    tile,
-                    info.radius * scale,
-                    bad ? BAD : GOOD,
-                    0.14,
-                    0.9,
-                  ),
-                ],
+              : [this.zone(tile, radius, bad ? BAD : GOOD, 0.14, 0.9)],
         };
       }
       case "show":
@@ -622,6 +619,34 @@ export class CheatTools {
         };
       }
     }
+  }
+
+  /** What an event would find of the water it needs there, "" when it does. */
+  private waterNote(
+    event: WorldEventKind,
+    tile: TileRef,
+    radius: number,
+  ): string {
+    const { game } = this.desk;
+    const { water, closes } = WORLD_EVENTS[event];
+    if (water !== undefined && !game.config().seasons()) {
+      return translateText("cheat_panel.tool.no_seasons");
+    }
+    const flood = closes === ClosedBy.Flood;
+    if (water !== "dry" && !flood) return "";
+    const rivers = riversOf(game);
+    const [cx, cy] = [game.x(tile) >> 1, game.y(tile) >> 1];
+    const r = radius >> 1;
+    for (let y = Math.max(0, cy - r); y <= cy + r && y < rivers.height; y++) {
+      const wide = Math.floor(Math.sqrt(r * r - (y - cy) * (y - cy)));
+      for (let x = cx - wide; x <= cx + wide; x++) {
+        const cell = y * rivers.width + mod(x, rivers.width);
+        if (flood ? rivers.rank(cell) > 0 : rivers.isRiver(cell)) return "";
+      }
+    }
+    return translateText(
+      `cheat_panel.tool.no_river_${flood ? "flood" : "dry"}`,
+    );
   }
 
   /** Whom a click there is about, as the engine finds it (CheatInfluence). */
@@ -889,6 +914,10 @@ function bridgeFor(
  *  down on the map first. All the rest works from up there too. */
 function needsTheGround(tool: CheatTool): boolean {
   return tool.kind === "edit" || (tool.kind === "show" && isSky(tool.show));
+}
+
+function mod(x: number, n: number): number {
+  return ((x % n) + n) % n;
 }
 
 /** The map itself, not something laid over it (InputHandler's canvas). */
