@@ -132,6 +132,8 @@ _same("barkpale", "6e665c", "9a9284", "c6beac", "efe9d8")
 _same("barkgrey", "46403c", "68605a", "8c8478", "b4ab9c")
 _same("wood", "6e4c2e", "9a7146", "c49a66", "e8cc9a")
 _same("char", "17141a", "241f26", "372f36", "54484c")
+# Black wood with ash on it: it has to show on black ground too.
+_same("burnt", "1a171c", "38333a", "746a6c", "b0a29a")
 _same("ember", "6b2137", "c1392b", "f6772c", "ffc14d", "ffe9a8")
 _same("ash", "5a525a", "7c7078", "a39498", "d8c6bc")
 _same("rock", "4c4a50", "6e6b70", "95918f", "c4beb4")
