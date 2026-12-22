@@ -8,7 +8,6 @@ const W = 160;
 const H = 120;
 /** A street of a hundred houses, from the least lucky to the luckiest. */
 const LUCK = Array.from({ length: 100 }, (_, i) => (i + 0.5) / 100);
-const LONG_AGO = -Infinity;
 /** The sea from there on. */
 const SHORE = 100;
 const LAND = { isLand: (x: number) => x < SHORE } as unknown as Land;
@@ -41,9 +40,8 @@ class War {
     }
     return this;
   }
-  street(since = LONG_AGO, rise = 6): Harm[] {
-    const { x, y } = this.at;
-    return LUCK.map((luck) => this.ravages.of(x, y, luck, since, rise));
+  street(rise = 6, at = this.at): Harm[] {
+    return LUCK.map((luck) => this.ravages.of(at.x, at.y, luck, rise));
   }
   count(harm: Harm): number {
     return this.street().filter((h) => h === harm).length;
@@ -107,8 +105,8 @@ describe("what war does to houses", () => {
     const war = new War().falls().falls().falls();
     const luck = 0.01;
     const { x, y } = war.at;
-    expect(war.ravages.of(x, y, luck, LONG_AGO)).toBe(Harm.Ruin);
-    expect(war.ravages.of(x + CELL, y, luck, LONG_AGO)).toBe(Harm.None);
+    expect(war.ravages.of(x, y, luck)).toBe(Harm.Ruin);
+    expect(war.ravages.of(x + CELL, y, luck)).toBe(Harm.None);
     expect(war.ravages.quiet(0, 0, x - CELL, H)).toBe(true);
     expect(war.ravages.quiet(x - CELL, y - CELL, x, y)).toBe(false);
   });
@@ -137,7 +135,7 @@ describe("what war does to houses", () => {
     const { ravages } = new War();
     ravages.struck(80, 60, 30);
     const broken = (x: number) =>
-      LUCK.filter((l) => ravages.of(x, 60, l, LONG_AGO) !== Harm.None).length;
+      LUCK.filter((l) => ravages.of(x, 60, l) !== Harm.None).length;
     expect(broken(80)).toBeGreaterThan(broken(98));
     expect(broken(98)).toBeGreaterThan(0);
     expect(broken(125)).toBe(0);
@@ -151,13 +149,13 @@ describe("what war does to houses", () => {
     ravages.struck(0, 0, 50);
     ravages.struck(W - 1, H - 1, 50);
     expect(ravages.quiet(-50, -50, W + 50, H + 50)).toBe(false);
-    expect(ravages.of(W - 1, H - 1, 0, LONG_AGO)).not.toBe(Harm.None);
+    expect(ravages.of(W - 1, H - 1, 0)).not.toBe(Harm.None);
   });
 
   it("breaks a tower less than a cottage", () => {
     const war = new War().falls().falls().falls();
     const ruins = (rise: number) =>
-      war.street(LONG_AGO, rise).filter((h) => h === Harm.Ruin).length;
+      war.street(rise).filter((h) => h === Harm.Ruin).length;
     expect(ruins(30)).toBeLessThan(ruins(6));
     expect(ruins(30)).toBeGreaterThan(0);
   });
@@ -247,12 +245,34 @@ describe("what peace does to houses", () => {
 
   it("puts up new houses on burnt land behind scaffolding", () => {
     const war = new War().falls(1, 0).waits(60);
-    const now = war.tick / 10;
-    expect(war.street(now).every((h) => h === Harm.Site)).toBe(true);
+    war.ravages.builds(44, 60, war.tick / 10);
+    expect(war.street().every((h) => h === Harm.Site)).toBe(true);
     war.waits(90);
-    expect(war.street(now).every((h) => h === Harm.None)).toBe(true);
-    // The old ones still wait.
-    expect(war.count(Harm.Ruin)).toBeGreaterThan(15);
+    expect(war.street().every((h) => h === Harm.None)).toBe(true);
+    // The old ones, next door, still wait; as it does when it is gone again.
+    const old = war.street(6, { x: 45, y: 60 });
+    expect(old.filter((h) => h === Harm.Ruin).length).toBeGreaterThan(15);
+    war.ravages.falls(44, 60);
+    expect(war.street()).toEqual(old);
+  });
+
+  it("only breaks what is new by what came since", () => {
+    const war = new War().falls().falls().falls().waits(60);
+    war.ravages.builds(44, 60, war.tick / 10);
+    const other = new War().waits(60);
+    for (const one of [war, other]) one.waits(80).falls().waits(5);
+    expect(war.street()).toEqual(other.street());
+    // It mends in its turn, and what comes then adds to what was left.
+    for (const one of [war, other]) one.waits(PEACE + 100);
+    const mended = war.count(Harm.Hurt);
+    war.ravages.taken(44, 60, 1, 2, LAND);
+    expect(war.count(Harm.Hurt) - mended).toBeLessThan(12);
+    expect(war.count(Harm.Ruin)).toBe(0);
+    // One that is older than the last war is not new.
+    war.ravages.builds(45, 60, 0);
+    expect(war.street(6, { x: 45, y: 60 })).toEqual(
+      war.street(6, { x: 46, y: 60 }),
+    );
   });
 });
 
@@ -275,12 +295,28 @@ describe("a save", () => {
       const [a, b] = [war.street(), later.street()];
       // Rounded to a byte: one house of the street may be a moment late.
       expect(a.filter((h, i) => h !== b[i]).length).toBeLessThan(3);
-      expect(later.ravages.of(120, 20, 0.1, LONG_AGO)).toBe(
-        war.ravages.of(120, 20, 0.1, LONG_AGO),
-      );
+      expect(later.ravages.of(120, 20, 0.1)).toBe(war.ravages.of(120, 20, 0.1));
       war.waits(seconds);
       later.waits(seconds);
     }
+  });
+
+  it("knows the houses built since, and what a bomb emptied", () => {
+    const war = new War().falls(1, 0).waits(60);
+    war.ravages.builds(44, 60, war.tick / 10);
+    war.waits(80).falls().waits(5);
+    const later = new War();
+    later.tick = war.tick;
+    later.ravages.read(war.ravages.write()!);
+    expect(later.street()).toEqual(war.street());
+    for (const luck of [0, 0.5, 1]) {
+      expect(later.ravages.bereft(44, 60, luck)).toBe(true);
+      expect(later.ravages.bereft(44, 60 + CELL, luck)).toBe(false);
+    }
+    expect(later.ravages.isNew(44, 60)).toBe(true);
+    expect(later.ravages.isNew(45, 60)).toBe(false);
+    war.waits(PEACE + MENDS);
+    expect(war.ravages.bereft(44, 60, 0.5)).toBe(false);
   });
 
   it("of another map, or of nothing, changes nothing", () => {
@@ -299,5 +335,9 @@ describe("a save", () => {
     const war = new War().falls();
     war.ravages.tick(1, []);
     expect(war.ravages.quiet(0, 0, W, H)).toBe(true);
+    // A replay may go back tick after tick, too.
+    const back = new War().falls().waits(10);
+    for (let n = 0; n < 200; n++) back.ravages.tick(--back.tick, []);
+    expect(back.ravages.quiet(0, 0, W, H)).toBe(true);
   });
 });
