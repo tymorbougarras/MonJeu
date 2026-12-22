@@ -164,6 +164,7 @@ const NAMES_ARMY_KEYS: ReadonlySet<string> = new Set([
 const MARCHING_KEYS: ReadonlySet<string> = new Set([
   "events_display.attack_troops_marching",
   "events_display.attack_reinforcements_coming",
+  "events_display.boat_troops_marching",
 ]);
 /** A land attack smaller than this share of my troops raises no alert. */
 const ALERT_MIN_SHARE = 0.01;

@@ -195,6 +195,24 @@ describe("what the front page says", () => {
     );
   });
 
+  it("shows a MIRV over everything, with the country it fell on", () => {
+    const mirv = bomb(34_000, { kind: "mirv", by: 2, on: [3], warheads: 60 });
+    const page = pageOf(chronicle(60, [mirv, battle(9000)]), { winner: 3 });
+    expect(page.star?.moment).toMatchObject({ kind: "mirv" });
+    expect(page.caption.title).toBe("MIRV sur les États-Unis");
+    expect(page.caption.line).toBe("57e minute. Lancé par la France.");
+    // Two of them: one is shown, the other is told.
+    const two = chronicle(60, [
+      bomb(20_000, { kind: "mirv", by: 3, on: [2], warheads: 1 }),
+      { ...mirv, on: [1, 3] },
+    ]);
+    const told = pageOf(two);
+    expect(told.star?.moment).toMatchObject({ t: 34_000 });
+    expect(told.stories.map((s) => s.text)).toEqual([
+      "Les États-Unis lancent un MIRV sur la France à la 34e minute : 1 ogive touche le sol.",
+    ]);
+  });
+
   it("counts all that happened, not only what was kept", () => {
     const c = war();
     c.dead = [[2, 24_000_000, 3]];

@@ -417,7 +417,7 @@ function* bombs(w: Writer, shown: Moment | null): Generator<PageStory> {
         m.kind === "mirv"
           ? translateText("front_page.mirv_text", {
               ...who,
-              n: 1 + (m.more?.length ?? 0) / 2,
+              n: m.warheads ?? 1,
             })
           : translateText("front_page.bomb_text", who),
         isFirst && after > 0

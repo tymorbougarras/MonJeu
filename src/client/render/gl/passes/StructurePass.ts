@@ -13,6 +13,7 @@
  *   FrameSnapshot.units → filter structures → instance VBO → GPU
  */
 
+import { buildingsOf } from "../../frame/UnitStates";
 import type { GhostPreviewData, RendererConfig, UnitState } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import type { RenderSettings } from "../RenderSettings";
@@ -290,7 +291,7 @@ export class StructurePass {
     this.outages.clear();
     // The least important first, so that nothing hides a city.
     const starts = new Uint32Array(ATLAS_COLS + 1);
-    for (const unit of units.values()) {
+    for (const unit of buildingsOf(units)) {
       const col = this.typeToAtlasCol.get(unit.unitType);
       if (unit.isActive && col !== undefined) starts[WEIGHTS[col] + 1]++;
     }
@@ -298,7 +299,7 @@ export class StructurePass {
     const count = starts[ATLAS_COLS];
     this.instanceBuf.ensureCapacity(count);
 
-    for (const unit of units.values()) {
+    for (const unit of buildingsOf(units)) {
       if (!unit.isActive) continue;
       const atlasIdx = this.typeToAtlasCol.get(unit.unitType);
       if (atlasIdx === undefined) continue;

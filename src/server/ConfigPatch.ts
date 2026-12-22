@@ -31,6 +31,7 @@ const COPIED_KEYS = [
   "doomsdayClock",
   "overtime",
   "worldEvents",
+  "seasons",
   "anonymizeNames",
   "nameReveals",
   "nameRevealPublicIds",

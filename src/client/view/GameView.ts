@@ -58,6 +58,7 @@ import { RailroadCache } from "../render/frame/RailroadCache";
 import type { SpiralParams } from "../render/frame/SpiralTrails";
 import { SpiralTrails } from "../render/frame/SpiralTrails";
 import { TrailManager } from "../render/frame/TrailManager";
+import { UnitStates } from "../render/frame/UnitStates";
 import type { DeadUnitFx, FrameData, NameEntry } from "../render/types";
 import { STRUCTURE_TYPES, TRAIL_TYPES } from "../render/types";
 import { isNation, localNationName } from "../sovnation/NationNames";
@@ -100,7 +101,7 @@ export class GameView implements GameLike {
     number,
     import("../render/types").PlayerState
   >();
-  private _unitStates = new Map<number, import("../render/types").UnitState>();
+  private _unitStates = new UnitStates();
   /** Players whose last tile went this tick (frame.events.eliminations). */
   private readonly justFell: PlayerView[] = [];
   /** smallID → team, for the renderer's relation matrix (team games). */
@@ -118,6 +119,7 @@ export class GameView implements GameLike {
   private readonly _unitsByOwner = new Map<number, Set<UnitView>>();
   /** The same as lists, made when asked for and dropped at a change. */
   private readonly _ownedLists = new Map<number, UnitView[]>();
+  private readonly _ownedKinds = new Map<number, Map<UnitType, UnitView[]>>();
   /** What moved or changed in the last tick: most units never do. */
   private readonly _touched: UnitView[] = [];
   /** Every unit by type: whoever looks for one kind finds a handful among
@@ -1081,18 +1083,38 @@ export class GameView implements GameLike {
     return list;
   }
 
+  /** The same, of one type only. */
+  unitsOwnedOfType(ownerSmallID: number, type: UnitType): readonly UnitView[] {
+    let kinds = this._ownedKinds.get(ownerSmallID);
+    if (kinds === undefined) {
+      kinds = new Map();
+      for (const unit of this.unitsOwnedBy(ownerSmallID)) {
+        const alike = kinds.get(unit.type());
+        if (alike === undefined) kinds.set(unit.type(), [unit]);
+        else alike.push(unit);
+      }
+      this._ownedKinds.set(ownerSmallID, kinds);
+    }
+    return kinds.get(type) ?? [];
+  }
+
   private own(unit: UnitView): void {
     if (!unit.isActive()) return;
     const owner = unit.state.ownerID;
     const theirs = this._unitsByOwner.get(owner);
     if (theirs === undefined) this._unitsByOwner.set(owner, new Set([unit]));
     else theirs.add(unit);
+    this.dropLists(owner);
+  }
+
+  private dropLists(owner: number): void {
     this._ownedLists.delete(owner);
+    this._ownedKinds.delete(owner);
   }
 
   private disown(unit: UnitView, owner: number): void {
     if (this._unitsByOwner.get(owner)?.delete(unit)) {
-      this._ownedLists.delete(owner);
+      this.dropLists(owner);
     }
   }
   unit(id: number): UnitView | undefined {

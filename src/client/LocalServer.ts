@@ -46,6 +46,9 @@ const SPEED_ORDER: ReplaySpeedMultiplier[] = [
   ReplaySpeedMultiplier.fastest,
 ];
 
+/** Between two looks at whether a turn that is late has been worked out. */
+const LOOK_MS = 5;
+
 // build a small backlog so MAX can catch up.
 const MAX_REPLAY_BACKLOG_TURNS = 60;
 
@@ -77,7 +80,8 @@ export class LocalServer {
   private turnsExecuted = 0;
   private turnStartTime = 0;
 
-  private turnCheckInterval: NodeJS.Timeout;
+  private turnTimer: NodeJS.Timeout | undefined;
+  private ended = false;
   private stopHeartbeat: (() => void) | null = null;
   private clientConnect: () => void;
   private clientMessage: (message: ServerMessage) => void;
@@ -98,29 +102,11 @@ export class LocalServer {
 
   start() {
     console.log("local server starting");
-    this.turnCheckInterval = setInterval(() => {
-      const turnIntervalMs =
-        ClientEnv.turnIntervalMs() * this.replaySpeedMultiplier;
-      const backlog = Math.max(0, this.turns.length - this.turnsExecuted);
-      const allowReplayBacklog =
-        this.replaySpeedMultiplier === ReplaySpeedMultiplier.fastest &&
-        this.lobbyConfig.gameRecord !== undefined;
-      const maxBacklog = allowReplayBacklog ? MAX_REPLAY_BACKLOG_TURNS : 0;
-
-      const canQueueNextTurn =
-        backlog === 0 || (maxBacklog > 0 && backlog < maxBacklog);
-      if (
-        canQueueNextTurn &&
-        Date.now() > this.turnStartTime + turnIntervalMs
-      ) {
-        this.turnStartTime = Date.now();
-        // "Ending" the turn hands it to the client, which starts processing it.
-        this.endTurn();
-      }
-    }, 5);
+    this.waitForTurn();
 
     this.eventBus.on(ReplaySpeedChangeEvent, (event) => {
       this.replaySpeedMultiplier = event.replaySpeedMultiplier;
+      this.waitForTurn();
     });
 
     if (!this.isReplay) {
@@ -330,9 +316,50 @@ export class LocalServer {
     });
   }
 
+  /** When the next turn may begin, by the clock. */
+  private turnDueAt(): number {
+    const lasts = ClientEnv.turnIntervalMs() * this.replaySpeedMultiplier;
+    return this.turnStartTime + lasts;
+  }
+
+  /**
+   * Looks again when the next turn is due, then every few milliseconds while
+   * the last one is still being worked out: two hundred looks a second are
+   * felt on a slow PC.
+   */
+  private waitForTurn() {
+    clearTimeout(this.turnTimer);
+    if (this.ended) return;
+    const left = this.turnDueAt() - Date.now() + 1;
+    this.turnTimer = setTimeout(
+      () => {
+        this.beginTurn();
+        this.waitForTurn();
+      },
+      Math.max(LOOK_MS, left),
+    );
+  }
+
+  private beginTurn() {
+    const backlog = Math.max(0, this.turns.length - this.turnsExecuted);
+    const allowReplayBacklog =
+      this.replaySpeedMultiplier === ReplaySpeedMultiplier.fastest &&
+      this.lobbyConfig.gameRecord !== undefined;
+    const maxBacklog = allowReplayBacklog ? MAX_REPLAY_BACKLOG_TURNS : 0;
+
+    const canQueueNextTurn =
+      backlog === 0 || (maxBacklog > 0 && backlog < maxBacklog);
+    if (canQueueNextTurn && Date.now() > this.turnDueAt()) {
+      this.turnStartTime = Date.now();
+      // "Ending" the turn hands it to the client, which starts processing it.
+      this.endTurn();
+    }
+  }
+
   public endGame() {
     console.log("local server ending game");
-    clearInterval(this.turnCheckInterval);
+    this.ended = true;
+    clearTimeout(this.turnTimer);
     this.stopHeartbeat?.();
     this.stopHeartbeat = null;
     if (this.isReplay) {

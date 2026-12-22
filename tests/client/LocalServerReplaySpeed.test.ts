@@ -68,8 +68,50 @@ describe("LocalServer replay speed", () => {
   let server: LocalServer;
 
   afterEach(() => {
-    clearInterval((server as any).turnCheckInterval);
+    server.endGame();
     vi.useRealTimers();
+  });
+
+  it("sleeps until the next turn, and only then looks for a late one", () => {
+    vi.useFakeTimers();
+    server = new LocalServer(
+      {
+        gameID: "gameID12",
+        playerName: "TestUser",
+        playerClanTag: null,
+        gameStartInfo: makeGameStartInfo(),
+      } as any,
+      false,
+      new EventBus(),
+    );
+    let turns = 0;
+    let quick = true;
+    server.updateCallback(
+      () => {},
+      (msg: ServerMessage) => {
+        if (msg.type !== "turn") return;
+        turns++;
+        if (quick) server.turnComplete();
+      },
+    );
+    server.start();
+    const looks = vi.spyOn(globalThis, "setTimeout");
+    vi.advanceTimersByTime(1000);
+    expect(turns).toBeGreaterThanOrEqual(9);
+    expect(looks.mock.calls.length).toBeLessThanOrEqual(turns * 2);
+    // The last turn is still being worked out: no other begins meanwhile.
+    quick = false;
+    vi.advanceTimersByTime(300);
+    const before = turns;
+    vi.advanceTimersByTime(300);
+    expect(turns).toBe(before);
+    server.turnComplete();
+    vi.advanceTimersByTime(10);
+    expect(turns).toBe(before + 1);
+    server.endGame();
+    vi.advanceTimersByTime(1000);
+    expect(vi.getTimerCount()).toBe(0);
+    looks.mockRestore();
   });
 
   it("emitting ReplaySpeedChangeEvent stretches the turn interval", () => {

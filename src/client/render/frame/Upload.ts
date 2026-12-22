@@ -1,3 +1,4 @@
+import type { TickStep } from "../../TickSteps";
 import type {
   AttackRingInput,
   BonusEvent,
@@ -41,7 +42,11 @@ export interface FrameUploadTarget {
   ): void;
   applyRailroadDust(tileRefs: number[]): void;
   updateUnits(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
+  /** What goes by where the units are: effects, lights, traces. */
+  playEffects(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
+  followUnits(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
   updateStructures(units: ReadonlyMap<number, UnitState>): void;
+  updatePlaces(units: ReadonlyMap<number, UnitState>): void;
   applyDeadUnits(deadUnits: DeadUnitFx[]): void;
   applyConquestEvents(events: ConquestFx[]): void;
   applyBonusEvents(events: BonusEvent[]): void;
@@ -62,15 +67,41 @@ export interface FrameUploadTarget {
 }
 
 /**
- * Upload a FrameData snapshot to the GPU view.
- *
- * A straightforward dispatch loop: pushes tile/trail deltas, then all the
+ * Upload a FrameData snapshot to the GPU view: tile/trail deltas, then all the
  * conditional railroad/ephemeral uploads, to the view's update*() methods.
  */
 export function uploadFrameData(
   view: FrameUploadTarget,
   frame: FrameData,
 ): void {
+  for (const [, run] of uploadSteps(view, frame)) run();
+}
+
+/**
+ * The same, in parts that may each wait for a frame of its own (TickSteps.ts),
+ * in this order. All of them read the tick's own data: they have to be done
+ * before the next one comes.
+ */
+export function uploadSteps(
+  view: FrameUploadTarget,
+  frame: FrameData,
+): TickStep[] {
+  const { units, tick } = frame;
+  const built: TickStep[] = [
+    ["buildings", () => view.updateStructures(units)],
+    ["places", () => view.updatePlaces(units)],
+  ];
+  return [
+    ["land", () => uploadLand(view, frame)],
+    ["units", () => view.updateUnits(units, tick)],
+    ["effects", () => view.playEffects(units, tick)],
+    ["followers", () => view.followUnits(units, tick)],
+    ...(frame.structuresDirty ? built : []),
+    ["news and names", () => uploadRest(view, frame)],
+  ];
+}
+
+function uploadLand(view: FrameUploadTarget, frame: FrameData): void {
   // --- Tiles + Trails ---
   // changedTiles[] means "only these tiles changed" (empty = nothing changed,
   // skip upload). null means "no delta info" (first tick — full upload needed).
@@ -105,13 +136,9 @@ export function uploadFrameData(
       view.applyRailroadDust(frame.revealedRailTiles);
     }
   }
+}
 
-  // --- Units + structures ---
-  view.updateUnits(frame.units, frame.tick);
-  if (frame.structuresDirty) {
-    view.updateStructures(frame.units);
-  }
-
+function uploadRest(view: FrameUploadTarget, frame: FrameData): void {
   // --- Ephemeral effects ---
   if (frame.events.deadUnits.length > 0) {
     view.applyDeadUnits(frame.events.deadUnits);

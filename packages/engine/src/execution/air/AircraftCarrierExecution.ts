@@ -225,6 +225,8 @@ export class AircraftCarrierExecution implements Execution {
     const here = carrier.tile();
     const dst = this.refuge ?? station;
     if (dst === null || dst === here) return;
+    // SovNation: aground in a dry river, it waits for the water.
+    if (this.mg.isDryBed(here)) return;
     // SovNation: no ice stops it, nor slows it down. It keeps clear of the
     // guns of foreign coasts, where the way round is short.
     const result = this.pathfinder.next(

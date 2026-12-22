@@ -1636,6 +1636,7 @@
     "boat_shelled": "La batterie côtière de {name} a touché votre bateau : {troops} soldats perdus.",
     "boat_target_friendly": "{name} est votre allié : vos troupes attendent sur la côte.",
     "boat_target_protected": "{name} est encore protégé par la trêve : vos troupes attendent sur la côte.",
+    "boat_troops_marching": "{troops} soldats marchent vers la côte. Leur bateau part dès qu'ils y sont tous.",
     "hydrogen_bomb_inbound_count": "{name} : {count, plural, one {# bombe à hydrogène} other {# bombes à hydrogène}} en approche",
     "log_label": "Événements de la partie",
     "mirv_inbound_alarm": "{name} : MIRV EN APPROCHE",
@@ -1864,6 +1865,7 @@
     "options": "Options",
     "overtime": "Prolongations après (minutes)",
     "random_spawn": "Apparition aléatoire",
+    "seasons": "Saisons : gel, moussons, tempêtes",
     "start": "Commencer la partie",
     "starting": "Lancement…",
     "starting_gold": "Or de départ (En millions)",
@@ -2030,6 +2032,16 @@
     "icon_alt_player_leaderboard": "Icône du Classement des Joueurs",
     "icon_alt_team_leaderboard": "Icône du classement d'équipe",
     "in_game_tutorial_start": "Commencer le tutoriel",
+    "seasons": {
+      "ground": "La neige rend les attaques plus coûteuses en soldats, la boue ralentit tout le monde.",
+      "harvest": "Une fois par an, à la fin de l'été, chaque ferme rapporte {gold} d'or par niveau. Une sécheresse, une crue ou un incendie peut ruiner sa récolte.",
+      "ice": "L'hiver, les mers et les fleuves du nord gèlent : les navires sont pris, les ports fermés, mais les armées traversent à pied là où la glace fait moins de {tiles} cases. Vous êtes prévenu 30 secondes avant le dégel, qui les fait rentrer.",
+      "monsoon": "La mousson noie les rives des grands fleuves, en Asie de juin à septembre, en Amazonie de mars à juin, jamais la première année. On ne les attaque plus à pied : il faut débarquer.",
+      "open": "Pour ouvrir la glace : une bombe, un porte-avions (large passage, à pleine vitesse) ou un navire de guerre (passage étroit, lentement). Elle reste ouverte jusqu'à l'hiver suivant.",
+      "title": "Les saisons",
+      "weather": "Une sécheresse vide les fleuves et les armées traversent à pied. Une vague de froid ferme un détroit. Tempêtes de sable et incendies arrêtent les attaques, les tempêtes abîment les navires. Un message prévient ceux qu'elles touchent.",
+      "year": "Une année dure {minutes} minutes et la partie commence en avril. Le mois s'affiche sous l'horloge."
+    },
     "troubleshooting_desc": "Le jeu rame, plante ou affiche quelque chose d'étrange ? Cette page teste votre ordinateur et dit quoi changer.",
     "ui_wilderness": "Région sauvage",
     "ui_your_team": "Votre équipe :",
@@ -3619,7 +3631,7 @@
     "message": "Une nouvelle version de SovNation est disponible. La page va maintenant se rafraîchir pour se mettre à jour."
   },
   "user_setting": {
-    "alert_frame_desc": "Un cadre de couleur entoure l'écran quand vous êtes trahi ou attaqué par la terre.",
+    "alert_frame_desc": "Un cadre de couleur s'allume autour de l'écran en cas de danger grave : grosse attaque, débarquement, bombes, blocus ou trahison.",
     "alert_frame_label": "Cadre d'alerte",
     "ally_keybinds": "Raccourcis des alliés",
     "anonymous_names_desc": "Cacher le vrai nom des joueurs avec des noms aléatoires sur votre écran.",
@@ -4163,6 +4175,7 @@
     "performance_description": "Votre appareil peine à suivre la partie. Essayez de baisser les réglages graphiques."
   },
   "game_right_sidebar": {
+    "month": "{month} dans la partie (une année dure {minutes} minutes). L'hiver gèle les mers du nord, la mousson d'été noie les fleuves d'Asie.",
     "share_link": "Partager le lien",
     "settings": "Réglages",
     "fullscreen": "Plein écran",
@@ -4687,7 +4700,7 @@
     "no_boat": "Aucun bateau ne peut y débarquer depuis votre côte.",
     "airlift_on_sea": "Les troupes atterrissent sur la terre : cliquez sur un pays.",
     "fleet_on_land": "Les navires restent en mer : cliquez sur l'eau.",
-    "bomb_hits_you": "Cette bombe toucherait vos propres terres : {tiles} cases, {buildings} bâtiments.",
+    "bomb_hits_you": "Cette bombe toucherait vos propres terres : {tiles} cases{buildings, plural, =0 {} one {, # bâtiment} other {, # bâtiments}}.",
     "airlift_far": "Trop loin : vos avions volent à {range} cases au plus d'un aéroport ou d'un porte-avions.",
     "airlift_carrier_repair": "Votre porte-avions est en réparation : ses avions restent au sol.",
     "airlift_no_base": "Construisez d'abord un aéroport ou un porte-avions.",
@@ -4854,7 +4867,7 @@
       "defend": "Défendre une côte"
     },
     "how": {
-      "salvo": "Vos sous-marins frappent une côte. Rien ne les arrête.",
+      "salvo": "Vos sous-marins frappent une côte. Aucun lanceur n'arrête leurs missiles.",
       "bombers": "Vos bombardiers cassent les bâtiments d'une zone.",
       "saturation": "Plusieurs bombes A tombent ensemble pour percer les lanceurs.",
       "landing": "Porte-avions et bateaux partent ensemble prendre une côte.",
@@ -4895,6 +4908,7 @@
       "off": "{unit} hors service : {seconds} s",
       "needs": "Il faut : {unit}",
       "opens": "{unit} : dès {time}",
+      "threat": "Menace : {name}",
       "two_missiles": "2 silos, ou un de niveau 2"
     },
     "aim": {
@@ -5091,7 +5105,7 @@
     "atom_nobody": "Bombe atomique",
     "atom_on": "Bombe atomique sur {who}",
     "battle": "{a} contre {b}",
-    "bomb_by": "Lancée par {who}",
+    "bomb_by": "{kind, select, mirv {Lancé} other {Lancée}} par {who}",
     "cancel": "Annuler",
     "dead": "Soldats perdus : {n}",
     "end_battles": "{n, plural, one {# bataille} other {# batailles}}",

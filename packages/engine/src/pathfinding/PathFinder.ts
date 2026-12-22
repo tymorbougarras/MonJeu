@@ -301,7 +301,10 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
       this.detouring(sharedWaterChain(this.game, this._memoized)),
       {
         ...waterStepperConfig(this.game),
-        blocked: (tile) => !this.throughIce && this.game.isClosedWater(tile),
+        blocked: (tile) =>
+          this.throughIce
+            ? this.game.isDryBed(tile)
+            : this.game.isClosedWater(tile),
       },
     );
   }
@@ -326,7 +329,9 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
       }
     }
     const path = sharedIceChain(game).findPath(from, to);
-    if (path === null || open === null) return path;
+    // It breaks the ice; it doesn't sail over a river bed.
+    if (path === null || path.some((t) => game.isDryBed(t))) return null;
+    if (open === null) return path;
     let ice = 0;
     for (const tile of path) if (game.isClosedWater(tile)) ice++;
     const time = path.length + ice * (pace - 1);

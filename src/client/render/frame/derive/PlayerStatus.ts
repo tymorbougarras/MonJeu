@@ -1,5 +1,6 @@
 import type { PlayerState, PlayerStatusData, UnitState } from "../../types";
 import { NUKE_TYPES, UT_MIRV_WARHEAD } from "../../types";
+import { moversOf } from "../UnitStates";
 
 /** Unit types that indicate an active nuke is in flight. */
 const NUKE_ACTIVE_TYPES: ReadonlySet<string> = new Set([
@@ -85,7 +86,7 @@ export function computePlayerStatus(
   // Shown during replay too, except the nukeTargetsMe flag.
   const nukeActiveOwners = new Set<number>();
   const nukeTargetsMeOwners = new Set<number>();
-  for (const u of units.values()) {
+  for (const u of moversOf(units)) {
     if (!u.isActive || !NUKE_ACTIVE_TYPES.has(u.unitType)) continue;
     nukeActiveOwners.add(u.ownerID);
     if (

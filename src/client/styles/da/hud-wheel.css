@@ -630,7 +630,7 @@
    wax seal, and a red thread pulled to the one aimed at. */
 
 :root[data-da="dossier"] .sov-wheel-disc {
-  background: var(--da-surface);
+  background: var(--da-surface-solid);
   background-size: var(--da-surface-size);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

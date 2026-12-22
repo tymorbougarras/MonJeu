@@ -36,11 +36,16 @@ import { closestTwoTiles } from "../Util";
 /** Tiles a boat goes out of its way, on top of twice the crossing, to land where no battery walls the shore. */
 const WALL_DETOUR = 60;
 
-// A planned boat attack: where it lands, how many tiles it sails, what would sink it
-export interface BoatRoute {
-  landing: TileRef;
+// A boat's way: how many tiles it sails, what would sink it, and whether ice or a storm waits for it
+export interface BoatCrossing {
   length: number;
   blocker: Unit | null;
+  bad?: boolean;
+}
+
+// A planned boat attack: its way, and where it lands
+export interface BoatRoute extends BoatCrossing {
+  landing: TileRef;
 }
 
 /** How tribes and nations send attacks by land and boat; the protected hooks default to how tribes do it. */
@@ -379,7 +384,8 @@ export abstract class AiAttackBehavior {
         if (this.game.hasFallout(tile)) continue;
         const launch = canBuildTransportShip(this.game, this.player, tile);
         if (launch === false) continue;
-        if (this.sail(launch, tile).blocker !== null) continue;
+        const crossing = this.sail(launch, tile);
+        if (crossing.blocker !== null || crossing.bad === true) continue;
         return this.sendExpansionBoat(tile);
       }
     }
@@ -467,7 +473,8 @@ export abstract class AiAttackBehavior {
       this.boatLoad(),
       false,
     );
-    return { landing, ...this.sail(launch, landing, warships) };
+    const crossing = this.sail(launch, landing, warships);
+    return crossing.bad === true ? null : { landing, ...crossing };
   }
 
   // Landing spots on their coast apart from `tried` and clear of hostile warships, nearest to
@@ -554,7 +561,7 @@ export abstract class AiAttackBehavior {
     launch: TileRef,
     target: TileRef,
     warships?: Unit[],
-  ): { length: number; blocker: Unit | null } {
+  ): BoatCrossing {
     const landing =
       targetTransportTile(this.game, this.player, target) ?? target;
     return { length: this.game.manhattanDist(launch, landing), blocker: null };
