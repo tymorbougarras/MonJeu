@@ -1,11 +1,15 @@
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { migrateLegacyGraphicsSettings } from "../GraphicsPresets";
+import {
+  applyGraphicsPreset,
+  migrateLegacyGraphicsSettings,
+} from "../GraphicsPresets";
 import { isLayerVisible, layerAlpha } from "../MapLayerSettings";
 import { type GraphicsOverrides } from "../render/gl";
 import { COSMETICS_SHOW_FROM } from "../render/gl/GraphicsOverrides";
 import renderDefaults from "../render/gl/render-settings.json";
+import { loadDayNightMode } from "../render/gl/utils/SunPosition";
 import {
   GRAPHICS_KEY,
   MAP_LAYERS_KEY,
@@ -281,9 +285,11 @@ export class GraphicsAdvancedSettings extends LitElement {
       `${USER_SETTINGS_CHANGED_EVENT}:${MAP_LAYERS_KEY}`,
       this.onGraphicsChange,
     );
+    window.addEventListener("sov-day-night", this.onGraphicsChange);
   }
 
   disconnectedCallback() {
+    window.removeEventListener("sov-day-night", this.onGraphicsChange);
     globalThis.removeEventListener(
       `${USER_SETTINGS_CHANGED_EVENT}:${GRAPHICS_KEY}`,
       this.onGraphicsChange,
@@ -909,7 +915,7 @@ export class GraphicsAdvancedSettings extends LitElement {
   // ---- Reset ----
 
   private onResetClick() {
-    this.writeOverrides({});
+    applyGraphicsPreset(this.userSettings, {});
     this.requestUpdate();
   }
 
@@ -1041,18 +1047,25 @@ export class GraphicsAdvancedSettings extends LitElement {
     return html`
       <!-- 💡 Lighting -->
       ${GraphicsAdvancedSettings.section("graphics_setting.section_lighting")}
-      <setting-slider
-        label=${translateText("graphics_setting.lighting_ambient_label")}
-        description=${translateText("graphics_setting.lighting_ambient_desc")}
-        id="ambient-light-slider"
-        min=${AMBIENT_LEVEL_MIN}
-        max=${AMBIENT_LEVEL_MAX}
-        step=${AMBIENT_LEVEL_STEP}
-        unit=""
-        .formatValue=${whole}
-        .value=${this.currentAmbientLevel()}
-        @change=${this.onAmbientLevelChange}
-      ></setting-slider>
+      ${
+        // The sun, or the night, sets the light in the other modes.
+        loadDayNightMode() === "day"
+          ? html`<setting-slider
+              label=${translateText("graphics_setting.lighting_ambient_label")}
+              description=${translateText(
+                "graphics_setting.lighting_ambient_desc",
+              )}
+              id="ambient-light-slider"
+              min=${AMBIENT_LEVEL_MIN}
+              max=${AMBIENT_LEVEL_MAX}
+              step=${AMBIENT_LEVEL_STEP}
+              unit=""
+              .formatValue=${whole}
+              .value=${this.currentAmbientLevel()}
+              @change=${this.onAmbientLevelChange}
+            ></setting-slider>`
+          : nothing
+      }
 
       <setting-slider
         label=${translateText("graphics_setting.lighting_unit_glow_label")}

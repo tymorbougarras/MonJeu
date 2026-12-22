@@ -2,12 +2,14 @@ import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import "../components/OfIcon";
 import type { OfIconName } from "../components/OfIcon";
+import { leaveNightPreset } from "../GraphicsPresets";
 import {
   DAY_NIGHT_MODES,
   type DayNightMode,
   loadDayNightMode,
   saveDayNightMode,
 } from "../render/gl/utils/SunPosition";
+import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
 
 const ICON: Record<DayNightMode, OfIconName> = {
@@ -29,8 +31,23 @@ export class SovDayNight extends LitElement {
     return this;
   }
 
+  // The Night preset changes the mode too.
+  private readonly onMode = (e: Event) => {
+    this.mode = (e as CustomEvent<DayNightMode>).detail;
+  };
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener("sov-day-night", this.onMode);
+  }
+
+  disconnectedCallback(): void {
+    window.removeEventListener("sov-day-night", this.onMode);
+    super.disconnectedCallback();
+  }
+
   private pick(mode: DayNightMode) {
-    this.mode = mode;
+    if (mode !== "night") leaveNightPreset(new UserSettings());
     saveDayNightMode(mode);
   }
 
