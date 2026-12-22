@@ -14,6 +14,7 @@ import { assertNever } from "@sovnation/engine-lib/Util";
 import { Game, Player, Unit } from "../../game/Game";
 import { Cluster } from "../../game/TrainStation";
 import { nearestTileDist, nearestTileDistCapped } from "../Util";
+import { drownsEveryYear, portWorth } from "./NationSeasons";
 import { randTerritoryTileArray } from "./NationUtils";
 
 /**
@@ -39,6 +40,9 @@ export const SAM_PROTECTED_TYPES: readonly UnitType[] = [
 export function samWorth(unit: Unit): number {
   return unit.level() * (isResourceType(unit.type()) ? 2 : 1);
 }
+
+/** The distance to the nearest other port, for the first one (tiles) */
+const NO_OTHER_PORT = 1_000_000;
 
 interface ReachableStation {
   tile: TileRef;
@@ -217,6 +221,7 @@ export class NationStructurePlacement {
         nearestTileDistCapped(game, borderTiles, tile, borderSpacing),
         borderSpacing,
       );
+      if (farmland && drownsEveryYear(game, tile)) w -= structureSpacing;
       const others = new Set(otherTiles);
       others.delete(tile);
       const d = nearestTileDist(game, others, tile);
@@ -272,7 +277,10 @@ export class NationStructurePlacement {
       const otherTiles: Set<TileRef> = new Set(otherUnits.map((u) => u.tile()));
       otherTiles.delete(tile);
       const closestOtherDist = nearestTileDist(game, otherTiles, tile);
-      w += closestOtherDist;
+      w += Math.min(closestOtherDist, NO_OTHER_PORT);
+
+      // Prefer one the winter never shuts
+      w *= portWorth(game, tile);
 
       return w;
     };

@@ -240,8 +240,9 @@ export class NationModernBehavior {
     if (troops < LEAST_MARCH) return;
     const front = this.frontTile(enemy, offense, at);
     if (front === null) return;
-    // A march waits out a flood, a great cold or a sandstorm on the way.
+    // To strike, it waits out a flood, a great cold or a sandstorm there.
     if (
+      offense &&
       worldEventArmySpeed(
         this.game,
         worldEvents(this.game),

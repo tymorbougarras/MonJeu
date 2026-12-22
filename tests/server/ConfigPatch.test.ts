@@ -43,6 +43,7 @@ const EDITABLE: { [K in keyof GameConfig]?: GameConfig[K] } = {
   disableClanTags: true,
   crowdControl: true,
   worldEvents: false,
+  seasons: false,
 };
 
 // `.nullable().optional()` in the schema: null clears, undefined leaves alone.

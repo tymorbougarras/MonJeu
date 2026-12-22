@@ -65,6 +65,7 @@ function fakeGame(opts: CreateGameOpts = {}): GameView {
       doomsdayClockConfig: () => ({ enabled: false }),
       overtimeConfig: () => ({ enabled: false, startMinutes: 0 }),
       isReplay: () => isReplay,
+      seasons: () => false,
       listed: true,
       numSpawnPhaseTurns: () => 400,
     }),

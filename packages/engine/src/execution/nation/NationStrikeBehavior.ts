@@ -50,6 +50,7 @@ import type { NationEmp } from "./NationEmp";
 import { bountyLure } from "./NationInfluence";
 import { FLEET_UNITS, FleetUnit, wants } from "./NationNavalGoals";
 import type { NationSavings } from "./NationSavings";
+import { isBadCrossing } from "./NationSeasons";
 import { nationStance } from "./NationStance";
 import {
   CARRIER_HUNTERS,
@@ -999,7 +1000,8 @@ export class NationStrikeBehavior {
       if (i++ % stride !== 0) continue;
       if (
         this.game.isOceanShore(tile) &&
-        this.game.hasWaterComponent(tile, sea)
+        this.game.hasWaterComponent(tile, sea) &&
+        !isBadCrossing(this.game, [tile])
       ) {
         coast.push(tile);
       }
