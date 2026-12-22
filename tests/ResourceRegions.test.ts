@@ -105,4 +105,25 @@ describe("resource outlines", () => {
     expectIn(UnitType.RareEarthMine, "mongolia", "Mongolia");
     expectIn(UnitType.LumberCamp, "congo_basin", "DR Congo");
   });
+
+  test("the gas reaches the south of Tunisia, not its north", () => {
+    const { area } = RESOURCES[UnitType.GasField].regions.find(
+      (r) => r.name === "algeria",
+    )!;
+    // The map's own latitudes and longitudes, in thumbnail pixels.
+    const gasAt = (lat: number, lon: number) =>
+      inArea(
+        area,
+        ((lon + 169.6) / 362.7) * 1030,
+        ((90.3 - lat) / 175.5) * 515,
+      );
+    expect(gasAt(32.93, 10.45), "Tataouine").toBe(true);
+    expect(gasAt(33.88, 10.1), "Gabes").toBe(true);
+    expect(gasAt(33.5, 11.1), "Zarzis").toBe(true);
+    expect(gasAt(33.92, 8.13), "Tozeur").toBe(true);
+    expect(gasAt(34.74, 10.5), "near Sfax").toBe(true);
+    expect(gasAt(36.8, 10.18), "Tunis").toBe(false);
+    expect(gasAt(35.82, 10.6), "Sousse").toBe(false);
+    expect(gasAt(36.45, 10.73), "Nabeul").toBe(false);
+  });
 });
