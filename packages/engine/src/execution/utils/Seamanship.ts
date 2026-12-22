@@ -140,25 +140,31 @@ const SAIL_MAX = 40_000;
 
 /**
  * The water a ship at `from` reaches first that `barred` does not refuse:
- * `from` itself to begin with. Null when there is none close by.
+ * `from` itself to begin with. In `closed` water it leaves it by the shortest
+ * way, and it never enters any: with nothing better on that side, the first
+ * water it meets that is not closed. Null when there is none close by.
  */
 export function firstWaterClearOf(
   mg: Game,
   from: TileRef,
   barred: (tile: TileRef) => boolean,
+  closed: (tile: TileRef) => boolean,
 ): TileRef | null {
   const seen = new Set<TileRef>([from]);
   const queue: TileRef[] = [from];
+  let open: TileRef | null = null;
   for (let i = 0; i < queue.length && i < SAIL_MAX; i++) {
     const tile = queue[i];
     if (mg.isWater(tile) && !barred(tile)) return tile;
+    if (!closed(tile)) open ??= tile;
+    else if (open !== null) continue;
     mg.forEachNeighbor(tile, (next) => {
       if (seen.has(next) || !mg.isWater(next)) return;
       seen.add(next);
       queue.push(next);
     });
   }
-  return null;
+  return open;
 }
 
 const CLEAR_STEP = 8;
