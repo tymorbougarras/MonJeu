@@ -1,0 +1,169 @@
+/* The last scene of a game (sovnation/Finale.ts), over the map and under the
+ * end screen. The interface steps back while it plays. */
+
+body.sov-finale-on
+  > :not(canvas, script, sov-finale, win-modal, #da-bg, #game-input-overlay) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.35s steps(5),
+    visibility 0s 0.35s;
+}
+
+sov-finale {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  pointer-events: none;
+  overflow: hidden;
+  --sovf-ink: #fff;
+  --sovf-shade: rgb(6 8 14);
+  --sovf-glow: rgb(246 201 88);
+}
+sov-finale::before,
+sov-finale::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8vh;
+  z-index: 1;
+  background: #07080d;
+  animation: sovf-bar 0.5s steps(8) both;
+}
+sov-finale::before {
+  top: 0;
+  --from: -100%;
+}
+sov-finale::after {
+  bottom: 0;
+  --from: 100%;
+}
+/* Dusk behind the flag and the words, so that both read over any country. */
+sov-finale canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  background: linear-gradient(
+    rgb(8 10 20 / 0.72),
+    rgb(8 10 20 / 0.6) 55%,
+    rgb(8 10 20 / 0) 86%
+  );
+  animation: sovf-dusk 0.9s steps(9) both;
+}
+sov-finale.sovf-leaving {
+  opacity: 0;
+  transition: opacity 0.7s steps(8);
+}
+
+.sovf-words {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--crest) + 6px);
+  z-index: 2;
+  padding: 0 6vw;
+  text-align: center;
+  color: var(--sovf-ink);
+}
+.sovf-country,
+.sovf-line {
+  font-family: var(--da-font-label);
+  font-weight: 700;
+  font-size: clamp(15px, 1.7vw, 26px);
+  text-shadow:
+    0 0 6px rgb(0 0 0 / 0.75),
+    0 2px 0 rgb(0 0 0 / 0.6);
+  animation: sovf-rise 0.5s steps(6) both;
+}
+.sovf-country {
+  color: var(--sovf-glow);
+  animation-delay: calc(var(--at) - 0.25s);
+}
+.sovf-line {
+  margin-top: 0.6em;
+  animation-delay: calc(var(--at) + 0.7s);
+}
+.sovf-title {
+  margin: 0.1em 0 0;
+  font-family: var(--da-font-title);
+  font-weight: var(--da-title-weight);
+  letter-spacing: var(--da-title-tracking);
+  font-size: clamp(40px, 6.4vw, 104px);
+  line-height: 1.05;
+  text-shadow:
+    0 4px 0 var(--sovf-shade),
+    0 0 26px rgb(0 0 0 / 0.55);
+}
+.sovf-title span {
+  display: inline-block;
+}
+.sovf-title i {
+  display: inline-block;
+  font-style: normal;
+  animation: sovf-drop 0.42s steps(7) both;
+  animation-delay: calc(var(--at) + var(--n) * 0.035s);
+}
+sov-finale[data-kind="defeat"] .sovf-title i {
+  animation-name: sovf-fade;
+  animation-duration: 0.9s;
+}
+sov-finale[data-kind="defeat"] {
+  --sovf-ink: #dcdde4;
+  --sovf-glow: #a9abb8;
+}
+
+/* Dossier: ink on the map, the title stamped at a slant. */
+html[data-da="dossier"] sov-finale {
+  --sovf-ink: #fff3da;
+  --sovf-shade: #3b0f1a;
+}
+html[data-da="dossier"] .sovf-title {
+  transform: rotate(-1.6deg);
+}
+/* Salle de crise: read-outs in amber capitals. */
+html[data-da="crise"] sov-finale {
+  --sovf-ink: #ffd27a;
+  --sovf-shade: #1c1206;
+}
+html[data-da="crise"] .sovf-title {
+  text-transform: uppercase;
+}
+html[data-da="crise"] sov-finale[data-kind="defeat"] {
+  --sovf-ink: #ff8d6b;
+}
+
+@keyframes sovf-dusk {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sovf-bar {
+  from {
+    transform: translateY(var(--from));
+  }
+}
+@keyframes sovf-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes sovf-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-0.9em) scale(1.25);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(0.08em);
+  }
+}
+@keyframes sovf-fade {
+  from {
+    opacity: 0;
+    transform: translateY(0.12em);
+  }
+}
