@@ -7,7 +7,7 @@ import {
 import type { GameConfig } from "@sovnation/engine-api/Schemas";
 import { html, type TemplateResult } from "lit";
 import { formatGameType as formatGameTypeBase } from "../components/baseComponents/stats/GameTypeLabels";
-import { renderDuration, translateText } from "../Utils";
+import { renderDuration, renderPercent, translateText } from "../Utils";
 
 // The homepage lobby card's modifier pill, one size down: a lobby can run a
 // dozen settings and they all have to fit beside the preview.
@@ -131,8 +131,11 @@ export function notableLobbySettings(
     });
   if (c.winThresholdTenths && c.winThresholdTenths !== 800)
     items.push({
-      label: translateText("game_settings.win_threshold"),
-      value: `${c.winThresholdTenths / 10}%`,
+      label: translateText("game_settings.win_share"),
+      value: renderPercent(
+        c.winThresholdTenths / 10,
+        c.winThresholdTenths % 10 === 0 ? 0 : 1,
+      ),
     });
   if (
     typeof c.spawnImmunityDuration === "number" &&

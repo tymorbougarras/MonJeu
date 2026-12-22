@@ -675,7 +675,7 @@
   "control_panel": {
     "allied_afk_neighbor_info": "Vous pouvez attaquer les joueurs déconnectés même lorsque vous êtes en alliance avec eux.",
     "army_limit_warning": "Vous approchez votre limite de troupes ! Pensez à envoyer des troupes aux membres de votre équipe.",
-    "attack_ratio": "{percent}%\n({troops})",
+    "attack_ratio": "{percent} %\n{troops}",
     "low_troops_warning": "Vous avez très peu de troupes - Vous devriez toujours garder des troupes pour la défense.",
     "teammate_afk_neighbor_info": "Vous pouvez attaquer les joueurs de votre équipe déconnectés.",
     "traitor_neighbor_info": "Vous pouvez trahir quelqu'un en état de trahison sans risquer d'avoir le debuff de traître vous-même.",
@@ -1135,6 +1135,7 @@
     "starting": "Lancement…",
     "starting_gold": "Or de départ (En millions)",
     "water_nukes": "Bombes à eau",
+    "win_share": "Seuil de victoire",
     "win_threshold": "Seuil de victoire (%)",
     "advanced_settings": "Réglages avancés",
     "bots_high_warning": "Beaucoup de tribus (plus de 400) peut faire ramer les appareils modestes.",

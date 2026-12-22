@@ -1688,6 +1688,7 @@
     "starting": "Starting…",
     "starting_gold": "Starting Gold (Millions)",
     "water_nukes": "Water nukes",
+    "win_share": "Win threshold",
     "win_threshold": "Win threshold (%)",
     "world_events": "World events"
   },

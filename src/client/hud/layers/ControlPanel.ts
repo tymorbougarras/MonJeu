@@ -16,7 +16,7 @@ import { Controller } from "../../Controller";
 import { AttackRatioEvent, isForwardedClick } from "../../InputHandler";
 import { UIState } from "../../UIState";
 import { USER_SETTINGS_CHANGED_EVENT, UserSettings } from "../../UserSettings";
-import { getGamesPlayed, translateText } from "../../Utils";
+import { getGamesPlayed, renderPercent, translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { PlayerView } from "../../view/PlayerView";
 import "../../components/OfIcon";
@@ -945,7 +945,7 @@ export class ControlPanel extends LitElement implements Controller {
           class="flex w-14 shrink-0 flex-col items-center font-bold tabular-nums text-white"
         >
           <span class=${RATIO_PERCENT}
-            >${(this.attackRatio * 100).toFixed(0)}%</span
+            >${renderPercent(this.attackRatio * 100)}</span
           >
           <span class=${RATIO_TROOPS}
             >${renderTroops(
@@ -977,7 +977,7 @@ export class ControlPanel extends LitElement implements Controller {
           ${this.renderRatioSlider()}
           <span class="sov-atk-ticks max-lg:hidden" aria-hidden="true"
             ><span>0</span><span>25</span><span>50</span><span>75</span
-            ><span>100 %</span></span
+            ><span>${renderPercent(100)}</span></span
           >
         </div>
         ${this.renderRatioPopup()}
