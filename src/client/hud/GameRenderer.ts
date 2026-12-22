@@ -3,6 +3,7 @@ import { Controller } from "../Controller";
 import { AmbienceController } from "../controllers/AmbienceController";
 import { ArmyOrdersController } from "../controllers/ArmyOrdersController";
 import { AttackingTroopsController } from "../controllers/AttackingTroopsController";
+import { BattleNameController } from "../controllers/BattleNameController";
 import { BridgeSoundController } from "../controllers/BridgeSoundController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
 import { BurningGroundController } from "../controllers/BurningGroundController";
@@ -431,6 +432,7 @@ export function createRenderer(
     new FrontHoverController(game, eventBus, transformHandler, view, uiState),
     new StrikeAimController(game, eventBus, transformHandler, view, uiState),
     new CarrierTagsController(game, eventBus, transformHandler),
+    new BattleNameController(game, eventBus, transformHandler, view),
     new ReachController(game, eventBus, transformHandler, view, uiState),
     new LiveStatsController(game, eventBus),
     new StructureHighlightController(eventBus, view),

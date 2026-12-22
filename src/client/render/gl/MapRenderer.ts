@@ -25,6 +25,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  MemorialVisual,
   WonderVisual,
   WorldEventVisual,
   RegionMask,
@@ -45,7 +46,7 @@ import type { GlobePose } from "./globe/GlobeMotion";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
-import type { AttackTroopLabel } from "./passes/WorldTextPass";
+import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
@@ -170,6 +171,7 @@ export class MapRenderer {
     // A restored context gets a new renderer: give it the climate again.
     this.renderer.setPolarClimate(this.polar);
     this.renderer.setWonders(this.wonders);
+    this.renderer.setMemorials(this.memorials);
     this.renderer.setSeeAll(this.seeAll);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
 
@@ -519,6 +521,7 @@ export class MapRenderer {
   /** SovNation world events to animate on the map. */
   private polar = false;
   private wonders: readonly WonderVisual[] = [];
+  private memorials: readonly MemorialVisual[] = [];
 
   setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
     this.renderer?.setCoastalBatteries(batteries);
@@ -531,6 +534,17 @@ export class MapRenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.renderer?.setWorldEvents(events);
+  }
+
+  /** SovNation: the stones of the named battles, all of them. */
+  setMemorials(stones: readonly MemorialVisual[]): void {
+    this.memorials = stones.map((s) => ({ ...s, fresh: false }));
+    this.renderer?.setMemorials(stones);
+  }
+
+  /** SovNation: the name of a battle over its place, for a moment. */
+  showTitle(title: MapTitle): void {
+    this.renderer?.showTitle(title);
   }
 
   /** SovNation: the wonders of the world, with who has each. */

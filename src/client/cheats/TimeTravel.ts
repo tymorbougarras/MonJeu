@@ -9,6 +9,7 @@ import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { unzipped } from "@sovnation/shared/FetchGameMapLoader";
 import { ClientEnv } from "../ClientEnv";
 import { canBeSaved } from "../GameSave";
+import { chronicleIn, withChronicle } from "../story/ChronicleBytes";
 import { renderClock, translateText } from "../Utils";
 import type { CheatDesk } from "./CheatDesk";
 import { type CheatMarker, cheatStore } from "./CheatStore";
@@ -85,8 +86,12 @@ export class TimeTravel {
       desk.changed();
     };
     try {
+      const departure = await desk.snapshot();
+      // The other engine tells nobody what it plays: the story so far comes
+      // along, and says itself what it did not see.
+      const story = chronicleIn(departure)?.slice() ?? null;
       const result = await jump.run(
-        await desk.snapshot(),
+        departure,
         from,
         minute * 60,
         pilot,
@@ -103,7 +108,7 @@ export class TimeTravel {
       if (this.trip !== null) this.trip = { ...this.trip, landing: true };
       desk.changed();
       const time = renderClock(result.seconds);
-      await desk.restart(result.snapshot, {
+      await desk.restart(withChronicle(result.snapshot, story), {
         curtain: translateText("cheat_panel.curtain.jump", { time }),
         welcome: translateText(
           result.won ? "cheat_panel.time.won" : "cheat_panel.time.arrived",

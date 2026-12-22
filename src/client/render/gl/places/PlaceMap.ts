@@ -6,11 +6,12 @@
  * sinks. The land is cut in squares only to find what is in view.
  */
 
-import type { WonderVisual } from "../../types";
+import type { MemorialVisual, WonderVisual } from "../../types";
 import { EMP_DARK, EMP_RELIGHT, EMP_SPARK } from "../effects/empTimes";
 import { dice } from "./Dice";
 import { Estate } from "./Estate";
 import { Landmarks } from "./Landmarks";
+import { Memorials } from "./Memorials";
 import { material } from "./Paints";
 import { PX, picture } from "./PlaceAtlas";
 import {
@@ -120,6 +121,7 @@ export class PlaceMap implements Stage, Wilderness {
   private readonly roads: Roads;
   private readonly lines: PowerLines;
   private readonly landmarks: Landmarks;
+  private readonly memorials: Memorials;
   /** The cities, by square. */
   private readonly towns = new Map<number, Site[]>();
   private flips: Flip[] = [];
@@ -150,6 +152,7 @@ export class PlaceMap implements Stage, Wilderness {
     this.roads = new Roads(this, mapW, mapH, LONG_AGO);
     this.lines = new PowerLines(this, LONG_AGO);
     this.landmarks = new Landmarks(this, LONG_AGO);
+    this.memorials = new Memorials(this, this.now, LONG_AGO);
   }
 
   // --------------------------------------------------------------- the game
@@ -249,6 +252,11 @@ export class PlaceMap implements Stage, Wilderness {
   /** The wonders of the world, with who has each. */
   setWonders(wonders: readonly WonderVisual[]): void {
     this.landmarks.update(wonders);
+  }
+
+  /** The stones of the named battles. */
+  setMemorials(stones: readonly MemorialVisual[]): void {
+    this.memorials.update(stones);
   }
 
   /** Ten a second. */
