@@ -14,6 +14,7 @@ import {
   type Rect,
   type Site,
   solid,
+  Spare,
   State,
 } from "./Plan";
 import { type Ground, wireOf } from "./Roads";
@@ -203,6 +204,7 @@ export class PowerLines {
         seed: from.id & 255,
         style,
         least: 3,
+        spare: Spare.Late,
         afloat: 0,
         state: State.Well,
         born: 0,

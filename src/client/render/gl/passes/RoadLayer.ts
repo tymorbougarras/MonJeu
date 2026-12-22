@@ -91,7 +91,7 @@ export class RoadLayer {
     this.draw(Part.Roads, camera, now, zoom, 0, null);
   }
 
-  /** Over the shore: the bridges, and all that drives. */
+  /** Over the shore. */
   drawBridges(
     camera: Float32Array,
     now: number,
@@ -100,7 +100,16 @@ export class RoadLayer {
     light: Daylight,
   ): void {
     this.draw(Part.Bridges, camera, now, zoom, game, light);
-    if (zoom > 2.7) this.draw(Part.Cars, camera, now, zoom, game, light);
+  }
+
+  drawCars(
+    camera: Float32Array,
+    now: number,
+    zoom: number,
+    game: number,
+    light: Daylight,
+  ): void {
+    this.draw(Part.Cars, camera, now, zoom, game, light);
   }
 
   drawCables(
@@ -109,7 +118,7 @@ export class RoadLayer {
     zoom: number,
     light: Daylight,
   ): void {
-    if (zoom > 2.5) this.draw(Part.Cables, camera, now, zoom, 0, light);
+    this.draw(Part.Cables, camera, now, zoom, 0, light);
   }
 
   private uniform(name: string): WebGLUniformLocation | null {

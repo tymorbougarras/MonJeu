@@ -1124,10 +1124,11 @@ export class GPURenderer {
     this.effects.applyGreatMoments(eliminations, victories);
   }
 
-  /** How many sparks, how much smoke (the map's quality). */
+  /** How many sparks, how much countryside (the map's quality). */
   setEffects(level: EffectLevel): void {
     this.effectLevel = level;
     this.effects.setLevel(prefersReducedMotion() ? "least" : level);
+    this.placesPass.setLevel(level);
   }
 
   /**

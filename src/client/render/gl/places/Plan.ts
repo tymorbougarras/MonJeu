@@ -73,6 +73,15 @@ export interface Thing {
   roam?: number;
   /** Seen for a moment, then not for a while. */
   rare?: boolean;
+  spare?: Spare;
+}
+
+/** What the map does without on a PC that can't keep up. */
+export const enum Spare {
+  /** Left out at the lowest quality. */
+  Late = 1,
+  /** Left out at the middle one already. */
+  Early = 2,
 }
 
 /** Ground laid under them. The numbers are ground.frag.glsl's. */
@@ -135,6 +144,7 @@ export interface Patch extends Rect {
   gone: number;
   /** Lies on nobody's land too. */
   wild?: boolean;
+  spare?: Spare;
 }
 
 /** The numbers are road.frag.glsl's. */

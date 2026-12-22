@@ -46,6 +46,7 @@ import {
   type Rect,
   ROAM,
   solid,
+  Spare,
   State,
   Wood,
 } from "./Plan";
@@ -59,6 +60,8 @@ const STRAY = 46;
 const APART = 4;
 /** How often it has one. */
 const SEEN = 0.8;
+/** Share of it that a slower PC does without first. */
+const FIRST_TO_GO = 0.4;
 /** Below this zoom none of it would show. */
 export const WILD_FROM_ZOOM = 1.7;
 /** Bundles of the wild belong to no building. */
@@ -419,6 +422,8 @@ export class Wild {
     }
     if (b.things.length === 0 && b.patches.length === 0) return null;
     b.things.sort((p, q) => p.y - q.y);
+    const spare = dice(g.key, 90) < FIRST_TO_GO ? Spare.Early : Spare.Late;
+    for (const what of [...b.things, ...b.patches]) what.spare = spare;
     return b;
   }
 

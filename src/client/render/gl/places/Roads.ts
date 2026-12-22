@@ -25,6 +25,7 @@ import {
   type Span,
   SpanKind,
   solid,
+  Spare,
   State,
   type Thing,
 } from "./Plan";
@@ -749,6 +750,7 @@ function standing(
     born: 0,
     gone: 0,
     wild,
+    spare: Spare.Late,
   };
 }
 
