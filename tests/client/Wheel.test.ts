@@ -409,6 +409,44 @@ describe("on a country", () => {
   });
 });
 
+describe("where the water is narrow", () => {
+  const MOROCCO: [number, number] = [1864, 644];
+  const GIBRALTAR: [number, number] = [1862, 628];
+  const STRAIT: [number, number] = [1862, 634];
+  const bridge = "build_Military Bridge";
+
+  test("a military bridge is sold on both banks and between them", () => {
+    land(me, MOROCCO, 8);
+    expect(ids(wheel(free(GIBRALTAR)))).toEqual([bridge, "boat", "air"]);
+    land(them, GIBRALTAR, 6);
+
+    const across = of(them, GIBRALTAR);
+    const item = pick(wheel(across), bridge);
+    expect(item.off).toBeUndefined();
+    expect(item.note).toBe("150K");
+    item.run!();
+    expect(sent[0]).toEqual(
+      new BuildUnitIntentEvent(UnitType.MilitaryBridge, across),
+    );
+    expect(ids(wheel(near(STRAIT, (t) => game.isOcean(t))))).toContain(bridge);
+    const home = pick(wheel(of(me, MOROCCO)), "build").ring!();
+    expect(ids(home)).toContain(bridge);
+  });
+
+  test("not where the sea is wide, nor toward a country at peace", () => {
+    expect(ids(wheel(of(them, SICILY)))).not.toContain(bridge);
+    land(me, [1890, 680], 12);
+    const inland = pick(wheel(game.ref(1890, 680)), "build").ring!();
+    expect(ids(inland)).toContain("build_City");
+    expect(ids(inland)).not.toContain(bridge);
+
+    land(me, MOROCCO, 8);
+    land(them, GIBRALTAR, 6);
+    game.wars().sign(me, them, game.ticks(), game.ticks() + 1_000);
+    expect(ids(wheel(of(them, GIBRALTAR)))).not.toContain(bridge);
+  });
+});
+
 describe("on free land and at sea", () => {
   test("free land is taken from where one clicks", () => {
     const tile = free([2040, 676]);

@@ -148,7 +148,7 @@ describe("what it does", () => {
   });
 
   test.each(Structures.types)(
-    "%s can be switched off, and launches",
+    "%s can be switched off, and launches unless it is a bridge",
     (type) => {
       const target = build(them, type, 130, 100);
       // Two: a defence post and a launcher stop the first one.
@@ -159,7 +159,9 @@ describe("what it does", () => {
       // Off, it launches nothing itself.
       expect(block(base.tile(), them)).toBe("too_far");
       executeTicks(game, EMP_OFF_TICKS + 1);
-      expect(block(base.tile(), them)).toBe(null);
+      expect(block(base.tile(), them)).toBe(
+        type === UnitType.MilitaryBridge ? "too_far" : null,
+      );
     },
   );
 

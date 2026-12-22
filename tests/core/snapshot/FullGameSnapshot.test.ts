@@ -234,8 +234,9 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
         "CheatOrder",
         "CheatDirector",
         "CheatStrike",
-        // EmpMissile.test.ts covers them.
+        // EmpMissile.test.ts and MilitaryBridge.test.ts cover them.
         "EmpMissile",
+        "MilitaryBridge",
         // Answers to peace act in init; BasicExecutions.test.ts covers them.
         "PeaceOffer",
         "PeaceReply",
