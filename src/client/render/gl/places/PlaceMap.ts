@@ -56,8 +56,10 @@ const MOURNING = 35;
 const RUINS = 45;
 const AGAIN = 12;
 /** A view that stays still is looked over again after this, seconds. */
-const LOOK_AGAIN = 0.1;
+const LOOK_AGAIN = 0.25;
 const CITY = "City";
+/** What roads and power lines run between. */
+const LINKED: ReadonlySet<string> = new Set([CITY, "Factory"]);
 
 export interface Square {
   things: Thing[];
@@ -127,6 +129,14 @@ export class PlaceMap implements Stage, Wilderness {
   /** What was looked over last, and when that is to be done again. */
   private readonly looked = { minX: 0, minY: 0, maxX: 0, maxY: 0, zoom: 0 };
   private lookAt = -Infinity;
+  /** Changes made to all squares so far, and what a view was last told. */
+  private edits = 0;
+  private readonly counted = {
+    ...{ minX: 0, minY: 0, maxX: 0, maxY: 0 },
+    ...{ edits: -1, clear: 0, n: 0 },
+  };
+  /** Before then no place in view is to be tended. */
+  private nextDue = -Infinity;
 
   constructor(
     readonly land: Land,
@@ -149,6 +159,7 @@ export class PlaceMap implements Stage, Wilderness {
     const now = this.synced ? this.now() : LONG_AGO;
     const cities: Site[] = [];
     let fresh = false;
+    let linked = false;
     for (const [id, site] of sites) {
       const known = this.known.get(id);
       if (known === undefined) {
@@ -162,11 +173,14 @@ export class PlaceMap implements Stage, Wilderness {
         });
         this.wants(site);
         fresh = true;
+        linked ||= LINKED.has(site.type);
         if (site.type === CITY) cities.push(site);
         continue;
       }
       const was = known.site;
+      if (was === site) continue;
       known.site = site;
+      linked ||= LINKED.has(site.type);
       if (was.off !== site.off) this.light(known, now);
       if (
         was.level === site.level &&
@@ -183,6 +197,7 @@ export class PlaceMap implements Stage, Wilderness {
     if (this.known.size !== sites.size) {
       for (const [id, known] of this.known) {
         if (sites.has(id)) continue;
+        linked ||= LINKED.has(known.site.type);
         if (known.site.type === CITY) cities.push(known.site);
         this.fall(known, now);
         this.known.delete(id);
@@ -204,9 +219,15 @@ export class PlaceMap implements Stage, Wilderness {
         this.wants(k.site);
       }
     }
+    const first = !this.synced;
     this.synced = true;
     // Whoever builds sees the works begin at once.
     if (fresh) this.lookAt = -Infinity;
+    if (first || linked) this.link(sites);
+  }
+
+  /** The towns and the factories, for the roads and the lines. */
+  private link(sites: Map<number, Site>): void {
     this.towns.clear();
     for (const site of sites.values()) {
       if (site.type !== CITY) continue;
@@ -239,9 +260,9 @@ export class PlaceMap implements Stage, Wilderness {
 
   /** A tile changed hands: on nobody's land, all that stood there burnt. */
   taken(x: number, y: number): void {
-    this.wild.taken(x, y, this.now());
-    if (!this.synced || this.claims.empty) return;
+    this.wild.taken(x, y, this.now);
     if (this.land.ownerAt(x, y) !== 0) return;
+    if (!this.synced || this.claims.empty) return;
     const tile = { x: x * PX, y: y * PX, w: PX, h: PX };
     for (const { bundle, held } of this.claims.hits(tile)) {
       if (held === Held.Core || !bundle.standing) continue;
@@ -254,7 +275,10 @@ export class PlaceMap implements Stage, Wilderness {
   /** Tracks were laid or taken up in these rows of tiles. */
   railsLaid(from: number, to: number): void {
     this.base = this.now();
-    const crossed = (c: Claim) => this.crossed(c);
+    const top = from * PX;
+    const bottom = (to + 1) * PX;
+    const crossed = (c: Claim) =>
+      c.y < bottom && c.y + c.h > top && this.crossed(c);
     this.wild.railsLaid(from, to, crossed, this.base);
     this.roads.railsLaid(crossed, this.now());
     this.lines.railsLaid(crossed, this.now());
@@ -264,7 +288,7 @@ export class PlaceMap implements Stage, Wilderness {
         continue;
       }
       for (const b of place.bundles()) {
-        if (!b.claims.some((c) => this.crossed(c))) continue;
+        if (!b.claims.some(crossed)) continue;
         this.raze(b, 0);
         this.again(id, 0);
       }
@@ -301,6 +325,7 @@ export class PlaceMap implements Stage, Wilderness {
 
   private wants(site: Site): void {
     this.stale.add(site.id);
+    this.nextDue = Math.min(this.nextDue, this.known.get(site.id)!.due);
     const key = this.keyAt(site.x, site.y);
     const here = this.waiting.get(key);
     if (here === undefined) this.waiting.set(key, new Set([site.id]));
@@ -413,17 +438,23 @@ export class PlaceMap implements Stage, Wilderness {
   }
 
   townNear(x: number, y: number, owner: number, within: number): boolean {
+    for (const t of this.townsAround(x, y, within)) {
+      if (t.owner !== owner) continue;
+      if (Math.hypot(t.x - x, t.y - y) < within) return true;
+    }
+    return false;
+  }
+
+  /** The cities of the squares that lie `within` tiles; some are farther. */
+  private *townsAround(x: number, y: number, within: number): Generator<Site> {
     const x1 = Math.floor((x + within) / SQUARE);
     const y1 = Math.floor((y + within) / SQUARE);
     for (let j = Math.floor((y - within) / SQUARE); j <= y1; j++) {
       for (let i = Math.floor((x - within) / SQUARE); i <= x1; i++) {
-        for (const t of this.towns.get(j * this.wide + i) ?? []) {
-          if (t.owner !== owner) continue;
-          if (Math.hypot(t.x - x, t.y - y) < within) return true;
-        }
+        const key = j * this.wide + i;
+        for (const t of this.towns.get(key) ?? []) yield t;
       }
     }
-    return false;
   }
 
   /** Whoever builds takes the ground of the wild. */
@@ -491,11 +522,13 @@ export class PlaceMap implements Stage, Wilderness {
     what.gone = gone;
     const square = this.squareAt(x, y);
     square.version++;
+    this.edits++;
     square.clear = Math.min(square.clear, gone + SINKS);
   }
 
   touch({ x, y }: { x: number; y: number }): void {
     this.squareAt(x, y).version++;
+    this.edits++;
   }
 
   private keyAt(x: number, y: number): number {
@@ -533,8 +566,10 @@ export class PlaceMap implements Stage, Wilderness {
   ): void {
     const now = this.now();
     if (this.flips.length > 0) this.flip(now);
-    // Nothing in it is due to the hundredth: a still view can wait its turn.
-    if (now < this.lookAt && !this.moved(view, zoom)) return;
+    // Nothing in it is due to the tenth: a still view can wait its turn.
+    const moved = this.moved(view, zoom);
+    if (now < this.lookAt && !moved) return;
+    if (moved) this.nextDue = -Infinity;
     const until = performance.now() + budget;
     const more = this.lookOver(view, zoom, wildFrom, now, until);
     this.lookAt = more ? now : now + LOOK_AGAIN;
@@ -560,7 +595,7 @@ export class PlaceMap implements Stage, Wilderness {
     now: number,
     until: number,
   ): boolean {
-    if (this.stale.size > 0 && this.tendAll(view, now, until)) return true;
+    if (now >= this.nextDue && this.tendAll(view, now, until)) return true;
     if (zoom < ROADS_FROM_ZOOM) return false;
     if (this.roads.work(view, now, until)) return true;
     if (zoom < wildFrom) return false;
@@ -573,18 +608,28 @@ export class PlaceMap implements Stage, Wilderness {
     const minY = view.minY - REACH;
     const maxX = view.maxX + REACH;
     const maxY = view.maxY + REACH;
+    // Whatever is put off from here on lowers it (wants).
+    this.nextDue = Infinity;
+    let next = Infinity;
     for (const key of this.keysIn(minX, minY, maxX, maxY)) {
       for (const id of this.waiting.get(key) ?? []) {
         const known = this.known.get(id)!;
         const { x, y } = known.site;
-        if (known.due > now) continue;
         if (x < minX || y < minY || x > maxX || y > maxY) continue;
+        if (known.due > now) {
+          next = Math.min(next, known.due);
+          continue;
+        }
         this.tended(known.site);
         this.base = known.since;
         this.tend(known, now);
-        if (performance.now() > until) return true;
+        if (performance.now() > until) {
+          this.nextDue = -Infinity;
+          return true;
+        }
       }
     }
+    this.nextDue = Math.min(this.nextDue, next);
     return false;
   }
 
@@ -628,9 +673,9 @@ export class PlaceMap implements Stage, Wilderness {
     let first = true;
     let pride = true;
     const style = this.land.styleAt(site.x, site.y);
-    for (const k of this.known.values()) {
-      const other = k.site;
-      if (other.type !== CITY || other === site) continue;
+    for (const other of this.townsAround(site.x, site.y, PRIDE)) {
+      const k = this.known.get(other.id);
+      if (k === undefined || other.id === site.id) continue;
       const d = Math.hypot(other.x - site.x, other.y - site.y);
       if (d < PRIDE && k.pride !== "" && known.pride === "") {
         pride &&= this.land.styleAt(other.x, other.y) !== style;
@@ -685,14 +730,29 @@ export class PlaceMap implements Stage, Wilderness {
    */
   changes(view: Bounds): number {
     const now = this.now();
-    let n = 0;
+    const { counted } = this;
     const { minX, minY, maxX, maxY } = view;
+    if (
+      counted.edits === this.edits &&
+      now <= counted.clear &&
+      minX === counted.minX &&
+      minY === counted.minY &&
+      maxX === counted.maxX &&
+      maxY === counted.maxY
+    ) {
+      return counted.n;
+    }
+    let n = 0;
+    let clear = Infinity;
     for (const key of this.keysIn(minX, minY, maxX, maxY)) {
       const s = this.squares.get(key);
       if (s === undefined || s.version === 0) continue;
       if (now > s.clear) this.sweep(s, now);
+      clear = Math.min(clear, s.clear);
       n += s.version;
     }
+    Object.assign(counted, { edits: this.edits, minX, minY, maxX, maxY });
+    Object.assign(counted, { clear, n });
     return n;
   }
 
@@ -726,5 +786,6 @@ export class PlaceMap implements Stage, Wilderness {
       if (what.gone !== 0) s.clear = Math.min(s.clear, what.gone + SINKS);
     }
     s.version++;
+    this.edits++;
   }
 }

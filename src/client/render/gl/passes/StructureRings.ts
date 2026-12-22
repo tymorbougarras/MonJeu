@@ -50,11 +50,6 @@ export function ringOf(u: UnitState, tick: number, config: Config): number {
   return Ring.None;
 }
 
-/** An outage, or the light that flickers for a moment after it. */
-export function hasOutage(u: UnitState, tick: number): boolean {
-  return tick < (u.disabledEnd ?? 0) + FLICKERS_BACK;
-}
-
 /** The lights of a token flicker as they go out and as they come back. */
 function isOut(tick: number, from: number, until: number): boolean {
   if (tick >= until + FLICKERS_BACK || tick < from + SPARK) return false;

@@ -530,7 +530,8 @@ export class RailroadPass {
           from * this.mapW,
         );
         this.chunks.readRows(state, from, from + rows - 1);
-        this.ghostChunksDirty = true;
+        // It forgot the squares only the planned rails ran through.
+        if (this.ghostTiles.size > 0) this.ghostChunksDirty = true;
       }
       this.railroadDirty = false;
       this.railRowMin = Infinity;

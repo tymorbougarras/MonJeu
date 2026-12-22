@@ -392,10 +392,12 @@ export class WebGLFrameBuilder {
    * ended (local time), and hand the live ones to the map.
    */
   private polarSent = false;
-  private batteriesKey = "";
+  private batteriesKey: string | null = null;
 
   /** SovNation: the walls of the coastal batteries, redrawn when they change. */
   private syncCoastalBatteries(gameView: GameView): void {
+    const known = this.batteriesKey !== null;
+    if (known && !gameView.frameData().structuresDirty) return;
     const units = gameView.units(UnitType.CoastalBattery);
     let key = "";
     for (const u of units) {
