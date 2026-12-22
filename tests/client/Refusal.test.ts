@@ -6,6 +6,7 @@ import {
 import {
   AIRLIFT_RANGE,
   AIRLIFT_TROOPS_PER_LEVEL,
+  isAirBase,
 } from "@sovnation/engine-lib/game/Airlift";
 import type { Game, Player } from "@sovnation/engine/game/Game";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -68,6 +69,19 @@ describe("planAirlift", () => {
     vi.spyOn(me, "isFriendly").mockImplementation((p) => p === them);
     expect(plan(110, 20, 50_000)).toEqual({ key: "ally" });
     expect(airport.isActive()).toBe(true);
+  });
+
+  test("next to a carrier under repair, it says so rather than too far", () => {
+    const carrier = me.buildUnit(UnitType.AircraftCarrier, game.ref(20, 20), {
+      patrolTile: game.ref(20, 20),
+    });
+    expect(plan(110, 20, 50_000)).toEqual({ troops: 50_000, full: false });
+    // A carrier only loses so much of its hull at once.
+    for (let i = 0; i < 900 && isAirBase(carrier); i++) {
+      carrier.modifyHealth(-1000);
+      game.executeNextTick();
+    }
+    expect(plan(110, 20, 50_000)).toEqual({ key: "airlift_carrier_repair" });
   });
 
   test("it refuses a country's land during the truce, not free land", () => {

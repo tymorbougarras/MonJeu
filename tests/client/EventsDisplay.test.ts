@@ -1755,7 +1755,7 @@ describe("events-display", () => {
       expect(alarms()).toHaveLength(1);
       expect(alarms()[0].textContent).not.toContain("\u26A0");
       expect(said('[aria-live="assertive"]')).toEqual([
-        "Player2 - MIRV EN APPROCHE",
+        "Player2 : MIRV EN APPROCHE",
       ]);
     });
   });

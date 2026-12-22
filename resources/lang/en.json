@@ -3331,6 +3331,7 @@
     "wait_minutes": "{m}m"
   },
   "refusal": {
+    "airlift_carrier_repair": "Your carrier is being repaired: its planes stay on deck.",
     "airlift_far": "Too far: your planes fly {range} tiles from an airport or a carrier.",
     "airlift_no_base": "Build an airport or an aircraft carrier first.",
     "airlift_on_sea": "Troops land on the ground: click on land.",
