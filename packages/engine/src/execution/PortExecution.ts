@@ -31,6 +31,11 @@ export class PortExecution implements Execution {
   private random: PseudoRandom;
   private checkOffset: number;
   private tradeShipSpawnRejections = 0;
+  /**
+   * The game's structureVersion when no factory stood within reach, not even
+   * one being built: none will before it moves on. Not saved.
+   */
+  private noFactoryAt: number | null = null;
 
   constructor(port: Unit) {
     this.port = port;
@@ -56,7 +61,10 @@ export class PortExecution implements Execution {
       return;
     }
 
-    if (!this.port.hasTrainStation()) {
+    if (
+      !this.port.hasTrainStation() &&
+      this.noFactoryAt !== this.mg.structureVersion()
+    ) {
       this.createStation();
     }
 
@@ -123,13 +131,14 @@ export class PortExecution implements Execution {
   }
 
   createStation(): void {
-    const nearbyFactory = this.mg.hasUnitNearby(
-      this.port.tile()!,
-      this.mg.config().trainStationMaxRange(),
-      UnitType.Factory,
-    );
-    if (nearbyFactory) {
+    const tile = this.port.tile();
+    const range = this.mg.config().trainStationMaxRange();
+    if (this.mg.hasUnitNearby(tile, range, UnitType.Factory)) {
       this.mg.addExecution(new TrainStationExecution(this.port));
+    } else if (
+      !this.mg.hasUnitNearby(tile, range, UnitType.Factory, undefined, true)
+    ) {
+      this.noFactoryAt = this.mg.structureVersion();
     }
   }
 

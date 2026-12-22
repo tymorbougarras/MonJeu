@@ -4,11 +4,27 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { isIce } from "@sovnation/engine-lib/game/Seasons";
+import { renderNumber } from "@sovnation/engine-lib/Format";
+import {
+  HARVEST_GOLD,
+  harvestOf,
+  HARVESTS,
+} from "@sovnation/engine-lib/game/Harvest";
+import { Monsoon, riversOf } from "@sovnation/engine-lib/game/Rivers";
+import {
+  CLIMATE_CELL,
+  isIce,
+  yearTickAt,
+} from "@sovnation/engine-lib/game/Seasons";
+import {
+  inWorldEvent,
+  WORLD_EVENTS,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { zInt } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player } from "../game/Game";
 import { iceDecks } from "../game/IceDecks";
+import { ruinedHarvests, worldEvents } from "../game/WorldEventState";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -33,6 +49,13 @@ const SHIPS: readonly UnitType[] = [
   UnitType.TradeShip,
 ];
 
+/** What is said of a country the ice or a dry river joins to one's own: while
+ *  it lasts, and THAW_WARNING_TICKS before it no longer will. */
+const FRONT_KEYS = {
+  ice: ["events_display.ice_front", "events_display.ice_front_ends"],
+  river: ["events_display.river_front", "events_display.river_front_ends"],
+} as const;
+
 /**
  * What the seasons do by themselves, once per game with seasons: the ice and
  * the ground follow the calendar without it (Seasons.ts).
@@ -55,12 +78,62 @@ export class SeasonExecution implements Execution {
   tick(ticks: number): void {
     const mg = this.mg;
     if (mg === null) throw new Error("Not initialized");
+    this.tellOfHarvest(mg, ticks);
+    this.tellOfRains(mg, ticks);
     if (ticks % LOOK_TICKS !== 0) return;
     iceDecks(mg).step();
     for (const player of mg.players()) {
       if (player.type() !== PlayerType.Human) continue;
       this.tellOfIce(mg, player);
       if (ticks % FRONT_TICKS === 0) this.tellOfFronts(mg, player, ticks);
+    }
+  }
+
+  /** Tells who has farms where a harvest begins what it is worth. */
+  private tellOfHarvest(mg: Game, ticks: number): void {
+    const day = yearTickAt(ticks, mg.config().seasonShift());
+    const harvest = HARVESTS.indexOf(day);
+    if (harvest < 0) return;
+    for (const player of mg.players()) {
+      if (player.type() !== PlayerType.Human) continue;
+      const farms = player
+        .units(UnitType.Farm)
+        .filter(
+          (u) =>
+            !u.isUnderConstruction() &&
+            !ruinedHarvests(mg).has(u.id()) &&
+            harvestOf(mg.map(), u.tile()) === harvest,
+        );
+      if (farms.length === 0) continue;
+      const levels = farms.reduce((sum, u) => sum + u.level(), 0);
+      mg.displayMessage(
+        "events_display.harvest",
+        MessageType.WORLD_EVENT,
+        player.id(),
+        undefined,
+        { count: farms.length, gold: renderNumber(HARVEST_GOLD * levels) },
+      );
+    }
+  }
+
+  /** Tells who holds banks of the great rivers that a monsoon drowns them, and
+   *  that they are out of the water again. */
+  private tellOfRains(mg: Game, ticks: number): void {
+    const now = mg.config().seasonAt(ticks)!.flood;
+    const before = mg.config().seasonAt(ticks - 1)!.flood;
+    if (now === before) return;
+    for (const zone of [Monsoon.Asia, Monsoon.Amazon]) {
+      const wet = now[zone] > 0;
+      if (wet === before[zone] > 0) continue;
+      for (const id of ownersOfBanks(mg, zone)) {
+        const player = mg.playerBySmallID(id);
+        if (!player.isPlayer() || player.type() !== PlayerType.Human) continue;
+        mg.displayMessage(
+          wet ? "events_display.monsoon" : "events_display.monsoon_ends",
+          MessageType.WORLD_EVENT,
+          player.id(),
+        );
+      }
     }
   }
 
@@ -74,8 +147,16 @@ export class SeasonExecution implements Execution {
     const me = player.smallID();
     const map = mg.map();
     const later = mg.config().seasonAt(ticks + THAW_WARNING_TICKS)!;
+    // Frost and drought out of season last as long as they rage.
+    const lasting = worldEvents(mg).filter(
+      (e) =>
+        WORLD_EVENTS[e.kind].water !== undefined &&
+        e.endAt > ticks + THAW_WARNING_TICKS,
+    );
     /** Whom the ice joins, and whether it still will by then. */
     const joined = new Map<number, boolean>();
+    /** Those of them whom a dry river joins. */
+    const byRiver = new Set<number>();
     for (let way = 0; way < ways.size; way++) {
       if (!ways.open(way)) continue;
       const [near, far] = ways.banks(way);
@@ -85,8 +166,15 @@ export class SeasonExecution implements Execution {
       const other = a === me ? b : a;
       if (other === 0 || joined.get(other) === true) continue;
       let lasts = true;
-      ways.eachTile(way, (tile) => (lasts &&= isIce(map, tile, later)));
+      let ice = false;
+      ways.eachTile(way, (tile) => {
+        ice ||= mg.isSolidIce(tile);
+        lasts &&=
+          isIce(map, tile, later) ||
+          lasting.some((e) => inWorldEvent(map, e, tile, ticks));
+      });
       joined.set(other, lasts);
+      if (!ice) byRiver.add(other);
     }
     const told = this.fronts.get(me) ?? new Map<number, boolean>();
     for (const other of told.keys()) {
@@ -101,7 +189,7 @@ export class SeasonExecution implements Execution {
       // Whoever they meet on land too, the ice changes little about.
       if (touchOnLand(mg, player, other)) continue;
       mg.displayMessage(
-        lasts ? "events_display.ice_front" : "events_display.ice_front_ends",
+        FRONT_KEYS[byRiver.has(other) ? "river" : "ice"][lasts ? 0 : 1],
         MessageType.WORLD_EVENT,
         player.id(),
         undefined,
@@ -136,7 +224,9 @@ export class SeasonExecution implements Execution {
       (u) => u !== undefined,
     )!;
     mg.displayMessage(
-      "events_display.ships_icebound",
+      held.some((u) => mg.isSolidIce(u.tile()))
+        ? "events_display.ships_icebound"
+        : "events_display.ships_aground",
       MessageType.WORLD_EVENT,
       player.id(),
       undefined,
@@ -157,6 +247,7 @@ export class SeasonExecution implements Execution {
     return SeasonSnapshot.write({
       initialized: this.mg !== null,
       caught: [...this.caught],
+      ruined: this.mg === null ? [] : [...ruinedHarvests(this.mg)],
       fronts: [...this.fronts].flatMap(([me, told]) =>
         [...told].flatMap(([other, lasts]) => [me, other, lasts ? 1 : 0]),
       ),
@@ -171,6 +262,9 @@ export class SeasonExecution implements Execution {
   restoreSnapshot(s: SeasonState, r: SnapshotReader): void {
     this.mg = s.initialized ? r.game : null;
     this.caught = new Set(s.caught);
+    const ruined = ruinedHarvests(r.game);
+    ruined.clear();
+    for (const farm of s.ruined) ruined.add(farm);
     this.fronts = new Map();
     for (let i = 0; i < s.fronts.length; i += 3) {
       const [me, other, lasts] = s.fronts.slice(i, i + 3);
@@ -186,6 +280,22 @@ export class SeasonExecution implements Execution {
     }
     iceDecks(r.game).restore(decks);
   }
+}
+
+/** Who holds the banks that a monsoon drowns (small ids). */
+function ownersOfBanks(mg: Game, zone: Monsoon): Set<number> {
+  const map = mg.map();
+  const rivers = riversOf(map);
+  const owners = new Set<number>();
+  for (let cell = 0; cell < rivers.width * rivers.height; cell++) {
+    if (rivers.rank(cell) === 0 || rivers.monsoon(cell) !== zone) continue;
+    const x = (cell % rivers.width) * CLIMATE_CELL;
+    const y = Math.floor(cell / rivers.width) * CLIMATE_CELL;
+    if (!map.isValidCoord(x, y)) continue;
+    const owner = map.ownerID(map.ref(x, y));
+    if (owner !== 0) owners.add(owner);
+  }
+  return owners;
 }
 
 /** Whether `player` has land next to theirs, bridges and ice left aside. */
@@ -204,6 +314,8 @@ function touchOnLand(mg: Game, player: Player, other: number): boolean {
 const SeasonStateSchema = z.object({
   initialized: z.boolean(),
   caught: z.array(zInt()),
+  /** Farms that lost the harvest they were growing (unit ids). */
+  ruined: z.array(zInt()).default([]),
   /** Three numbers each: whom, about whom, and whether it was to last. */
   fronts: z.array(zInt()).default([]),
   /** Three numbers each: the two banks, and who holds them. */

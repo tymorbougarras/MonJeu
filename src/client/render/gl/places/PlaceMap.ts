@@ -237,6 +237,7 @@ export class PlaceMap implements Stage, Wilderness {
     const cities: Site[] = [];
     let fresh = false;
     let linked = false;
+    const switched: Known[] = [];
     for (const [id, site] of sites) {
       const known = this.known.get(id);
       if (known === undefined) {
@@ -262,7 +263,7 @@ export class PlaceMap implements Stage, Wilderness {
       if (was === site) continue;
       known.site = site;
       linked ||= LINKED.has(site.type);
-      if (was.off !== site.off) this.light(known, now);
+      if (was.off !== site.off) switched.push(known);
       if (
         was.level === site.level &&
         was.owner === site.owner &&
@@ -276,6 +277,7 @@ export class PlaceMap implements Stage, Wilderness {
       fresh = true;
       if (site.type === CITY) cities.push(was, site);
     }
+    if (switched.length > 0) this.light(switched, now);
     if (this.known.size !== sites.size) {
       for (const [id, known] of this.known) {
         if (sites.has(id)) continue;
@@ -353,6 +355,8 @@ export class PlaceMap implements Stage, Wilderness {
     this.clock = tick / 10;
     this.ravages.tick(tick, torn);
     this.clearRemains();
+    // From too far to see them too, or they pile up until somebody looks.
+    if (this.flips.length > 0) this.flip(this.now());
     this.influences.tick(tick / 10);
     this.wild.tick(tick / 10);
     this.roads.tick(tick / 10);
@@ -462,11 +466,17 @@ export class PlaceMap implements Stage, Wilderness {
   }
 
   /**
-   * The lights go out, or come back, one after the other from the middle on;
-   * each blinks once.
+   * The lights go out, or come back, one after the other from the middle of
+   * each on; each blinks once.
    */
-  private light({ site, place }: Known, now: number): void {
-    this.flips = this.flips.filter((f) => f.site !== site.id);
+  private light(all: readonly Known[], now: number): void {
+    const again = new Set(all.map((k) => k.site.id));
+    this.flips = this.flips.filter((f) => !again.has(f.site));
+    for (const known of all) this.switch(known, now);
+    this.flips.sort((a, b) => a.at - b.at);
+  }
+
+  private switch({ site, place }: Known, now: number): void {
     const [first, last] = site.off ? [EMP_SPARK, EMP_DARK] : [0, EMP_RELIGHT];
     const state = site.off ? State.Off : State.Well;
     const other = site.off ? State.Well : State.Off;
@@ -486,7 +496,6 @@ export class PlaceMap implements Stage, Wilderness {
         }
       }
     }
-    this.flips.sort((a, b) => a.at - b.at);
   }
 
   private flip(now: number): void {

@@ -44,7 +44,7 @@ float fbm(vec2 p) {
   return v;
 }
 
-// Distance to the nearest cell edge of a jittered grid (cracks, ice plates).
+// Distance to the nearest cell edge of a jittered grid (cracks).
 float cellEdge(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -201,11 +201,10 @@ void main() {
     col = vec3(0.86, 0.7, 0.42);
     a = disc * (0.2 + smoothstep(0.35, 0.8, s) * 0.45);
   } else if (uKind == 16) {
-    // Sea ice: white plates with dark seams.
-    float e = cellEdge(w * 0.1 + vec2(t * 0.02, 0.0));
-    float seam = smoothstep(0.06, 0.0, e);
-    col = mix(vec3(0.92, 0.97, 1.0), vec3(0.4, 0.55, 0.7), seam);
-    a = disc * (0.35 - seam * 0.15);
+    // A strait freezes: only its announcement is here. The ice itself is the
+    // sea's, as in winter (terrain.frag, utils/Frost.ts).
+    if (uWarn <= 0.0) discard;
+    col = vec3(0.92, 0.97, 1.0);
   } else if (uKind == 17) {
     // Coup: a red pulse beating at the capital of the revolt.
     float beat = pow(0.5 + 0.5 * sin(t * 3.0), 4.0);

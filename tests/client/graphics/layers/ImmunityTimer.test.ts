@@ -9,7 +9,8 @@ function makeGame({
   gameMode = GameMode.FFA,
   inSpawnPhase = false,
   hasExtendedSpawnImmunity = true,
-  numSpawnPhaseTurns = 10,
+  /** The tick the start phase really ended at. */
+  startTick = 10,
   spawnImmunityDuration = 20,
   ticks = 20,
 } = {}): GameView {
@@ -17,11 +18,13 @@ function makeGame({
     config: () => ({
       gameConfig: () => ({ gameMode }),
       hasExtendedSpawnImmunity: () => hasExtendedSpawnImmunity,
-      numSpawnPhaseTurns: () => numSpawnPhaseTurns,
+      // Planned, whatever the player did.
+      numSpawnPhaseTurns: () => 10,
       spawnImmunityDuration: () => spawnImmunityDuration,
     }),
     inSpawnPhase: () => inSpawnPhase,
     ticks: () => ticks,
+    ticksSinceStart: () => (inSpawnPhase ? 0 : Math.max(0, ticks - startTick)),
   } as unknown as GameView;
 }
 
@@ -49,7 +52,7 @@ describe("ImmunityTimer", () => {
       gameMode: GameMode.Team,
       inSpawnPhase: false,
       hasExtendedSpawnImmunity: true,
-      numSpawnPhaseTurns: 10,
+      startTick: 10,
       spawnImmunityDuration: 20,
       ticks: 20,
     });
@@ -64,6 +67,21 @@ describe("ImmunityTimer", () => {
     expect(bar?.style.width).toBe("50%");
     expect(timer.style.top).toBe("7px");
     expect(visibility.map((v) => v.visible)).toEqual([true]);
+  });
+
+  it("follows the real truce when a solo player chose their start late", async () => {
+    timer.game = makeGame({ startTick: 100, ticks: 105 });
+    timer.init();
+    timer.tick();
+    await timer.updateComplete;
+    expect(
+      timer.querySelector<HTMLElement>('div[style*="width:"]')?.style.width,
+    ).toBe("25%");
+
+    timer.game = makeGame({ startTick: 100, ticks: 120 });
+    timer.tick();
+    await timer.updateComplete;
+    expect(timer.querySelector('div[style*="width:"]')).toBeNull();
   });
 
   it("emits ImmunityBarVisibleEvent(false) on first tick when extended immunity is inactive", async () => {
@@ -91,7 +109,7 @@ describe("ImmunityTimer", () => {
     timer.dispose();
     timer.game = makeGame({
       inSpawnPhase: false,
-      numSpawnPhaseTurns: 10,
+      startTick: 10,
       spawnImmunityDuration: 20,
       ticks: 30,
     });

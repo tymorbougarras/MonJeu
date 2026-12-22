@@ -326,6 +326,53 @@ describe("user-setting tabs", () => {
     expect(keybind!.value).not.toBe(before);
   });
 
+  describe("on the Solo site", () => {
+    beforeEach(() => vi.stubGlobal("__SOV_SOLO_ONLY__", true));
+    afterEach(() => vi.unstubAllGlobals());
+
+    async function keybindsTab(): Promise<TestModal> {
+      const el = await mount(false);
+      el.open({ tab: "keybinds" });
+      await el.updateComplete;
+      return el;
+    }
+
+    /** As the row does once a key is pressed on it. */
+    async function bind(el: TestModal, action: string, value: string) {
+      el.querySelector(`setting-keybind[action="${action}"]`)!.dispatchEvent(
+        new CustomEvent("change", { detail: { action, value, key: value } }),
+      );
+      await el.updateComplete;
+    }
+
+    const refused = vi.fn();
+    beforeEach(() => {
+      refused.mockReset();
+      window.addEventListener("show-message", refused);
+    });
+    afterEach(() => window.removeEventListener("show-message", refused));
+
+    // Alliance, emojis, arrows: the Solo site has no row for them.
+    it.each(["KeyK", "KeyF", "ArrowUp"])(
+      "frees %s, held by an action with no row",
+      async (key) => {
+        await bind(await keybindsTab(), "boatAttack", key);
+        expect(refused).not.toHaveBeenCalled();
+        const keybinds = new UserSettings().keybinds(false);
+        const holders = Object.keys(keybinds).filter(
+          (action) => keybinds[action] === key,
+        );
+        expect(holders).toEqual(["boatAttack"]);
+      },
+    );
+
+    it("still refuses the key of an action it shows", async () => {
+      await bind(await keybindsTab(), "boatAttack", "KeyG");
+      expect(refused).toHaveBeenCalledTimes(1);
+      expect(new UserSettings().keybinds(false).boatAttack).toBe("KeyB");
+    });
+  });
+
   it("shows the ratio the player is attacking with, not the stored one", async () => {
     // The HUD's own attack ratio slider is session-only: it never writes
     // UserSettings. Without this, a player who nudged it to 50% mid-match

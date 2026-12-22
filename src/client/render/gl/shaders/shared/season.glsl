@@ -6,7 +6,8 @@
 uniform float uSeason;    // 0..1, the year from January to December
 uniform float uPolar;     // 1 on the Earth
 uniform float uRows;      // tiles from the top of the map to its bottom
-uniform sampler2D uFrost; // R8, a texel to 2 x 2 tiles
+uniform sampler2D uFrost; // a texel to 2 x 2 tiles: its frost, and how
+                          // much a cold wave freezes it (utils/Frost.ts)
 uniform vec2 uSnow;       // land of that frost or less is under snow: north, south
 uniform vec2 uIce;        // water of that frost or less is ice
 uniform float uForever;   // land of that frost or less is always under snow
@@ -35,6 +36,15 @@ float frostAt(ivec2 tile) {
 float depthOf(vec2 levels, float frost, float row) {
   if (frost > NO_FROST) return NEVER;
   return (row < uRows * 266.0 / 515.0 ? levels.x : levels.y) - frost + 0.01;
+}
+
+// The same for the water there: by this winter, or by a cold wave. Loose floes
+// come with the first, solid ice in the middle of it.
+float iceAt(ivec2 tile, float row) {
+  if (uPolar < 0.5) return NEVER;
+  vec2 f = texelFetch(uFrost, tile >> 1, 0).rg;
+  float depth = depthOf(uIce, floor(f.r * 255.0 + 0.5), row);
+  return f.g > 0.0 ? max(depth, f.g * 24.0 - 10.0) : depth;
 }
 
 // How thick the snow lies on the plains there, 0..1.
