@@ -31,8 +31,10 @@ class World implements Land {
   readonly rails = new Set<string>();
   owner = 1;
   style = 0;
+  burnt: ((x: number) => boolean) | null = null;
 
   ownerAt(x: number, y: number): number {
+    if (this.burnt?.(x)) return 0;
     return this.isLand(x, y) ? this.owner : 0;
   }
   isLand(x: number, y: number): boolean {
@@ -280,6 +282,41 @@ describe("the wild", () => {
     game.time += 200;
     game.at(HOUR + 200).at(HOUR + 1500);
     expect(game.wild().length).toBeGreaterThan(left);
+  });
+
+  it("waits for a long peace before a bombed village is back", () => {
+    for (const style of ["french", "british", "slavic"]) {
+      const game = new Game(style).at(HOUR);
+      const roofs = () =>
+        game.wild().filter((t) => brokenOf(t.whole ?? t.picture).length > 0);
+      const before = roofs().length;
+      expect(before, style).toBeGreaterThan(20);
+      // Bombs in a row, which spare many of the tiles the glades are judged by.
+      const gone = (x: number) => x % 24 < 9;
+      game.world.burnt = gone;
+      for (let y = 0; y < 200; y++) {
+        for (let x = 0; x < SIZE; x++) if (gone(x)) game.map.taken(x, y, 1);
+      }
+      const spared = roofs().length;
+      for (let n = 1; n <= 10; n++) game.at(HOUR + 3 * n);
+      expect(spared, style).toBeLessThan(before * 0.75);
+      // The land is held again: still nobody for minutes.
+      game.world.burnt = null;
+      for (let y = 0; y < 200; y++) {
+        for (let x = 0; x < SIZE; x++) if (gone(x)) game.map.taken(x, y, 0);
+      }
+      for (let n = 1; n <= 20; n++) game.at(HOUR + 30 + 10 * n);
+      expect(roofs().length, style).toBeLessThan(spared + before * 0.1);
+      let last = spared;
+      let steps = 0;
+      for (let n = 1; n <= 100; n++) {
+        const now = game.at(HOUR + 230 + 10 * n) && roofs().length;
+        if (now > last) steps++;
+        last = now;
+      }
+      expect(last, style).toBeGreaterThan(before * 0.5);
+      expect(steps, style).toBeGreaterThan(5);
+    }
   });
 
   it("does not lose a village at once: its houses break", () => {

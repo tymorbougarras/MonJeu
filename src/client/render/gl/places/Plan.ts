@@ -250,8 +250,6 @@ export interface Bundle {
   spans: Span[];
   claims: Claim[];
   standing: boolean;
-  /** The second of the game it was put up, -Infinity before all wars. */
-  since: number;
   /** A house of it is not whole, and when that was last looked at. */
   harmed: boolean;
   looked: number;
@@ -358,6 +356,9 @@ export interface Stage {
   /** War went over that point too lately for anybody to build there again;
    *  `luck`: some come back sooner than others. */
   unsafe(x: number, y: number, luck: number): boolean;
+  /** Of a town laid out anew, after a save: a bomb had taken that house, and
+   *  it was not back yet. */
+  lost(bundle: Bundle, luck: number): boolean;
 }
 
 /** What a building of the game has made of its surroundings. */
@@ -366,6 +367,8 @@ export interface Place {
   tend(site: Site, rank: Rank, now: number): void;
   /** Everything of it that stands. */
   bundles(): Bundle[];
+  /** ...and those of them that war may break: the houses of a town. */
+  homes(): Iterable<Bundle>;
   /** Something it wants had no room: worth another look later. */
   readonly wanting: boolean;
 }
@@ -389,7 +392,6 @@ export function bundleOf(site: number, main = false): Bundle {
     spans: [],
     claims: [],
     standing: false,
-    since: -Infinity,
     harmed: false,
     looked: -Infinity,
   };

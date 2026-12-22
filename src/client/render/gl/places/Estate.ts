@@ -141,6 +141,10 @@ export class Estate implements Place {
     });
   }
 
+  homes(): Iterable<Bundle> {
+    return [];
+  }
+
   bundles(): Bundle[] {
     const all = [this.main, this.acres, ...this.slots.map((s) => s.built)];
     return all.filter((b): b is Bundle => b !== null && b.standing);

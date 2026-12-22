@@ -104,6 +104,8 @@ interface Glade {
   fallow: number;
   /** When it was last in view. */
   seen: number;
+  /** The village that a bomb took. */
+  lost?: Bundle;
 }
 
 /** Where the wild is put up and taken down (PlaceMap.ts). */
@@ -115,6 +117,9 @@ export interface Wilderness {
   clear(bundle: Bundle, gone: number): void;
   /** What war and peace have made of its houses by now. */
   weather(bundle: Bundle): void;
+  /** A bomb took a house of it, or what stood there before; `luck`: some come
+   *  back sooner than others. */
+  bereft(bundle: Bundle, luck: number): boolean;
   /** A town of `owner`'s within so many tiles. */
   townNear(x: number, y: number, owner: number, within: number): boolean;
 }
@@ -394,6 +399,7 @@ export class Wild {
       // Burnt, or built over.
       const burnt = this.at.land.ownerAt(g.x, g.y) === 0;
       g.fallow = now + (burnt ? FALLOW : CROWDED);
+      g.lost = g.bundle;
       g.bundle = null;
       g.stage = -1;
     }
@@ -403,6 +409,14 @@ export class Wild {
       if (g.bundle.harmed) return;
     }
     if (now < g.fallow) return;
+    const luck = dice(g.key, 31);
+    if (g.lost !== undefined) {
+      if (this.at.bereft(g.lost, luck)) {
+        g.fallow = now + CROWDED;
+        return;
+      }
+      g.lost = undefined;
+    }
     const age = this.ageOf(g);
     const { ages } = g.kind!;
     let stage = -1;
@@ -412,7 +426,8 @@ export class Wild {
     // It has been so for a while if nobody was looking.
     const fresh = g.seen >= 0 && now - g.seen < 2 * LOOK;
     const at = fresh ? now : this.long;
-    if (next === null) {
+    // People come back to burnt land last (Ravages.ts).
+    if (next === null || (g.bundle === null && this.at.bereft(next, luck))) {
       g.fallow = now + CROWDED;
       return;
     }
@@ -631,6 +646,8 @@ export class Wild {
         h: d + roam * ROAM + (roam > 0 ? 0 : Math.min(p.rise, 7)),
       };
       if (piece.wet ? !this.afloat(around) : !solid(land, around)) return false;
+      // Nobody lives on nobody's land.
+      if (isHouse(p) && !this.held(foot)) return false;
       // Beasts may graze together, houses may not touch.
       if (!this.clear(grown(around, 2), g)) return false;
       if (roam === 0) {
@@ -687,6 +704,16 @@ export class Wild {
           (among && c.held === Held.Wild) ||
           (road && c.held === Held.Street),
       );
+  }
+
+  /** Some country has all of it. */
+  private held(r: Rect): boolean {
+    for (let y = Math.floor(r.y / PX); y * PX < r.y + r.h; y++) {
+      for (let x = Math.floor(r.x / PX); x * PX < r.x + r.w; x++) {
+        if (this.at.land.ownerAt(x, y) === 0) return false;
+      }
+    }
+    return true;
   }
 
   private afloat(r: Rect): boolean {

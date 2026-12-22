@@ -29,13 +29,17 @@ const EVERYWHERE = { minX: 0, minY: 0, maxX: SIZE, maxY: SIZE };
 class World implements Land {
   readonly rails = new Set<string>();
   readonly burnt = new Set<string>();
+  readonly flooded = new Set<string>();
+  /** Who holds the west. */
+  owner = 1;
   style = 0;
 
   ownerAt(x: number, y: number): number {
     if (!this.isLand(x, y) || this.burnt.has(`${x},${y}`)) return 0;
-    return x < 120 ? 1 : 2;
+    return x < 120 ? this.owner : 2;
   }
   isLand(x: number, y: number): boolean {
+    if (this.flooded.has(`${x},${y}`)) return false;
     return x >= 0 && y >= 0 && x < SIZE && y < 130;
   }
   taken(x: number, y: number): boolean {
@@ -460,6 +464,324 @@ describe("houses in a war", () => {
   });
 });
 
+describe("houses put up since a war", () => {
+  const [X0, X1, Y0, Y1] = [40, 80, 40, 80];
+
+  class Land2 extends Game {
+    clock = 100;
+
+    constructor(
+      style = "british",
+      readonly speed = 1,
+    ) {
+      super();
+      this.world.style = STYLES.findIndex((s) => s.name === style);
+      this.map.tick(this.clock * 10);
+      this.shows();
+    }
+    /** Seconds of the game go by, faster or slower than the clock's. */
+    waits(seconds: number, zoom = 3, view: typeof EVERYWHERE = EVERYWHERE) {
+      for (let n = 0; n < seconds; n++) {
+        this.clock++;
+        this.time += 1 / this.speed;
+        this.map.tick(this.clock * 10);
+        this.map.work(view, zoom, Infinity, Infinity);
+      }
+      return this;
+    }
+    each(f: (x: number, y: number) => void): this {
+      for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) f(x, y);
+      return this;
+    }
+    bombed(): this {
+      this.each((x, y) => this.world.burnt.add(`${x},${y}`));
+      return this.each((x, y) => this.map.taken(x, y, 1));
+    }
+    /** Held again, but for a tile of each square of the ravages. */
+    held(): this {
+      const free = (x: number, y: number) => x % 8 === 3 && y % 8 === 3;
+      this.each((x, y) => {
+        if (free(x, y)) return;
+        this.world.burnt.delete(`${x},${y}`);
+        this.map.taken(x, y, 0);
+      });
+      return this;
+    }
+    settled(): this {
+      const last = [...this.world.burnt];
+      this.world.burnt.clear();
+      for (const tile of last) {
+        const [x, y] = tile.split(",").map(Number);
+        this.map.taken(x, y, 0);
+      }
+      return this;
+    }
+    overrun(times = 1): this {
+      for (let n = 0; n < times; n++) {
+        this.each((x, y) => this.map.taken(x, y, 2));
+      }
+      return this;
+    }
+    houses(): Thing[] {
+      return this.things().filter((t) => brokenOf(t.whole ?? t.picture).length);
+    }
+    states(): Record<string, number> {
+      const out: Record<string, number> = {};
+      for (const t of this.houses()) {
+        if (t.wild) continue;
+        out[stateOf(t)] = (out[stateOf(t)] ?? 0) + 1;
+      }
+      return out;
+    }
+    /** The same moment, on a map drawn anew: kept in a save, or in a page
+     *  whose drawing was lost. */
+    drawnAnew(saved: boolean, ...sites: Site[]): Land2 {
+      const other = new Land2("british", this.speed);
+      other.world.style = this.world.style;
+      for (const t of this.world.burnt) other.world.burnt.add(t);
+      const { ravages } = this.map;
+      if (saved) other.map.ravages.read(ravages.write()!);
+      else other.map.ravages = ravages;
+      const fresh = new PlaceMap(other.world, SIZE, SIZE, () => other.time);
+      fresh.ravages = other.map.ravages;
+      Object.assign(other, { map: fresh, clock: this.clock });
+      fresh.tick(this.clock * 10);
+      other.shows(...sites);
+      return other.waits(2);
+    }
+  }
+
+  it("only answer for the war that comes after them", () => {
+    const game = new Land2().bombed().waits(30).held();
+    game.shows(site(1, { level: 6 }));
+    game.waits(100);
+    const n = game.houses().filter((t) => !t.wild).length;
+    expect(n).toBeGreaterThan(8);
+    expect(game.states()).toEqual({ whole: n });
+    // The last tiles of nobody's are settled: no war at all.
+    game.settled().waits(5);
+    expect(game.states()).toEqual({ whole: n });
+    // A neighbour takes one tile of each square.
+    game.each((x, y) => {
+      if (x % 8 === 5 && y % 8 === 5) game.map.taken(x, y, 2);
+    });
+    game.waits(5);
+    expect(game.states()).toEqual({ whole: n });
+    // A real conquest hurts them as it would any other house.
+    game.overrun().waits(5);
+    expect(game.states().hurt).toBeGreaterThan(0);
+    expect(game.states().ruin).toBeUndefined();
+    game.overrun(2).waits(5);
+    expect(game.states().ruin).toBeGreaterThan(0);
+  });
+
+  it.each([true, false])("stay so when the map is drawn anew (%s)", (saved) => {
+    const game = new Land2().bombed().waits(30).held().settled();
+    const city = site(1, { level: 6 });
+    game.shows(city);
+    game.waits(100);
+    const other = game.drawnAnew(saved, city);
+    expect(other.states()).toEqual(game.states());
+    expect(other.names()).toEqual(game.names().filter((n) => !/~/.test(n)));
+    if (!saved) return;
+    // And what comes next breaks as much there as here.
+    game.overrun(2).waits(5);
+    other.overrun(2).waits(5);
+    expect(game.states().hurt).toBeGreaterThan(0);
+    expect(other.states()).toEqual(game.states());
+  });
+
+  it("are not there after a save when nobody was back yet", () => {
+    const game = new Land2();
+    const city = site(1, { level: 9 });
+    game.shows(city);
+    game.waits(20);
+    const before = game.houses().length;
+    game.bombed().waits(20).held().settled().waits(60);
+    const back = game.states().whole ?? 0;
+    expect(back).toBeLessThan(before * 0.3);
+    const other = game.drawnAnew(true, city);
+    const states = other.states();
+    expect(states.site ?? 0).toBe(0);
+    expect(states.whole ?? 0).toBeLessThan(before * 0.35);
+    // They come back in their time.
+    other.waits(800);
+    expect(other.states().whole).toBeGreaterThan(before * 0.8);
+  });
+
+  it.each([0.25, 1, 2, 10])("are as old as the game says, at x%s", (speed) => {
+    const far = { minX: 180, minY: 0, maxX: 190, maxY: 10 };
+    const city = new Map([[1, site(1, { level: 6 })]]);
+    // Founded out of sight, then war, then somebody looks.
+    const old = new Land2("british", speed).waits(20, 3, far);
+    old.map.update(city);
+    old.waits(60, 3, far).overrun(3).waits(120, 3, far).waits(2);
+    expect(old.states().ruin).toBeGreaterThan(0);
+    expect(old.states().site).toBeUndefined();
+    // War, then it is founded.
+    const fresh = new Land2("british", speed).waits(20, 3, far).overrun(3);
+    fresh.waits(20, 3, far);
+    fresh.map.update(city);
+    fresh.waits(100, 3, far).waits(2);
+    expect(Object.keys(fresh.states())).toEqual(["whole"]);
+  });
+
+  it("are forgotten when a replay goes back", () => {
+    const game = new Land2().overrun(3).waits(10);
+    game.shows(site(1, { level: 6 }));
+    game.waits(5);
+    expect(game.states().site).toBeGreaterThan(0);
+    for (let n = 0; n < 60; n++) game.map.tick(--game.clock * 10 + 5);
+    game.waits(2);
+    expect(Object.keys(game.states())).toEqual(["whole"]);
+    game.overrun(3).waits(5);
+    expect(game.states().ruin).toBeGreaterThan(0);
+    expect(game.states().site).toBeUndefined();
+  });
+
+  it("do not go up before the eyes of an army", () => {
+    const game = new Land2();
+    const near = [2, 3, 4].map((id, i) =>
+      site(id, { level: 10, x: 44 + 16 * i, y: 78, owner: 2 }),
+    );
+    game.shows(site(1, { level: 5 }), ...near);
+    game.waits(30);
+    const houses = () =>
+      game.houses().filter((t) => t.y < 70 * PX && !t.wild).length;
+    const before = houses();
+    game.world.owner = 2;
+    game.each((x, y) => game.map.taken(x, y, 1));
+    game.shows(site(1, { level: 5, owner: 2 }), ...near);
+    for (let n = 0; n < 60; n++) {
+      game.waits(2);
+      expect(game.states().site).toBeUndefined();
+      expect(houses()).toBeLessThanOrEqual(before);
+    }
+    // The greater city it is part of builds in peace.
+    game.waits(900);
+    expect(Object.keys(game.states())).toEqual(["whole"]);
+    expect(houses()).toBeGreaterThanOrEqual(before);
+  });
+
+  it("are as grand after a war as they would have been", () => {
+    for (const style of ["british", "iberian", "french"]) {
+      const grown = (war: boolean) => {
+        const game = new Land2(style);
+        game.shows(site(1, { level: 1 }));
+        game.waits(20);
+        if (war) game.overrun(3).waits(5);
+        game.shows(site(1, { level: 3 }));
+        game.waits(1100);
+        return game
+          .houses()
+          .filter((t) => !t.wild)
+          .map((t) => t.least)
+          .sort();
+      };
+      expect(grown(true), style).toEqual(grown(false));
+    }
+  });
+
+  it("do not cost a town those further out", () => {
+    const at = (game: Land2) =>
+      game
+        .houses()
+        .filter((t) => !t.wild)
+        .map((t) => `${t.x},${t.y}`);
+    const gone = (was: string[], game: Land2) => {
+      const now = new Set(at(game));
+      return was.filter((h) => !now.has(h));
+    };
+    for (const style of ["french", "british", "dutch"]) {
+      for (const level of [2, 3, 5]) {
+        // Tracks took a few of its plots for good; then it is conquered.
+        const game = new Land2(style);
+        game.shows(site(1, { level }));
+        game.waits(20);
+        for (let x = 0; x < 120; x++) game.world.rails.add(`${x},57`);
+        game.map.railsLaid(57, 57);
+        game.waits(60);
+        const standing = at(game);
+        game.world.owner = 2;
+        game.each((x, y) => game.map.taken(x, y, 1));
+        game.shows(site(1, { level, owner: 2 }));
+        game.waits(60);
+        expect(gone(standing, game), `${style} ${level}`).toEqual([]);
+
+        // A bomb took its west; then it is enlarged.
+        const other = new Land2(style);
+        other.shows(site(1, { level }));
+        other.waits(20);
+        other.each((x, y) => x < 57 && other.world.burnt.add(`${x},${y}`));
+        other.each((x, y) => x < 57 && other.map.taken(x, y, 1));
+        other.waits(5);
+        other.shows(site(1, { level: level + 1 }));
+        other.waits(5);
+        const built = at(other);
+        other.waits(90);
+        expect(gone(built, other), `${style} ${level}`).toEqual([]);
+      }
+    }
+  });
+
+  it("are looked at again, however short the first look was", () => {
+    const far = { minX: 180, minY: 0, maxX: 190, maxY: 10 };
+    const city = new Map([[1, site(1, { level: 6 })]]);
+    for (const zoom of [3, 1.2]) {
+      const game = new Land2();
+      game.map.update(city);
+      game.waits(5, 3, far).overrun(4).waits(3, 3, far).waits(1, zoom);
+      expect(game.states().ruin).toBeGreaterThan(0);
+      game.waits(1500, 3, far).waits(10);
+      expect(Object.keys(game.states())).toEqual(["whole"]);
+    }
+  });
+
+  it("are not taken for new ones because an old one smokes", () => {
+    const far = { minX: 180, minY: 0, maxX: 190, maxY: 10 };
+    const states = [2.5, 3].map((zoom) => {
+      const game = new Land2();
+      game.map.update(new Map([[1, site(1, { level: 9 })]]));
+      game.waits(5, 3, far).overrun(4).waits(3, 3, far).waits(1, zoom);
+      const { time } = game;
+      const old = game.houses().every((t) => t.born < time - 1);
+      expect(old).toBe(true);
+      return game.states();
+    });
+    expect(states[1]).toEqual(states[0]);
+    expect(states[1].site).toBeUndefined();
+  });
+
+  it("are found behind their smoke", () => {
+    const game = new Land2();
+    game.shows(site(1, { level: 9 }));
+    game.waits(20).overrun(4).waits(3);
+    const [wisp] = game.things().filter((t) => t.picture.name === "wisp");
+    expect(wisp).toBeDefined();
+    const seen = game.map.standingAt(
+      wisp.x / PX,
+      (wisp.y - 3) / PX,
+      () => true,
+    );
+    expect(seen).toMatchObject({ what: "house", harm: "ruined" });
+  });
+
+  it("leave nothing standing on the water", () => {
+    const game = new Land2();
+    game.shows(site(1, { level: 9 }));
+    game.waits(20).bombed();
+    game.shows();
+    game.waits(10);
+    expect(game.houses().length + game.things().length).toBeGreaterThan(4);
+    game.each((x, y) => game.world.flooded.add(`${x},${y}`));
+    game.waits(5);
+    const afloat = game
+      .things()
+      .filter((t) => !game.world.isLand(Math.floor(t.x / PX), t.y / PX - 0.2));
+    expect(afloat).toEqual([]);
+  });
+});
+
 describe("the stones of the named battles", () => {
   const stones = (game: Game) =>
     game
@@ -672,17 +994,19 @@ describe("the places on the map", () => {
     const game = new Game();
     game.shows(site(1, { level: 5 }));
     game.time = 50;
+    game.map.tick(500);
     game.shows();
     const left = [...game.map.inside(EVERYWHERE)].flatMap(([, s]) => s.things);
     const ruins = left.filter((t) => t.picture.name.startsWith("ruin"));
     expect(ruins).toHaveLength(1);
     expect(ruins[0].gone).toBeGreaterThan(50 + 40);
-    // What is left of its houses stands longer.
-    game.time = 200;
+    game.time = 80;
+    game.map.tick(800);
     expect(game.things().length).toBeGreaterThan(3);
     for (const t of game.things()) expect(t.picture.name).toMatch(/~ruin$/);
-    game.time = 50 + 400;
-    game.map.tick(1);
+    // There was no war: they are cleared away like the rest.
+    game.time = 115;
+    game.map.tick(1150);
     game.time += 5;
     expect(
       [...game.map.inside(EVERYWHERE)].flatMap(([, s]) => s.things),
