@@ -58,6 +58,8 @@ class Stage {
         emit: (p) => this.particles.push(p),
         add: (b) => this.blasts.push(b),
         courseOf: () => undefined,
+        dayAt: () => 1,
+        isUnpaid: () => false,
         flash: () => {},
         cancel: () => {},
         wreck: (w) => this.wrecks.push(w),

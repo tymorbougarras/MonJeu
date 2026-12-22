@@ -83,6 +83,22 @@ const MARCH = 3.2;
 const ROW = 0.36;
 /** They leave from the edge of the town. */
 const GATES = 1.4;
+/** Share of them with a torch, by night and by day. */
+const TORCHES = [0.2, 0.11];
+
+interface Column {
+  color: Rgb;
+  rows: number;
+  /** 1 by day, 0 by night. */
+  day: number;
+}
+
+/** What tells a soldier from another: whether they hold a torch, and how
+ *  light it is where they are (particle.frag.glsl reads it back). */
+function soldierSeed(k: Kitchen, day: number): number {
+  const torches = TORCHES[0] + (TORCHES[1] - TORCHES[0]) * day;
+  return (k.random() < torches ? 0.5 : 0) + 0.49 * day;
+}
 
 /**
  * A few rows of soldiers on their way: out of a town at (x, y), or back to
@@ -92,12 +108,13 @@ export function platoon(
   k: Kitchen,
   { x, y }: { x: number; y: number },
   way: Way,
-  color: Rgb,
-  rows: number,
+  { color, rows, day }: Column,
   left: number | null,
 ): void {
   const back = left !== null;
-  const far = back ? Math.min(way.far, left * MARCH + GATES) : way.far;
+  // Two abreast on a road that bends: short of the border, not on it.
+  const most = way.far - 0.7;
+  const far = back ? Math.min(most, left * MARCH + GATES) : most;
   const walk = (far - GATES) / MARCH;
   if (walk < 0.4) return;
   const from = back ? far : GATES;
@@ -118,6 +135,7 @@ export function platoon(
         size: 0.8,
         ramp: Ramp.Soldier,
         color,
+        seed: soldierSeed(k, day),
       });
     }
   }

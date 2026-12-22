@@ -1,4 +1,6 @@
 import {
+  eventCentre,
+  WORLD_EVENT_KINDS,
   WORLD_EVENTS,
   type WorldEventKind,
 } from "@sovnation/engine-lib/game/WorldEvents";
@@ -10,7 +12,8 @@ import type { DangerKind } from "../../hud/danger/DangerArt";
 import type { SceneName } from "../../render/gl/effects/scenes";
 import { holdSun } from "../../render/gl/utils/SunPosition";
 import { currentDa, DAS, type Da, saveDa } from "../../sovnation/Da";
-import { translateText } from "../../Utils";
+import { GoToPositionEvent } from "../../TransformHandler";
+import { renderClock, translateText } from "../../Utils";
 import { eventName } from "../CheatTools";
 import {
   ALERTS,
@@ -24,7 +27,7 @@ import {
 } from "../Gallery";
 import { playStory, STORIES, type StoryShow } from "../StoryShows";
 import { CheatTab } from "./CheatTab";
-import { action, choices, group, sheet, slider, tiles } from "./parts";
+import { action, choices, group, row, sheet, slider, tiles } from "./parts";
 
 const SHOW_ICONS: Record<SceneName | SkyShow, OfIconName> = {
   sky_rain: "flood",
@@ -55,7 +58,7 @@ const SHOW_ICONS: Record<SceneName | SkyShow, OfIconName> = {
   front_skirmish: "sword",
   front_battle: "sword",
   front_breakthrough: "army",
-  front_furnace: "explosion",
+  front_furnace: "fire",
   front_siege: "defense-post",
   ship_launched: "warship",
   cannon: "warship",
@@ -112,7 +115,7 @@ const AMBIENCE_ICONS: Record<Place, OfIconName> = {
   "amb/jungle": "leaf",
   "amb/desert": "heat",
   "amb/cold": "snowflake",
-  "amb/rain": "flood",
+  "amb/rain": "rain",
   "amb/storm": "storm",
   "amb/night": "moon",
   "amb/city": "city",
@@ -138,7 +141,7 @@ const EVENT_ICONS: Record<string, OfIconName> = {
   great_cold: "cold",
   earthquake: "quake",
   volcano: "terrain",
-  forest_fire: "explosion",
+  forest_fire: "fire",
   resource_boom: "trend-up",
   market_crash: "trend-down",
   epidemic: "virus",
@@ -154,13 +157,15 @@ const EVENT_ICONS: Record<string, OfIconName> = {
 const STORY_ICONS: Record<StoryShow, OfIconName> = {
   battle: "sword",
   battle_others: "sword",
-  stone: "place",
+  stone: "stone",
   ship: "medal",
   ship_lost: "warship",
   ship_sunk: "warship",
   wonder_won: "star",
   wonder_pays: "gold",
   wonder_lost: "star",
+  film: "film",
+  page: "newspaper",
 };
 
 const SHELF_ICONS: Record<string, OfIconName> = {
@@ -327,20 +332,85 @@ export class ShowTab extends CheatTab {
           if (this.tools.current?.kind === "event") this.tools.drop();
         },
       )}
-      ${tiles(
-        Object.entries(WORLD_EVENTS).map(([k, info]) => {
-          const event = Number(k) as WorldEventKind;
-          const on = current?.kind === "event" && current.event === event;
-          return {
-            key: info.key,
-            icon: EVENT_ICONS[info.key] ?? "globe",
-            text: eventName(event),
-            tone: info.positive === true ? ("good" as const) : undefined,
-            on,
-            act: () => this.event(event, on),
-          };
-        }),
+      ${this.running()}
+      ${[true, false].map(
+        (seasonal) =>
+          html`<h4 class="ct-shelf">
+              ${translateText(
+                seasonal
+                  ? "cheat_panel.events_seasonal"
+                  : "cheat_panel.events_other",
+              )}
+            </h4>
+            ${tiles(
+              WORLD_EVENT_KINDS.filter(
+                (k) => (WORLD_EVENTS[k].seasonal === true) === seasonal,
+              ).map((event) => {
+                const info = WORLD_EVENTS[event];
+                const on = current?.kind === "event" && current.event === event;
+                return {
+                  key: info.key,
+                  icon: EVENT_ICONS[info.key] ?? "globe",
+                  text: eventName(event),
+                  tone: info.positive === true ? ("good" as const) : undefined,
+                  on,
+                  act: () => this.event(event, on),
+                };
+              }),
+            )}`,
       )}`,
+    );
+  }
+
+  /** Those announced or raging: where, how long, and a way to end them. */
+  private running(): TemplateResult | typeof nothing {
+    const { desk } = this;
+    const { game, place } = desk;
+    const events = game.worldEvents.all();
+    if (events.length === 0) return nothing;
+    return sheet(
+      events.map((e) => {
+        const name = eventName(e.kind);
+        const left = Math.max(0, Math.ceil((e.endAt - game.ticks()) / 10));
+        return row(
+          EVENT_ICONS[WORLD_EVENTS[e.kind].key] ?? "globe",
+          name,
+          translateText("cheat_panel.influence.left", {
+            time: renderClock(left),
+          }),
+          html`<span class="ct-row-acts"
+            >${
+              e.radius === 0
+                ? nothing
+                : action(
+                    "",
+                    () => {
+                      const at = eventCentre(game, e, game.ticks());
+                      place.eventBus.emit(
+                        new GoToPositionEvent(game.x(at), game.y(at)),
+                      );
+                    },
+                    {
+                      icon: "focus",
+                      title: translateText("cheat_panel.go_see"),
+                    },
+                  )
+            }
+            ${action(
+              "",
+              () =>
+                void desk.order(
+                  { do: "event_end", event: e.id },
+                  translateText("cheat_panel.influence.ended", { what: name }),
+                ),
+              {
+                icon: "close",
+                title: translateText("cheat_panel.influence.end"),
+              },
+            )}</span
+          >`,
+        );
+      }),
     );
   }
 

@@ -45,6 +45,7 @@ import type {
   UnitState,
   VictoryFx,
 } from "../types";
+import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import { ArmyTintState } from "./passes/ArmyTint";
@@ -540,6 +541,21 @@ export class MapRenderer {
     });
   }
 
+  /** SovNation: the whole map, `w` pixels wide, for the film of the game: the
+   *  ground alone, or the countries on it. Null without a graphics context. */
+  wholeMap(
+    w: number,
+    h: number,
+    what: "ground" | "countries",
+  ): ImageData | null {
+    return this.renderer?.wholeMap(w, h, what) ?? null;
+  }
+
+  /** SovNation: no picture of the map while the film of the game covers it. */
+  setResting(on: boolean): void {
+    this.renderer?.setResting(on);
+  }
+
   /** SovNation world events to animate on the map. */
   private polar = false;
   private wonders: readonly WonderVisual[] = [];
@@ -825,6 +841,16 @@ export class MapRenderer {
   /** SovNation: a bomb or a ship broke the ice there (IceBrokenUpdate). */
   breakIce(cells: Iterable<number>, tile: number, by: string): void {
     this.renderer?.breakIce(cells, tile, by);
+  }
+
+  /** SovNation: all the water that cold waves freeze now. */
+  setColdIce(cells: ReadonlySet<number>): void {
+    this.renderer?.setColdIce(cells);
+  }
+
+  /** SovNation: an army goes over the ice on foot, or no longer does. */
+  iceCrossing(news: CrossingNews): void {
+    this.renderer?.iceCrossing(news);
   }
 
   /** SovNation: all the ice that is broken now. */

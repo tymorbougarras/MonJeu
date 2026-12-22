@@ -18,6 +18,7 @@ import {
   WORLD_EVENTS,
   WorldEventKind,
   WorldEventPhase,
+  eventCentre,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
@@ -1511,7 +1512,8 @@ export class EventsDisplay extends LitElement implements Controller {
   /**
    * Whether a world event reaches my land or my units: everywhere events
    * always do; the others when they cover a tile of mine or a unit of mine
-   * (a margin of a few tiles: it is near enough to matter).
+   * (a margin of a few tiles: it is near enough to matter), or will as they
+   * travel.
    */
   private worldEventTouchesMe(update: WorldEventUpdate): boolean {
     if (update.radius <= 0) return true;
@@ -1520,28 +1522,46 @@ export class EventsDisplay extends LitElement implements Controller {
     // Out of the game, I have land nowhere and look everywhere.
     if (!me.isAlive()) return true;
     const r = update.radius + 6;
-    const cx = this.game.x(update.tile);
-    const cy = this.game.y(update.tile);
-    const r2 = r * r;
-    for (const u of me.units()) {
-      const t = u.tile();
-      const dx = this.game.x(t) - cx;
-      const dy = this.game.y(t) - cy;
-      if (dx * dx + dy * dy <= r2) return true;
+    const { startAt, endAt, to } = update;
+    // A storm that travels: all along its way, a radius at a time.
+    const steps =
+      to === undefined
+        ? 0
+        : Math.ceil(
+            Math.sqrt(this.game.euclideanDistSquared(update.tile, to)) / r,
+          );
+    const centres = [update.tile];
+    for (let i = 1; i <= steps; i++) {
+      const at = startAt + ((endAt - startAt) * i) / steps;
+      centres.push(eventCentre(this.game, update, at));
     }
     const mine = me.smallID();
     const w = this.game.width();
     const h = this.game.height();
-    // Every other tile is enough to catch any piece of land worth naming.
-    for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y += 2) {
-      for (let x = Math.max(0, cx - r); x <= Math.min(w - 1, cx + r); x += 2) {
-        const dx = x - cx;
-        const dy = y - cy;
-        if (dx * dx + dy * dy > r2) continue;
-        if (this.game.ownerID(this.game.ref(x, y)) === mine) return true;
+    const r2 = r * r;
+    return centres.some((centre) => {
+      const cx = this.game.x(centre);
+      const cy = this.game.y(centre);
+      for (const u of me.units()) {
+        const dx = this.game.x(u.tile()) - cx;
+        const dy = this.game.y(u.tile()) - cy;
+        if (dx * dx + dy * dy <= r2) return true;
       }
-    }
-    return false;
+      // Every other tile is enough to catch any piece of land worth naming.
+      for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y += 2) {
+        for (
+          let x = Math.max(0, cx - r);
+          x <= Math.min(w - 1, cx + r);
+          x += 2
+        ) {
+          const dx = x - cx;
+          const dy = y - cy;
+          if (dx * dx + dy * dy > r2) continue;
+          if (this.game.ownerID(this.game.ref(x, y)) === mine) return true;
+        }
+      }
+      return false;
+    });
   }
 
   onDonateEvent(update: DonateEventUpdate) {

@@ -4,6 +4,7 @@
  * of it when it isn't done to the player, and nothing out of view.
  */
 
+import { CYBER_TARGETS } from "@sovnation/engine-lib/game/InfluenceRules";
 import type { UnitState } from "../../types";
 import { STRUCTURE_TYPES, UT_CITY, UT_PORT } from "../../types";
 import { boomAt, LAID_IN, TAKEN_UP_IN } from "../influence/boom";
@@ -57,6 +58,11 @@ const PLATOON_EVERY = 17;
 const PLATOON_ROWS = [4, 2] as const;
 /** Seconds from the first town that is called up to the last. */
 const CALLED_IN = 1.6;
+/** Ticks after which the way out of a town is looked for again: the border
+ *  moves. */
+const WAYS_LAST = 25;
+/** What a cyberattack switches off. */
+const POWERED: ReadonlySet<string> = new Set(CYBER_TARGETS);
 /** Land remembered between two ticks. */
 const PAID_KEPT = 60;
 
@@ -68,6 +74,7 @@ interface Place {
 interface Building extends Place {
   id: number;
   town: boolean;
+  powered: boolean;
 }
 
 /** What it asks the director. */
@@ -76,6 +83,10 @@ interface Watch {
   me(): number;
   colorOf(country: number): Rgb;
   sees(x: number, y: number, margin?: number): boolean;
+  /** 1 by day, 0 by night. */
+  dayAt(x: number, y: number): number;
+  /** Gold is no use to them: hired soldiers, tribes. */
+  isUnpaid(country: number): boolean;
 }
 
 export class InfluenceEffects {
@@ -89,8 +100,10 @@ export class InfluenceEffects {
   private paid: (Place & { from: number; to: number })[] = [];
   /** The buildings of the countries that are under something. */
   private places = new Map<number, Building[]>();
-  /** Which way the soldiers of a town go, by town, for one levy. */
-  private readonly ways = new Map<number, Way[]>();
+  /** Land that has paid already, by bounty: it pays once. */
+  private readonly spent = new Map<number, Set<number>>();
+  /** Which way the soldiers of a town go, by town, and since when. */
+  private readonly ways = new Map<number, { all: Way[]; at: number }>();
   private listedAt = -Infinity;
   private seconds = 0;
 
@@ -110,6 +123,9 @@ export class InfluenceEffects {
     for (const known of [this.started, this.ended]) {
       for (const id of known) if (!alive.has(id)) known.delete(id);
     }
+    for (const id of this.spent.keys()) {
+      if (!alive.has(id)) this.spent.delete(id);
+    }
     this.listedAt = -Infinity;
   }
 
@@ -125,7 +141,14 @@ export class InfluenceEffects {
 
   /** A tile in view changed hands. */
   landTaken(x: number, y: number, from: number, to: number): void {
-    if (this.bounties.size === 0 || !this.bounties.has(from)) return;
+    const bounty = this.bounties.get(from)?.visual;
+    if (bounty === undefined || bounty.pot <= 0) return;
+    if (this.watch.isUnpaid(to)) return;
+    let spent = this.spent.get(bounty.id);
+    if (spent === undefined) this.spent.set(bounty.id, (spent = new Set()));
+    const tile = y * this.watch.mapW + x;
+    if (spent.has(tile)) return;
+    spent.add(tile);
     const land = { x: x + 0.5, y: y + 0.5, from, to };
     if (this.paid.length < PAID_KEPT) this.paid.push(land);
   }
@@ -193,7 +216,8 @@ export class InfluenceEffects {
     if (k.random() > AMBUSHED[mine ? 0 : 1] * Math.min(1, k.density * 2)) {
       return;
     }
-    const { hideouts } = s.rising;
+    const hideouts = s.rising.hideouts.filter((h) => !h.lost);
+    if (hideouts.length === 0) return;
     const at = hideouts[Math.floor(k.random() * hideouts.length)];
     if (this.watch.sees(at.x, at.y)) ambush(k, at.x + 0.5, at.y + 0.5);
   }
@@ -223,19 +247,21 @@ export class InfluenceEffects {
       const first = (own / PLATOON_EVERY) * CALLED_IN;
       if (called) callsToArms(k, p.x, p.y, color, first);
       if ((tick + own) % PLATOON_EVERY !== 0 || (goes && age < first)) continue;
-      for (const way of this.waysOf(p, target)) {
-        platoon(k, p, way, color, rows, comes ? left : null);
+      const day = this.watch.dayAt(p.x, p.y);
+      for (const way of this.waysOf(p, target, tick)) {
+        platoon(k, p, way, { color, rows, day }, comes ? left : null);
       }
     }
   }
 
-  private waysOf({ id, x, y }: Building, owner: number): Way[] {
-    let ways = this.ways.get(id);
-    if (ways === undefined) {
-      ways = waysOut(this.ground, owner, x, y);
-      this.ways.set(id, ways);
+  private waysOf({ id, x, y }: Building, owner: number, tick: number): Way[] {
+    const known = this.ways.get(id);
+    if (known !== undefined && Math.abs(tick - known.at) < WAYS_LAST) {
+      return known.all;
     }
-    return ways;
+    const all = waysOut(this.ground, owner, x, y);
+    this.ways.set(id, { all, at: tick });
+    return all;
   }
 
   private priced(k: Kitchen, s: Shown): void {
@@ -265,7 +291,7 @@ export class InfluenceEffects {
 
   private cut(k: Kitchen, s: Shown, mine: boolean): void {
     const { id, target } = s.visual;
-    const places = this.places.get(target) ?? [];
+    const places = (this.places.get(target) ?? []).filter((p) => p.powered);
     const late = ({ x, y }: Place) =>
       Math.min(1, Math.hypot(x - s.x, y - s.y) / s.reach) * CUT_WAVE +
       0.3 * k.random();
@@ -303,7 +329,8 @@ export class InfluenceEffects {
     for (const u of units.values()) {
       if (!u.isActive || !STRUCTURE_TYPES.has(u.unitType)) continue;
       const town = u.unitType === UT_CITY && !u.underConstruction;
-      const at = { ...this.placeOf(u), id: u.id, town };
+      const powered = POWERED.has(u.unitType);
+      const at = { ...this.placeOf(u), id: u.id, town, powered };
       this.places.get(u.ownerID)?.push(at);
     }
   }
