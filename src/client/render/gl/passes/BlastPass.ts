@@ -65,7 +65,8 @@ export interface Blast {
   tag?: number;
 }
 
-interface Live extends Blast {
+export interface LiveBlast extends Blast {
+  /** Seconds on the effects' clock (`nowS`); it may still be to come. */
   born: number;
   seed: number;
 }
@@ -84,7 +85,7 @@ export class BlastPass {
   private buf: WebGLBuffer;
   private quad: WebGLBuffer;
   private readonly data: Float32Array;
-  private live: Live[] = [];
+  private live: LiveBlast[] = [];
   private limit: number;
   private seeds = 0;
 
@@ -198,6 +199,11 @@ export class BlastPass {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.bindVertexArray(null);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /** Every blast on the map now, to be shown elsewhere too. */
+  get burning(): readonly LiveBlast[] {
+    return this.live;
   }
 
   /** Live blasts (for tests). */
