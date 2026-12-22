@@ -408,6 +408,7 @@ describe("strikes and landings", () => {
       let silenced = 0;
       let planes = 0;
       let landed = 0;
+      const told = vi.spyOn(game, "displayMessage");
       for (let i = 0; i < 2000; i++) {
         executeTicks(game, 1);
         boats = Math.max(boats, me.units(UnitType.TransportShip).length);
@@ -432,6 +433,11 @@ describe("strikes and landings", () => {
       expect(silenced).toBeLessThanOrEqual(LANDING_SILENCE_TICKS + 5);
       expect(landed).toBeGreaterThan(0);
       expect(planes).toBeGreaterThan(0);
+      // The boats that come after the first one fight on from the beach it
+      // took: none of them counts as called back.
+      expect(told.mock.calls.map((c) => c[0])).not.toContain(
+        "events_display.attack_cancelled_retreat",
+      );
     });
 
     test("tells its owner once that the beach is taken, not once a boat", () => {
