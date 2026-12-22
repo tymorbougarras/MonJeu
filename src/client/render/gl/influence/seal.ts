@@ -1,45 +1,35 @@
 /**
- * How far along the coast the tape before a port under embargo goes: far as
- * it is laid, then only round the port for as long as it lasts.
+ * The arc that closes a port under embargo, seen from afar: laid from its
+ * middle outward, there as long as the embargo, then rolled up. From closer
+ * the boom itself shows (boom.ts).
  */
 
+import type { Mouth } from "./boom";
 import type { Shown } from "./InfluenceBoard";
 
-/** Tiles from the port: at its longest, and what stays. */
-export const FAR = 30;
-const STAYS = 10;
-/** Seconds it takes to get there, stays there, and crumbles. */
-const RUNS = 2.6;
-const HOLDS = 1.6;
-const CRUMBLES = 2;
-/** Seconds to roll up at the end. */
+/** Seconds it takes to be laid, and to roll up at the end. */
+const LAID = 1.4;
 const ROLLS_UP = 1.2;
+/** Tiles it lies beyond the shore, less than the boom: it is only a sign. */
+const OUT = 5.5;
+/** How far it goes round on each side, radians. */
+const ROUND = 1;
 
-export interface Seal {
-  /** What stays, how far it is now; tiles. */
-  stays: number;
-  reach: number;
-  /** What is left of the part beyond what stays, 0 to 1. */
-  left: number;
+/** Tiles from the port to the arc. */
+export function sealRadius({ shore, open }: Mouth): number {
+  return shore + Math.min(OUT, 0.5 + open * 0.55);
 }
 
-/** Null when none of it shows. `calm`: nothing runs. */
+/** Radians it goes round on each side now, 0 when none of it shows.
+ *  `calm`: nothing moves. */
 export function sealAt(
   { from, to }: Pick<Shown, "from" | "to">,
   now: number,
   calm = false,
-): Seal | null {
-  const age = now - from;
-  if (age < 0 || now >= to + ROLLS_UP) return null;
+): number {
+  if (now < from) return 0;
   if (now >= to) {
-    const reach = calm ? 0 : STAYS * (1 - (now - to) / ROLLS_UP);
-    return reach <= 0 ? null : { stays: STAYS, reach, left: 1 };
+    return calm ? 0 : ROUND * Math.max(0, 1 - (now - to) / ROLLS_UP);
   }
-  if (calm) return { stays: STAYS, reach: STAYS, left: 1 };
-  const t = Math.min(1, age / RUNS);
-  const gone = (age - RUNS - HOLDS) / CRUMBLES;
-  if (gone >= 1) return { stays: STAYS, reach: STAYS, left: 1 };
-  // Fast at first, slower the further it gets.
-  const reach = FAR * (1 - (1 - t) * (1 - t));
-  return { stays: STAYS, reach, left: Math.min(1, 1 - gone) };
+  return calm ? ROUND : ROUND * Math.min(1, (now - from) / LAID);
 }

@@ -603,9 +603,9 @@ export class GPURenderer {
     this.bountyPass.setCalm(prefersReducedMotion());
     this.sealPass = new SealPass(
       gl,
-      this.res.tileTex,
       this.terrainBytesTex,
       mapW,
+      { isLand: (x, y) => this.isLand(x, y) },
       this.influences,
     );
     this.sealPass.setCalm(prefersReducedMotion());

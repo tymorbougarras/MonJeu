@@ -1,21 +1,21 @@
 /**
- * SealPass — an embargo seen from afar: a broken line on the water along the
- * coast round each port of the country. From closer the booms show instead,
- * and nothing is drawn.
+ * SealPass — an embargo seen from afar: a small arc on the water closes each
+ * port of the country. From closer the booms show instead, and nothing is
+ * drawn.
  */
 
 import type { UnitState } from "../../types";
 import { UT_PORT } from "../../types";
 import { AreaQuad, meets } from "../influence/AreaQuad";
+import { type Coast, type Mouth, mouthOf } from "../influence/boom";
 import {
   type Area,
   type InfluenceBoard,
   isClose,
 } from "../influence/InfluenceBoard";
-import { FAR, sealAt } from "../influence/seal";
+import { sealAt, sealRadius } from "../influence/seal";
 import { effectPixel } from "../utils/EffectPixel";
-import { createProgram, shaderSrc, uniformsOf } from "../utils/GlUtils";
-import { TILE_DEFINES } from "../utils/TileCodec";
+import { createProgram, uniformsOf } from "../utils/GlUtils";
 
 import landVertSrc from "../shaders/influence/land.vert.glsl?raw";
 import sealFragSrc from "../shaders/influence/seal.frag.glsl?raw";
@@ -24,13 +24,14 @@ import sealFragSrc from "../shaders/influence/seal.frag.glsl?raw";
 const GOES = [2.2, 3] as const;
 /** How strong it is, for the player's business and for the others'. */
 const STRENGTH = 0.95;
-const OTHERS = 0.62;
+const OTHERS = 0.75;
 /** Ticks between two looks at which ports there are. */
 const LISTED_EVERY = 10;
 
 interface Port {
   x: number;
   y: number;
+  mouth: Mouth;
 }
 
 export class SealPass {
@@ -40,26 +41,23 @@ export class SealPass {
   private calm = false;
   private me = 0;
   private ports = new Map<number, Port[]>();
+  /** Found once for each tile a port stands on; null: none (a river). */
+  private readonly mouths = new Map<number, Mouth | null>();
   private listedAt = -Infinity;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    private readonly tileTex: WebGLTexture,
     private readonly terrainTex: WebGLTexture,
     private readonly mapW: number,
+    private readonly coast: Coast,
     private readonly board: InfluenceBoard,
   ) {
-    this.program = createProgram(
-      gl,
-      landVertSrc,
-      shaderSrc(sealFragSrc, { ...TILE_DEFINES }),
-      "SealPass",
-    );
+    this.program = createProgram(gl, landVertSrc, sealFragSrc, "SealPass");
     this.uniforms = uniformsOf(gl, this.program);
     this.quad = new AreaQuad(gl);
   }
 
-  /** "Réduire les animations": the line is there at once. */
+  /** "Réduire les animations": the arc is there at once. */
   setCalm(calm: boolean): void {
     this.calm = calm;
   }
@@ -82,10 +80,16 @@ export class SealPass {
     for (const u of units.values()) {
       if (u.unitType !== UT_PORT || !u.isActive || u.underConstruction)
         continue;
-      this.ports.get(u.ownerID)?.push({
-        x: (u.pos % this.mapW) + 0.5,
-        y: Math.floor(u.pos / this.mapW) + 0.5,
-      });
+      const ports = this.ports.get(u.ownerID);
+      if (ports === undefined) continue;
+      const x = (u.pos % this.mapW) + 0.5;
+      const y = Math.floor(u.pos / this.mapW) + 0.5;
+      let mouth = this.mouths.get(u.pos);
+      if (mouth === undefined) {
+        mouth = mouthOf(this.coast, x, y);
+        this.mouths.set(u.pos, mouth);
+      }
+      if (mouth !== null) ports.push({ x, y, mouth });
     }
   }
 
@@ -96,21 +100,20 @@ export class SealPass {
     const { gl, uniforms: u } = this;
     let ready = false;
     for (const s of this.board.shown("embargo", now)) {
-      const seal = sealAt(s, now, this.calm);
-      if (seal === null) continue;
-      const r = Math.min(FAR, seal.reach) + 2;
+      const round = sealAt(s, now, this.calm);
+      if (round <= 0) continue;
       const strength = isClose(s, this.me) ? STRENGTH : OTHERS;
-      for (const { x, y } of this.ports.get(s.visual.target) ?? []) {
+      for (const { x, y, mouth } of this.ports.get(s.visual.target) ?? []) {
+        const far = sealRadius(mouth);
+        const r = far * 1.1 + 2;
         const area = { minX: x - r, minY: y - r, maxX: x + r, maxY: y + r };
         if (!meets(area, view)) continue;
         if (!ready) {
           ready = true;
           this.begin(camera, zoom);
         }
-        gl.uniform1ui(u("uTarget"), s.visual.target);
         gl.uniform2f(u("uPort"), x, y);
-        gl.uniform2f(u("uReach"), seal.stays, seal.reach);
-        gl.uniform1f(u("uLeft"), seal.left);
+        gl.uniform3f(u("uArc"), mouth.middle, round, far);
         gl.uniform1f(u("uAlpha"), strength * Math.min(1, there));
         this.quad.draw(u, area);
       }
@@ -121,13 +124,11 @@ export class SealPass {
     const { gl, uniforms: u } = this;
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
-    gl.uniform1f(u("uPixel"), effectPixel(zoom));
+    // Finer than the other effects: it is no larger than a token.
+    gl.uniform1f(u("uPixel"), Math.max(1, effectPixel(zoom) / 2));
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
-    gl.uniform1i(u("uTiles"), 0);
-    gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.terrainTex);
-    gl.uniform1i(u("uTerrain"), 1);
+    gl.uniform1i(u("uTerrain"), 0);
   }
 
   dispose(): void {

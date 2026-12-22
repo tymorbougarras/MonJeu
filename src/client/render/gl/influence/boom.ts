@@ -57,8 +57,17 @@ function look(coast: Coast, x: number, y: number, a: number) {
   return { shore, open };
 }
 
-/** (x, y): the middle of the port's tile. */
-export function boomAt(coast: Coast, x: number, y: number): Float[] {
+/** The way out of a port. */
+export interface Mouth {
+  /** Where the open water is, radians. */
+  middle: number;
+  /** Tiles to the shore on that side, and open beyond it. */
+  shore: number;
+  open: number;
+}
+
+/** (x, y): the middle of the port's tile. Null on a river or without water. */
+export function mouthOf(coast: Coast, x: number, y: number): Mouth | null {
   const rays = Array.from({ length: DIRECTIONS }, (_, i) => {
     const a = (i / DIRECTIONS) * 2 * Math.PI;
     return { a, ...look(coast, x, y, a) };
@@ -70,13 +79,21 @@ export function boomAt(coast: Coast, x: number, y: number): Float[] {
   let out = look(coast, x, y, middle);
   if (out.open < NARROW) {
     // Water on two sides: either will do.
-    out = rays.reduce((most, r) => (r.open > most.open ? r : most));
-    middle = (out as (typeof rays)[number]).a;
+    const most = rays.reduce((m, r) => (r.open > m.open ? r : m));
+    [out, middle] = [most, most.a];
   }
   const ahead = rays.filter((r) => Math.cos(r.a - middle) > 0.7);
   const width = ahead.reduce((sum, r) => sum + r.open, 0) / ahead.length;
-  if (width < NARROW) return onRiver(coast, x, y);
-  const far = out.shore + Math.min(OUT, 0.5 + out.open * 0.6);
+  if (width < NARROW) return null;
+  return { middle, shore: out.shore, open: out.open };
+}
+
+/** (x, y): the middle of the port's tile. */
+export function boomAt(coast: Coast, x: number, y: number): Float[] {
+  const mouth = mouthOf(coast, x, y);
+  if (mouth === null) return onRiver(coast, x, y);
+  const { middle, shore, open } = mouth;
+  const far = shore + Math.min(OUT, 0.5 + open * 0.6);
   const at = (turn: number) => {
     // Never a perfect arc: the current pushes it.
     const r =
