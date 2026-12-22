@@ -7,7 +7,7 @@
  */
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
-import type { UnitState, WonderVisual } from "../../types";
+import type { MemorialVisual, UnitState, WonderVisual } from "../../types";
 import { STRUCTURE_TYPES } from "../../types";
 import { HEM } from "../places/Estate";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
@@ -57,7 +57,7 @@ export const PLACES_FROM_ZOOM = 1.1;
 const FLOATS = 8;
 const FRAMES_A_SECOND = 5;
 /** While places are being laid out, what is in view is sent this often, s. */
-const RESEND = 0.15;
+const RESEND = 0.3;
 /** Milliseconds of planning a frame, or this share of a slow one. */
 const BUDGET = 2;
 const SHARE = 0.05;
@@ -323,6 +323,10 @@ export class PlacesPass {
   }
 
   /** The wonders of the world, with who has each. */
+  setMemorials(stones: readonly MemorialVisual[]): void {
+    this.map.setMemorials(stones);
+  }
+
   setWonders(wonders: readonly WonderVisual[]): void {
     this.map.setWonders(wonders);
   }
@@ -427,10 +431,15 @@ export class PlacesPass {
       // One that is taken up again carries when, below zero.
       const when = p.gone !== 0 ? -p.gone : p.born;
       const more = p.only + 4096 * Math.round(p.least * 4);
-      data.set(
-        [p.x, p.y, p.w, p.h, looksOf(p), more, p.seed, when],
-        i * FLOATS,
-      );
+      const at = i * FLOATS;
+      data[at] = p.x;
+      data[at + 1] = p.y;
+      data[at + 2] = p.w;
+      data[at + 3] = p.h;
+      data[at + 4] = looksOf(p);
+      data[at + 5] = more;
+      data[at + 6] = p.seed;
+      data[at + 7] = when;
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.groundBuf);
     gl.bufferData(
@@ -440,19 +449,15 @@ export class PlacesPass {
     );
     things.forEach((t, i) => {
       const [fx, fy] = t.picture.foot;
-      data.set(
-        [
-          Math.round(t.x - fx),
-          Math.round(t.y - fy),
-          t.picture.index + 1024 * t.afloat,
-          dressOf(t),
-          t.seed,
-          t.least,
-          t.born,
-          t.gone,
-        ],
-        i * FLOATS,
-      );
+      const at = i * FLOATS;
+      data[at] = Math.round(t.x - fx);
+      data[at + 1] = Math.round(t.y - fy);
+      data[at + 2] = t.picture.index + 1024 * t.afloat;
+      data[at + 3] = dressOf(t);
+      data[at + 4] = t.seed;
+      data[at + 5] = t.least;
+      data[at + 6] = t.born;
+      data[at + 7] = t.gone;
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.standingBuf);
     gl.bufferData(
@@ -474,7 +479,7 @@ export class PlacesPass {
     gl.useProgram(this.ground);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
     gl.uniform1f(u("uNow"), this.now());
-    setSeasons(gl, u, this.seasons);
+    setSeasons(gl, u, this.seasons, 3, this.terrainTex);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
     gl.uniform1i(u("uTiles"), 0);
@@ -512,7 +517,7 @@ export class PlacesPass {
     gl.useProgram(this.standing);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
     gl.uniform1f(u("uNow"), this.now());
-    setSeasons(gl, u, this.seasons);
+    setSeasons(gl, u, this.seasons, 5, this.terrainTex);
     gl.uniform1f(u("uZoom"), this.zoom);
     gl.uniform2f(u("uMapSize"), this.mapW, this.mapH);
     gl.uniform1i(u("uSunMode"), sun.mode === "sun" ? 1 : 0);

@@ -687,12 +687,9 @@ export class TransportShipExecution implements Execution {
     });
   }
 
-  /**
-   * SovNation: the AI's boats skirt foreign coastal batteries' zones when the
-   * detour is short; a player's boats go where they were sent.
-   */
-  private tollAvoider(): Player | null {
-    return this.attacker.type() === PlayerType.Human ? null : this.attacker;
+  /** Whose boat keeps clear of foreign batteries when the detour is short. */
+  private tollAvoider(): Player {
+    return this.attacker;
   }
 
   restoreSnapshot(s: TransportShipExecutionState, r: SnapshotReader): void {

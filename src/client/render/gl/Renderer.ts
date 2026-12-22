@@ -17,6 +17,7 @@ import {
   prefersReducedMotion,
 } from "../../utilities/ReducedMotion";
 import { translateText } from "../../Utils";
+import type { GunSquare } from "../frame/derive/GunWaters";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
   AttackRingInput,
@@ -25,6 +26,7 @@ import type {
   DeadUnitFx,
   EliminationFx,
   GhostPreviewData,
+  MemorialVisual,
   WonderVisual,
   WorldEventVisual,
   RegionMask,
@@ -58,6 +60,7 @@ import { FalloutBloomPass } from "./passes/FalloutBloomPass";
 import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
 import { GlobePass, type GlobeScene } from "./passes/GlobePass";
+import { type GunLayer, GunWatersPass } from "./passes/GunWatersPass";
 import { LightmapPass } from "./passes/LightmapPass";
 import { MapLayerPass } from "./passes/MapLayerPass";
 import { ALTITUDE, type EarthPictures } from "./passes/MapPaint";
@@ -74,6 +77,7 @@ import { RegionHighlightPass } from "./passes/RegionHighlightPass";
 import { SAMRadiusPass } from "./passes/SamRadiusPass";
 import { SelectionBoxPass } from "./passes/SelectionBoxPass";
 import { SkinAtlasArray } from "./passes/SkinAtlasArray";
+import { SkyPass } from "./passes/SkyPass";
 import { SmallPlayerGlowPass } from "./passes/SmallPlayerGlowPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import { SpawnOverlayPass } from "./passes/SpawnOverlayPass";
@@ -86,10 +90,11 @@ import { TrailPass } from "./passes/TrailPass";
 import { UnitPass } from "./passes/UnitPass";
 import { WonderPass } from "./passes/WonderPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
-import { WorldTextPass } from "./passes/WorldTextPass";
+import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
+import type { SkyInView, Strike } from "./sky/Weather";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
   EFFECT_PALETTE_BLOCKS,
@@ -97,7 +102,7 @@ import {
   hexToRgb,
   MAX_TRAIL_COLORS,
 } from "./utils/ColorUtils";
-import { renderDpr, renderScale } from "./utils/Dpr";
+import { displayDpr, renderDpr, renderScale } from "./utils/Dpr";
 import {
   createTexture2D,
   toScreen,
@@ -111,7 +116,7 @@ import {
   type GPUResources,
 } from "./utils/GpuResources";
 import { HeatManager } from "./utils/HeatManager";
-import { seasonAt, type Seasons } from "./utils/Season";
+import { frostTexture, type Seasons, seasonsAt } from "./utils/Season";
 import {
   type DayNightMode,
   isSunHeld,
@@ -185,9 +190,11 @@ export class GPURenderer {
   private rangeCirclePass: RangeCirclePass;
   private worldEventPass: WorldEventPass;
   private wonderPass: WonderPass;
+  private skyPass: SkyPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
   private coastalWallPass: CoastalWallPass;
+  private gunWatersPass: GunWatersPass;
   private placesPass: PlacesPass;
   /** Terrain as it stands: whether a tile is land. */
   private readonly terrain: Uint8Array;
@@ -228,6 +235,8 @@ export class GPURenderer {
   private terrainBytesTex: WebGLTexture | null = null;
   /** The Earth, with its poles, its climates and its seasons. */
   private polar = false;
+  /** Its frost, once it is known to be the Earth. */
+  private frost: WebGLTexture | null = null;
   /** Stored layer definitions for context-restore re-creation. */
   private storedLayers: MapLayer[] = [];
   /** Stored layer images for context-restore re-creation. */
@@ -296,7 +305,7 @@ export class GPURenderer {
     header: RendererConfig,
     terrainSource: () => Uint8Array,
     paletteData: Float32Array,
-    config: Config,
+    private readonly config: Config,
     settings: RenderSettings,
     raf: typeof requestAnimationFrame = requestAnimationFrame.bind(window),
     caf: typeof cancelAnimationFrame = cancelAnimationFrame.bind(window),
@@ -496,6 +505,7 @@ export class GPURenderer {
       mapW,
       mapH,
     );
+    this.gunWatersPass = new GunWatersPass(gl);
     this.placesPass = new PlacesPass(
       gl,
       this.res.tileTex,
@@ -670,6 +680,7 @@ export class GPURenderer {
     this.worldEventPass = new WorldEventPass(gl);
     this.wonderPass = new WonderPass(gl, this.paletteTex);
     this.wonderPass.setShine(!prefersReducedMotion());
+    this.skyPass = new SkyPass(gl, mapW, mapH);
     this.regionHighlightPass = new RegionHighlightPass(gl);
     this.frontHoverPass = new RegionHighlightPass(gl);
 
@@ -1164,7 +1175,9 @@ export class GPURenderer {
   /** How many sparks, how much countryside (the map's quality). */
   setEffects(level: EffectLevel): void {
     this.effectLevel = level;
-    this.effects.setLevel(prefersReducedMotion() ? "least" : level);
+    const moving = prefersReducedMotion() ? "least" : level;
+    this.effects.setLevel(moving);
+    this.skyPass.setLevel(moving);
     this.placesPass.setLevel(level);
     this.terrainPass.setLively(level !== "least");
   }
@@ -1261,22 +1274,50 @@ export class GPURenderer {
     this.coastalWallPass.setBatteries(batteries);
   }
 
+  /** The squares of water under the guns of a coast that changed. */
+  updateGunWaters(layer: GunLayer, squares: readonly GunSquare[]): void {
+    this.gunWatersPass.update(layer, squares);
+  }
+
+  /** Where the player's ships are and go: x, y, x, y... */
+  setGunShips(ships: readonly number[]): void {
+    this.gunWatersPass.setShips(ships);
+  }
+
+  setGunAim(at: { x: number; y: number } | null): void {
+    this.gunWatersPass.setAim(at);
+  }
+
   /** SovNation: frozen poles drawn on the Earth map. */
   setPolarClimate(polar: boolean): void {
     this.polar = polar;
+    if (polar) this.frost ??= frostTexture(this.gl, this.mapW, this.mapH);
   }
 
   /** What time of the year it is, for all that changes with it. */
   seasons(): Seasons {
     return {
-      year: seasonAt(this.gameSeconds()),
+      ...seasonsAt(
+        this.config.seasons() ? this.gameSeconds() * 10 : null,
+        this.config.seasonShift(),
+      ),
       earth: this.polar,
       rows: this.mapH,
+      frost: this.frost,
     };
   }
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.worldEventPass.setEvents(events);
+  }
+
+  /** The stones of the named battles. */
+  setMemorials(stones: readonly MemorialVisual[]): void {
+    this.placesPass.setMemorials(stones);
+  }
+
+  showTitle(title: MapTitle): void {
+    this.worldTextPass.showTitle(title);
   }
 
   /** The wonders of the world, with who has each. */
@@ -1618,6 +1659,16 @@ export class GPURenderer {
     this.globePose = pose;
   }
 
+  /** What falls on the screen now, for the ear; null when no sky is drawn. */
+  skyInView(): SkyInView | null {
+    return this.skyPass.inView();
+  }
+
+  /** Told of each flash of lightning as it is drawn. */
+  onLightning(listener: ((strike: Strike) => void) | null): void {
+    this.skyPass.onStrike = listener;
+  }
+
   private renderFrame(): void {
     this.terrainPass.prepare();
     const pose = this.globePose;
@@ -1625,6 +1676,7 @@ export class GPURenderer {
       this.renderFlat();
       return;
     }
+    this.skyPass.hide();
     // At both ends of the change, the sheet melts into the flat map.
     if (pose.sheet < 1) this.renderFlat();
     if (pose.sheet > 0) this.renderGlobe(pose);
@@ -1642,6 +1694,20 @@ export class GPURenderer {
     const compositingActive =
       this.isLightCompositingActive() &&
       !this.nightCompositePass.isFullDayInView(cam, this.mapW, this.mapH);
+
+    // Choosing where to start, or reading who is who: a clear sky. Only the
+    // Earth has a climate.
+    const clear = this.altView || this.inSpawnPhase || !this.polar;
+    if (clear || this.globePose !== null) {
+      this.skyPass.hide();
+    } else {
+      this.skyPass.prepare(
+        this.camera.getWorldBounds(0, this.effectBounds),
+        this.gameSeconds(),
+        { seasons: this.config.seasons(), shift: this.config.seasonShift() },
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
+    }
 
     if (compositingActive) {
       this.resizeSceneTargetIfNeeded(cw, ch);
@@ -1694,7 +1760,12 @@ export class GPURenderer {
       style: currentDa(),
       sun: this.inSpawnPhase
         ? { mode: "off" }
-        : sunFor(this.dayNightMode, new Date(), this.gameSeconds()),
+        : sunFor(
+            this.dayNightMode,
+            new Date(),
+            this.gameSeconds(),
+            this.seasons().year,
+          ),
       flatNight: this.lights,
       level: prefersReducedMotion() ? "least" : this.effectLevel,
       home,
@@ -1725,7 +1796,12 @@ export class GPURenderer {
     this.nightCompositePass.setSun(
       this.inSpawnPhase
         ? { mode: "off" }
-        : sunFor(this.dayNightMode, new Date(), this.gameSeconds()),
+        : sunFor(
+            this.dayNightMode,
+            new Date(),
+            this.gameSeconds(),
+            this.seasons().year,
+          ),
     );
     return (
       this.settings.lighting.enabled || this.nightCompositePass.isSunActive()
@@ -1810,6 +1886,8 @@ export class GPURenderer {
     if (!this.altView) {
       this.armyTintPass.draw(cam, this.screenZoom(), performance.now());
     }
+    // The clouds' shade, on the land and never on the globe's own picture.
+    if (this.skinZoom === null) this.skyPass.drawShade(cam, this.screenZoom());
     this.regionHighlightPass.draw(cam);
     if (!this.altView) this.frontHoverPass.draw(cam);
     if (this.settings.passEnabled.borderStamp) this.borderStampPass.draw(cam);
@@ -1822,12 +1900,17 @@ export class GPURenderer {
     this.renderLand(cam);
     if (pe.railroad) this.railroadPass.draw(cam, zoom);
     // Over the border line, which runs along the same shore tiles.
-    if (!this.altView) this.coastalWallPass.draw(cam);
+    if (!this.altView) {
+      const css = this.screenZoom();
+      this.gunWatersPass.draw(cam, css, css * displayDpr(), this.gameSeconds());
+      this.coastalWallPass.draw(cam);
+    }
     this.placesPass.drawStanding(
       cam,
       this.nightCompositePass.daylight(this.isLightCompositingActive()),
       this.gameSeconds(),
     );
+    this.skyPass.drawFall(cam, zoom);
     this.zonePass.draw(cam, this.screenZoom());
     if (!this.altView) {
       this.wonderPass.draw(cam, zoom, this.gameSeconds() * 10);
@@ -2026,9 +2109,11 @@ export class GPURenderer {
     this.zonePass.dispose();
     this.worldEventPass.dispose();
     this.wonderPass.dispose();
+    this.skyPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
+    this.gunWatersPass.dispose();
     this.placesPass.dispose();
     this.armyTintPass.dispose();
     this.globePass?.dispose();
@@ -2050,6 +2135,7 @@ export class GPURenderer {
     disposeGPUResources(this.gl, this.res);
     this.gl.deleteTexture(this.paletteTex);
     this.gl.deleteTexture(this.effectTex);
+    this.gl.deleteTexture(this.frost);
     this.gl.deleteTexture(this.patternMetaTex);
     this.gl.deleteTexture(this.patternDataTex);
     this.gl.deleteTexture(this.skinLayerTex);

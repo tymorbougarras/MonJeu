@@ -390,11 +390,10 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
   }
 
   /**
-   * @param avoidTollsOf - SovNation: the ship's owner, for an automated ship
-   *   (trade ships, the AI's boats) that skirts foreign coastal batteries'
-   *   zones when the detour is short (pathfinding/TollDetour.ts). A route
-   *   already planned keeps its course. Leave it out for a player's own
-   *   orders: they go where they point.
+   * @param avoidTollsOf - SovNation: the ship's owner, for a ship that keeps
+   *   clear of foreign coastal batteries when the detour is short
+   *   (pathfinding/TollDetour.ts). A route already planned keeps its course.
+   *   Leave it out for a chase, which goes straight.
    * @param icePace - SovNation: for a ship that breaks the ice: how many times
    *   slower it goes there. It goes through where there is no other way, or
    *   where that is much quicker. Null for one that must keep to open water.

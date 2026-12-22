@@ -10,15 +10,16 @@ precision highp int;
 // few shades to each kind of land, dithered into one another like a hand
 // painted map.
 //
-// Alpha: bit 7 is land, the rest is how cold the place is (0 never freezes,
-// 127 always does), for the snow and the ice that come and go. On water, bit
-// 6 is a river, and the cold has six bits.
+// Alpha: bit 7 is land, the rest is how white its peaks are (0 never, 127
+// always). On water, bit 6 is a river. What lies under snow or ice for armies
+// and ships is not painted: the season says it (season.glsl).
 
 uniform sampler2D uTerrain;  // alpha = kind and height (ColorUtils.ts)
 uniform sampler2D uLand;     // the land from space, in January
 uniform sampler2D uSea;      // the sea floor: the darker the deeper
 uniform sampler2D uAltitude; // R8, 0 at sea level
 uniform sampler2D uLift;     // R8, how high each place stands, 0..1
+uniform sampler2D uWaters;   // how clear, muddy, green, dark the sea is (Waters.ts)
 uniform sampler2D uBlasted;  // R8, 1 where a bomb took everything
 uniform float uEarth;        // 1 when the three pictures are there
 uniform vec2 uShare;         // of the painting over plain colours: land, sea
@@ -68,6 +69,23 @@ const int DEPTHS = 8;
 const vec3 SEA[DEPTHS] = vec3[](
   vec3(0.135, 0.29, 0.43), vec3(0.155, 0.335, 0.475), vec3(0.18, 0.385, 0.52), vec3(0.21, 0.44, 0.565),
   vec3(0.24, 0.485, 0.595), vec3(0.285, 0.54, 0.625), vec3(0.36, 0.61, 0.655), vec3(0.5, 0.715, 0.695)
+);
+
+// The same, for the waters known for another colour (utils/Waters.ts).
+const int WATERS = 4;
+const vec3 WATER[WATERS * DEPTHS] = vec3[](
+  // Clear, over white sand and reefs.
+  vec3(0.105, 0.3, 0.49), vec3(0.11, 0.36, 0.55), vec3(0.12, 0.435, 0.61), vec3(0.14, 0.525, 0.665),
+  vec3(0.185, 0.615, 0.7), vec3(0.28, 0.705, 0.735), vec3(0.43, 0.8, 0.765), vec3(0.64, 0.885, 0.81),
+  // Brown with the mud of a river.
+  vec3(0.23, 0.33, 0.38), vec3(0.27, 0.355, 0.385), vec3(0.315, 0.385, 0.38), vec3(0.365, 0.415, 0.375),
+  vec3(0.415, 0.445, 0.375), vec3(0.465, 0.475, 0.385), vec3(0.525, 0.52, 0.42), vec3(0.6, 0.585, 0.48),
+  // Green with life.
+  vec3(0.135, 0.285, 0.36), vec3(0.155, 0.33, 0.385), vec3(0.185, 0.38, 0.405), vec3(0.225, 0.435, 0.42),
+  vec3(0.275, 0.49, 0.44), vec3(0.34, 0.55, 0.465), vec3(0.425, 0.615, 0.5), vec3(0.54, 0.695, 0.56),
+  // Dark: deep, cold or closed.
+  vec3(0.095, 0.2, 0.31), vec3(0.11, 0.235, 0.345), vec3(0.13, 0.275, 0.38), vec3(0.155, 0.32, 0.415),
+  vec3(0.185, 0.365, 0.445), vec3(0.23, 0.42, 0.485), vec3(0.3, 0.49, 0.53), vec3(0.42, 0.59, 0.59)
 );
 
 float dice(ivec2 p, int n) {
@@ -180,22 +198,36 @@ void main() {
     // Reefs: small pale banks a little way off a warm coast.
     if (warm * shallow > 0.5 && off > 1.0) {
       float bank = cloud(at * 0.21, 3) * 0.75 + cloud(at * 0.03, 4) * 0.5;
-      shallow += 0.26 * smoothstep(0.84, 0.94, bank);
+      shallow += 0.2 * smoothstep(0.87, 0.97, bank);
     }
-    shallow += floor_ * 0.09 + (cloud(at * 0.019, 5) - 0.5) * 0.05;
+    // Clear, brown, green, dark: in ragged clouds, thinner far from the coast
+    // for what comes from the land.
+    vec4 waters = vec4(0.0);
+    if (uEarth > 0.5) {
+      vec2 drift = vec2(cloud(at * 0.035, 23), cloud(at * 0.035, 24)) - 0.5;
+      drift += (vec2(cloud(at * 0.13, 25), cloud(at * 0.13, 26)) - 0.5) * 0.4;
+      waters = texture(uWaters, (at + drift * 24.0) / size);
+      float ragged = cloud(at * 0.06, 27) * 0.65 + cloud(at * 0.19, 28) * 0.35 - 0.5;
+      waters = clamp(waters + ragged * vec4(0.5, 0.12, 0.5, 0.5) * waters * (1.6 - waters), 0.0, 1.0);
+      waters.y *= min(1.0, 0.4 + 0.9 * exp2(-off / 18.0));
+      // Sand shines through clear water, not through the other kinds.
+      shallow += 0.14 * waters.x * smoothstep(0.3, 0.7, shallow);
+      shallow = mix(shallow, 0.66, 0.7 * waters.y);
+    }
+    shallow += floor_ * 0.09 * (1.0 - waters.y) + (cloud(at * 0.019, 5) - 0.5) * 0.05;
     float step_ = clamp(shallow, 0.0, 1.0) * float(DEPTHS - 1);
     int depth = min(DEPTHS - 1, int(floor(step_ + 0.5 + (dot_ - 0.5) * 0.3)));
     vec3 c = SEA[depth];
     if (uEarth > 0.5) {
       // Grey and green towards the poles.
       c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * vec3(0.86, 1.02, 1.12), 0.4 * smoothstep(42.0, 70.0, away));
+      for (int k = 0; k < WATERS; k++) {
+        // Dark first, mud over everything, in steps with dots between them.
+        int kind = k == 0 ? 3 : k == 1 ? 2 : k == 2 ? 0 : 1;
+        float much = floor(waters[kind] * 4.0 + edged(dot_)) / 4.0;
+        c = mix(c, WATER[kind * DEPTHS + depth], much);
+      }
     }
-    // The ice's edge is laid round the pole, as on the ball of the Earth.
-    float lon = uv.x * 6.28318;
-    vec2 cap = vec2(cos(lon), sin(lon)) * (90.0 - away) * 11.4;
-    float cold = uEarth > 0.5
-      ? clamp((away - 52.0) / 30.0 + (cloud(cap * 0.03, 6) - 0.5) * 0.22 + shore * 0.06, 0.0, 1.0)
-      : 0.0;
     bool river = off < 3.0;
     for (int j = -5; j <= 5 && river; j++) {
       for (int i = -5; i <= 5; i++) {
@@ -205,7 +237,7 @@ void main() {
     }
     if (river) c = mix(SEA[4], SEA[6], 0.35 + 0.4 * step(0.5, dot_));
     c = mix(texelFetch(uTerrain, t, 0).rgb, c * uTint[0], uShare.y);
-    fragColor = vec4(c, (river ? 64.0 : 0.0) / 255.0 + floor(cold * 63.0 + 0.5) / 255.0);
+    fragColor = vec4(c, (river ? 64.0 : 0.0) / 255.0);
     return;
   }
 
@@ -314,16 +346,18 @@ void main() {
   int ground = tag == TAG_BEACH ? 1 : tag < TAG_LAND + 10.0 ? 2 : tag < TAG_LAND + 20.0 ? 3 : 4;
   vec3 plain = texelFetch(uTerrain, place, 0).rgb * (0.7 + 0.6 * clamp(light, 0.0, 1.0));
   c = mix(plain, c * uTint[ground], barred ? 1.0 : uShare.x);
-  float cold = barred ? 1.0 : 0.0;
+  float peak = barred ? 1.0 : 0.0;
   if (texelFetch(uBlasted, place, 0).r > 0.5) {
     // Where a bomb took everything, the scar stays.
     float ash = clamp(light * 0.7 + (cloud(at * 0.3, 16) - 0.5) * 0.5, 0.0, 1.0);
     c = mix(vec3(0.27, 0.235, 0.24), vec3(0.6, 0.545, 0.5), floor(ash * 5.0 + dot_) / 5.0);
   }
   if (uEarth > 0.5 && !barred) {
-    cold = (away - 26.0) / 52.0 + high / 6200.0 + (white ? 0.05 : -0.05);
-    cold += (cloud(at * 0.03, 17) - 0.5) * 0.05 + (dice(t, 18) - 0.5) * 0.03;
-    cold += 0.06 * (wide + fine);
+    peak = (away - 26.0) / 52.0 + high / 6200.0 + (white ? 0.05 : -0.05);
+    peak += (cloud(at * 0.03, 17) - 0.5) * 0.05 + (dice(t, 18) - 0.5) * 0.03;
+    peak += 0.06 * (wide + fine);
+    // Mountains only: the plains have the engine's own snow.
+    peak *= smoothstep(900.0, 1500.0, high);
   }
-  fragColor = vec4(c, (128.0 + floor(clamp(cold, 0.0, 1.0) * 125.0 + 0.5)) / 255.0);
+  fragColor = vec4(c, (128.0 + floor(clamp(peak, 0.0, 1.0) * 125.0 + 0.5)) / 255.0);
 }

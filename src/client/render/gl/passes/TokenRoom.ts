@@ -21,29 +21,43 @@ export interface Placed {
  */
 export function roomOf(places: readonly Placed[]): Float32Array {
   const rooms = new Float32Array(places.length).fill(ROOMY);
-  const squares = new Map<number, Placed[]>();
+  let wide = 1;
+  let tall = 1;
+  for (const { x, y } of places) {
+    wide = Math.max(wide, Math.floor(x / SQUARE) + 1);
+    tall = Math.max(tall, Math.floor(y / SQUARE) + 1);
+  }
+  // Each square holds the last one put there, plus one, and each of them the
+  // one before it: a country at war changes its buildings all the time.
+  const last = new Int32Array(wide * tall);
+  const before = new Int32Array(places.length);
   const rings = Math.ceil(ROOMY / SQUARE);
-  const key = (cx: number, cy: number) => cy * 65536 + cx;
-  places.forEach((p, i) => {
-    const cx = Math.floor(p.x / SQUARE);
-    const cy = Math.floor(p.y / SQUARE);
-    let best = ROOMY;
+  places.forEach(({ x, y }, i) => {
+    const cx = Math.floor(x / SQUARE);
+    const cy = Math.floor(y / SQUARE);
+    let best = ROOMY * ROOMY;
     // Square by square outwards, until none can hold a nearer one.
-    for (let r = 0; r <= rings && (r - 1) * SQUARE < best; r++) {
-      for (let dy = -r; dy <= r; dy++) {
-        const step = Math.abs(dy) === r ? 1 : Math.max(1, 2 * r);
-        for (let dx = -r; dx <= r; dx += step) {
-          for (const q of squares.get(key(cx + dx, cy + dy)) ?? []) {
-            best = Math.min(best, Math.hypot(p.x - q.x, p.y - q.y));
+    for (let r = 0; r <= rings; r++) {
+      const nearest = (r - 1) * SQUARE;
+      if (r > 1 && nearest * nearest >= best) break;
+      const y1 = Math.min(tall - 1, cy + r);
+      for (let sy = Math.max(0, cy - r); sy <= y1; sy++) {
+        const edge = sy === cy - r || sy === cy + r;
+        const step = edge ? 1 : Math.max(1, 2 * r);
+        for (let sx = cx - r; sx <= cx + r; sx += step) {
+          if (sx < 0 || sx >= wide) continue;
+          for (let n = last[sy * wide + sx]; n !== 0; n = before[n - 1]) {
+            const dx = x - places[n - 1].x;
+            const dy = y - places[n - 1].y;
+            best = Math.min(best, dx * dx + dy * dy);
           }
         }
       }
     }
-    rooms[i] = best;
-    const k = key(cx, cy);
-    const mine = squares.get(k);
-    if (mine === undefined) squares.set(k, [p]);
-    else mine.push(p);
+    rooms[i] = Math.sqrt(best);
+    const square = cy * wide + cx;
+    before[i] = last[square];
+    last[square] = i + 1;
   });
   return rooms;
 }

@@ -173,7 +173,7 @@ export const SUBMARINE_RELOAD_SECONDS = 60;
 // The carrier rules the sea: it is the only way across an ocean, five
 // warships together lose to it, and everybody sees it. Its counters hinder
 // it, then close its deck, then sink it, and none does so in a flash:
-// - a coastal battery wears it down from the shore (CARRIER_SIEGE_*);
+// - a coastal battery hits it like any ship that hugs the coast, no further;
 // - below half its hull it is out of service and sails home for repairs;
 // - two submarines, ten warships or another carrier sink it, in
 //   CARRIER_SINK_SECONDS at the very least.
@@ -200,9 +200,6 @@ export const CARRIER_BURST_DAMAGE = 900;
  */
 export const CARRIER_SERVICE_HEALTH = 0.5;
 export const CARRIER_READY_HEALTH = 0.9;
-/** A coastal battery reaches carriers this far out, and hits them this hard. */
-export const CARRIER_SIEGE_RANGE = 125;
-export const CARRIER_SIEGE_DAMAGE = 60;
 /** Fighters a carrier keeps in the air (was 2; airports no longer have any). */
 export const CARRIER_FIGHTERS = 5;
 /**

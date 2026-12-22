@@ -1,9 +1,12 @@
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { describe, expect, it } from "vitest";
 import {
+  cycleDeclination,
   isFullDay,
+  lightAt,
   type SunState,
   SUMMER_DECLINATION,
+  sunFor,
 } from "../../../../src/client/render/gl/utils/SunPosition";
 
 /** `day` of composite.frag.glsl at (u, v), 0..1 across and down the map. */
@@ -69,5 +72,58 @@ describe("isFullDay", () => {
   it("follows the modes that light the whole map the same", () => {
     expect(isFullDay({ mode: "off" }, 0, 0, 1, 1)).toBe(true);
     expect(isFullDay({ mode: "night" }, 0, 0, 1, 1)).toBe(false);
+  });
+});
+
+describe("the sun of the game's own year", () => {
+  const JUNE = 0.47;
+  const JANUARY = 0;
+
+  it("is high in the north in June, a little in the south in winter", () => {
+    expect(cycleDeclination(JUNE)).toBeCloseTo(SUMMER_DECLINATION, 2);
+    expect(cycleDeclination(JANUARY)).toBeLessThan(0);
+    expect(cycleDeclination(JANUARY)).toBeGreaterThan(-SUMMER_DECLINATION / 2);
+  });
+
+  it("gives the far north its nights in winter, and none in summer", () => {
+    const north = (90.3 - 66) / 175.5;
+    const darkest = (year: number) => {
+      let least = 1;
+      for (let s = 0; s < 480; s += 5) {
+        const sun = sunFor("cycle", new Date(), s, year);
+        least = Math.min(
+          least,
+          lightAt({ sun, ambient: 1, night: 0.42 }, 0.5, north),
+        );
+      }
+      return least;
+    };
+    expect(darkest(JANUARY)).toBe(0);
+    expect(darkest(JUNE)).toBeGreaterThan(0.7);
+  });
+});
+
+describe("lightAt", () => {
+  it("is the map's own light, in its five steps", () => {
+    const random = new PseudoRandom(8);
+    for (let i = 0; i < 200; i++) {
+      const sun = {
+        mode: "sun",
+        longitude: (random.next() * 2 - 1) * Math.PI,
+        declination: (random.next() * 2 - 1) * SUMMER_DECLINATION,
+      } as const;
+      const [u, v] = [random.next(), random.next()];
+      const light = lightAt({ sun, ambient: 0.8, night: 0.4 }, u, v);
+      expect(Math.abs(light - day(sun, u, v))).toBeLessThanOrEqual(0.1001);
+      expect((light * 5) % 1).toBeCloseTo(0);
+    }
+  });
+
+  it("without a sun, is that of the whole map", () => {
+    const at = (ambient: number) =>
+      lightAt({ sun: { mode: "off" }, ambient, night: 0.4 }, 0.3, 0.3);
+    expect(at(1)).toBe(1);
+    expect(at(0.7)).toBeCloseTo(0.5);
+    expect(at(0.4)).toBe(0);
   });
 });

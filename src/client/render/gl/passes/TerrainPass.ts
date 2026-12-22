@@ -360,7 +360,7 @@ export class TerrainPass {
     gl.uniformMatrix3fv(u("uCamera"), false, cameraMatrix);
     gl.uniform1f(u("uTime"), (performance.now() - this.startMs) / 1000);
     gl.uniform1f(u("uZoom"), zoom);
-    setSeasons(gl, u, seasons);
+    setSeasons(gl, u, seasons, 4, this.noiseTex);
     const rows = temperateRows(this.mapH);
     gl.uniform2f(u("uTemperateRows"), rows.from, rows.to);
     gl.uniform1f(u("uLively"), this.lively ? 1 : 0);

@@ -1,5 +1,6 @@
 import { CustomGameMap, GameType } from "@sovnation/engine-api/game/GameTypes";
 import { ClientEnv } from "./ClientEnv";
+import { withStory } from "./story/Recorder";
 import { getMapName } from "./Utils";
 import type { GameView } from "./view/GameView";
 
@@ -28,7 +29,10 @@ export interface GameSave {
 
 /** The game as it stands, ready to be kept. */
 export async function takeGameSave(game: GameView): Promise<GameSave> {
-  const snapshot = await game.worker.snapshot(ClientEnv.gitCommit());
+  const snapshot = withStory(
+    game,
+    await game.worker.snapshot(ClientEnv.gitCommit()),
+  );
   const map = game.config().gameConfig().gameMap;
   return {
     snapshot,
