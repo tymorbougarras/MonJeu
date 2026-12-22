@@ -710,6 +710,11 @@ export class UnitDisplay extends LitElement implements Controller {
     if (this.tooltipOpen()) this.requestUpdate();
   };
 
+  /** Items that slide in overflow the list on the way: measured once there. */
+  private onItemSettled = () => {
+    this.measureScrollState();
+  };
+
   private isSideBar(): boolean {
     return this.sideBarQuery?.matches === true;
   }
@@ -1178,6 +1183,7 @@ export class UnitDisplay extends LitElement implements Controller {
                   <div
                     class="unit-display-scroll sov-fly-scroll"
                     @scroll=${this.onScroll}
+                    @animationend=${this.onItemSettled}
                   >
                     <div class="unit-display-grid sov-fly-list">
                       ${this.renderBarItems(needs, true)}

@@ -64,27 +64,7 @@ export class PlayerExecution implements Execution {
 
   tick(ticks: number) {
     this.player.decayRelations();
-    const smallID = this.player.smallID();
-    for (const u of this.player.units()) {
-      // First, as it says no nearly every time: whose land the unit is on.
-      if (this.map.ownerID(u.tile()) === smallID || !Structures.has(u.type())) {
-        continue;
-      }
-
-      const owner = this.mg!.owner(u.tile());
-      if (!owner?.isPlayer()) {
-        u.delete();
-        continue;
-      }
-
-      const captor = this.mg!.player(owner.id());
-      if (u.type() === UnitType.DefensePost) {
-        u.delete(true, captor);
-      } else {
-        captor.captureUnit(u);
-      }
-    }
-
+    this.settleStructures();
     if (!this.player.isAlive()) {
       this.removeOnDeath();
       this.active = false;
@@ -143,6 +123,35 @@ export class PlayerExecution implements Execution {
         if (end - start > 1000) {
           console.log(`player ${this.player.name()}, took ${end - start}ms`);
         }
+      }
+    }
+  }
+
+  /**
+   * A structure goes with its land: to whoever took it, or down with it. Only
+   * lost land or a new structure can part them, so the rest of the time there
+   * is nothing to look for among all its units.
+   */
+  private settleStructures() {
+    if (!this.player.takeUnsettled()) return;
+    const smallID = this.player.smallID();
+    for (const u of this.player.units()) {
+      // First, as it says no nearly every time: whose land the unit is on.
+      if (this.map.ownerID(u.tile()) === smallID || !Structures.has(u.type())) {
+        continue;
+      }
+
+      const owner = this.mg!.owner(u.tile());
+      if (!owner?.isPlayer()) {
+        u.delete();
+        continue;
+      }
+
+      const captor = this.mg!.player(owner.id());
+      if (u.type() === UnitType.DefensePost) {
+        u.delete(true, captor);
+      } else {
+        captor.captureUnit(u);
       }
     }
   }

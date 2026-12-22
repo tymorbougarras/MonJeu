@@ -1,4 +1,8 @@
-import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import {
+  FootCrossings,
+  GameMap,
+  TileRef,
+} from "@sovnation/engine-api/game/GameMap";
 import {
   Cell,
   ColoredTeams,
@@ -41,6 +45,7 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import { ATTACK_INDEX_SENT } from "@sovnation/engine-api/StatsSchemas";
 import { renderNumber } from "@sovnation/engine-lib/Format";
+import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
   MotionPlanRecord,
@@ -101,6 +106,7 @@ import {
   PlayerIdentity,
   Unit,
 } from "./Game";
+import { iceGaveWay } from "./IceDecks";
 import { countryTaken, landTaken, runInfluences } from "./influence/Influence";
 import {
   InfluenceBook,
@@ -1188,6 +1194,7 @@ export class GameImpl implements Game {
       landTaken(this, owner, previousOwner, tile);
       previousOwner._lastTileChange = this._ticks;
       previousOwner._tileChangeVersion++;
+      previousOwner._mayBeUnsettled = true;
       previousOwner._tiles.delete(tile);
       previousOwner._borderTiles.delete(tile);
     }
@@ -1216,6 +1223,7 @@ export class GameImpl implements Game {
     const previousOwner = this.owner(tile) as PlayerImpl;
     previousOwner._lastTileChange = this._ticks;
     previousOwner._tileChangeVersion++;
+    previousOwner._mayBeUnsettled = true;
     previousOwner._tiles.delete(tile);
     previousOwner._borderTiles.delete(tile);
 
@@ -1684,14 +1692,28 @@ export class GameImpl implements Game {
   waterVersion(): number {
     return this._map.waterVersion();
   }
+  waterVersionIn(
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+  ): number {
+    return this._map.waterVersionIn(minX, minY, maxX, maxY);
+  }
   terrainVersion(): number {
     return this._map.terrainVersion();
   }
   crossings(ref: TileRef): readonly TileRef[] {
     return this._map.crossings(ref);
   }
+  frontsAcross(ref: TileRef): readonly TileRef[] {
+    return this._map.frontsAcross(ref);
+  }
   setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
     this._map.setCrossings(links);
+  }
+  setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void {
+    this._map.setFootWays(ways, changed);
   }
   crossingVersion(): number {
     return this._map.crossingVersion();
@@ -1896,7 +1918,16 @@ export class GameImpl implements Game {
       tile,
       by,
     });
+    const ways = this._waterManager.footWays();
+    const cut = ways?.update(cells) ?? [];
+    if (cut.length > 0) {
+      this._map.setFootWays(ways!, ways!.banksOf(cut));
+      iceGaveWay(this, ways!, cut, tile);
+    }
     return true;
+  }
+  footWays(): FootWays | null {
+    return this._waterManager.footWays();
   }
   isSolidIce(tile: TileRef): boolean {
     return this._waterManager.isSolidIce(tile);

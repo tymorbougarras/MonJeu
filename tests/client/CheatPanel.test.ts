@@ -1,8 +1,10 @@
 import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
 import type { GameConfig } from "@sovnation/engine-api/Schemas";
 import en from "../../resources/lang/en.json";
 import fr from "../../resources/lang/fr.json";
+import { monthAt, monthName } from "../../src/client/cheats/Calendar";
 import type { CheatArrival } from "../../src/client/cheats/CheatRestart";
 import { cheatStore } from "../../src/client/cheats/CheatStore";
 import type { CheatConsole } from "../../src/client/cheats/ui/CheatConsole";
@@ -331,6 +333,83 @@ describe("the panel", () => {
     await show.updateComplete;
     expect(button(en.cheat_panel.globe_up)).toBeUndefined();
     expect(button(en.cheat_panel.globe_down)).toBeUndefined();
+  });
+
+  test("makes a country act in the shadows, and ends what goes on", async () => {
+    makePanel();
+    speak(fr, "fr");
+    type(CHEAT_CODE);
+    const nations = await tab(await opened(), "nations");
+    await vi.waitFor(() =>
+      expect(nations.querySelector(".ct-mind")).not.toBeNull(),
+    );
+    const sent = () => place.sent[place.sent.length - 1];
+    const press = async (tile: string) => {
+      nations
+        .querySelector<HTMLElement>(`[data-tile=influence_${tile}]`)!
+        .click();
+      await nations.updateComplete;
+    };
+    // Aimed at nobody: done at once, by the biggest of the nations.
+    await press("mobilization");
+    expect(sent()).toEqual({
+      ...{ do: "influence", player: "france", kind: "mobilization" },
+    });
+    await press("bounty");
+    expect(place.ui.mapTool).not.toBeNull();
+    expect(nations.textContent).toContain(fr.cheat_panel.influence.bounty);
+    await press("bounty");
+    expect(place.ui.mapTool).toBeNull();
+    // Who ordered it is told here, and nowhere else.
+    expect(nations.textContent).toContain("Ordre de France");
+    nations
+      .querySelector<HTMLElement>(`[title="${fr.cheat_panel.influence.end}"]`)!
+      .click();
+    expect(sent()).toEqual({ do: "influence_end", influence: 7 });
+  });
+
+  test("moves the calendar, once the slider rests", async () => {
+    makePanel({ gameMap: GameMapType.World4000 });
+    speak(fr, "fr");
+    type(CHEAT_CODE);
+    const time = await tab(await opened(), "time");
+    const config = place.game.config();
+    const month = () => monthAt(place.game.ticks(), config.seasonShift());
+    const chosen = () =>
+      time.querySelector<HTMLElement>("[data-season] [aria-checked=true]")!;
+    expect(chosen().textContent).toContain("Printemps");
+    [...time.querySelectorAll<HTMLElement>("[data-season] [role=radio]")]
+      .find((b) => b.textContent!.includes("Hiver"))!
+      .click();
+    expect(month()).toBe(0);
+    expect(place.sent[place.sent.length - 1]).toMatchObject({ do: "rules" });
+    await time.updateComplete;
+    expect(chosen().textContent).toContain("Hiver");
+
+    vi.useFakeTimers();
+    const slider = time.querySelector<HTMLInputElement>("[data-season] input")!;
+    const before = place.sent.length;
+    for (const m of ["3", "6", "8"]) {
+      slider.value = m;
+      slider.dispatchEvent(new Event("input"));
+    }
+    expect(place.sent).toHaveLength(before);
+    vi.advanceTimersByTime(400);
+    vi.useRealTimers();
+    expect(place.sent).toHaveLength(before + 1);
+    expect(month()).toBe(8);
+    await time.updateComplete;
+    expect(time.textContent).toContain(monthName(8));
+    expect(chosen().textContent).toContain("Automne");
+  });
+
+  test("says so when the game has no seasons", async () => {
+    makePanel({ gameMap: GameMapType.World4000, seasons: false });
+    speak(en, "en");
+    type(CHEAT_CODE);
+    const time = await tab(await opened(), "time");
+    expect(time.querySelector("[data-season]")).toBeNull();
+    expect(time.textContent).toContain(en.cheat_panel.season.none);
   });
 
   test("hides the whole interface until a key is pressed", async () => {
