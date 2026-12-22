@@ -391,12 +391,8 @@ export class GameImpl implements Game {
     // would churn the heap (player.units() with no args is allocation-free).
     const out: Unit[] = [];
     if (Array.isArray(first) && (first as readonly UnitType[]).length > 0) {
-      const ts = new Set(first as readonly UnitType[]);
-      for (const p of this._players.values()) {
-        for (const u of p.units()) {
-          if (ts.has(u.type())) out.push(u);
-        }
-      }
+      const types = first as readonly UnitType[];
+      for (const p of this._players.values()) p.collectUnits(types, out);
       return out;
     }
     if (first === undefined || Array.isArray(first)) {
@@ -418,9 +414,7 @@ export class GameImpl implements Game {
         return memo.units.slice();
       }
       for (const p of this._players.values()) {
-        for (const u of p.units()) {
-          if (u.type() === type) out.push(u);
-        }
+        for (const u of p.unitsOfType(type)) out.push(u);
       }
       this.unitsByTypeMemo.set(type, {
         version: this._unitsVersion,
@@ -428,14 +422,11 @@ export class GameImpl implements Game {
       });
       return out.slice();
     }
-    for (const p of this._players.values()) {
-      for (const u of p.units()) {
-        const t = u.type();
-        if (t === first || t === second || t === third) {
-          out.push(u);
-        }
-      }
-    }
+    const types =
+      third === undefined
+        ? [first as UnitType, second]
+        : [first as UnitType, second, third];
+    for (const p of this._players.values()) p.collectUnits(types, out);
     return out;
   }
 

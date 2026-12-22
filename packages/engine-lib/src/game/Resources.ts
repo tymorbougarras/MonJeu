@@ -564,6 +564,30 @@ function regionBoxes(type: ResourceType) {
 }
 
 /**
+ * Whether the box [minX, maxX] x [minY, maxY] of map tiles meets the box of a
+ * region of `type` not in `full`. When it doesn't, no tile in it is in one:
+ * the quick way to leave out the countries that can't have a site.
+ */
+export function boxMeetsRegion(
+  map: { width(): number; height(): number },
+  type: ResourceType,
+  box: { minX: number; minY: number; maxX: number; maxY: number },
+  full: ReadonlySet<number>,
+): boolean {
+  const sx = THUMB_W / map.width();
+  const sy = THUMB_H / map.height();
+  return regionBoxes(type).some(
+    (b, i) =>
+      !full.has(i) &&
+      // A thumb pixel of slack: resourceAreaAt rounds in its own way.
+      box.maxX * sx >= b[0] - 1 &&
+      box.maxY * sy >= b[1] - 1 &&
+      box.minX * sx <= b[2] + 1 &&
+      box.minY * sy <= b[3] + 1,
+  );
+}
+
+/**
  * The regions of `type` whose cap is reached, counting every owner's sites
  * (`sites`: all the units of that type).
  */

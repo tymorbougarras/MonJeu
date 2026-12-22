@@ -5,6 +5,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
+  boxMeetsRegion,
   fullResourceRegions,
   RESOURCE_TYPES,
   resourceAreaAt,
@@ -12,7 +13,11 @@ import {
 } from "@sovnation/engine-lib/game/Resources";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { Game, Player } from "../../game/Game";
-import { incomePerMinute, randTerritoryTileArray } from "./NationUtils";
+import {
+  borderBoundingBox,
+  incomePerMinute,
+  randTerritoryTileArray,
+} from "./NationUtils";
 
 /**
  * How nations go after the resource sites (oil, gold, grain...) on their own
@@ -38,6 +43,7 @@ const SITE_TUNING: Record<Difficulty, SiteTuning> = {
 
 /** Tiles of its land it looks at to know which regions it holds a part of. */
 const LAND_SAMPLES = 24;
+const NO_REGION: ReadonlySet<number> = new Set();
 
 export interface WantedSite {
   type: ResourceType;
@@ -86,18 +92,25 @@ export function wantedResourceSite(
   player: Player,
   offers: readonly SiteOffer[] = resourceOffers(game, player),
 ): WantedSite | null {
-  // Its own seed: asking twice in a tick gives the same answer.
-  const random = new PseudoRandom(game.ticks() * 1024 + player.smallID());
-  const tiles = randTerritoryTileArray(random, game, player, LAND_SAMPLES);
+  if (offers.length === 0) return null;
+  const { min, max } = borderBoundingBox(game, player);
+  const box = { minX: min.x, minY: min.y, maxX: max.x, maxY: max.y };
+  // Drawn once a region with room is near its land: most nations have none.
+  let tiles: TileRef[] | null = null;
   for (const { type, cost } of offers) {
-    // Counted once a tile of its land lies in a region of that type: most
-    // nations hold none of most types.
-    let full: Set<number> | null = null;
+    if (!boxMeetsRegion(game, type, box, NO_REGION)) continue;
+    const full = fullResourceRegions(game, type, game.units(type), true);
+    if (full.size > 0 && !boxMeetsRegion(game, type, box, full)) continue;
+    // Its own seed: asking twice in a tick gives the same answer.
+    tiles ??= randTerritoryTileArray(
+      new PseudoRandom(game.ticks() * 1024 + player.smallID()),
+      game,
+      player,
+      LAND_SAMPLES,
+    );
     for (const tile of tiles) {
       const area = resourceAreaAt(game, type, tile);
-      if (area < 0) continue;
-      full ??= fullResourceRegions(game, type, game.units(type), true);
-      if (full.has(area)) continue;
+      if (area < 0 || full.has(area)) continue;
       if (player.canBuild(type, tile, null, true) === false) continue;
       return { type, tile, cost };
     }
