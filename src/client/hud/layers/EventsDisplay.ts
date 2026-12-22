@@ -258,6 +258,7 @@ const EVENT_ICONS: Record<MessageType, OfIconName> = {
   [MessageType.WORLD_EVENT]: "warning",
   [MessageType.UNDER_ATTACK]: "sword",
   [MessageType.PEACE]: "peace",
+  [MessageType.INFLUENCE]: "cat-influence",
 };
 
 // Good news about gold or troops: important, but not a warning, so it reads

@@ -9,7 +9,7 @@ import {
 } from "@sovnation/engine-lib/game/InfluenceRules";
 import type { Player } from "@sovnation/engine/game/Game";
 import { expectSnapshotRoundTrip } from "../util/Snapshot";
-import { linesOf, world, World } from "./InfluenceSetup";
+import { linesOf, shownOf, world, World } from "./InfluenceSetup";
 
 /** SovNation: "Mise à prix", gold on a country's head. */
 
@@ -28,7 +28,7 @@ function take(taker: Player, loser: Player, count: number, from = 0) {
 }
 
 const pot = () =>
-  prey.toFullUpdate().influence?.on.find((i) => i.kind === "bounty")?.pot ?? 0;
+  shownOf(w, prey)?.on.find((i) => i.kind === "bounty")?.pot ?? 0;
 const gold = (p: Player) => Number(p.gold());
 
 beforeEach(async () => {
@@ -62,13 +62,13 @@ test("nothing anyone else is sent says who put it there", () => {
   const seen = JSON.stringify([
     w.news,
     w.lines.filter((l) => l.playerID !== author.smallID()),
-    prey.toFullUpdate().influence,
-    hunter.toFullUpdate().influence ?? null,
+    shownOf(w, prey),
+    shownOf(w, hunter),
   ]);
   expect(seen).not.toContain("author");
   expect(JSON.stringify(w.news)).not.toContain(`:${author.smallID()},`);
   // They see it themselves, on their own screen.
-  expect(author.toFullUpdate().influence?.own).toMatchObject([
+  expect(shownOf(w, author)?.own).toMatchObject([
     { kind: "bounty", target: prey.smallID(), paid: 900_000 },
   ]);
   expect(w.game.wars().atWar(author, prey)).toBe(false);
@@ -103,7 +103,7 @@ test("the whole sum goes with a fifth of its land", () => {
   w.run(12);
   expect(gold(hunter) - before).toBe(900_000);
   expect(pot()).toBe(0);
-  expect(w.news.at(-1)?.event).toBe("ended");
+  expect(w.news[w.news.length - 1]?.event).toBe("ended");
   expect(linesOf(w, hunter)).toContain("bounty_won");
   expect(linesOf(w, author)).not.toContain("bounty_unclaimed");
 });

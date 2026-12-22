@@ -9,7 +9,13 @@ import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { StopInfluenceExecution } from "@sovnation/engine/execution/InfluenceExecution";
 import { returnTroopsAt } from "@sovnation/engine/game/ArmyField";
 import type { Player } from "@sovnation/engine/game/Game";
-import { expectSameAfterSave, linesOf, world, World } from "./InfluenceSetup";
+import {
+  expectSameAfterSave,
+  linesOf,
+  shownOf,
+  world,
+  World,
+} from "./InfluenceSetup";
 
 /** SovNation: "Mercenaires", a grey army paid as long as it fights. */
 
@@ -59,7 +65,7 @@ test("they are seen coming, land on the border, and fight their way in", () => {
 test("they take gold each second, and nobody is told whose it is", () => {
   w.order(author, "mercenaries", { on: prey, tile: at(136, 100) });
   w.run(MERCENARY_NOTICE_TICKS + 5);
-  const own = author.toFullUpdate().influence!.own[0];
+  const own = shownOf(w, author)!.own[0];
   expect(own.perSecond).toBeGreaterThan(0);
   const before = gold(author);
   const earned = gold(other);
@@ -70,8 +76,8 @@ test("they take gold each second, and nobody is told whose it is", () => {
     [
       w.news,
       w.lines.filter((l) => l.playerID !== author.smallID()),
-      prey.toFullUpdate().influence,
-      army()!.toFullUpdate(),
+      shownOf(w, prey),
+      army()!.toUpdate(),
     ],
     (_key, value) => (typeof value === "bigint" ? Number(value) : value),
   );
@@ -102,7 +108,7 @@ test("out of gold, they leave; the land they took stays, and is empty", () => {
 test("sent away, they stop at once; only by who pays", () => {
   w.order(author, "mercenaries", { on: prey, tile: at(136, 100) });
   w.run(MERCENARY_NOTICE_TICKS + 20);
-  const { id } = author.toFullUpdate().influence!.own[0];
+  const { id } = shownOf(w, author)!.own[0];
   w.game.addExecution(new StopInfluenceExecution(other, id));
   w.run(2);
   expect(w.game.influences().byID(id)).not.toBe(null);

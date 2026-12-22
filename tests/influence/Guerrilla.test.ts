@@ -53,7 +53,7 @@ test("land just lost and left empty comes back after a minute", () => {
   w.run(25);
   expect(mine(80, 100)).toBe(true);
   expect(linesOf(w, me)).toContain("guerrilla_won");
-  const end = w.news.at(-1)!;
+  const end = w.news[w.news.length - 1];
   expect(end.event).toBe("ended");
   expect(end.tiles!.length).toBeGreaterThan(500);
   // And stands: it is not walled in and handed back at once.

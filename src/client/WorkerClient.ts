@@ -16,6 +16,10 @@ import {
   ErrorUpdate,
   GameUpdateViewData,
 } from "@sovnation/engine-api/game/GameUpdates";
+import type {
+  InfluenceAim,
+  InfluenceOrder,
+} from "@sovnation/engine-api/game/Influences";
 import { MapFiles } from "@sovnation/engine-api/game/MapFiles";
 import { SnapshotHeader } from "@sovnation/engine-api/game/SnapshotHeader";
 import { ClientID, GameStartInfo, Turn } from "@sovnation/engine-api/Schemas";
@@ -615,6 +619,29 @@ export class WorkerClient {
         playerID,
         targetSmallID,
         tile,
+      });
+    });
+  }
+
+  /** SovNation: what each of these Influence orders would do, and cost, now. */
+  influenceAims(
+    playerID: PlayerID,
+    orders: InfluenceOrder[],
+  ): Promise<InfluenceAim[]> {
+    return new Promise((resolve, reject) => {
+      if (!this.isInitialized) {
+        reject(new Error("Worker not initialized"));
+        return;
+      }
+      const messageId = generateID();
+      this.messageHandlers.set(messageId, (message) => {
+        if (message.type === "influence_aims_result") resolve(message.aims);
+      });
+      this.worker!.postMessage({
+        type: "influence_aims",
+        id: messageId,
+        playerID,
+        orders,
       });
     });
   }

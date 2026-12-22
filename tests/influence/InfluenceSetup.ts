@@ -7,6 +7,7 @@ import {
 import type {
   InfluenceAim,
   InfluenceKind,
+  PlayerInfluence,
 } from "@sovnation/engine-api/game/Influences";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { InfluenceExecution } from "@sovnation/engine/execution/InfluenceExecution";
@@ -110,6 +111,12 @@ export async function world(
     aim: (author, kind, more) =>
       aimInfluence(game, author, asOrder(kind, more)),
   };
+}
+
+/** What every screen is told of `player`; a person, about themselves too. */
+export function shownOf(w: World, player: Player): PlayerInfluence | null {
+  const person = player.type() === PlayerType.Human;
+  return w.game.influences().shown(player.smallID(), person);
 }
 
 /** Lines of the feed a player was shown, without their prefix. */
