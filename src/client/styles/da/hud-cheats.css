@@ -1530,6 +1530,53 @@ cheat-panel {
   }
 }
 
+/* So does the operations board: it is what "test the navy" is for. */
+@media (min-width: 64rem) {
+  body.in-game.sov-cheats-docked operations-board {
+    right: calc(14px + var(--sov-cheats-w, 0px) + env(safe-area-inset-right));
+    container: sov-ops / inline-size;
+  }
+  body.in-game.sov-cheats-docked .ops-float {
+    padding-inline-end: 0;
+  }
+  /* The ranking steps aside for the board, not for a landing's line. */
+  body.in-game.sov-cheats-docked .ops-landing {
+    max-width: calc(100% - var(--sov-rank-w, 260px) - 14px);
+    margin-inline-end: calc(var(--sov-rank-w, 260px) + 14px);
+    height: auto;
+    min-height: 36px;
+    padding-block: 6px;
+    text-align: start;
+  }
+  @container sov-ops (max-width: 700px) {
+    .ops-groups {
+      grid-template-columns: minmax(0, 1fr) !important;
+    }
+  }
+  /* Narrower still: the names alone say it. */
+  @container sov-ops (max-width: 480px) {
+    .ops-row-how,
+    .ops-board-head > span {
+      display: none;
+    }
+    .ops-board-head {
+      justify-content: space-between;
+    }
+    body.in-game .ops-row-name {
+      grid-row: 1 / 3;
+      align-self: center;
+    }
+  }
+  @container sov-ops (max-width: 320px) {
+    body.in-game .ops-row-name {
+      font-size: 12.5px;
+    }
+    body.in-game .ops-row-state {
+      max-width: 92px;
+    }
+  }
+}
+
 /* The banner under the top row keeps to the middle of what is left. */
 body.in-game.sov-cheats-docked heads-up-message .sov-banner {
   right: var(--sov-cheats-w, 0px);
