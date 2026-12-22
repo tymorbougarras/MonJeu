@@ -134,6 +134,7 @@ export enum GameUpdateType {
   ArmyPull,
   Peace,
   Cheat,
+  Wonder,
 }
 
 export type GameUpdate =
@@ -165,7 +166,8 @@ export type GameUpdate =
   | ArmyFieldUpdate
   | ArmyPullUpdate
   | PeaceUpdate
-  | CheatUpdate;
+  | CheatUpdate
+  | WonderUpdate;
 
 /**
  * SovNation: something happened between two countries about peace. Sent only
@@ -478,6 +480,26 @@ export interface WorldEventUpdate {
   phase: number;
   startAt: number;
   endAt: number;
+}
+
+/**
+ * SovNation wonder (see engine-lib/game/Wonders.ts): its land changed hands,
+ * or it was kept long enough to pay. All of them are sent once when a game
+ * starts or resumes. Sent to everyone.
+ */
+export interface WonderUpdate {
+  type: GameUpdateType.Wonder;
+  /** Number in WONDERS. */
+  wonder: number;
+  tile: TileRef;
+  /** Small id of who has its land; 0 for nobody, or a tribe. */
+  owner: number;
+  /** Who had it before; the same as `owner` when it did not change hands. */
+  before: number;
+  /** Tick the owner took it: it pays WONDER_HOLD_TICKS later. */
+  since: number;
+  /** It pays its owner. */
+  held: boolean;
 }
 
 /**
