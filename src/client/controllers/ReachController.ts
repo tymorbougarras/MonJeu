@@ -135,8 +135,13 @@ export class ReachController implements Controller {
 
   /** Whether the next click may send a ship somewhere. */
   private isSending(): boolean {
+    const { ghostStructure: ghost } = this.ui;
+    const order = armedOrder(this.ui);
     return (
-      this.ui.ghostStructure === UnitType.TransportShip ||
+      order === "fleet" ||
+      order === "landing" ||
+      ghost === UnitType.TransportShip ||
+      (ghost !== null && SAILING.has(ghost)) ||
       this.selected.some((u) => u.isActive() && SAILING.has(u.type()))
     );
   }

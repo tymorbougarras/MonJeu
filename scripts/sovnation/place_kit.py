@@ -76,6 +76,10 @@ MATERIALS = (
     "snow",
     "iron",
     "mud",
+    # The influences (place_influence.py).
+    "bordeaux",
+    "canvas",
+    "slate",
 )
 SOFT = ("smoke", "soot")
 M = {name: i for i, name in enumerate(MATERIALS)}

@@ -1,6 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
+import { SEASON_STEP } from "@sovnation/engine-lib/game/Seasons";
 import {
   zInt,
   zPlayerRef,
@@ -24,9 +25,12 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { portFreezesSoon, routeWillFreeze } from "./utils/Winter";
 
 /** How often a ship cut off by the ice looks for another port. */
 const PORT_SEARCH_TICKS = 20;
+/** How often a ship asks whether the ice will shut its way before it. */
+const ICE_WATCH_TICKS = SEASON_STEP;
 
 export class TradeShipExecution implements Execution {
   private active = true;
@@ -173,6 +177,15 @@ export class TradeShipExecution implements Execution {
 
     switch (result.status) {
       case PathStatus.NEXT:
+        if (
+          !this.wasCaptured &&
+          !this.recalled &&
+          (ticks + this.tradeShip.id()) % ICE_WATCH_TICKS === 0 &&
+          this.fleesTheIce(result.node, dst)
+        ) {
+          // Its next step is on the way to another port.
+          return;
+        }
         if (dst !== this.motionPlanDst) {
           this.motionPlanId++;
           const from = result.node;
@@ -250,10 +263,30 @@ export class TradeShipExecution implements Execution {
       return false;
     }
     this.recalled = true;
-    this._dstPort = home;
-    ship.setTargetUnit(home);
-    // Plan-driven units don't emit per-tick unit updates.
-    ship.touch();
+    this.sailFor(home);
+    return true;
+  }
+
+  /**
+   * SovNation: captains know the calendar (utils/Winter.ts): when the ice will
+   * shut the way before the ship is through, it sells its cargo in the nearest
+   * port that stays open. Only a cold wave catches it at sea. Whether it
+   * changed course.
+   */
+  private fleesTheIce(here: TileRef, dst: TileRef): boolean {
+    if (!this.mg.config().seasons()) return false;
+    const route = this.pathFinder.pathForTraversal(
+      here,
+      dst,
+      this.tradeShip!.owner(),
+    );
+    if (!routeWillFreeze(this.mg, route)) return false;
+    const port = this.nearestOpenPort(
+      here,
+      (p) => !portFreezesSoon(this.mg, p.tile()),
+    );
+    if (port === null || port === this._dstPort) return false;
+    this.sailFor(port);
     return true;
   }
 
@@ -262,34 +295,44 @@ export class TradeShipExecution implements Execution {
    * cargo in the nearest one still open, or waits where it is.
    */
   private portIcedUp(ticks: number, here: TileRef): void {
-    const ship = this.tradeShip!;
     const mayLook = !this.wasCaptured && !this.recalled;
     if (mayLook && ticks % PORT_SEARCH_TICKS === 0) {
-      const sea = this.mg.getWaterComponent(here);
-      const owner = ship.owner();
-      const port =
-        sea === null
-          ? null
-          : findClosestBy(
-              this.mg
-                .players()
-                .filter((p) => p !== owner && owner.canTrade(p))
-                .flatMap((p) => p.units(UnitType.Port)),
-              (p) => this.mg.manhattanDist(p.tile(), here),
-              (p) =>
-                p.isActive() &&
-                !p.isUnderConstruction() &&
-                !p.isMarkedForDeletion() &&
-                this.mg.hasWaterComponent(p.tile(), sea),
-            );
+      const port = this.nearestOpenPort(here);
       if (port !== null) {
-        this._dstPort = port;
-        ship.setTargetUnit(port);
-        ship.touch();
+        this.sailFor(port);
         return;
       }
     }
     this.lieStill(ticks, here);
+  }
+
+  private nearestOpenPort(
+    here: TileRef,
+    suits: (port: Unit) => boolean = () => true,
+  ): Unit | null {
+    const sea = this.mg.getWaterComponent(here);
+    if (sea === null) return null;
+    const owner = this.tradeShip!.owner();
+    return findClosestBy(
+      this.mg
+        .players()
+        .filter((p) => p !== owner && owner.canTrade(p))
+        .flatMap((p) => p.units(UnitType.Port)),
+      (p) => this.mg.manhattanDist(p.tile(), here),
+      (p) =>
+        p.isActive() &&
+        !p.isUnderConstruction() &&
+        !p.isMarkedForDeletion() &&
+        this.mg.hasWaterComponent(p.tile(), sea) &&
+        suits(p),
+    );
+  }
+
+  private sailFor(port: Unit): void {
+    this._dstPort = port;
+    this.tradeShip!.setTargetUnit(port);
+    // Plan-driven units don't emit per-tick unit updates, so force a sync.
+    this.tradeShip!.touch();
   }
 
   /** The screen draws the ship along its last plan: this one keeps it here. */

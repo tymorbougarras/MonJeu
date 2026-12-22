@@ -47,7 +47,7 @@ export const PLACEABLE: readonly { key: string; types: UnitType[] }[] =
   BUILD_CATEGORIES.map((c) => ({
     key: c.key,
     types: c.items.map((i) => i.type as UnitType).filter((t) => !FIRED.has(t)),
-  }));
+  })).filter((shelf) => shelf.types.length > 0);
 
 /** What the "edit" tool can pick up: what stands, sails or flies. */
 export const EDITABLE: readonly UnitType[] = [...FACES.keys()].filter(

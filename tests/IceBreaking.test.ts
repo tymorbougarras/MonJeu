@@ -243,7 +243,8 @@ describe("carriers", () => {
     executeTicks(game, 2);
     send(carrier, off);
     until(() => carrier.tile() === off, 3000);
-    executeTicks(game, 25);
+    // The way behind a ship opens to the others within ten seconds.
+    executeTicks(game, 105);
     expect(me.canBuild(UnitType.TransportShip, beach)).not.toBe(false);
     game.addExecution(new TransportShipExecution(me, beach, 5000, true));
     until(() => game.owner(beach) === me, 1500);

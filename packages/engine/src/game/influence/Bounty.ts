@@ -42,19 +42,20 @@ export const bountyKind: InfluenceRules<"bounty"> & {
     };
   },
 
-  /** Posted a few seconds later: nobody can match the two. */
+  /** Posted a few seconds later: nobody can match the two. A test is at once. */
   begin({ mg, author, target, gold, free }, _aimed, paid) {
     const book = mg.influences();
     const now = mg.ticks();
     const put = free ? gold : paid;
     if (put <= 0) return;
     const spread = (book.newID() * 7 + now) % BOUNTY_DELAY_SPREAD;
+    const delay = free ? 0 : BOUNTY_DELAY_TICKS + spread;
     book.sealed.push({
       author: author.smallID(),
       target: target.smallID(),
       gold: bountyPot(put),
       paid,
-      at: now + BOUNTY_DELAY_TICKS + spread,
+      at: now + delay,
     });
   },
 
@@ -133,8 +134,30 @@ function postBounty(mg: Game, sealed: SealedBounty): void {
   const gold = renderNumber(bounty.pot);
   say(mg, victim, "bounty_on_you", { gold });
   for (const other of mg.players()) {
-    if (other !== victim) say(mg, other, "bounty_posted", { gold }, victim);
+    if (other !== victim && hears(mg, bounty, other, victim)) {
+      say(mg, other, "bounty_posted", { gold }, victim);
+    }
   }
+}
+
+/**
+ * Whether `other` is told of a price on `victim`'s head: people who could go
+ * for it, and whoever paid. Nations put several a minute on each other, and
+ * the ranking lists them all; one on a person is news for everyone.
+ */
+function hears(
+  mg: Game,
+  bounty: Bounty,
+  other: Player,
+  victim: Player,
+): boolean {
+  return (
+    other.type() === PlayerType.Human &&
+    (victim.type() === PlayerType.Human ||
+      bounty.stakes.some((s) => s.author === other.smallID()) ||
+      mg.wars().atWar(other, victim) ||
+      other.nearby().includes(victim))
+  );
 }
 
 /** `taker` took `tile` from a country (GameImpl.conquer). */

@@ -1,4 +1,5 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { COASTAL_STRIP_WIDTH } from "@sovnation/engine-lib/game/CoastalBattery";
 import {
   inTollZone,
   type TollWaters,
@@ -15,12 +16,13 @@ import { MinHeap } from "./algorithms/PriorityQueue";
  * way round is short: a little further out to sea, most of the time. Where
  * the only way is through (a strait, a canal) or the way round is long (round
  * Africa instead of Suez), they go through: a merchant pays the toll, a
- * warship takes a shell or two.
+ * warship takes a shell or two. To and from a port or a beach that lies
+ * behind such a strip, they cross it at its narrowest.
  *
- * The water route is found as usual, then each foreign zone it crosses is
- * skirted by a local search around that zone, kept only when it costs
- * little. A pure function of the route, the zones and the terrain, so every
- * client agrees.
+ * The water route is found as usual, then each stretch of it under foreign
+ * guns is searched again, a tile there costing as much as GUNS_COST at sea.
+ * A pure function of the route, the zones and the terrain, so every client
+ * agrees.
  */
 
 /** Tiles a detour may add to a voyage, at most (about 800 km on Terre). */
@@ -29,19 +31,25 @@ export const TOLL_DETOUR_MAX_EXTRA = 80;
 export const TOLL_DETOUR_MAX_SHARE = 0.3;
 /** A short voyage may still sidestep a zone by this many tiles. */
 export const TOLL_DETOUR_MIN_EXTRA = 12;
-/** How far beyond a zone's edge a detour may sail. */
+/** How far beside the route a detour may sail. */
 const MARGIN = 30;
 /** Route tiles before and after a zone where the detour leaves and rejoins it. */
 const ANCHOR = 10;
-/** Largest search box (tiles); bigger zones are not skirted. */
+/** A stretch longer than this is searched in several times. */
+const MAX_STRETCH = 300;
+/** Largest search box (tiles). */
 const MAX_NODES = 250_000;
-/** Zones handled per route, at most. */
+/** Stretches handled per route, at most. */
 const MAX_PASSES = 12;
+/** Straight across a strip, more or less: nothing to gain. */
+const STRAIGHT_ACROSS = COASTAL_STRIP_WIDTH + 3;
 
 const STRAIGHT = 10;
 const DIAGONAL = 14;
 /** Hugging the shore costs a little more, as in the main water search. */
 const SHORE_PENALTY = 6;
+/** A tile under foreign guns: worth sailing ten more to avoid. */
+const GUNS_COST = 100;
 /** Greedy search: a near-best detour, found much faster. */
 const HEURISTIC_WEIGHT = 2;
 
@@ -52,9 +60,11 @@ interface Splice {
   seg: Uint32Array;
 }
 
-/** How a route was mended, and the zones it was mended for. */
+/** How a route was mended, and the zones and the water it was mended for. */
 interface Answer {
   zones: readonly TollZone[];
+  /** waterVersionIn() the box the search kept to. */
+  water: number;
   /** Null when it is best left as it is. */
   splices: Splice[] | null;
 }
@@ -62,31 +72,27 @@ interface Answer {
 /**
  * Per-game state: the search scratch and a memo of answers. Trade ships ask
  * the same routes again and again; an answer depends only on the route, the
- * owner (whose zones are skipped), the zones along it and the terrain, so the
+ * owner (whose zones are skipped), the zones and the water along it, so the
  * memo is keyed by a hash of the route and the owner, and an answer holds for
- * as long as those zones are the same. It only saves work: a restored game,
- * with an empty memo, computes the same answers.
+ * as long as those are the same: elsewhere, the sea may freeze and break all
+ * winter. It only saves work: a restored game, with an empty memo, computes
+ * the same answers.
  */
 interface DetourState {
   search: BoxSearch;
   memo: Map<string, Answer>;
-  waterVersion: number;
 }
 
 const MEMO_MAX = 20_000;
 const states = new WeakMap<Game, DetourState>();
 
 function stateFor(game: Game): DetourState {
-  const waterVersion = game.map().waterVersion();
   let st = states.get(game);
   if (st === undefined) {
-    st = { search: new BoxSearch(game), memo: new Map(), waterVersion };
+    st = { search: new BoxSearch(game), memo: new Map() };
     states.set(game, st);
   }
-  if (waterVersion !== st.waterVersion || st.memo.size > MEMO_MAX) {
-    st.waterVersion = waterVersion;
-    st.memo.clear();
-  }
+  if (st.memo.size > MEMO_MAX) st.memo.clear();
   return st;
 }
 
@@ -126,9 +132,9 @@ function splice(
 }
 
 /**
- * `path` with every foreign battery zone it crosses skirted, where that
- * costs little. Zones of `owner` are ignored, and so is a zone the voyage
- * starts or ends in (a ship can't avoid the port it sails to).
+ * `path` with every stretch under foreign guns skirted, where that costs
+ * little, and the shortest way through where it can't be. Zones of `owner`
+ * are ignored.
  */
 export function avoidTollZones(
   game: Game,
@@ -153,6 +159,11 @@ export function avoidTollZones(
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
   }
+  // Those a detour may meet as well: the answer depends on them all.
+  minX = Math.max(0, minX - MARGIN);
+  minY = Math.max(0, minY - MARGIN);
+  maxX = Math.min(width - 1, maxX + MARGIN);
+  maxY = Math.min(game.height() - 1, maxY + MARGIN);
   const zones = all.filter(
     (z) => z.owner !== owner && reaches(z, minX, minY, maxX, maxY),
   );
@@ -160,16 +171,22 @@ export function avoidTollZones(
   // The memo also knows the routes that cross no zone, which most do.
   const st = stateFor(game);
   const key = routeKey(path, owner);
+  const water = game.map().waterVersionIn(minX, minY, maxX, maxY);
   const known = st.memo.get(key);
-  if (known !== undefined && sameZones(known.zones, zones)) {
+  if (
+    known !== undefined &&
+    known.water === water &&
+    sameZones(known.zones, zones)
+  ) {
     return known.splices === null ? path : applySplices(path, known.splices);
   }
-  const marks = markZones(path, owner, waters, width);
-  const splices =
-    marks === null
-      ? []
-      : skirt(game, st.search, path, marks, owner, zones, waters);
-  st.memo.set(key, { zones, splices: splices.length === 0 ? null : splices });
+  const box = { minX, minY, maxX, maxY };
+  const splices = skirt(st.search, path, { owner, waters, width, box });
+  st.memo.set(key, {
+    zones,
+    water,
+    splices: splices.length === 0 ? null : splices,
+  });
   return splices.length === 0 ? path : applySplices(path, splices);
 }
 
@@ -189,134 +206,104 @@ function reaches(
   );
 }
 
-/**
- * For each route tile, the first foreign zone holding it (null: none); null
- * when the route crosses none.
- */
-function markZones(
-  route: TileRef[],
-  owner: Player,
-  waters: TollWaters,
-  width: number,
-): (TollZone | null)[] | null {
-  const marks: (TollZone | null)[] = new Array(route.length).fill(null);
-  let any = false;
-  for (let k = 0; k < route.length; k++) {
-    const x = route[k] % width;
-    const y = (route[k] / width) | 0;
-    for (const zone of zonesNear(waters, x, y)) {
-      if (zone.owner !== owner && inTollZone(zone, x, y)) {
-        marks[k] = zone;
-        any = true;
-        break;
-      }
-    }
-  }
-  return any ? marks : null;
+/** Whose guns to keep clear of: every zone's but `owner`'s. */
+interface Guns {
+  owner: Player;
+  waters: TollWaters;
+  width: number;
+  /** The search looks at nothing beyond. */
+  box: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
-function skirt(
-  game: Game,
-  search: BoxSearch,
-  path: TileRef[],
-  firstMarks: (TollZone | null)[],
-  owner: Player,
-  zones: readonly TollZone[],
-  waters: TollWaters,
-): Splice[] {
-  const width = game.width();
+function underGuns({ owner, waters }: Guns, x: number, y: number): boolean {
+  for (const zone of zonesNear(waters, x, y)) {
+    if (zone.owner !== owner && inTollZone(zone, x, y)) return true;
+  }
+  return false;
+}
+
+/** For each route tile, whether it lies under foreign guns. */
+function markGuns(route: ArrayLike<TileRef>, guns: Guns): boolean[] {
+  const { width } = guns;
+  const marks: boolean[] = new Array(route.length);
+  for (let k = 0; k < route.length; k++) {
+    marks[k] = underGuns(guns, route[k] % width, (route[k] / width) | 0);
+  }
+  return marks;
+}
+
+function count(marks: readonly boolean[], a: number, b: number): number {
+  let n = 0;
+  for (let k = a; k <= b; k++) if (marks[k]) n++;
+  return n;
+}
+
+function skirt(search: BoxSearch, path: TileRef[], guns: Guns): Splice[] {
+  let marks = markGuns(path, guns);
+  if (!marks.includes(true)) return [];
   const splices: Splice[] = [];
-  const steps0 = path.length - 1;
   let budget = Math.min(
     TOLL_DETOUR_MAX_EXTRA,
-    Math.max(TOLL_DETOUR_MIN_EXTRA, Math.floor(TOLL_DETOUR_MAX_SHARE * steps0)),
+    Math.max(
+      TOLL_DETOUR_MIN_EXTRA,
+      Math.floor(TOLL_DETOUR_MAX_SHARE * (path.length - 1)),
+    ),
   );
   let out = path;
-  let marks = firstMarks;
-  let from = 0;
-  // Where the port it leaves, and the zone over it, are behind it.
-  let left = 0;
-  for (let pass = 0; pass < MAX_PASSES && from < out.length; pass++) {
-    // The first route tile, from `from` on, inside a foreign zone.
+  // A port or a beach is ashore: the voyage is from the water beside it.
+  let first = 0;
+  while (first < out.length && !search.isSea(out[first])) first++;
+  let end = out.length - 1;
+  while (end > first && !search.isSea(out[end])) end--;
+  let from = first;
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
     let i = from;
-    while (i < out.length && marks[i] === null) i++;
-    if (i >= out.length) break;
-    const zone = marks[i]!;
-    const inZone = (t: TileRef) => inTollZone(zone, t % width, (t / width) | 0);
-    // A port in the zone can't be avoided, only what comes after it...
-    if (i === 0) {
-      while (i < out.length && inZone(out[i])) i++;
-      from = left = i;
+    while (i <= end && !marks[i]) i++;
+    if (i > end) break;
+    // To the last tile under guns before a good stretch of free water.
+    let j = i;
+    const farthest = Math.min(end, i + MAX_STRETCH);
+    for (let k = i + 1; k <= farthest && k - j <= 2 * ANCHOR; k++) {
+      if (marks[k]) j = k;
+    }
+    if ((i === first || j === end) && j - i < STRAIGHT_ACROSS) {
+      from = j + 1;
       continue;
     }
-    // ...or before it, when that is where the voyage ends.
-    let end = out.length;
-    while (end > i && inZone(out[end - 1])) end--;
-    if (end === i) break;
-    // The last route tile inside the zone, short of that port.
-    let j = end - 1;
-    while (j > i && !inZone(out[j])) j--;
-    const a = Math.max(left, i - ANCHOR);
-    const b = Math.min(end - 1, j + ANCHOR);
-    const start = out[a];
-    const goal = out[b];
-    let spliced = false;
-    if (!inZone(start) && !inZone(goal)) {
-      // Keep clear of every foreign zone the detour's ends are not in.
-      const sx = start % width;
-      const sy = (start / width) | 0;
-      const gx = goal % width;
-      const gy = (goal / width) | 0;
-      const blockers = zones.filter(
-        (o) => !inTollZone(o, sx, sy) && !inTollZone(o, gx, gy),
-      );
-      const seg = search.find(start, goal, zone, blockers, b - a + budget);
-      if (seg !== null) {
-        const extra = seg.length - 1 - (b - a);
-        if (extra <= budget) {
-          const tiles = Uint32Array.from(seg);
-          splices.push({ a, b, seg: tiles });
-          out = splice(out, a, b, tiles);
-          marks =
-            markZones(out, owner, waters, width) ??
-            new Array(out.length).fill(null);
-          budget -= Math.max(0, extra);
-          from = a + seg.length;
-          spliced = true;
-        }
-      }
+    const a = Math.max(from, i - ANCHOR);
+    const b = Math.min(end, j + ANCHOR);
+    const seg = search.find(out, a, b, guns, b - a + budget);
+    const extra = seg === null ? 0 : seg.length - 1 - (b - a);
+    if (seg === null || extra > budget) {
+      from = j + 1;
+      continue;
     }
-    if (!spliced) from = j + 1;
+    const now = markGuns(seg, guns);
+    const saved = count(marks, a, b) - count(now, 0, seg.length - 1);
+    if (saved <= 0 || saved * GUNS_COST < extra * STRAIGHT) {
+      from = j + 1;
+      continue;
+    }
+    const tiles = Uint32Array.from(seg);
+    splices.push({ a, b, seg: tiles });
+    out = splice(out, a, b, tiles);
+    marks = [...marks.slice(0, a), ...now, ...marks.slice(b + 1)];
+    end += extra;
+    budget -= Math.max(0, extra);
+    from = a + seg.length;
+    // Cut in the middle of a long coast: on from the open sea before it.
+    if (from <= end && now[seg.length - 1]) {
+      const sea = now.lastIndexOf(false);
+      if (sea > 0) from = a + sea;
+    }
   }
   return splices;
 }
 
-/** The search box around a zone: the zone and MARGIN tiles beyond it. */
-interface Box {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-  w: number;
-  h: number;
-}
-
-function boxAround(map: GameMap, { strip }: TollZone): Box | null {
-  const { survey } = strip;
-  const minX = Math.max(0, survey.minX - MARGIN);
-  const maxX = Math.min(map.width() - 1, survey.minX + survey.w - 1 + MARGIN);
-  const minY = Math.max(0, survey.minY - MARGIN);
-  const maxY = Math.min(map.height() - 1, survey.minY + survey.h - 1 + MARGIN);
-  const w = maxX - minX + 1;
-  const h = maxY - minY + 1;
-  return w * h > MAX_NODES ? null : { minX, minY, maxX, maxY, w, h };
-}
-
 /**
- * A* over the water in a box around one zone, 8 ways, never into the zone
- * or a blocker, and never longer than a given number of steps. Before
- * searching it checks that the two ends lie in one patch of the sea round
- * the zone: in a strait or a canal they don't, and the answer is instant.
+ * A* over the water in a box around a stretch of a route, 8 ways, a tile
+ * under foreign guns costing GUNS_COST more, and never longer than a given
+ * number of steps.
  */
 class BoxSearch {
   private readonly map: GameMap;
@@ -328,12 +315,13 @@ class BoxSearch {
   private cameFrom = new Int32Array(0);
   private heap = new MinHeap(1024);
   private heapCapacity = 1024;
-  /** Per zone: the patches of sea round it (labels by box cell, 0 = none). */
-  private patches = new WeakMap<TollZone, Int32Array | Uint16Array>();
-  private patchesWaterVersion = -1;
 
   constructor(game: Game) {
     this.map = game.seaMap();
+  }
+
+  isSea(tile: TileRef): boolean {
+    return this.map.isWater(tile);
   }
 
   private ensure(nodes: number): void {
@@ -366,124 +354,45 @@ class BoxSearch {
     return map.isWater(map.ref(nx, cy)) && map.isWater(map.ref(cx, ny));
   }
 
-  private patchesOf(zone: TollZone, box: Box): Int32Array | Uint16Array {
-    const wv = this.map.waterVersion();
-    if (wv !== this.patchesWaterVersion) {
-      this.patches = new WeakMap();
-      this.patchesWaterVersion = wv;
-    }
-    const known = this.patches.get(zone);
-    if (known !== undefined) return known;
-    const map = this.map;
-    const { minX, minY, maxX, maxY, w, h } = box;
-    const labels = new Int32Array(w * h);
-    const stack: number[] = [];
-    let next = 0;
-    for (let start = 0; start < w * h; start++) {
-      if (labels[start] !== 0) continue;
-      const sx = (start % w) + minX;
-      const sy = ((start / w) | 0) + minY;
-      if (!map.isWater(map.ref(sx, sy)) || inTollZone(zone, sx, sy)) continue;
-      const label = ++next;
-      labels[start] = label;
-      stack.push(start);
-      while (stack.length > 0) {
-        const cur = stack.pop()!;
-        const cx = (cur % w) + minX;
-        const cy = ((cur / w) | 0) + minY;
-        for (let dy = -1; dy <= 1; dy++) {
-          const ny = cy + dy;
-          if (ny < minY || ny > maxY) continue;
-          for (let dx = -1; dx <= 1; dx++) {
-            const nx = cx + dx;
-            if ((dx === 0 && dy === 0) || nx < minX || nx > maxX) continue;
-            const n = (ny - minY) * w + (nx - minX);
-            if (labels[n] !== 0) continue;
-            if (!map.isWater(map.ref(nx, ny)) || inTollZone(zone, nx, ny))
-              continue;
-            if (!this.canStep(cx, cy, nx, ny)) continue;
-            labels[n] = label;
-            stack.push(n);
-          }
-        }
-      }
-    }
-    // A few hundred patches at most: half the memory to keep them.
-    const kept = next < 0x10000 ? Uint16Array.from(labels) : labels;
-    this.patches.set(zone, kept);
-    return kept;
-  }
-
-  /** The patches a ship at `tile` is in, or can step into. */
-  private patchesAt(
-    labels: Int32Array | Uint16Array,
-    box: Box,
-    tile: TileRef,
-  ): number[] {
-    const map = this.map;
-    const tx = map.x(tile);
-    const ty = map.y(tile);
-    const own = labels[(ty - box.minY) * box.w + (tx - box.minX)];
-    if (own !== 0) return [own];
-    const out: number[] = [];
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const nx = tx + dx;
-        const ny = ty + dy;
-        if (nx < box.minX || nx > box.maxX || ny < box.minY || ny > box.maxY)
-          continue;
-        const l = labels[(ny - box.minY) * box.w + (nx - box.minX)];
-        if (l !== 0 && !out.includes(l)) out.push(l);
-      }
-    }
-    return out;
-  }
-
+  /** Another way from route[a] to route[b], in single steps; null if none. */
   find(
-    start: TileRef,
-    goal: TileRef,
-    zone: TollZone,
-    blockers: readonly TollZone[],
+    route: ArrayLike<TileRef>,
+    a: number,
+    b: number,
+    guns: Guns,
     maxSteps: number,
   ): TileRef[] | null {
     const map = this.map;
-    const box = boxAround(map, zone);
-    if (box === null) return null;
-    const { minX, minY, maxX, maxY, w, h } = box;
-    const sx = map.x(start);
-    const sy = map.y(start);
-    const gx = map.x(goal);
-    const gy = map.y(goal);
-    if (
-      sx < minX ||
-      sx > maxX ||
-      sy < minY ||
-      sy > maxY ||
-      gx < minX ||
-      gx > maxX ||
-      gy < minY ||
-      gy > maxY
-    ) {
-      return null;
+    const sx = map.x(route[a]);
+    const sy = map.y(route[a]);
+    const gx = map.x(route[b]);
+    const gy = map.y(route[b]);
+    if (!map.isWater(route[a]) || !map.isWater(route[b])) return null;
+    let minX = sx;
+    let maxX = sx;
+    let minY = sy;
+    let maxY = sy;
+    for (let k = a; k <= b; k++) {
+      const x = map.x(route[k]);
+      const y = map.y(route[k]);
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
     }
-    if (Math.max(Math.abs(gx - sx), Math.abs(gy - sy)) > maxSteps) return null;
-
-    // A strait or a canal: no way round inside the box.
-    const labels = this.patchesOf(zone, box);
-    const from = this.patchesAt(labels, box, start);
-    const to = this.patchesAt(labels, box, goal);
-    if (!from.some((l) => to.includes(l))) return null;
+    minX = Math.max(guns.box.minX, minX - MARGIN);
+    minY = Math.max(guns.box.minY, minY - MARGIN);
+    maxX = Math.min(guns.box.maxX, maxX + MARGIN);
+    maxY = Math.min(guns.box.maxY, maxY + MARGIN);
+    const w = maxX - minX + 1;
+    const h = maxY - minY + 1;
+    if (w * h > MAX_NODES) return null;
 
     this.ensure(w * h);
     const stamp = this.nextStamp();
     const { closed, seen, g, steps, cameFrom } = this;
     const heap = this.heap;
     heap.clear();
-
-    // Other zones that reach into the box.
-    const near = blockers.filter(
-      (o) => o !== zone && reaches(o, minX, minY, maxX, maxY),
-    );
     const heuristic = (x: number, y: number): number => {
       const dx = Math.abs(x - gx);
       const dy = Math.abs(y - gy);
@@ -492,14 +401,9 @@ class BoxSearch {
         (STRAIGHT * Math.max(dx, dy) + (DIAGONAL - STRAIGHT) * Math.min(dx, dy))
       );
     };
-    const open = (x: number, y: number): boolean => {
-      if (labels[(y - minY) * w + (x - minX)] === 0) return false;
-      for (const o of near) if (inTollZone(o, x, y)) return false;
-      return true;
-    };
 
     const s = (sy - minY) * w + (sx - minX);
-    const goalLocal = (gy - minY) * w + (gx - minX);
+    const goal = (gy - minY) * w + (gx - minX);
     g[s] = 0;
     steps[s] = 0;
     seen[s] = stamp;
@@ -511,11 +415,9 @@ class BoxSearch {
       const cur = heap.pop();
       if (closed[cur] === stamp) continue;
       closed[cur] = stamp;
-      if (cur === goalLocal) return this.build(cur, w, minX, minY);
+      if (cur === goal) return this.build(cur, w, minX, minY, guns);
       const cx = (cur % w) + minX;
       const cy = ((cur / w) | 0) + minY;
-      const cg = g[cur];
-      const nextSteps = steps[cur] + 1;
       for (let dy = -1; dy <= 1; dy++) {
         const ny = cy + dy;
         if (ny < minY || ny > maxY) continue;
@@ -525,21 +427,18 @@ class BoxSearch {
           if (nx < minX || nx > maxX) continue;
           const n = (ny - minY) * w + (nx - minX);
           if (closed[n] === stamp) continue;
+          const slant = dx !== 0 && dy !== 0;
+          const nextSteps = steps[cur] + (slant ? 2 : 1);
           // Too far to make it back to the route within the allowance.
-          if (
-            nextSteps + Math.max(Math.abs(gx - nx), Math.abs(gy - ny)) >
-            maxSteps
-          ) {
+          if (nextSteps + Math.abs(gx - nx) + Math.abs(gy - ny) > maxSteps) {
             continue;
           }
-          const isGoal = n === goalLocal;
-          if (!isGoal && !open(nx, ny)) continue;
-          if (!this.canStep(cx, cy, nx, ny)) continue;
-          let cost = dx !== 0 && dy !== 0 ? DIAGONAL : STRAIGHT;
-          if (!isGoal && map.magnitude(map.ref(nx, ny)) < 2) {
-            cost += SHORE_PENALTY;
-          }
-          const ng = cg + cost;
+          const tile = map.ref(nx, ny);
+          if (!map.isWater(tile) || !this.canStep(cx, cy, nx, ny)) continue;
+          let cost = slant ? DIAGONAL : STRAIGHT;
+          if (map.magnitude(tile) < 2) cost += SHORE_PENALTY;
+          if (underGuns(guns, nx, ny)) cost += GUNS_COST;
+          const ng = g[cur] + cost;
           if (seen[n] === stamp && ng >= g[n]) continue;
           seen[n] = stamp;
           g[n] = ng;
@@ -553,10 +452,27 @@ class BoxSearch {
     return null;
   }
 
-  private build(end: number, w: number, minX: number, minY: number): TileRef[] {
+  /** The way found, tile by tile: ships sail no faster on a slant. */
+  private build(
+    end: number,
+    w: number,
+    minX: number,
+    minY: number,
+    guns: Guns,
+  ): TileRef[] {
+    const { map } = this;
     const out: TileRef[] = [];
+    let px = -1;
+    let py = -1;
     for (let cur = end; cur !== -1; cur = this.cameFrom[cur]) {
-      out.push(this.map.ref((cur % w) + minX, ((cur / w) | 0) + minY));
+      const x = (cur % w) + minX;
+      const y = ((cur / w) | 0) + minY;
+      if (px !== -1 && x !== px && y !== py) {
+        out.push(underGuns(guns, px, y) ? map.ref(x, py) : map.ref(px, y));
+      }
+      out.push(map.ref(x, y));
+      px = x;
+      py = y;
     }
     out.reverse();
     return out;

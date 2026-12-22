@@ -12,6 +12,10 @@ import {
 import { BLOCKADE_SHIPS } from "@sovnation/engine-lib/game/Blockade";
 import { EMP_OFF_TICKS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
 import {
+  INFLUENCE_TICKS,
+  LOST_LAND_TICKS,
+} from "@sovnation/engine-lib/game/InfluenceRules";
+import {
   ASSAULT_PLANES,
   BOMBER_RANGE,
   LANDING_BOATS,
@@ -32,7 +36,7 @@ import { BaseModal } from "./components/BaseModal";
 import "./components/OfIcon";
 import type { OfIconName } from "./components/OfIcon";
 import { modalHeader } from "./components/ui/ModalHeader";
-import { BUILD_CATEGORIES } from "./hud/BuildCategories";
+import { BUILD_CATEGORIES, menuLines } from "./hud/BuildCategories";
 import { KeyboardLayoutController } from "./KeyboardLayout";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "./Platform";
 import { TroubleshootingModal } from "./TroubleshootingModal";
@@ -222,6 +226,18 @@ export class HelpModal extends BaseModal {
           seconds: EMP_OFF_TICKS / 10,
         }),
       ])}
+      ${this.chapter("influence", "cat-influence", [
+        this.say("influence.secret"),
+        this.say("influence.bounty"),
+        this.say("influence.home", {
+          levy: INFLUENCE_TICKS.mobilization / 10,
+          minutes: LOST_LAND_TICKS / 600,
+        }),
+        this.say("influence.attack", {
+          seconds: INFLUENCE_TICKS.cyberattack / 10,
+        }),
+        this.say("influence.guard"),
+      ])}
     `;
   }
 
@@ -242,15 +258,12 @@ export class HelpModal extends BaseModal {
         ${BUILD_CATEGORIES.map(
           (category, i) =>
             html`<h4>${translateText(`build_category.${category.key}`)}</h4>
-              ${category.items.map(
-                (item, j) =>
+              ${menuLines(category).map(
+                (line, j) =>
                   html`<div>
                     <span class="sov-help-keys">${kbd(i + 1)}${kbd(j + 1)}</span
-                    ><of-icon name=${item.icon}></of-icon>
-                    <p>
-                      <b>${translateText(`unit_type.${item.key}`)}</b>
-                      ${translateText(`build_menu.desc.${item.key}`)}
-                    </p>
+                    ><of-icon name=${line.icon}></of-icon>
+                    <p><b>${line.name}</b> ${line.desc}</p>
                   </div>`,
               )}`,
         )}

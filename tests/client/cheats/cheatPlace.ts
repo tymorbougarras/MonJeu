@@ -82,6 +82,10 @@ const MIND: NationMind = {
   attacks: [{ player: 1, troops: 9000 }],
   attackedBy: [{ player: 3, troops: 4000 }],
   units: [{ type: UnitType.City, count: 2 }],
+  shadows: [
+    { id: 7, kind: "embargo", by: 2, on: 1, until: 620 },
+    { id: 8, kind: "mobilization", by: 2, on: 2, until: 300 },
+  ],
 };
 
 export interface Place extends CheatPlace {

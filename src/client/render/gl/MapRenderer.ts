@@ -57,6 +57,7 @@ import type { Standing } from "./places/Plan";
 import { Ravages } from "./places/Ravages";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
+import type { CalledSky } from "./sky/Called";
 import type { SkyInView, Strike } from "./sky/Weather";
 import { setRenderScale } from "./utils/Dpr";
 
@@ -188,6 +189,9 @@ export class MapRenderer {
     this.renderer.onLightning(this.thunder);
     this.renderer.setSeeAll(this.seeAll);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
+    for (const [layer, squares] of this.litGuns) {
+      this.renderer.updateGunWaters(layer, [...squares.values()]);
+    }
 
     this.applyQuality();
   };
@@ -521,6 +525,11 @@ export class MapRenderer {
     this.renderer?.playScene(name, x, y, owner);
   }
 
+  /** SovNation: weather on demand over that place (the same gallery). */
+  callSky(kind: CalledSky, x: number, y: number): void {
+    this.renderer?.callSky(kind, x, y);
+  }
+
   /**
    * SovNation: a picture of the map as it is on screen, `width` pixels wide
    * at most. Null when nothing gets drawn (a lost context, a hidden tab).
@@ -552,8 +561,21 @@ export class MapRenderer {
     this.renderer?.setCoastalBatteries(batteries);
   }
 
+  /** The coasts lit for someone who asks: whoever lights them only tells what
+   *  changes, and a restored context gets a new renderer. */
+  private readonly litGuns = new Map<GunLayer, Map<string, GunSquare>>();
+
   /** SovNation: the squares of water under a coast's guns that changed. */
   updateGunWaters(layer: GunLayer, squares: readonly GunSquare[]): void {
+    if (layer !== "guns") {
+      let lit = this.litGuns.get(layer);
+      if (lit === undefined) this.litGuns.set(layer, (lit = new Map()));
+      for (const square of squares) {
+        const key = `${square.x},${square.y}`;
+        if (square.tiles === null) lit.delete(key);
+        else lit.set(key, square);
+      }
+    }
     this.renderer?.updateGunWaters(layer, squares);
   }
 

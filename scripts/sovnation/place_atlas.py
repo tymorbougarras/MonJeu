@@ -2,8 +2,9 @@
 stands on the land of SovNation's map, from a bush to a skyscraper.
 
 The models live in place_town.py, place_world.py, place_tunisia.py,
-place_works.py, place_wild.py and place_wonders.py, on the tools of place_kit.py;
-place_harm.py breaks the houses. Six atlas pixels make one tile of the map.
+place_works.py, place_wild.py, place_wonders.py and place_influence.py, on the
+tools of place_kit.py; place_harm.py breaks the houses. Six atlas pixels make one
+tile of the map.
 
 Channels: R = material (its number in place_kit.MATERIALS, times 4), G = light
 on it. place.frag.glsl gives the materials their colours.
@@ -25,6 +26,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from place_harm import harmed, wisp  # noqa: E402
+from place_influence import INFLUENCE  # noqa: E402
 from place_kit import MATERIALS  # noqa: E402
 from place_town import TOWN  # noqa: E402
 from place_tunisia import TUNISIA  # noqa: E402
@@ -73,7 +75,7 @@ def frames(model, count: int):
 
 def main() -> None:
     pics = []
-    whole = [*TOWN, *NATIONS, *WORKS, *WILD, *TUNISIA, *WONDERS]
+    whole = [*TOWN, *NATIONS, *WORKS, *WILD, *TUNISIA, *WONDERS, *INFLUENCE]
     models = {name: model for name, model, _ in whole}
     broken = [entry for name in HOMES for entry in harmed(name, models[name])]
     broken.append(("wisp", wisp, 8))
