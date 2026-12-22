@@ -12,6 +12,7 @@ import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { PickOperationEvent, ToggleOperationsEvent } from "../../InputHandler";
 import { Platform } from "../../Platform";
+import { playCue } from "../../sound/CuePlayer";
 import {
   ArmedOrder,
   armedOrder,
@@ -182,6 +183,7 @@ export class OperationsBoard extends LitElement implements Controller {
     ui.ghostStructure = null;
     ui.buildCategory = null;
     ui.operationsOpen = true;
+    playCue("ui/open");
     this.askBombPrice(me);
     this.changed();
   }
@@ -189,6 +191,7 @@ export class OperationsBoard extends LitElement implements Controller {
   /** Folds the board and puts down any armed order. */
   private close() {
     ghostLeave(this.querySelector(".ops-board, .ops-aim"));
+    if (this.uiState.operationsOpen === true) playCue("ui/close");
     armOrder(this.uiState, null);
     this.uiState.operationsOpen = false;
     this.changed();
@@ -224,6 +227,7 @@ export class OperationsBoard extends LitElement implements Controller {
       }
     }
     armOrder(this.uiState, order);
+    playCue("order/aim");
     if (order === "fleet") {
       const kind = (this.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER).kind;
       if (this.ships(me, kind) === 0) this.setFleet({ kind: "all" });

@@ -5,6 +5,7 @@ flash, the waves, the long fall. Rare and grand, never a jump scare."""
 from dsp import *
 from orch import *
 from parts import *
+from cues_orders import crowd_breath
 from registry import cue
 
 F = "war"
@@ -169,19 +170,19 @@ def rocket(rng, dur, size, rise=1.0):
 
 @cue("atom-launch", -18, F, **W)
 def atom_launch(rng, i):
-    return scene(3.4, (clank(rng, 170, 0.8, 0.5, 0.8), 0, 0.3), (wide(rocket(rng, 3.2, 0.5), rng, 0.45), 0.12, 1.0), wet=0.18)
+    return scene(3.4, (clank(rng, 170, 0.8, 0.5, 0.8), 0, 0.3), (wide(rocket(rng, 3.2, 0.5), rng, 0.45), 0.02, 1.0), wet=0.18)
 
 
 @cue("hydrogen-launch", -16.5, F, **W)
 def hydrogen_launch(rng, i):
-    return scene(4.6, (clank(rng, 130, 1.0, 0.7, 1.0), 0, 0.36), (wide(rocket(rng, 4.3, 0.85), rng, 0.45), 0.2, 1.0), wet=0.22)
+    return scene(4.6, (clank(rng, 130, 1.0, 0.7, 1.0), 0, 0.36), (wide(rocket(rng, 4.3, 0.85), rng, 0.45), 0.03, 1.0), wet=0.22)
 
 
 @cue("mirv-launch", -15.5, F, **W)
 def mirv_launch(rng, i):
-    b = play(TROMBONE, [(0.4, "D2", 3.2, 0.85), (0.4, "A2", 3.2, 0.8), (0.4, "Eb3", 3.2, 0.55)], 6, expr=[(0, 0.3), (1.6, 1), (3.8, 0)])
-    t = play(TIMPANI, [(0.02 + 0.09 * k, "D2", 0.1, 0.35 + 0.035 * k) for k in range(12)] + [(1.12, "D2", 2, 1.0)], 6)
-    return scene(6.0, (clank(rng, 105, 1.2, 0.9, 1.2), 0, 0.36), (wide(rocket(rng, 5.4, 1.0), rng, 0.5), 0.35, 1.0), (b, 0, 0.2), (t, 0, 0.26), wet=0.24)
+    b = play(TROMBONE, [(0.1, "D2", 3.2, 0.85), (0.1, "A2", 3.2, 0.8), (0.1, "Eb3", 3.2, 0.55)], 6, expr=[(0, 0.3), (1.3, 1), (3.5, 0)])
+    t = play(TIMPANI, [(0.02 + 0.075 * k, "D2", 0.1, 0.35 + 0.035 * k) for k in range(11)] + [(0.85, "D2", 2, 1.0)], 6)
+    return scene(6.0, (clank(rng, 105, 1.2, 0.9, 1.2), 0, 0.36), (wide(rocket(rng, 5.4, 1.0), rng, 0.5), 0.05, 1.0), (b, 0, 0.2), (t, 0, 0.26), wet=0.24)
 
 
 @cue("sam-launch", -21, F, variants=2)
@@ -250,7 +251,7 @@ def ship_hit(rng, i):
 
 @cue("surface", -23, F)
 def surface(rng, i):
-    y = bal(2.0, (norm(bubbles(0.8, rng, 80, 170, 700)), 0, 0.5), (splash(rng, 1.5, 0.6), 0.3, 0.7), (steam(rng, 0.8, 900, 3400), 0.55, 0.14))
+    y = bal(2.0, (norm(bubbles(0.8, rng, 80, 170, 700)), 0, 0.5), (splash(rng, 1.4, 0.6), 0.02, 0.7), (splash(rng, 1.4, 0.5), 0.25, 0.5), (steam(rng, 0.8, 900, 3400), 0.4, 0.14))
     return reverb(wide(y, rng, 0.4), "field", 0.14)
 
 
@@ -288,12 +289,12 @@ def bomber_off(rng, i):
 
 @cue("plane-falls", -19.5, F, variants=2)
 def plane_falls(rng, i):
-    """Hit at once, down at 1.1 s."""
-    d = 2.9
-    f = ramp([(0, 118), (1.1, 64)], 1.1, True)
-    dying = propeller(rng, 1.1, speed=f) * env([(0, 1), (1.1, 0.25)], 1.1, 0.6)
-    air = whoosh(rng, 1.1, 900, 380, 0.4)
-    y = bal(d, (blast(rng, 0.7, 0.1, 0.3, 96, 380, 0.7), 0, 0.7), (dying, 0.05, 0.35), (air, 0.05, 0.25), (blast(rng, 1.7, 0.28, 0.2, 62 + 5 * i, 240, 1.0), 1.1, 1.0))
+    """A fighter: hit at once, its pilot out, down at 1.4 s."""
+    d, down = 3.2, 1.4
+    f = ramp([(0, 118), (down, 62)], down, True)
+    dying = propeller(rng, down, speed=f) * env([(0, 1), (down, 0.25)], down, 0.6)
+    air = whoosh(rng, down, 900, 360, 0.4)
+    y = bal(d, (blast(rng, 0.7, 0.1, 0.3, 96, 380, 0.7), 0, 0.7), (dying, 0.05, 0.35), (air, 0.05, 0.25), (pop(rng), 0.35, 0.2), (blast(rng, 1.7, 0.28, 0.2, 62 + 5 * i, 240, 1.0), down, 1.0))
     return reverb(wide(y, rng, 0.45), "field", 0.16)
 
 
@@ -370,3 +371,251 @@ def front_battle(rng, i):
 @cue("front-furnace", -24.5, F, **L)
 def front_furnace(rng, i):
     return bed(rng, 14.0, 1.5, lambda d: front(rng, d, (volley(rng, d, 12.0, 0.08, 1300), 0.6), (volley(rng, d, 4.2, 0.95, 560), 1.1), (wide(rumble(rng, d, 170, None, 4), rng, 0.6), 0.75), (wide(crackle(d, rng, 34, 400, 2800), rng, 0.9), 0.22)))
+
+
+# ------------------------------------------------- the great losses, at sea
+# Second by second with the pictures (effects/carrierLoss.ts, movements.ts).
+
+
+def at_(x, *layers):
+    return [(x, t, g, p) for t, g, p in layers]
+
+
+def moan(rng, dur, hz):
+    """A hull that gives, slowly: iron under more weight than it was made for."""
+    x = norm(creak(rng, dur, hz, 0.62)) + 0.6 * norm(metal(hz * 1.17, rng, dur, dur, 0.4)) * env([(0, 0), (dur * 0.3, 1), (dur, 0)], dur)
+    return norm(lp(x, 950)) * env([(0, 0), (dur * 0.25, 1), (dur, 0)], dur, 1.6)
+
+
+def column(rng, dur, size):
+    """Water thrown up, then all of it falling back."""
+    up = splash(rng, dur, size)
+    fall = sweep(white(dur, rng), ramp([(0, 500), (dur * 0.45, 1500), (dur, 500)], dur, True), 0.6) * env([(0, 0), (dur * 0.42, 1), (dur, 0)], dur, 2)
+    return norm(up) * 0.8 + norm(fall) * 0.45
+
+
+@cue("carrier-lost", -13.5, F, kbps=128, **W)
+def carrier_lost(rng, i):
+    """The greatest loss there is at sea, in five acts: fire along the deck,
+    the magazines, the hull that snaps, two halves burning, the sea closed.
+    Then the boilers, far down."""
+    life, blows, slams = 14.0, 0.115 * 14, 0.205 * 14
+    d = 19.6
+    deck = [(wide(blast(rng, 0.9, 0.1 + 0.05 * (k / 8), 0.35, 88 - 3 * k, 330, 0.8), rng, 0.4), np.sqrt(k / 9) * blows * 0.94, 0.3 + 0.035 * k, (-1) ** k * (0.55 - 0.05 * k)) for k in range(9)]
+    planes = [(splash(rng, 0.9, 0.5), blows + 1.75 + 0.19 * k, 0.12, p) for k, p in enumerate((-0.7, 0.5, -0.2, 0.8, 0.1))]
+    afloat = life * 0.9 - slams
+    burn = [(wide(blast(rng, 1.3, 0.2 - 0.008 * k, 0.25, 70 + 2 * k, 270, 1.0), rng, 0.4), slams + 0.5 + (k + 0.35) / 9 * afloat * 0.8, 0.3 - 0.02 * k, (-1) ** k * 0.45) for k in range(9)]
+    b = bubbles(10.5, rng, 60, 110, 560) * env([(0, 0), (6.5, 0.7), (9.6, 1), (10.5, 0)], 10.5)
+    under = life * 0.9
+    sea = sweep(pink(5.2, rng), ramp([(0, 250), (2.2, 1200), (5.2, 160)], 5.2, True), 0.8) * env([(0, 0), (2.2, 1), (5.2, 0)], 5.2, 2)
+    last = life * 1.13
+    boilers = lp(blast(rng, 3.2, 0.6, 0.0, 46, 170, 0.1), 700)
+    song = play(CELLO, [(3.4, "D3", 2.6, 0.6), (6.0, "C3", 2.0, 0.55), (8.0, "A2", 4.6, 0.6)], d - 1, expr=[(0, 0.2), (4.4, 0.8), (9.0, 0.9), (12.6, 0.05)])
+    choir = lament(d - 1, ("D3", "A3", "F3"), 4.2, [(0, 0), (4.4, 0.05), (8.5, 0.85), (13.0, 0)])
+    bell = norm(brass(466.16, rng, 4.0, 3.4, 0.25))
+    return scene(d, *deck, (hush(rng, 0.5, 0.5), blows - 0.42, 0.18),
+                 (wide(blast(rng, 4.6, 0.95, 0.25, 46, 200, 1.0, 2.0), rng, 0.5), blows, 1.0), (wide(column(rng, 4.6, 1.0), rng, 0.7), blows + 0.05, 0.4),
+                 (wide(wave(rng, 2.2, 560), rng, 0.8), blows + 0.05, 0.22), (wide(wave(rng, 2.6, 420), rng, 0.8), blows + 0.25, 0.16), *planes,
+                 (thump(74, 1.0, rng, 0.6, 0.8, 0.8), slams, 0.55), (wide(splash(rng, 2.0, 1.0), rng, 0.6), slams + 0.05, 0.4), (lp(metal(88, rng, 3.4, 2.8, 0.5), 1300), slams, 0.3),
+                 (wide(moan(rng, 3.6, 78), rng, 0.4), slams + 0.3, 0.3), (moan(rng, 3.0, 96), slams + 3.6, 0.2, -0.4), (moan(rng, 3.4, 70), slams + 6.0, 0.22, 0.4),
+                 *burn, (wide(cloud(rng, 11.0, 160), rng, 0.6), blows + 0.3, 0.24), (wide(embers(rng, 9.0, 30), rng, 0.9), slams, 0.09),
+                 (wide(norm(b), rng, 0.6), slams, 0.17), (wide(norm(sea), rng, 0.8), under - 2.0, 0.24), (bell, under + 0.5, 0.05),
+                 (st(boilers), last, 0.42), (wide(lp(splash(rng, 2.6, 0.9), 1500), rng, 0.6), last + 0.12, 0.16), (song, 0, 0.13), (choir, 0, 0.12), wet=0.22)
+
+
+@cue("warship-lost", -17, F, variants=2, **W)
+def warship_lost(rng, i):
+    """A warship: seven seconds, four more blows, and the whirl."""
+    life = 7.0
+    d = 8.6
+    more = [(wide(blast(rng, 1.2, 0.18, 0.25, 74 - 4 * k, 280, 0.9), rng, 0.4), (0.1 + ((k + 0.3) / 4) * 0.42) * life, 0.34 - 0.05 * k, (-1) ** (k + i) * 0.4) for k in range(4)]
+    b = bubbles(5.8, rng, 62, 120, 560) * env([(0, 0), (3.6, 1), (5.8, 0)], 5.8)
+    return scene(d, (wide(blast(rng, 3.0, 0.5 + 0.04 * i, 0.3, 56 - 3 * i, 225, 0.9), rng, 0.5), 0, 1.0), (wide(column(rng, 2.4, 0.8), rng, 0.6), 0.08, 0.36), *more,
+                 (lp(metal(118 - 8 * i, rng, 2.4, 2.0, 0.5), 1500), 0.55, 0.22), (wide(moan(rng, 3.2, 92 - 6 * i), rng, 0.4), 0.7, 0.32), (moan(rng, 2.6, 112), 3.4, 0.17, 0.3),
+                 (wide(embers(rng, 4.0), rng, 0.9), 0.6, 0.08), (wide(norm(b), rng, 0.6), 1.4, 0.22), (wide(norm(sweep(pink(3.4, rng), ramp([(0, 260), (1.4, 1000), (3.4, 170)], 3.4, True), 0.8)) * env([(0, 0), (1.4, 1), (3.4, 0)], 3.4, 2), rng, 0.8), life * 0.6, 0.2), wet=0.18)
+
+
+@cue("sub-lost", -18.5, F, **W)
+def sub_lost(rng, i):
+    """A submarine: most of it happens under water. One dull blow, the hull
+    that folds, and all of its air at once."""
+    life = 5.0
+    dull = lp(blast(rng, 2.6, 0.5, 0.0, 54, 190, 0.2), 620)
+    folds = [(lp(norm(metal(hz, rng, 0.9, 0.6, 0.5)), 1100), t, g, p) for hz, t, g, p in ((150, 0.75, 0.3, -0.3), (118, 1.15, 0.34, 0.25), (92, 1.75, 0.38, 0.0))]
+    air = bubbles(3.6, rng, 130, 120, 760) * env([(0, 0), (0.7, 1), (3.6, 0)], 3.6, 1.6)
+    return scene(6.4, (dull, 0, 0.95), (wide(column(rng, 2.0, 0.7), rng, 0.6), 0.1, 0.42), *folds, (wide(moan(rng, 2.2, 104), rng, 0.4), 0.8, 0.26), (wide(norm(air), rng, 0.7), 1.0, 0.5),
+                 (wide(norm(sweep(pink(2.6, rng), ramp([(0, 240), (1.0, 900), (2.6, 160)], 2.6, True), 0.8)) * env([(0, 0), (1.0, 1), (2.6, 0)], 2.6, 2), rng, 0.8), life * 0.6, 0.2), wet=0.24)
+
+
+# -------------------------------------------------------- crews and canopies
+
+
+def pop(rng, size=1.0):
+    """A canopy fills: cloth, and the air it takes."""
+    c = lp(white(0.22, rng), 1100 / size) * perc(0.22, 0.014, 0.16 * size)
+    snap = bp(white(0.05, rng), 700, 2400) * perc(0.05, 0.003, 0.04)
+    return mix(0.24, (norm(c), 0, 0.9), (norm(snap), 0.004, 0.22))
+
+
+def crew(rng, times):
+    """Those who got out: a few canopies, one after the other."""
+    return [(pop(rng), t, 0.3, p) for t, p in zip(times, (-0.35, 0.3, 0.0))]
+
+
+@cue("bomber-falls", -18.5, F, variants=2)
+def bomber_falls(rng, i):
+    """A big plane: hit, three men out, and two seconds to the ground."""
+    down = 2.0
+    f = ramp([(0, 82), (down, 41)], down, True)
+    a = propeller(rng, down, speed=f) * env([(0, 1), (down, 0.3)], down, 0.6)
+    c = propeller(rng, down, speed=f * 0.83) * env([(0, 0.8), (1.2, 0.25), (down, 0)], down, 0.6)
+    air = whoosh(rng, down, 800, 300, 0.45)
+    y = bal(4.4, (blast(rng, 0.9, 0.16, 0.3, 84, 340, 0.8), 0, 0.75), (a, 0.05, 0.34), (c, 0.05, 0.2, 0.3), (air, 0.05, 0.24), *crew(rng, (0.35, 0.75, 1.15)),
+            (blast(rng, 2.2, 0.42, 0.2, 54 + 4 * i, 215, 1.0), down, 1.0), (wide(embers(rng, 2.0, 30), rng, 0.9), down + 0.25, 0.12))
+    return reverb(wide(y, rng, 0.45) if y.ndim == 1 else y, "field", 0.16)
+
+
+@cue("landing", -19.5, F, variants=2)
+def landing(rng, i):
+    """An assault from the sea: the hull runs aground, the ramp falls, and
+    three waves come out under fire."""
+    d = 6.2
+    s = lp(rms1(white(0.7, rng)), 1100) * env([(0, 0), (0.2, 1), (0.7, 0)], 0.7)
+    waves = []
+    for w, t in enumerate((0.5, 1.4, 2.3)):
+        g = 0.62 - 0.12 * w
+        pan = (-0.35, 0.35, 0.0)[w] * (1 if i == 0 else -1)
+        waves += [(step(rng, 14, 0.09), t + 0.17 * k, g * (1 - 0.13 * k)) for k in range(5)]
+        waves += [(splash(rng, 0.6, 0.25), t + 0.05, 0.22 - 0.05 * w, pan), (st(crowd_breath(rng, 0.55)), t + 0.02, 0.1)]
+    shells = [(blast(rng, 0.9, 0.14, 0.25, 84 + 5 * k, 320, 1.0), 0.55 + 0.5 * k + rng.uniform(0, 0.2), 0.42 - 0.04 * k, rng.uniform(-0.7, 0.7)) for k in range(6)]
+    fire = [(shot(rng, 0.05), 0.35 + 3.4 * (k / 22) + rng.uniform(0, 0.12), rng.uniform(0.1, 0.26), rng.uniform(-0.7, 0.7)) for k in range(22)]
+    y = bal(d, (splash(rng, 1.2, 0.6), 0, 0.6), (norm(s), 0.05, 0.45), (clank(rng, 190 - 14 * i, 0.6, 0.3, 0.7), 0.42, 0.62), *waves, *shells, *fire, (lapping(rng, 5.0, 1.4), 0.2, 0.14))
+    return reverb(y, "field", 0.14)
+
+
+@cue("airdrop", -19, F, kbps=128)
+def airdrop(rng, i):
+    """An assault from the sky: the plane goes over for four seconds, a whole
+    field of canopies opens behind it, then they are down, and they fire."""
+    d = 8.6
+    far_ = lambda x: far(x, 0.2)
+    over = 4.6
+    sp = ramp([(0, 50), (1.0, 57), (over, 44)], over, True)
+    p = propeller(rng, over, speed=sp) * env([(0, 0), (0.7, 1), (over, 0)], over, 1.6)
+    pan = np.interp(T(over), [0, over], [-0.55, 0.75])
+    a = (pan + 1) * np.pi / 4
+    plane = np.stack([p * np.cos(a), p * np.sin(a)], 1)
+    x = np.zeros((n_of(3.4), 2))
+    down = np.zeros((n_of(5.0), 2))
+    for k in range(30):
+        t = 0.2 + 2.2 * (k + rng.random()) / 30
+        s = st(pop(rng, rng.uniform(0.8, 1.35)), np.clip(-0.6 + 1.2 * k / 30 + rng.uniform(-0.25, 0.25), -0.9, 0.9)) * rng.uniform(0.35, 1)
+        j = int(t * SR)
+        x[j : j + len(s)] += s
+        # Boots down three quarters of the way through its fall, 3 to 4 s.
+        b = st(boot(rng, 0.8), rng.uniform(-0.8, 0.8)) * rng.uniform(0.5, 1)
+        j = int((t + rng.uniform(2.9, 3.9) - 2.8) * SR)
+        m = min(len(b), len(down) - j)
+        down[j : j + m] += b[:m]
+    fire = [(shot(rng, 0.06), rng.uniform(4.4, 8.0), rng.uniform(0.1, 0.3), rng.uniform(-0.8, 0.8)) for _ in range(20)]
+    smoke = bp(white(4.2, rng), 900, 3200) * env([(0, 0), (0.3, 1), (4.2, 0)], 4.2, 1.5)
+    y = bal(d, (plane, 0, 0.62), (far_(st(jet(rng, 4.4, 0.35, 460))), 0, 0.3), (x, 0, 0.85), (st(rustle(rng, 4.0, 420, 2200, 6)), 0.6, 0.12), (down, 2.8, 0.5), (wide(smoke, rng, 0.8), 0.2, 0.05), *fire)
+    return reverb(y, "field", 0.13)
+
+
+# ------------------------------------------------------- two more fronts
+
+
+@cue("front-breakthrough", -27, F, **L)
+def front_breakthrough(rng, i):
+    """The line gives way: hundreds of boots at a run, engines, few shots."""
+
+    def make(d):
+        run = np.zeros((n_of(d) + SR, 2))
+        for k in range(int(d / 0.2)):
+            s = step(rng, 9, 0.07)
+            j = int((k * 0.2 + rng.uniform(0, 0.04)) * SR)
+            run[j : j + len(s)] += s * rng.uniform(0.4, 1)
+        tr = propeller(rng, d, speed=33 + 9 * wander(d, 0.5, rng)) * (0.4 + 0.6 * wander(d, 0.45, rng))
+        return front(rng, d, (run, 1.0), (wide(tr, rng, 0.7), 0.4), (volley(rng, d, 3.4, 0.05, 1400), 0.5), (volley(rng, d, 0.5, 0.75, 620), 0.5),
+                     (wide(whoosh(rng, d, 300, 900, 0.5) * 0 + bp(pink(d, rng), 260, 1500) * wander(d, 0.8, rng), rng, 0.8), 0.2))
+
+    return bed(rng, 11.0, 1.5, make)
+
+
+@cue("front-siege", -26.5, F, **L)
+def front_siege(rng, i):
+    """Guns against walls: few, heavy, slow, and stones that fall."""
+
+    def make(d):
+        x = np.zeros((n_of(d) + 4 * SR, 2))
+        t = 0.3
+        while t < d:
+            pan = rng.uniform(-0.7, 0.7)
+            gun = st(lp(shot(rng, 0.9), 520), pan)
+            hit = st(norm(lp(blast(rng, 1.5, 0.24, 0.1, 72, 260, 0), 1500)), pan * 0.5) * 0.85
+            stones = st(norm(lp(crackle(1.2, rng, 60, 240, 1900, ([0, 0.05, 1.2], [0, 1, 0]), (0.01, 0.05)), 2400)), pan * 0.5) * 0.3
+            g = rng.uniform(0.55, 1)
+            for s, at in ((gun, t), (hit, t + 0.62), (stones, t + 0.72)):
+                j = int(at * SR)
+                x[j : j + len(s)] += s * g
+            t += rng.uniform(1.1, 2.1)
+        bursts = np.zeros((n_of(d) + SR, 2))
+        for _ in range(int(d / 1.9)):
+            t0, pan = rng.random() * d, rng.uniform(-0.6, 0.6)
+            for k in range(6):
+                s = st(shot(rng, 0.04), pan) * rng.uniform(0.5, 0.9)
+                j = int((t0 + 0.095 * k) * SR)
+                bursts[j : j + len(s)] += s
+        return front(rng, d, (reverb(x, "field", 0.25), 1.1), (reverb(bursts, "field", 0.35), 0.5), (volley(rng, d, 2.2, 0.05, 1300), 0.3), (wide(rumble(rng, d, 150, None, 1.5), rng, 0.6), 0.28))
+
+    return bed(rng, 14.0, 1.5, make)
+
+
+@cue("burning", -31, F, **L)
+def burning(rng, i):
+    """The ground after a bomb: it glows for half a minute."""
+
+    def make(d):
+        low = sweep(pink(d, rng), 260 + 420 * wander(d, 1.6, rng), 0.7)
+        return front(rng, d, (wide(norm(low), rng, 0.8), 0.7), (wide(crackle(d, rng, 24, 500, 3400, None, (0.004, 0.03)), rng, 0.9), 0.55), (wide(crackle(d, rng, 2.2, 260, 1200, None, (0.02, 0.07)), rng, 0.7), 0.35), (wide(rumble(rng, d, 130, None, 1.2), rng, 0.6), 0.2))
+
+    return bed(rng, 12.0, 1.5, make)
+
+
+# ------------------------------------------------- small arms of the picture
+
+
+@cue("bomb-stick", -19.5, F, variants=2, **W)
+def bomb_stick(rng, i):
+    """A bomber lets go of seven bombs: a third of a second to the ground,
+    then one after the other along its way."""
+    fall = [(whoosh(rng, 0.36, 1500, 420, 0.3), 0.09 * k, 0.07, -0.6 + 0.2 * k) for k in range(7)]
+    side = 1 if i == 0 else -1
+    hits = [(blast(rng, 1.1, 0.16 + 0.02 * (k % 3), 0.3, 70 + 3 * ((k * 5) % 7), 270, 0.9), 0.35 + 0.09 * k, 0.55 + 0.06 * k, side * (-0.6 + 0.2 * k)) for k in range(7)]
+    return scene(2.6, *fall, *hits, (wide(embers(rng, 1.8, 30), rng, 0.9), 0.7, 0.08), wet=0.16)
+
+
+@cue("shell-hit", -25, F, variants=3)
+def shell_hit(rng, i):
+    """A shell comes down by a ship: a knock, and three plumes of water."""
+    plumes = [(splash(rng, 0.8, 0.35), 0.09 * k, 0.4 - 0.08 * k, p) for k, p in enumerate(((-0.4, 0.4, 0), (0.4, 0, -0.4), (0, -0.4, 0.4))[i])]
+    y = bal(1.3, (blast(rng, 0.6, 0.08, 0.3, [92, 84, 100][i], 340, 0.7), 0, 0.9), *plumes)
+    return reverb(y, "field", 0.15)
+
+
+@cue("gun-burst", -27, F, variants=3)
+def gun_burst(rng, i):
+    """Two fighters: a short burst, far up, dull."""
+    gap = [0.062, 0.056, 0.068][i]
+    y = bal(0.8, *[(shot(rng, 0.03), gap * k + rng.uniform(0, 0.006), 0.7 - 0.04 * k) for k in range([6, 8, 5][i])])
+    return reverb(wide(far(st(y).mean(1), 0.2), rng, 0.3), "field", 0.3)
+
+
+@cue("catapult", -22.5, F, variants=2)
+def catapult(rng, i):
+    """Off the deck: the piston, 0.28 s of steam, and the jet let go."""
+    t = 0.28
+    run = sweep(white(t, rng), ramp([(0, 500), (t, 2600)], t, True), 1.2, "bp") * env([(0, 0.2), (t * 0.9, 1), (t, 0)], t, 0)
+    y = bal(2.2, (clank(rng, 240 + 20 * i, 0.4, 0.15, 0.6), 0, 0.4), (norm(run), 0, 0.4), (clank(rng, 330, 0.4, 0.16, 0.5), t - 0.01, 0.5), (steam(rng, 1.1, 900, 3400), t, 0.14), (jet(rng, 1.9, 0.16, 980 - 90 * i), t - 0.1, 0.8))
+    return reverb(y, "field", 0.12)

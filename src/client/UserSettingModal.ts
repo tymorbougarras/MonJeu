@@ -660,7 +660,6 @@ export class UserSettingModal extends BaseModal {
       return;
     }
     this.userSettings.setAudioVolume(category, value / 100);
-    this.playSliderTick();
     this.requestUpdate();
   }
 
@@ -682,24 +681,6 @@ export class UserSettingModal extends BaseModal {
       (e.target as HTMLInputElement).checked,
     );
     this.requestUpdate();
-  }
-
-  // @change fires throughout a drag; rate-limit the tick so dragging sounds
-  // like a ratchet rather than a buzz.
-  private lastSliderTickMs = 0;
-
-  /**
-   * Only ever reached from a slider's `change` handler, which `setting-slider`
-   * dispatches from its `@input` — a user drag. Setting `.value`
-   * programmatically never routes through here, so the tick cannot fire on a
-   * re-render. Via CuePlayer so this modal does not drag howler into every
-   * test that mounts it.
-   */
-  private playSliderTick() {
-    const now = Date.now();
-    if (now - this.lastSliderTickMs < 150) return;
-    this.lastSliderTickMs = now;
-    playCue("slider");
   }
 
   /**
@@ -754,6 +735,7 @@ export class UserSettingModal extends BaseModal {
             ? "opacity-40 cursor-not-allowed"
             : "bg-white/5 hover:bg-white/15"
         }"
+        data-sound="none"
         ?disabled=${muted || pending}
         title=${muted ? translateText(hint) : ""}
         @click=${() => this.playTestCue(category)}

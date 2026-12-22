@@ -782,6 +782,7 @@ export class SinglePlayerModal extends BaseModal {
             variant="primary"
             width="block"
             size="lg"
+            data-sound="confirm"
             translationKey=${
               this.starting ? "game_settings.starting" : "game_settings.start"
             }

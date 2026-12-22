@@ -1942,7 +1942,7 @@ export class WinModal extends LitElement implements Controller {
       this.setEndCard(() =>
         eliminatedByCard(myPlayer, this.cardGame(), this.hasCard),
       );
-      this.eventBus.emit(new PlaySoundEffectEvent("defeat"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/defeat"));
       void this.updateXp(false);
       void this.show();
     }
@@ -2080,12 +2080,12 @@ export class WinModal extends LitElement implements Controller {
 
   private playEndOfGameSound(): void {
     if (this.isWin) {
-      this.eventBus.emit(new PlaySoundEffectEvent("victory"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/victory"));
     } else if (!this.hasShownDeathModal && this.game.myPlayer()?.hasSpawned()) {
       // Spawned check: spectators and replay viewers shouldn't get a
       // personal defeat sting. The cue also already played if the player
       // died earlier (hasShownDeathModal).
-      this.eventBus.emit(new PlaySoundEffectEvent("defeat"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/defeat"));
     }
   }
 }

@@ -234,6 +234,7 @@ import "./sovnation/SovFooter";
 import "./sovnation/SmallScreenNote";
 import "./sovnation/SovHome";
 import "./sovnation/SovNav";
+import { installDeskSounds } from "./sound/DeskSounds";
 import { startDaShell } from "./sovnation/DaShell";
 import "./components/baseComponents/Button";
 import "./components/baseComponents/Modal";
@@ -495,6 +496,9 @@ class Client {
     // consuming an empty stash before the code was ever written, losing the
     // prefill for an already-signed-in visitor hitting /c/CODE directly.
     consumeCreatorCodePath();
+
+    // Every button of the page answers the touch, once the mixer is there.
+    installDeskSounds();
 
     // One mixer for the page: the menu theme here and the SoundManager a game
     // creates later both route through it, so the volume sliders reach both.

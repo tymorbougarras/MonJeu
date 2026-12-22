@@ -1,17 +1,28 @@
 import { Howl, Howler } from "howler";
 import { Platform } from "../Platform";
+import { DA_CHANGE_EVENT } from "../sovnation/Da";
 import {
   AudioCategory,
   USER_SETTINGS_CHANGED_EVENT,
   UserSettings,
 } from "../UserSettings";
-import { setAudioControls, setCuePlayer, type SynthBus } from "./CuePlayer";
+import { whenPageIdle } from "../WhenPageIdle";
+import { Beds } from "./Beds";
 import {
-  AmbienceTrack,
+  cueAsked,
+  setAudioControls,
+  setBedPlayer,
+  setCuePlayer,
+  type SynthBus,
+} from "./CuePlayer";
+import {
   categoryOf,
   CueCategory,
+  cueFiles,
+  CueOptions,
+  cueWeight,
+  DESK_CUES,
   SoundEffect,
-  soundEffectUrls,
 } from "./Sounds";
 
 /** Every channel a sound can actually play on. */
@@ -66,24 +77,6 @@ export function perceptualGain(position: number): number {
 }
 
 /**
- * Fixed per-channel trim, applied under the player's slider.
- *
- * The sound designer re-bounced the delivery 2 dB down, so effects need no
- * further attenuation — the -5 dB that used to sit here was written for the
- * older masters and stacked with the re-bounce. Music is the only material
- * whose inter-sample peaks still exceed 0 dBFS (+0.11 and +0.19 dBTP), so it
- * is the one channel that takes a trim. Ambience is attenuated by the zoom
- * envelope in AmbienceController, not here.
- */
-const CATEGORY_TRIM: Record<PlayableCategory, number> = {
-  music: 0.89, // -1 dB
-  effects: 1,
-  alerts: 1,
-  ambience: 1,
-  interface: 1,
-};
-
-/**
  * Limiter, not compressor: a hard knee leaves everything below the threshold
  * completely untouched and holds the peaks just under 0 dBFS, rather than
  * shaping the whole signal. 20:1 is the Web Audio maximum ratio. The attack
@@ -100,11 +93,30 @@ const LIMITER_RELEASE_S = 0.25;
  * never cross channels, so a burst of combat cannot silence an alert.
  */
 const BUDGET: Record<CueCategory, number> = {
-  effects: 6,
+  effects: 10,
   alerts: 3,
   interface: 4,
   ambience: 2,
 };
+
+/** The same cue twice within this is one cue: ten cities built at once. */
+const SAME_CUE_GAP_MS = 70;
+
+/** A cue whose file comes later than this has missed its moment: it is kept
+ *  for the next time. The great moments wait longer. */
+const LATE_MS = 700;
+const LATE_MAJOR_MS = 2_500;
+
+/**
+ * Decoded sound kept in memory, bytes. Every cue of the game decoded at once
+ * would weigh some 150 MB; past this, those not heard for longest are let go
+ * and fetched again (from the browser's own cache) if they come back.
+ */
+const DECODED_BUDGET = 40 * 1024 * 1024;
+const BYTES_PER_SAMPLE = 4;
+
+/** A round robin is not enough against the ear: takes also move a little. */
+const TAKE_RATE_SPREAD = 0.05;
 
 /**
  * Interface ticks drop the newest instead of stealing the oldest: a fifth tick
@@ -116,9 +128,9 @@ const DROP_NEWEST: ReadonlySet<CueCategory> = new Set<CueCategory>([
 
 /** Representative cue per channel for the settings tab's test buttons. */
 const PREVIEW_CUE: Record<Exclude<CueCategory, "ambience">, SoundEffect> = {
-  effects: "build-city",
-  alerts: "nuke-warning",
-  interface: "click",
+  effects: "build/city",
+  alerts: "alert/attacked",
+  interface: "ui/tap",
 };
 
 // Evicting with a hard stop clicks. Duck out over a few frames instead.
@@ -128,6 +140,9 @@ interface ActiveSound {
   howl: Howl;
   id: number;
   category: CueCategory;
+  weight: number;
+  /** Its own level under the channel's: how near it is. */
+  gain: number;
   /**
    * What finishing means for this playback. Held here as well as in the
    * Howler listeners so that a cue which can never finish on its own -- a
@@ -149,14 +164,20 @@ interface ActiveSound {
 export class AudioMixer {
   private volumes = new Map<AudioCategory, number>();
   private focused = true;
-  private ambienceEnvelope = 1;
-  /** Loops (music, ambience) whose volume must follow their channel. */
+  /** Music, whose volume must follow its channel. */
   private registered = new Map<Howl, PlayableCategory>();
-  private cache = new Map<SoundEffect, Howl>();
+  /** By file, the least recently played first. */
+  private cache = new Map<string, Howl>();
+  /** What each decoded file weighs. */
+  private weights = new Map<Howl, number>();
+  /** Take to play next, and when each cue last played. */
+  private turns = new Map<SoundEffect, number>();
+  private lastPlayed = new Map<SoundEffect, number>();
   private active: ActiveSound[] = [];
   private disposers: (() => void)[] = [];
   private changeListeners = new Set<(category: PlayableCategory) => void>();
   private limiter: DynamicsCompressorNode | null = null;
+  readonly beds = new Beds(this);
 
   constructor(private readonly userSettings: UserSettings) {
     for (const category of [...PLAYABLE, "master" as const]) {
@@ -168,6 +189,22 @@ export class AudioMixer {
     // After applyAll on purpose: Howler builds its AudioContext lazily, and
     // the Howler.volume() write in there is what forces it into existence.
     this.safely("install limiter", () => this.installLimiter());
+    this.warmDesk();
+  }
+
+  /** The desk's sounds, ready for the first touch, and again when the art
+   *  direction brings its own. */
+  private warmDesk(): void {
+    let gone = false;
+    const warm = () => {
+      if (!gone) DESK_CUES.forEach((name) => this.preload(name));
+    };
+    whenPageIdle(warm);
+    document.addEventListener(DA_CHANGE_EVENT, warm);
+    this.disposers.push(() => {
+      gone = true;
+      document.removeEventListener(DA_CHANGE_EVENT, warm);
+    });
   }
 
   /**
@@ -180,22 +217,11 @@ export class AudioMixer {
    * streamed music Howl plays straight out of its media element past all of
    * this.
    *
-   * That gap is acceptable and worth being explicit about rather than letting
-   * the name imply otherwise. The music is a mastered stereo bounce already
-   * carrying a -1 dB trim and only ever one track plays at a time; the summing
-   * risk was always the cue layer, where the per-channel budgets allow up to
-   * 16 voices at once with nothing holding the sum down.
+   * That gap is acceptable: the music's peaks stay 8 dB under full scale and
+   * only one track plays at a time. The summing risk was always the cue layer.
    *
-   * On a volume-locked browser the music IS routed through here, because it has
-   * to be Web Audio to have a working volume at all. This is deliberate: at the
-   * default music slider the track peaks around -13 dBFS, far below the -3 dB
-   * threshold, so the limiter is transparent. It only engages with the slider
-   * near the top, where this bounce's inter-sample peaks (+0.11 and +0.19
-   * dBTP) clear the threshold -- and a couple of dB of reduction shared with
-   * the cues is the better failure than letting the sum clip.
-   *
-   * This is not a level control. No make-up gain, and no reduction: headroom
-   * is the -2 dB re-bounce's job, this is only for concurrency.
+   * This is not a level control, only for concurrency: the levels are in the
+   * files (scripts/sovnation/sound/registry.py).
    */
   private installLimiter(): void {
     // Typed non-nullable by @types/howler, but genuinely absent until the
@@ -232,6 +258,7 @@ export class AudioMixer {
   }
 
   dispose(): void {
+    this.safely("stop beds", () => this.beds.dispose());
     this.safely("remove limiter", () => this.removeLimiter());
     this.disposers.forEach((off) => off());
     this.disposers = [];
@@ -239,6 +266,7 @@ export class AudioMixer {
       this.safely("unload cue", () => howl.unload()),
     );
     this.cache.clear();
+    this.weights.clear();
     this.registered.clear();
     this.changeListeners.clear();
     this.active = [];
@@ -246,30 +274,16 @@ export class AudioMixer {
 
   // ---------------------------------------------------------------- volumes
 
-  /** Final gain for a channel: slider, trim, and the focus duck. */
+  /** Final gain for a channel: slider and the focus duck. */
   volumeFor(category: PlayableCategory): number {
     const slider = perceptualGain(this.volumes.get(category) ?? 0);
-    const envelope = category === "ambience" ? this.ambienceEnvelope : 1;
-    return (
-      slider * CATEGORY_TRIM[category] * this.focusFactor(category) * envelope
-    );
+    return slider * this.focusFactor(category);
   }
 
   isAudible(category: AudioCategory): boolean {
     if ((this.volumes.get("master") ?? 0) === 0) return false;
     if (category === "master") return true;
     return (this.volumes.get(category) ?? 0) > 0;
-  }
-
-  /**
-   * Zoom envelope for ambience, 0-1. Kept here rather than on the loop so the
-   * value survives a track change mid-zoom.
-   */
-  setAmbienceEnvelope(gain: number): void {
-    const clamped = Math.max(0, Math.min(1, gain));
-    if (clamped === this.ambienceEnvelope) return;
-    this.ambienceEnvelope = clamped;
-    this.applyTo("ambience");
   }
 
   private focusFactor(category: PlayableCategory): number {
@@ -292,21 +306,31 @@ export class AudioMixer {
   }
 
   /**
-   * Where a sound made on the spot plugs in, with its channel's level. Null
-   * when it wouldn't be heard, or before the page may make sound.
+   * Where a sound outside Howler plugs in (the beds), with its channel's
+   * level. Null when it wouldn't be heard, or before the page may make sound.
    */
   synth(category: CueCategory): SynthBus | null {
     const ctx = Howler.ctx as AudioContext | undefined;
     const master = Howler.masterGain as GainNode | undefined;
     const gain = this.isAudible(category) ? this.volumeFor(category) : 0;
-    if (!ctx || !master || gain === 0 || ctx.state !== "running") return null;
+    if (!ctx || !master || gain === 0) return null;
+    if (ctx.state !== "running") {
+      // Howler puts an idle context to sleep; waking it is allowed once the
+      // player has touched the page, and refused in silence before that.
+      void ctx.resume?.().catch(() => {});
+      return null;
+    }
     return { ctx, out: master, gain };
   }
 
+  /** While a bed plays, Howler must not think nothing does. */
+  keepAwake(on: boolean): void {
+    Howler.autoSuspend = !on;
+  }
+
   /**
-   * Notified when a channel's effective volume changes. For loops this class
-   * does not own — ambience, which SoundManager crossfades — so they can
-   * re-target without the mixer stomping a fade in progress.
+   * Notified when a channel's effective volume changes. For what this class
+   * does not own: the beds, and music that starts when it is turned on.
    */
   onChange(listener: (category: PlayableCategory) => void): () => void {
     this.changeListeners.add(listener);
@@ -320,7 +344,8 @@ export class AudioMixer {
         if (registeredCategory === category) howl.volume(volume);
       });
       for (const sound of this.active) {
-        if (sound.category === category) sound.howl.volume(volume, sound.id);
+        if (sound.category !== category) continue;
+        sound.howl.volume(volume * sound.gain, sound.id);
       }
     });
     this.changeListeners.forEach((listener) =>
@@ -379,43 +404,105 @@ export class AudioMixer {
   // -------------------------------------------------------------- one-shots
 
   /** Plays a cue on its own channel, within that channel's budget. */
-  play(name: SoundEffect): void {
-    const category = categoryOf(name);
-    if (!this.isAudible(category)) return;
+  play(name: SoundEffect, options: CueOptions = {}): void {
+    cueAsked();
+    if (!this.isAudible(categoryOf(name)) || this.isLocked()) return;
+    const now = performance.now();
+    if (now - (this.lastPlayed.get(name) ?? -Infinity) < SAME_CUE_GAP_MS) {
+      return;
+    }
+    this.lastPlayed.set(name, now);
     this.safely(`play sound ${name}`, () => {
-      const inCategory = this.active.filter((s) => s.category === category);
-      if (inCategory.length >= BUDGET[category]) {
-        if (DROP_NEWEST.has(category)) return;
-        const oldest = inCategory[0];
-        // Fade from the channel's current level rather than reading it back:
-        // Howler's single-argument volume() is a getter only when the value
-        // happens to match a sound id, so volume(id) is ambiguous by design.
-        const from = this.volumeFor(category);
-        if (from === 0) {
-          // fade(0, 0, ...) never completes in Howler -- its done check needs
-          // from !== to -- so the stop scheduled on "fade" would never run,
-          // leaving the cue playing outside its budget with Howler's interval
-          // and the listener leaked. A silent channel has nothing to fade.
-          oldest.howl.stop(oldest.id);
-        } else {
-          oldest.howl.fade(from, 0, EVICT_FADE_MS, oldest.id);
-          oldest.howl.once(
-            "fade",
-            () => oldest.howl.stop(oldest.id),
-            oldest.id,
-          );
-        }
-        this.forget(oldest.id);
-      }
-
-      const howl = this.load(name);
+      const howl = this.load(this.nextTake(name));
       if (howl === null) return;
-      const id = howl.play();
-      howl.volume(this.volumeFor(category), id);
-      const done = () => this.forget(id);
-      this.active.push({ howl, id, category, done });
-      this.releaseOnce(howl, id, done);
+      if (howl.state() === "loaded") {
+        this.start(name, howl, options);
+        return;
+      }
+      const patience = cueWeight(name) === 2 ? LATE_MAJOR_MS : LATE_MS;
+      howl.once("load", () => {
+        const late = performance.now() - now;
+        if (late > patience) return;
+        // What has to end with something doesn't wait: it skips more.
+        const from =
+          options.from === undefined ? undefined : options.from + late / 1000;
+        this.safely(`play sound ${name}`, () =>
+          this.start(name, howl, { ...options, from }),
+        );
+      });
     });
+  }
+
+  private start(name: SoundEffect, howl: Howl, options: CueOptions): void {
+    const category = categoryOf(name);
+    const weight = cueWeight(name);
+    if (!this.makeRoom(category, weight)) return;
+    const gain = Math.max(0, Math.min(1, options.gain ?? 1));
+    const id = howl.play();
+    howl.volume(this.volumeFor(category) * gain, id);
+    if (options.pan) howl.stereo(options.pan, id);
+    if (options.from) howl.seek(options.from, id);
+    if (cueFiles(name).length > 1) {
+      howl.rate(1 + (Math.random() - 0.5) * TAKE_RATE_SPREAD, id);
+    }
+    const done = () => this.forget(id);
+    this.active.push({ howl, id, category, weight, gain, done });
+    this.releaseOnce(howl, id, done);
+  }
+
+  /**
+   * Before the first click a browser plays nothing, and Howler would keep
+   * every cue asked for until then to play them all at once.
+   */
+  private isLocked(): boolean {
+    return (
+      (Howler.ctx as AudioContext | undefined)?.state === "suspended" &&
+      navigator.userActivation?.hasBeenActive === false
+    );
+  }
+
+  /** Fetches and decodes a cue that is about to be needed on time. */
+  preload(name: SoundEffect): void {
+    if (!this.isAudible(categoryOf(name))) return;
+    for (const file of cueFiles(name)) {
+      this.safely(`preload ${name}`, () => this.load(file));
+    }
+  }
+
+  private nextTake(name: SoundEffect): string {
+    const files = cueFiles(name);
+    const turn = this.turns.get(name) ?? Math.floor(Math.random() * 8);
+    this.turns.set(name, turn + 1);
+    return files[turn % files.length];
+  }
+
+  /**
+   * Frees a voice on a full channel: the lightest one goes, the oldest first.
+   * False when the newcomer is the lightest itself.
+   */
+  private makeRoom(category: CueCategory, weight: number): boolean {
+    const inCategory = this.active.filter((s) => s.category === category);
+    if (inCategory.length < BUDGET[category]) return true;
+    if (DROP_NEWEST.has(category)) return false;
+    let least = inCategory[0];
+    for (const s of inCategory) if (s.weight < least.weight) least = s;
+    if (least.weight > weight) return false;
+    // Fade from the current level rather than reading it back: Howler's
+    // single-argument volume() is a getter only when the value happens to
+    // match a sound id, so volume(id) is ambiguous by design.
+    const from = this.volumeFor(category) * least.gain;
+    if (from === 0) {
+      // fade(0, 0, ...) never completes in Howler -- its done check needs
+      // from !== to -- so the stop scheduled on "fade" would never run,
+      // leaving the cue playing outside its budget with Howler's interval
+      // and the listener leaked. A silent channel has nothing to fade.
+      least.howl.stop(least.id);
+    } else {
+      least.howl.fade(from, 0, EVICT_FADE_MS, least.id);
+      least.howl.once("fade", () => least.howl.stop(least.id), least.id);
+    }
+    this.forget(least.id);
+    return true;
   }
 
   /**
@@ -432,7 +519,7 @@ export class AudioMixer {
     const name = PREVIEW_CUE[category];
     if (!this.isAudible(category)) return Promise.resolve();
     return new Promise((resolve) => {
-      const howl = this.load(name);
+      const howl = this.load(this.nextTake(name));
       if (howl === null) {
         resolve();
         return;
@@ -443,7 +530,7 @@ export class AudioMixer {
         this.forget(id);
         resolve();
       };
-      this.active.push({ howl, id, category, done });
+      this.active.push({ howl, id, category, weight: 1, gain: 1, done });
       this.releaseOnce(howl, id, done);
     });
   }
@@ -475,11 +562,14 @@ export class AudioMixer {
     howl.once("playerror", release, id);
   }
 
-  private load(name: SoundEffect): Howl | null {
-    const cached = this.cache.get(name);
-    if (cached) return cached;
-    const src = soundEffectUrls.get(name);
-    if (!src) return null;
+  private load(file: string): Howl | null {
+    const cached = this.cache.get(file);
+    if (cached) {
+      // Last in the map is last to be let go.
+      this.cache.delete(file);
+      this.cache.set(file, cached);
+      return cached;
+    }
     try {
       // Silent until play() sets the channel level on the id it is starting.
       // Howler defaults to 1, and on a cue's FIRST play that is audible, not
@@ -489,18 +579,38 @@ export class AudioMixer {
       // first play went out at full channel scale regardless of where the
       // player had the slider. Starting from zero turns that into a couple of
       // silent milliseconds instead, which is the better way to be wrong.
-      const howl = new Howl({ src: [src], volume: 0 });
-      this.cache.set(name, howl);
+      const howl = new Howl({ src: [file], volume: 0 });
+      this.cache.set(file, howl);
       // Bound without an id on purpose. Howler emits loaderror with a null id
       // for everything except a media-element error -- no codec, a failed
       // fetch, a failed decode -- and _emit only dispatches to an id-bound
       // listener when the ids match, so an id-bound one would be dead code
       // for exactly the cases that matter.
-      howl.once("loaderror", () => this.discard(name, howl));
+      howl.once("loaderror", () => this.discard(file, howl));
+      howl.once("load", () => this.weigh(howl));
       return howl;
     } catch (err) {
-      console.warn(`AudioMixer: failed to load sound ${name}`, err);
+      console.warn(`AudioMixer: failed to load sound ${file}`, err);
       return null;
+    }
+  }
+
+  /** Counts a decoded file, and lets the oldest go when there are too many. */
+  private weigh(howl: Howl): void {
+    const rate = (Howler.ctx as AudioContext | undefined)?.sampleRate ?? 44100;
+    // Howler doesn't say how many channels a file has: count two.
+    this.weights.set(howl, howl.duration() * rate * 2 * BYTES_PER_SAMPLE);
+    let total = 0;
+    for (const w of this.weights.values()) total += w;
+    for (const [file, old] of this.cache) {
+      if (total <= DECODED_BUDGET) return;
+      const weight = this.weights.get(old);
+      if (weight === undefined || old === howl) continue;
+      if (this.active.some((s) => s.howl === old)) continue;
+      total -= weight;
+      this.weights.delete(old);
+      this.cache.delete(file);
+      this.safely(`let go of ${file}`, () => old.unload());
     }
   }
 
@@ -527,10 +637,11 @@ export class AudioMixer {
    * is wasted work but bounded by how often the cue fires and self-cleaning
    * each time.
    */
-  private discard(name: SoundEffect, howl: Howl): void {
+  private discard(file: string, howl: Howl): void {
     const stranded = this.active.filter((sound) => sound.howl === howl);
     this.active = this.active.filter((sound) => sound.howl !== howl);
-    if (this.cache.get(name) === howl) this.cache.delete(name);
+    if (this.cache.get(file) === howl) this.cache.delete(file);
+    this.weights.delete(howl);
     // Settle whatever was waiting on a cue that is now never going to play.
     // Nothing in Howler will do it: a play() queued behind a failed load
     // leaves its Sound with _paused still true, and unload() only stops
@@ -544,7 +655,7 @@ export class AudioMixer {
     // already happened. Before the unload below, so no resolver can be caught
     // by anything that does.
     for (const sound of stranded) {
-      this.safely(`settle discarded cue ${name}`, () => sound.done());
+      this.safely(`settle discarded cue ${file}`, () => sound.done());
     }
     // Bookkeeping first, then unload. A Howl adds itself to Howler._howls on
     // construction and is only ever spliced back out by unload(), so without
@@ -559,7 +670,7 @@ export class AudioMixer {
     // once() and is already gone, so it cannot re-enter. Any "stop" it does
     // emit dispatches on a timeout and lands after this returns, finding
     // nothing left to forget.
-    this.safely(`unload sound ${name}`, () => howl.unload());
+    this.safely(`unload sound ${file}`, () => howl.unload());
   }
 
   private safely(action: string, fn: () => void): void {
@@ -583,7 +694,8 @@ export function initAudioMixer(userSettings: UserSettings): AudioMixer {
   // that caches the values it clears.
   userSettings.resetAudioOnce();
   instance = new AudioMixer(userSettings);
-  setCuePlayer((name) => instance?.play(name));
+  setCuePlayer(instance);
+  setBedPlayer(instance.beds);
   setAudioControls(instance);
   return instance;
 }
@@ -598,7 +710,8 @@ export function resetAudioMixerForTest(): void {
   instance?.dispose();
   instance = null;
   setCuePlayer(null);
+  setBedPlayer(null);
   setAudioControls(null);
 }
 
-export type { AmbienceTrack, CueCategory };
+export type { CueCategory };

@@ -1029,7 +1029,7 @@ export class EventsDisplay extends LitElement implements Controller {
       focusID: otherPlayerSmallID,
     });
     if (!sent) {
-      this.eventBus.emit(new PlaySoundEffectEvent("message"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/message"));
     }
   }
 
@@ -1105,7 +1105,7 @@ export class EventsDisplay extends LitElement implements Controller {
     });
     this.eventBus.emit(
       new PlaySoundEffectEvent(
-        update.accepted ? "alliance-accepted" : "alliance-declined",
+        update.accepted ? "state/alliance-signed" : "state/alliance-refused",
       ),
     );
   }
@@ -1120,7 +1120,7 @@ export class EventsDisplay extends LitElement implements Controller {
     if (betrayed.isDisconnected()) return; // Do not send the message if betraying a disconnected player
 
     if (!betrayed.isTraitor() && traitor === myPlayer) {
-      this.eventBus.emit(new PlaySoundEffectEvent("alliance-broken"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/betrayed"));
       const malusPercent = Math.round(
         (1 - this.game.config().traitorDefenseDebuff()) * 100,
       );
@@ -1151,7 +1151,7 @@ export class EventsDisplay extends LitElement implements Controller {
         focusID: update.betrayedID,
       });
     } else if (betrayed === myPlayer) {
-      this.eventBus.emit(new PlaySoundEffectEvent("alliance-broken"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/betrayed"));
       this.addEvent({
         ...sentence(
           "events_display.betrayed_you",
@@ -1444,7 +1444,7 @@ export class EventsDisplay extends LitElement implements Controller {
         unsafeDescription: false,
         goTo: () => void this.goToAttack(attacker, attack.id),
       });
-      this.eventBus.emit(new PlaySoundEffectEvent("message"));
+      this.eventBus.emit(new PlaySoundEffectEvent("alert/attacked"));
     }
     this.seenAttacks = current;
   }

@@ -220,3 +220,151 @@ def crise_confirm(rng, i):
     x = mix(0.9, (relay(rng), 0, 0.8), (tone(D5, 0.16, rng, 2400), 0.03, 0.28), (tone(A5, 0.5, rng, 2600), 0.14, 0.3),
             (lp(harmonics(D4 / 4, [1, 0.6, 0.3], 0.7), 300) * env([(0, 0), (0.08, 1), (0.7, 0)], 0.7), 0.02, 0.3), (relay(rng, 1800), 0.14, 0.4))
     return reverb(wide(x, rng, 0.3), "study", 0.12)
+
+
+# --------------------------------------------------- the wheel (right click)
+# Drawn by styles/da/hud-wheel.css, and timed on it: the dial that opens, then
+# its keys, a few, some or many, each at the moment it is dealt. Then a key
+# under the pointer, one taken, one locked, and the wheel that goes away.
+
+RINGS = {"few": 4, "some": 7, "many": 12}
+
+
+def bubble(rng, hz, dur=0.12):
+    """A drop of glass that swells: the note bends up as it fills."""
+    f = ramp([(0, hz * 0.72), (dur * 0.45, hz), (dur, hz * 1.02)], dur, True)
+    return sine(f, dur) * perc(dur, 0.012, dur * 0.9)
+
+
+def ring(style, loud, first, step, note):
+    """The keys of a wheel: key k is heard `first + k * step` seconds in."""
+    for name, n in RINGS.items():
+
+        def keys(rng, i, n=n):
+            layers = [(note(rng, k, n), first + step * k, 1 / (1 + 0.05 * n), 0.55 * np.sin(2 * np.pi * k / n)) for k in range(n)]
+            return reverb(mix(first + step * n + 0.35, *layers), "desk", 0.12)
+
+        cue(f"wheel-{name}", loud, style)(keys)
+
+
+@cue("wheel-open", -24, A)
+def atlas_wheel_open(rng, i):
+    """The lens swells for 0.4 s, its heart lights."""
+    x = mix(0.62, (lp(whoosh(rng, 0.36, 380, 2000, 0.45), 3400), 0, 0.2), (bubble(rng, D4, 0.34), 0, 0.6), (soft(D5, 0.36, 0.26, rng, 0.05), 0.08, 0.2), (glass(D6, rng, 0.35, 0.25, 0.25), 0.2, 0.05))
+    return reverb(wide(x, rng, 0.3), "desk", 0.14)
+
+
+SCALE = (D5, F5, A5, C6, D6, F6, A6)
+ring(A, -28, 0.05, 0.016, lambda rng, k, n: bubble(rng, SCALE[round(k * 6 / max(1, n - 1))], 0.15) * 0.4)
+
+
+@cue("wheel-hover", -30, A, mono=True, window=0.05)
+def atlas_wheel_hover(rng, i):
+    return mix(0.09, (bubble(rng, A5, 0.08), 0, 0.5), (touch(rng, 320), 0, 0.25))
+
+
+@cue("wheel-pick", -21.5, A)
+def atlas_wheel_pick(rng, i):
+    """The bubble taken swells once, 0.1 s, and bursts into two notes."""
+    pop = norm(bp(white(0.03, rng), 900, 3600)) * perc(0.03, 0.001, 0.02)
+    x = mix(0.5, (touch(rng, 170), 0, 0.7), (bubble(rng, D5, 0.12), 0, 0.5), (pop, 0.1, 0.2), (soft(A5, 0.38, 0.28, rng, 0.003), 0.1, 0.42), (soft(D6, 0.36, 0.28, rng, 0.003), 0.13, 0.3))
+    return reverb(wide(x, rng, 0.25), "desk", 0.12)
+
+
+@cue("wheel-blocked", -25, A, mono=True, window=0.05)
+def atlas_wheel_blocked(rng, i):
+    """A bubble that won't break: it shakes for 0.3 s."""
+    f = ramp([(0, F4), (0.05, D4 * 0.94), (0.16, D4 * 0.9)], 0.16, True)
+    b = mix(0.18, (sine(f, 0.16) * perc(0.16, 0.004, 0.13), 0, 0.7), (thump(130, 0.09, rng, 0.8, 0.07), 0, 0.5))
+    return lp(mix(0.32, (b, 0, 1), (b, 0.12, 0.6)), 2000)
+
+
+@cue("wheel-close", -28, A)
+def atlas_wheel_close(rng, i):
+    x = mix(0.24, *[(bubble(rng, h, 0.09), 0.028 * k, 0.24) for k, h in enumerate((A5, F5, D5, A4))], (lp(whoosh(rng, 0.18, 380, 1500, 0.25), 2800), 0, 0.14))
+    return reverb(wide(x, rng, 0.35), "desk", 0.1)
+
+
+def wax(rng):
+    """The seal pressed into warm wax: soft, heavy, a little sticky."""
+    give = lp(norm(bubbles(0.12, rng, 120, 260, 700)), 1200) * perc(0.12, 0.01, 0.1)
+    return mix(0.3, (thump(128, 0.2, rng, 0.75, 0.13), 0, 0.7), (wood(250, rng, 0.2, 0.12, 0.08), 0, 0.5), (norm(lp(white(0.09, rng), 1300)) * perc(0.09, 0.004, 0.07), 0, 0.4), (give, 0.03, 0.14), (brass(D5, rng, 0.3, 0.2, 0.2), 0.002, 0.07))
+
+
+@cue("wheel-open", -24, D)
+def dossier_wheel_open(rng, i):
+    """Parchment unrolls for 0.4 s; the seal lands on it at 0.165."""
+    roll = paper(0.42, rng, 1100, 5200, 100) * env([(0, 0), (0.1, 1), (0.42, 0)], 0.42, 1.8)
+    needle = [(brass(2093 * r, rng, 0.1, 0.05, 0.2), 0.3 + t, g) for r, t, g in ((1, 0, 0.07), (0.97, 0.05, 0.05), (1, 0.09, 0.03))]
+    x = mix(0.62, (roll, 0, 0.26), (wax(rng), 0.165, 0.8), *needle)
+    return reverb(wide(x, rng, 0.35), "desk", 0.16)
+
+
+# A label leaves the hand, and lies down 0.34 s after.
+ring(D, -28, 0.07, 0.024, lambda rng, k, n: mix(0.46, (flick(rng, 0.07), 0, 0.1), (wood(rng.uniform(560, 760), rng, 0.09, 0.3, 0.035), 0.34, 0.4), (flick(rng, 0.05), 0.34, 0.09)))
+
+
+@cue("wheel-hover", -30, D, mono=True, window=0.05)
+def dossier_wheel_hover(rng, i):
+    return mix(0.09, (wood(1046, rng, 0.07, 0.4, 0.03), 0, 0.55), (flick(rng, 0.05), 0, 0.06))
+
+
+@cue("wheel-pick", -21, D)
+def dossier_wheel_pick(rng, i):
+    """Stamped flat."""
+    x = mix(0.42, (flick(rng, 0.09), 0, 0.08), (wax(rng), 0.06, 1.0), (wood(330, rng, 0.2, 0.3, 0.08), 0.06, 0.3))
+    return reverb(wide(x, rng, 0.25), "desk", 0.2)
+
+
+@cue("wheel-blocked", -25, D, mono=True, window=0.05)
+def dossier_wheel_blocked(rng, i):
+    """The seal is already dry: it knocks and doesn't mark."""
+    k = mix(0.18, (wood(232, rng, 0.16, 0.12, 0.08), 0, 0.8), (thump(118, 0.1, rng, 0.8, 0.07), 0, 0.5))
+    return mix(0.32, (k, 0, 1), (k, 0.12, 0.6), (flick(rng, 0.07), 0.05, 0.05))
+
+
+@cue("wheel-close", -28, D)
+def dossier_wheel_close(rng, i):
+    roll = paper(0.2, rng, 1000, 4600, 120) * env([(0, 0.3), (0.05, 1), (0.2, 0)], 0.2, 1.4)
+    x = mix(0.28, (roll, 0, 0.3), (wood(300, rng, 0.12, 0.2, 0.05), 0.15, 0.26))
+    return reverb(wide(x, rng, 0.35), "desk", 0.13)
+
+
+@cue("wheel-open", -24, C)
+def crise_wheel_open(rng, i):
+    """The reticle turns and closes in, locks at 0.26 s; the radar's arm goes
+    round once, 0.76 s."""
+    f = ramp([(0, A4 * 1.5), (0.22, D5), (0.3, D5)], 0.3, True)
+    arm = sweep(pink(0.76, rng), ramp([(0, 700), (0.4, 1500), (0.76, 600)], 0.76, True), 3, "bp") * env([(0, 0), (0.1, 1), (0.6, 0.8), (0.76, 0)], 0.76)
+    pan = np.sin(np.linspace(0, 2 * np.pi, n_of(0.76))) * 0.6
+    a = (pan + 1) * np.pi / 4
+    arm = norm(arm)
+    x = mix(0.85, (tone(f, 0.3, rng, 1900), 0, 0.18), (servo(rng, 0.26, 150, 240), 0, 0.14), (np.stack([arm * np.cos(a), arm * np.sin(a)], 1), 0, 0.05), (relay(rng, 1800), 0.26, 0.9), (thump(130, 0.12, rng, 0.75, 0.09), 0.26, 0.4), (tone(A5, 0.12, rng, 2200), 0.265, 0.14))
+    return reverb(x, "desk", 0.13)
+
+
+ring(C, -28, 0.06, 0.034, lambda rng, k, n: mix(0.12, (relay(rng, 1900 + 60 * k), 0, 0.5), (tone(SCALE[k % 3], 0.06, rng, 2000), 0.004, 0.05)))
+
+
+@cue("wheel-hover", -30, C, mono=True, window=0.05)
+def crise_wheel_hover(rng, i):
+    return mix(0.08, (relay(rng, 2600), 0, 0.5), (tone(A5, 0.05, rng, 2000), 0, 0.12))
+
+
+@cue("wheel-pick", -21.5, C)
+def crise_wheel_pick(rng, i):
+    """Locked on."""
+    x = mix(0.5, (relay(rng, 1900), 0, 0.9), (tone(D5, 0.05, rng, 2400), 0.01, 0.24), (tone(D5, 0.05, rng, 2400), 0.06, 0.24), (tone(A5, 0.26, rng, 2600), 0.11, 0.3), (thump(130, 0.18, rng, 0.75, 0.12), 0.11, 0.45))
+    return reverb(wide(x, rng, 0.25), "desk", 0.13)
+
+
+@cue("wheel-blocked", -25, C, mono=True, window=0.05)
+def crise_wheel_blocked(rng, i):
+    b = lp(harmonics(D4 / 1.189, [1, 0.5, 0.33, 0.2], 0.09), 560) * env([(0, 0), (0.008, 1), (0.06, 0.8), (0.09, 0)], 0.09, 1)
+    return mix(0.32, (b, 0, 0.55), (b, 0.12, 0.45), (relay(rng, 1500), 0, 0.5))
+
+
+@cue("wheel-close", -28, C)
+def crise_wheel_close(rng, i):
+    x = mix(0.26, *[(relay(rng, 2300 - 160 * k), 0.024 * k, 0.45) for k in range(4)], (tone(ramp([(0, A4), (0.16, D4)], 0.16, True), 0.16, rng, 1100), 0.02, 0.16))
+    return reverb(wide(x, rng, 0.35), "desk", 0.12)

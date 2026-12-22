@@ -14,6 +14,7 @@ import {
   isBulkBuyable,
 } from "./hud/BuildCategories";
 import { Platform } from "./Platform";
+import { playCue } from "./sound/CuePlayer";
 import { armedOrder, armOrder, UIState } from "./UIState";
 import {
   KEYBINDS_KEY,
@@ -1799,6 +1800,7 @@ export class InputHandler {
     ui.buildCategory = null;
     ui.operationsOpen = false;
     this.lineNext = false;
+    playCue("ui/close");
     this.eventBus.emit(new BuildBarChangedEvent());
     return true;
   }
@@ -1810,6 +1812,9 @@ export class InputHandler {
     const previousGhostStructure = this.uiState.ghostStructure;
     if (source === "GUIclick" && previousGhostStructure !== ghostStructure) {
       this.eventBus.emit(new CloseViewEvent());
+    }
+    if (ghostStructure !== null && previousGhostStructure !== ghostStructure) {
+      playCue("order/aim");
     }
     if (previousGhostStructure !== null && ghostStructure === null) {
       this.eventBus.emit(new ToggleStructureEvent(null));
@@ -2101,6 +2106,7 @@ export class InputHandler {
         this.setGhostStructure(null);
         armOrder(ui, null);
         ui.buildCategory = digit - 1;
+        playCue("ui/select");
       }
       this.eventBus.emit(new BuildBarChangedEvent());
       return;

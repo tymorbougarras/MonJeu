@@ -301,3 +301,98 @@ def bad_news(rng, i):
     p = play(PIZZ, [(0, "A3", 0.4, 0.75), (0.16, "F3", 0.4, 0.75), (0.32, "D3", 0.8, 0.8)], 1.6)
     c = play(CLARINET, [(0.32, "D3", 0.5, 0.45)], 1.6)
     return score(1.5, (p, 0.8), (c, 0.3), at="study", wet=0.2)
+
+
+# -------------------------------------------------------------------- peace
+# Not an alliance: two armies that stop. A flute alone, where the war had
+# drums; the bells answer when it is signed. Always on the bright side, F.
+
+
+@cue("peace-asked", -21, F)
+def peace_asked(rng, i):
+    """They offer peace: the drum far off stops, a flute asks."""
+    from cues_orders import drum
+
+    d = mix(0.9, (far(drum(rng, 112, 0.6), 0.4), 0, 0.7), (far(drum(rng, 112, 0.6), 0.5), 0.3, 0.45))
+    f = play(FLUTE, [(0.55, "C5", 0.42, 0.62), (0.97, "F5", 0.42, 0.66), (1.39, "G5", 1.3, 0.62)], 3.6, expr=[(0, 0.6), (1.5, 1), (2.8, 0.1)])
+    h = play(HARP, [(0.55, "F3", 1.6, 0.5), (1.39, "C4", 1.6, 0.45), (1.47, "E4", 1.6, 0.42)], 3.6)
+    return score(3.2, (d, 0.4), (f, 0.75), (h, 0.5))
+
+
+@cue("peace-sent", -24, F)
+def peace_sent(rng, i):
+    """Our offer leaves: a sheet folded, and the first two notes."""
+    f = play(FLUTE, [(0.22, "C5", 0.36, 0.55), (0.58, "F5", 0.9, 0.55)], 2.2, expr=[(0, 0.7), (0.7, 0.95), (1.5, 0.1)])
+    p = mix(0.5, (paper(0.2, rng, 1500, 5600, 90) * np.hanning(n_of(0.2)), 0, 0.7), (paper(0.14, rng, 1300, 4800, 90) * np.hanning(n_of(0.14)), 0.2, 0.5))
+    return score(1.9, (f, 0.75), (p, 0.22), at="study", wet=0.2)
+
+
+@cue("peace-signed", -18.5, F, kbps=128)
+def peace_signed(rng, i):
+    """The guns stop. The flute's question gets its answer, and far away,
+    in two towns, the bells begin."""
+    d = 7.2
+    from cues_ui import stamp
+
+    f = play(FLUTE, [(0.1, "C5", 0.4, 0.62), (0.5, "F5", 0.4, 0.66), (0.9, "A5", 1.7, 0.7)], d, expr=[(0, 0.7), (1.0, 1), (2.8, 0.15)])
+    h = play(HARP, [(0.9 + 0.07 * k, n, 2.4, 0.55) for k, n in enumerate(("F2", "C3", "F3", "A3", "C4", "F4", "A4"))], d)
+    s = play(STRINGS, [(0.9, n, 3.6, 0.6) for n in ("F2", "C3", "A3", "F4")] + [(0.9, "Bb3", 1.1, 0.5), (2.0, "C4", 2.5, 0.55)], d, expr=[(0, 0.2), (1.9, 0.9), (3.2, 0.75), (5.0, 0.05)])
+    r = play(HORN, [(0.9, "F3", 2.4, 0.55), (0.9, "C4", 2.4, 0.5)], d, expr=[(0, 0.3), (1.6, 0.85), (3.4, 0.1)])
+    near = play(TUBULAR, [(1.5 + 0.62 * k, n, 2.0, 0.42 - 0.03 * k) for k, n in enumerate(("F4", "C4", "F4", "C4", "F4", "C4"))], d)
+    off = play(TUBULAR, [(1.86 + 0.74 * k, n, 2.0, 0.34 - 0.03 * k) for k, n in enumerate(("A4", "G4", "A4", "G4", "A4"))], d)
+    return score(6.8, (st(stamp(rng)), 0.42), (f, 0.62), (h, 0.5), (s, 0.6), (r, 0.42), (far(near, 0.35), 0.34), (far(off, 0.5), 0.24), wet=0.26)
+
+
+@cue("peace-refused", -21, F)
+def peace_refused(rng, i):
+    """The flute asks, two strokes of the drum answer."""
+    from cues_orders import drum
+
+    f = play(FLUTE, [(0, "C5", 0.3, 0.58), (0.3, "F5", 0.26, 0.6)], 1.6)
+    d = mix(1.2, (drum(rng, 138, 1.0), 0.6, 0.8), (drum(rng, 104, 0.8), 0.74, 1.0))
+    p = play(BASSOON, [(0.74, "D3", 0.6, 0.55)], 1.8)
+    return score(1.8, (f, 0.6), (d, 0.75), (p, 0.35))
+
+
+@cue("peace-expired", -25, F)
+def peace_expired(rng, i):
+    """Nobody answered: the same two notes, fading, and the sheet put away."""
+    f = play(FLUTE, [(0, "F5", 0.4, 0.5), (0.4, "C5", 1.0, 0.45)], 2.2, expr=[(0, 0.8), (0.5, 0.6), (1.5, 0.05)])
+    return score(1.9, (f, 0.7), (at(paper(0.26, rng, 1200, 4400, 90) * np.hanning(n_of(0.26)), 1.0), 0.16), at="study", wet=0.24)
+
+
+@cue("peace-over", -20, F)
+def peace_over(rng, i):
+    """Four minutes gone: a last bell, and the drums come back."""
+    from cues_orders import drum
+
+    b = play(TUBULAR, [(0, "F4", 2.2, 0.45)], 3.6)
+    ts = np.cumsum(np.concatenate([[0.7], np.linspace(0.085, 0.055, 13)]))
+    roll = mix(3.0, *[(drum(rng, 150, 1.0, 0.22), t, 0.1 + 0.03 * k) for k, t in enumerate(ts)], (drum(rng, 150, 0.9), ts[-1] + 0.1, 0.6), (drum(rng, 108, 0.6), ts[-1] + 0.23, 1.0))
+    h = play(HORN, [(ts[-1] + 0.1, "D3", 0.9, 0.62), (ts[-1] + 0.1, "A3", 0.9, 0.55)], 3.6, expr=[(0, 0.6), (ts[-1] + 0.2, 1), (ts[-1] + 1.0, 0.2)])
+    return score(3.4, (far(b, 0.25), 0.5), (roll, 0.7), (h, 0.5))
+
+
+@cue("airborne", -18.5, G)
+def airborne(rng, i):
+    """From the sky, troops: engines that fill the air and a muted trumpet
+    coming down, three notes, the way they do."""
+    d = 3.2
+    e = env([(0, 0), (1.3, 1), (2.2, 0.8), (d, 0)], d, 1.4)
+    p = sum(propeller(rng, d, hz=h) for h in (47, 53, 61)) * e
+    m = play(MUTED, [(0.35, "A4", 0.26, 0.75), (0.63, "F4", 0.26, 0.75), (0.91, "D4", 0.8, 0.8)], d, expr=[(0, 1), (1.0, 1), (1.7, 0.3)])
+    w = play(TROMBONE, [(0.91, "D3", 0.8, 0.6)], d, expr=[(0, 1), (1.0, 1), (1.7, 0.2)])
+    t = play(TIMPANI, [(0.35, "A2", 0.3, 0.6), (0.91, "D2", 1.2, 0.85)], d)
+    return score(3.0, (wide(norm(p), rng, 0.6), 0.62), (m, 0.6), (w, 0.35), (t, 0.6), at="field", wet=0.2)
+
+
+@cue("salvo", -19, G)
+def salvo(rng, i):
+    """Missiles on their way from the sea: a sonar that quickens."""
+    from cues_orders import sonar
+
+    ts = (0, 0.62, 1.05, 1.34, 1.53)
+    x = mix(2.9, *[(sonar(rng, 587.33 if k < 4 else 783.99, 1.1), t, 0.3 + 0.1 * k) for k, t in enumerate(ts)])
+    t = play(TIMPANI, [(1.53, "D2", 1.2, 0.85)], 2.9)
+    h = play(HORN, [(1.53, "D3", 0.8, 0.75), (1.53, "Eb3", 0.8, 0.5)], 2.9, expr=[(0, 1), (1.7, 1), (2.4, 0.2)])
+    return score(2.8, (x, 0.75), (t, 0.7), (h, 0.6), wet=0.2)

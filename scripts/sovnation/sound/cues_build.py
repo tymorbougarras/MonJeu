@@ -83,13 +83,13 @@ def station(rng, i):
 
 @cue("warship", -23, F)
 def warship(rng, i):
-    return place(rng, 2.3, (creak(rng, 0.5, 170, 1.2), 0.03, 0.18), (splash(rng, 1.3, 0.7), 0.28, 0.5), (ship_horn(rng, 146.83, 0.85), 0.72, 0.34, 0.15), hz=170, weight=1.2, at="hall", wet=0.12)
+    return place(rng, 2.3, (creak(rng, 0.4, 170, 1.2), 0.0, 0.18), (splash(rng, 1.4, 0.7), 0.06, 0.5), (ship_horn(rng, 146.83, 0.85), 0.6, 0.34, 0.15), hz=170, weight=1.2, at="hall", wet=0.12)
 
 
 @cue("carrier", -21.5, F)
 def carrier(rng, i):
-    return place(rng, 3.4, (creak(rng, 0.8, 110, 1.15), 0.03, 0.22), (rumble(rng, 1.1, 150, env([(0, 0), (0.3, 1), (1.1, 0)], 1.1), 11), 0.05, 0.4), (splash(rng, 2.0, 1.0), 0.5, 0.6),
-                 (ship_horn(rng, 98.0, 1.6), 1.15, 0.5), (ship_horn(rng, 146.83, 1.5), 1.2, 0.16, 0.2), hz=140, weight=1.6, at="hall", wet=0.16)
+    return place(rng, 3.4, (creak(rng, 0.8, 110, 1.15), 0.03, 0.22), (rumble(rng, 1.1, 150, env([(0, 0), (0.3, 1), (1.1, 0)], 1.1), 11), 0.05, 0.4), (splash(rng, 2.2, 1.0), 0.1, 0.6),
+                 (ship_horn(rng, 98.0, 1.6), 0.9, 0.5), (ship_horn(rng, 146.83, 1.5), 0.95, 0.16, 0.2), hz=140, weight=1.6, at="hall", wet=0.16)
 
 
 @cue("submarine", -23, F)
@@ -202,3 +202,11 @@ def destroyed(rng, i):
     c = crackle(1.6, rng, 120, 220, 2400, ([0, 0.08, 1.4], [0.3, 1, 0.03]), (0.008, 0.06))
     x = bal(1.8, (blast(rng, 1.4, 0.3, 0.2, 58), 0, 0.7), (norm(c), 0.08, 0.4), (clank(rng, 230, 0.8, 0.5, 0.4), 0.24, 0.2, 0.2), (rumble(rng, 1.3, 180, env([(0, 0), (0.15, 1), (1.3, 0)], 1.3)), 0.1, 0.4))
     return reverb(wide(x, rng, 0.4), "field", 0.12)
+
+
+@cue("done", -26.5, F)
+def done(rng, i):
+    """The scaffolding is down: two taps, and the light that runs over it."""
+    g = [(glass(h, rng, 0.5, 0.36, 0.25), 0.1 + 0.06 * k, 0.16 - 0.03 * k, p) for k, (h, p) in enumerate(((880, -0.3), (1174.66, 0.1), (1760, 0.35)))]
+    x = bal(0.95, (hammer(rng, 620), 0, 0.4), (hammer(rng, 700), 0.09, 0.5), *g)
+    return reverb(x, "study", 0.18)

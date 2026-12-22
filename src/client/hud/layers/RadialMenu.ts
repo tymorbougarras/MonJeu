@@ -184,7 +184,15 @@ export class RadialMenu implements Controller {
     this.centerButtonIconSize = this.config.centerIconSize;
   }
 
-  private onCloseView = () => this.hideRadialMenu();
+  private onCloseView = () => this.dismiss();
+
+  /** Closed without a choice. */
+  private dismiss(): void {
+    if (this.isVisible) {
+      this.eventBus.emit(new PlaySoundEffectEvent("ui/close"));
+    }
+    this.hideRadialMenu();
+  }
 
   init() {
     this.createMenuElement();
@@ -222,7 +230,7 @@ export class RadialMenu implements Controller {
       .style("width", "100vw")
       .style("height", "100vh")
       .on("click", (event: MouseEvent) => {
-        this.hideRadialMenu();
+        this.dismiss();
         forwardClickToLayerBelow(event, this.lastPointerType);
         this.lastPointerType = null;
       })
@@ -234,7 +242,7 @@ export class RadialMenu implements Controller {
       })
       .on("contextmenu", (e) => {
         e.preventDefault();
-        this.hideRadialMenu();
+        this.dismiss();
       });
     this.ignoreClicksFromBeforeShow(this.menuElement.node()!);
 
@@ -252,7 +260,7 @@ export class RadialMenu implements Controller {
       .style("left", "50%")
       .style("transform", "translate(-50%, -50%)")
       .style("pointer-events", "all")
-      .on("click", (event) => this.hideRadialMenu());
+      .on("click", (event) => this.dismiss());
 
     const container = svg
       .append("g")
@@ -623,7 +631,7 @@ export class RadialMenu implements Controller {
         this.isSecondClickOfOpening(level, event)
       )
         return;
-      this.eventBus.emit(new PlaySoundEffectEvent("click"));
+      this.eventBus.emit(new PlaySoundEffectEvent("ui/select"));
 
       if (this.openSubMenu(d.data.id)) {
         this.submenuOpenedBy = {
@@ -1018,6 +1026,9 @@ export class RadialMenu implements Controller {
     this.menuElement.style("display", "block");
     this.clampAndSetMenuPositionForLevel(this.currentLevel);
 
+    if (!this.isVisible) {
+      this.eventBus.emit(new PlaySoundEffectEvent("ui/open"));
+    }
     this.isVisible = true;
     this.pressedSinceShown = false;
 

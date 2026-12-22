@@ -240,10 +240,10 @@ def coup(rng, i):
 
 @cue("fireworks", -25, F, variants=2)
 def fireworks(rng, i):
-    """Lit a second after it leaves the ground. A party seen from far."""
-    d = 3.0
-    up = sweep(white(0.95, rng), ramp([(0, 700), (0.95, 2100)], 0.95, True), 5, "bp") * env([(0, 0), (0.1, 1), (0.95, 0.1)], 0.95)
+    """Six tenths of a second up, then two crowns. A party seen from far."""
+    d, climb = 2.8, 0.6
+    up = sweep(white(climb, rng), ramp([(0, 700), (climb, 2100)], climb, True), 5, "bp") * env([(0, 0), (0.08, 1), (climb, 0.1)], climb)
     pop = lp(blast(rng, 1.2, 0.18, 0.5, 90, 420, 0), 2600)
     cr = crackle(1.6, rng, 90, 1400, 5200, ([0, 0.15, 1.6], [0, 1, 0]))
     k = [0.12, 0.0][i]
-    return score(d, (norm(up), 0, 0.22, 0.2 - 0.4 * i), (pop, 1.0, 0.9, 0.2 - 0.4 * i), (wide(cr, rng, 0.9), 1.12 + k, 0.4), wet=0.25)
+    return score(d, (norm(up), 0, 0.22, 0.2 - 0.4 * i), (pop, climb, 0.9, 0.2 - 0.4 * i), (wide(cr, rng, 0.9), climb + 0.12 + k, 0.4), wet=0.25)

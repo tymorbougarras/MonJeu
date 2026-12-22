@@ -1,152 +1,346 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { GameEvent } from "@sovnation/shared/EventBus";
+import { currentDa } from "../sovnation/Da";
 import { AudioCategory } from "../UserSettings";
 
-export type SoundEffect =
-  | "ka-ching"
-  | "conquered"
-  | "atom-hit"
-  | "atom-launch"
-  | "hydrogen-hit"
-  | "hydrogen-launch"
-  | "mirv-launch"
-  | "alliance-suggested"
-  | "alliance-broken"
-  | "build-port"
-  | "build-city"
-  | "build-defense-post"
-  | "build-warship"
-  | "sam-built"
-  | "silo-built"
-  | "message"
-  | "click"
-  | "click-1"
-  | "click-2"
-  | "click-3"
-  | "slider"
-  | "alliance-accepted"
-  | "alliance-declined"
-  | "build-factory"
-  | "build-train-station"
-  | "transport-ship"
-  | "nuke-warning"
-  | "spawn"
-  | "game-start"
-  | "victory"
-  | "defeat";
-
-export const soundEffectUrls: ReadonlyMap<SoundEffect, string> = new Map([
-  ["ka-ching", assetUrl("sounds/effects/ka-ching.mp3")],
-  ["conquered", assetUrl("sounds/effects/conquered.mp3")],
-  ["atom-hit", assetUrl("sounds/effects/atom-hit.mp3")],
-  ["atom-launch", assetUrl("sounds/effects/atom-launch.mp3")],
-  ["hydrogen-hit", assetUrl("sounds/effects/hydrogen-hit.mp3")],
-  ["hydrogen-launch", assetUrl("sounds/effects/hydrogen-launch.mp3")],
-  ["mirv-launch", assetUrl("sounds/effects/mirv-launch.mp3")],
-  ["alliance-suggested", assetUrl("sounds/effects/alliance-suggested.mp3")],
-  ["alliance-broken", assetUrl("sounds/effects/alliance-broken.mp3")],
-  ["build-port", assetUrl("sounds/effects/build-port.mp3")],
-  ["build-city", assetUrl("sounds/effects/build-city.mp3")],
-  ["build-defense-post", assetUrl("sounds/effects/build-defense-post.mp3")],
-  ["build-warship", assetUrl("sounds/effects/build-warship.mp3")],
-  ["sam-built", assetUrl("sounds/effects/sam-built.mp3")],
-  ["silo-built", assetUrl("sounds/effects/silo-built.mp3")],
-  // Same morse-code cue as the alliance request, per the designer's notes.
-  // One asset, two registry entries, rather than two identical files.
-  ["message", assetUrl("sounds/effects/alliance-suggested.mp3")],
-  ["click", assetUrl("sounds/effects/click.mp3")],
-  ["click-1", assetUrl("sounds/effects/click-1.mp3")],
-  ["click-2", assetUrl("sounds/effects/click-2.mp3")],
-  ["click-3", assetUrl("sounds/effects/click-3.mp3")],
-  ["slider", assetUrl("sounds/effects/slider.mp3")],
-  ["alliance-accepted", assetUrl("sounds/effects/alliance-accepted.mp3")],
-  ["alliance-declined", assetUrl("sounds/effects/alliance-declined.mp3")],
-  ["build-factory", assetUrl("sounds/effects/build-factory.mp3")],
-  ["build-train-station", assetUrl("sounds/effects/build-train-station.mp3")],
-  ["transport-ship", assetUrl("sounds/effects/transport-ship.mp3")],
-  ["nuke-warning", assetUrl("sounds/effects/nuke-warning.mp3")],
-  ["spawn", assetUrl("sounds/effects/spawn.mp3")],
-  ["game-start", assetUrl("sounds/effects/game-start.mp3")],
-  ["victory", assetUrl("sounds/effects/victory.mp3")],
-  ["defeat", assetUrl("sounds/effects/defeat.mp3")],
-]);
-
-export type AmbienceTrack = "city" | "factory" | "missile-silo" | "sam-silo";
-
-export const ambienceUrls: ReadonlyMap<AmbienceTrack, string> = new Map([
-  ["city", assetUrl("sounds/ambience/city.mp3")],
-  ["factory", assetUrl("sounds/ambience/factory.mp3")],
-  ["missile-silo", assetUrl("sounds/ambience/missile-silo.mp3")],
-  ["sam-silo", assetUrl("sounds/ambience/sam-silo.mp3")],
-]);
-
-export class PlaySoundEffectEvent implements GameEvent {
-  constructor(public readonly effect: SoundEffect) {}
-}
+/**
+ * SovNation's sounds, by name. They are made by scripts/sovnation/sound/
+ * (its catalogue.py says what each one is for), which also decides how loud
+ * each one is against the others: nothing here has a level.
+ *
+ * The idea they share is the map room. "ui" is the desk under the hand, with
+ * one set for each art direction; "state" and "alert" are the country's small
+ * orchestra; "order", "build", "war" and "world" are the field, heard from
+ * above.
+ */
 
 /**
  * Mixer channel a cue plays on. "master" is the global trim and "music" is
- * owned by the two looping tracks, so neither is ever a cue's channel.
+ * owned by the playlists, so neither is ever a cue's channel.
  */
 export type CueCategory = Exclude<AudioCategory, "master" | "music">;
 
-// Exhaustive by type: adding a SoundEffect without a channel fails to compile.
-const CUE_CATEGORY: Record<SoundEffect, Exclude<CueCategory, "ambience">> = {
-  // Interface — frequent, information-free, first thing people turn off.
-  click: "interface",
-  "click-1": "interface",
-  "click-2": "interface",
-  "click-3": "interface",
-  slider: "interface",
-
-  // Alerts — things the player needs to know, which is why they stay audible
-  // when the window is unfocused unless that is turned off.
-  "nuke-warning": "alerts",
-  "alliance-suggested": "alerts",
-  "alliance-accepted": "alerts",
-  "alliance-declined": "alerts",
-  "alliance-broken": "alerts",
-  message: "alerts",
-
-  // Effects — the world and the player's own actions.
-  "atom-launch": "effects",
-  "atom-hit": "effects",
-  "hydrogen-launch": "effects",
-  "hydrogen-hit": "effects",
-  "mirv-launch": "effects",
-  "ka-ching": "effects",
-  conquered: "effects",
-  "build-port": "effects",
-  "build-city": "effects",
-  "build-defense-post": "effects",
-  "build-warship": "effects",
-  "build-factory": "effects",
-  "build-train-station": "effects",
-  "sam-built": "effects",
-  "silo-built": "effects",
-  "transport-ship": "effects",
-  spawn: "effects",
-  "game-start": "effects",
-  victory: "effects",
-  defeat: "effects",
-};
-
-/** Channel of a cue. A pure function of the name — call sites never choose. */
-export function categoryOf(name: SoundEffect | AmbienceTrack): CueCategory {
-  return ambienceUrls.has(name as AmbienceTrack)
-    ? "ambience"
-    : CUE_CATEGORY[name as SoundEffect];
+interface Cue {
+  channel: Exclude<CueCategory, "ambience">;
+  /** Takes of the same sound, played in turn (files name-1, name-2…). */
+  takes?: number;
+  /**
+   * Who gives way when a channel is full: 0 goes first (a shell among
+   * shells), 2 is never cut by the others (a bomb, the end of the game).
+   */
+  weight?: 0 | 1 | 2;
 }
 
-export class SetAmbienceEvent implements GameEvent {
-  /**
-   * @param gain 0-1 zoom envelope from AmbienceController, multiplied by the
-   *   ambience channel volume. Aiden's spec is -20 dB under the cues at the
-   *   deepest zoom, fading to silence as the player pulls back; see
-   *   AMBIENCE_PEAK_GAIN for why that lands at 0.3 rather than 0.1.
-   */
+const desk: Cue = { channel: "interface" };
+const field: Cue = { channel: "effects" };
+const minor: Cue = { channel: "effects", weight: 0 };
+const major: Cue = { channel: "effects", weight: 2 };
+const alert: Cue = { channel: "alerts" };
+const alarm: Cue = { channel: "alerts", weight: 2 };
+
+const CUES = {
+  "ui/tap": desk,
+  "ui/select": desk,
+  "ui/open": desk,
+  "ui/close": desk,
+  "ui/on": desk,
+  "ui/off": desk,
+  "ui/tick": desk,
+  "ui/refuse": desk,
+  "ui/confirm": desk,
+  "ui/wheel-open": desk,
+  "ui/wheel-few": desk,
+  "ui/wheel-some": desk,
+  "ui/wheel-many": desk,
+  "ui/wheel-hover": desk,
+  "ui/wheel-pick": desk,
+  "ui/wheel-blocked": desk,
+  "ui/wheel-close": desk,
+
+  "state/game-start": major,
+  "state/victory": major,
+  "state/defeat": major,
+  "state/nation-falls": major,
+  "state/person-falls": major,
+  "state/great-power": field,
+  "state/alliance-asked": alert,
+  "state/alliance-signed": alert,
+  "state/alliance-refused": alert,
+  "state/alliance-ending": alert,
+  "state/alliance-over": alert,
+  "state/betrayed": alarm,
+  "state/peace-asked": alert,
+  "state/peace-sent": field,
+  "state/peace-signed": { channel: "alerts", weight: 2 },
+  "state/peace-refused": alert,
+  "state/peace-expired": alert,
+  "state/peace-over": alarm,
+  "state/message": alert,
+  "state/emoji": alert,
+  "state/gift-in": alert,
+  "state/gift-out": field,
+  "state/gold": { channel: "effects", takes: 3, weight: 0 },
+  "state/embargo": alert,
+  "state/embargo-end": alert,
+  "state/pause": desk,
+  "state/resume": desk,
+
+  "alert/attacked": alarm,
+  "alert/landing": alarm,
+  "alert/air-raid": alarm,
+  "alert/airborne": alarm,
+  "alert/salvo": alarm,
+  "alert/nuclear-atom": alarm,
+  "alert/nuclear-hydrogen": alarm,
+  "alert/nuclear-mirv": alarm,
+  "alert/carrier-near": alert,
+  "alert/blockade": alert,
+  "alert/notice": alert,
+  "alert/bad-news": alert,
+
+  "order/attack": { channel: "effects", takes: 3 },
+  "order/expand": { channel: "effects", takes: 3, weight: 0 },
+  "order/boat": field,
+  "order/plane": field,
+  "order/ships": field,
+  "order/rally": field,
+  "order/halt": field,
+  "order/retreat": field,
+  "order/spawn": field,
+  "order/op-salvo": field,
+  "order/op-bombers": field,
+  "order/op-saturation": field,
+  "order/op-landing": field,
+  "order/op-assault": field,
+  "order/airlift": field,
+  "order/defend": field,
+  "order/clash": { channel: "effects", takes: 3 },
+  "order/target": field,
+  "order/aim": minor,
+
+  "build/city": field,
+  "build/farm": field,
+  "build/port": field,
+  "build/factory": field,
+  "build/airport": field,
+  "build/post": field,
+  "build/sam": field,
+  "build/silo": field,
+  "build/battery": field,
+  "build/station": field,
+  "build/warship": field,
+  "build/carrier": field,
+  "build/submarine": field,
+  "build/bomber": field,
+  "build/oil": field,
+  "build/gas": field,
+  "build/gold": field,
+  "build/grain": field,
+  "build/uranium": field,
+  "build/plantation": field,
+  "build/fishery": field,
+  "build/rare-earth": field,
+  "build/lumber": field,
+  "build/done": minor,
+  "build/upgrade": field,
+  "build/sell": field,
+  "build/captured": field,
+  "build/lost": field,
+  "build/destroyed": field,
+
+  "war/omen-strike": minor,
+  "war/omen-atom": field,
+  "war/omen-hydrogen": major,
+  "war/omen-mirv": major,
+  "war/atom-hit": major,
+  "war/hydrogen-hit": major,
+  "war/mirv-opens": major,
+  "war/mirv-lance": { channel: "effects", takes: 4, weight: 0 },
+  "war/mirv-end": major,
+  "war/strike-hit": { channel: "effects", takes: 3 },
+  "war/atom-launch": field,
+  "war/hydrogen-launch": major,
+  "war/mirv-launch": major,
+  "war/sam-launch": { channel: "effects", takes: 2, weight: 0 },
+  "war/intercept": { channel: "effects", takes: 2 },
+  "war/sea-launch": { channel: "effects", takes: 2 },
+  "war/bomb-stick": { channel: "effects", takes: 2 },
+  "war/shell": { channel: "effects", takes: 4, weight: 0 },
+  "war/shell-hit": { channel: "effects", takes: 3, weight: 0 },
+  "war/battery-shell": { channel: "effects", takes: 2, weight: 0 },
+  "war/ship-sinks": { channel: "effects", takes: 2 },
+  "war/warship-lost": { channel: "effects", takes: 2 },
+  "war/sub-lost": field,
+  "war/carrier-lost": major,
+  "war/ship-hit": { channel: "effects", takes: 2, weight: 0 },
+  "war/surface": minor,
+  "war/dive": minor,
+  "war/beach": field,
+  "war/landing": { channel: "effects", takes: 2 },
+  "war/jet-off": { channel: "effects", takes: 2, weight: 0 },
+  "war/catapult": { channel: "effects", takes: 2, weight: 0 },
+  "war/gun-burst": { channel: "effects", takes: 3, weight: 0 },
+  "war/bomber-off": field,
+  "war/plane-falls": { channel: "effects", takes: 2 },
+  "war/bomber-falls": { channel: "effects", takes: 2 },
+  "war/paradrop": field,
+  "war/airdrop": field,
+
+  "world/news": alert,
+  "world/good-news": alert,
+  "world/over": { channel: "alerts", weight: 0 },
+  "world/pirates": field,
+  "world/sea-storm": field,
+  "world/hurricane": field,
+  "world/tsunami": field,
+  "world/flood": field,
+  "world/earthquake": field,
+  "world/volcano": field,
+  "world/forest-fire": field,
+  "world/heatwave": field,
+  "world/drought": field,
+  "world/sandstorm": field,
+  "world/great-cold": field,
+  "world/sea-ice": field,
+  "world/locusts": field,
+  "world/epidemic": field,
+  "world/strike": field,
+  "world/coup": field,
+  "world/crash": field,
+  "world/boom": field,
+  "world/deposit": field,
+  "world/fireworks": { channel: "effects", takes: 2, weight: 0 },
+} as const satisfies Record<string, Cue>;
+
+export type SoundEffect = keyof typeof CUES;
+
+export const SOUND_EFFECTS = Object.keys(CUES) as SoundEffect[];
+
+/** How one playing of a cue differs from another. */
+export interface CueOptions {
+  /** 0–1, under the channel's level: how near it is (sound/Ear.ts). */
+  gain?: number;
+  /** -1 left … 1 right. */
+  pan?: number;
+  /** Seconds to skip, for a sound that has to end with something. */
+  from?: number;
+}
+
+/** Heard within seconds of a page or of a game opening, and all the time
+ *  after: worth having ready before the first one. */
+export const DESK_CUES = SOUND_EFFECTS.filter((c) => c.startsWith("ui/"));
+export const GAME_CUES: readonly SoundEffect[] = [
+  "order/spawn",
+  "order/expand",
+  "order/attack",
+  "order/aim",
+  "state/game-start",
+  "state/gold",
+  "alert/attacked",
+];
+
+/** Every file a cue may play, now that the art direction is `da`. */
+export function cueFiles(name: SoundEffect, da = currentDa()): string[] {
+  const cue: Cue = CUES[name];
+  const path = name.startsWith("ui/") ? name.replace("ui/", `ui/${da}/`) : name;
+  const files =
+    cue.takes === undefined
+      ? [path]
+      : Array.from({ length: cue.takes }, (_, i) => `${path}-${i + 1}`);
+  return files.map((f) => assetUrl(`sounds/sov/${f}.mp3`));
+}
+
+export function cueWeight(name: SoundEffect): number {
+  return (CUES[name] as Cue).weight ?? 1;
+}
+
+/** Channel of a cue. A pure function of the name — call sites never choose. */
+export function categoryOf(
+  name: SoundEffect,
+): Exclude<CueCategory, "ambience"> {
+  return CUES[name].channel;
+}
+
+export class PlaySoundEffectEvent implements GameEvent {
   constructor(
-    public readonly track: AmbienceTrack | null,
-    public readonly gain: number = 1,
+    public readonly effect: SoundEffect,
+    public readonly options?: CueOptions,
   ) {}
+}
+
+/* ------------------------------------------------------------------ beds */
+
+interface Bed {
+  channel: CueCategory;
+  /** Seconds in one round of the loop. */
+  round: number;
+  /** Seconds it takes to follow a new level. */
+  follow: number;
+}
+
+const place = (round: number): Bed => ({
+  channel: "ambience",
+  round,
+  follow: 0.5,
+});
+const front: Omit<Bed, "round"> = { channel: "effects", follow: 0.6 };
+const march: Bed = { channel: "effects", round: 4, follow: 0.12 };
+
+/** Sounds that last: they loop, and only their level moves (sound/Beds.ts). */
+const BEDS = {
+  "amb/sky": place(17),
+  "amb/sea": place(16),
+  "amb/land": place(16),
+  "amb/night": place(14),
+  "amb/city": place(16),
+  "amb/factory": place(14),
+  "amb/port": place(16),
+  "amb/airport": place(18),
+  "amb/farm": place(16),
+  "amb/silo": place(14),
+  "amb/radar": place(14),
+  "amb/pump": place(14),
+  "amb/mine": place(15),
+  "amb/forest": place(16),
+  "war/front-advance": { ...front, round: 9.3 },
+  "war/front-skirmish": { ...front, round: 12 },
+  "war/front-battle": { ...front, round: 13 },
+  "war/front-furnace": { ...front, round: 14 },
+  "war/front-breakthrough": { ...front, round: 11 },
+  "war/front-siege": { ...front, round: 14 },
+  "war/burning": { ...front, round: 12 },
+  "order/march-few": march,
+  "order/march-many": march,
+} as const satisfies Record<string, Bed>;
+
+export type BedName = keyof typeof BEDS;
+
+export const BED_NAMES = Object.keys(BEDS) as BedName[];
+
+export function bed(name: BedName): Bed {
+  return BEDS[name];
+}
+
+export function bedFile(name: BedName): string {
+  return assetUrl(`sounds/sov/${name}.mp3`);
+}
+
+/* ----------------------------------------------------------------- music */
+
+/** What the game's music goes with: peace, or a war worth the name. */
+export type MusicMood = "calm" | "war";
+
+export const MENU_TRACK = "sounds/sov/music/menu.mp3";
+
+export const GAME_TRACKS: Record<MusicMood, readonly string[]> = {
+  calm: [
+    "sounds/sov/music/borders.mp3",
+    "sounds/sov/music/chancery.mp3",
+    "sounds/sov/music/open-sea.mp3",
+  ],
+  war: ["sounds/sov/music/staff.mp3", "sounds/sov/music/long-front.mp3"],
+};
+
+export class SetMusicMoodEvent implements GameEvent {
+  constructor(public readonly mood: MusicMood) {}
 }

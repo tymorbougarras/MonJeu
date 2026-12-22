@@ -4,6 +4,7 @@ import {
   onReducedMotionChange,
   prefersReducedMotion,
 } from "../../utilities/ReducedMotion";
+import { drawerCue } from "../../sound/DeskSounds";
 import { translateText } from "../../Utils";
 import { documentStylesSheet } from "./SharedStyles";
 import "../OfIcon";
@@ -114,12 +115,14 @@ export class OModal extends LitElement {
         if (OModal.openCount === 1) document.body.style.overflow = "hidden";
       }
       this.isModalOpen = true;
+      drawerCue("open");
     }
   }
 
   public close() {
     if (this.isModalOpen) {
       this.isModalOpen = false;
+      drawerCue("close");
       this.resetScrollToTop();
       this.onClose?.();
       if (!this.inline) {

@@ -397,6 +397,7 @@ export class ActionableEvents extends LitElement implements Controller {
 
       const other = this.game.player(alliance.other) as PlayerView;
 
+      this.eventBus.emit(new PlaySoundEffectEvent("state/alliance-ending"));
       this.addEvent({
         description: translateText("events_display.about_to_expire", {
           name: other.displayName(),
@@ -453,7 +454,7 @@ export class ActionableEvents extends LitElement implements Controller {
     ) as PlayerView;
 
     if (!requestor.isAlliedWith(recipient)) {
-      this.eventBus.emit(new PlaySoundEffectEvent("alliance-suggested"));
+      this.eventBus.emit(new PlaySoundEffectEvent("state/alliance-asked"));
     }
     this.addEvent({
       description: translateText("events_display.request_alliance", {
@@ -470,7 +471,7 @@ export class ActionableEvents extends LitElement implements Controller {
           kind: "accept",
           text: translateText("events_display.accept_alliance"),
           action: () => {
-            this.eventBus.emit(new PlaySoundEffectEvent("alliance-accepted"));
+            this.eventBus.emit(new PlaySoundEffectEvent("state/alliance-signed"));
             this.eventBus.emit(
               new SendAllianceRequestIntentEvent(recipient, requestor),
             );
@@ -480,7 +481,7 @@ export class ActionableEvents extends LitElement implements Controller {
           kind: "reject",
           text: translateText("events_display.reject_alliance"),
           action: () => {
-            this.eventBus.emit(new PlaySoundEffectEvent("alliance-declined"));
+            this.eventBus.emit(new PlaySoundEffectEvent("state/alliance-refused"));
             this.eventBus.emit(new SendAllianceRejectIntentEvent(requestor));
           },
         },
