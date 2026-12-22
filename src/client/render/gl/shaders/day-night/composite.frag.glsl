@@ -74,6 +74,7 @@ void main() {
   // Sunset glow: champagne and rose on the dusk bands.
   lit *= mix(vec3(1.0), vec3(1.12, 0.94, 0.86), dusk * 0.7);
   // City lights glow only in the dark.
-  lit += light * (1.0 - level) * 0.55;
+  // Where many meet they level off, so a crowded coast isn't washed out.
+  lit += light / (1.0 + 0.35 * light) * (1.0 - level) * 0.62;
   fragColor = vec4(min(lit, vec3(1.0)), 1.0);
 }

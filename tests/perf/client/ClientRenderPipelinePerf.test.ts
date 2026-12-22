@@ -854,7 +854,7 @@ export function runPointLightPassSuite(
     runBenchmark(
       "500 Units VBO Dynamic Packing",
       "lighting",
-      () => pass.updateLights(units500),
+      () => pass.updateLights(units500, 0),
       opts.iterations,
       opts.warmup,
       instGl,
@@ -864,13 +864,13 @@ export function runPointLightPassSuite(
     runBenchmark(
       "2,500 Units Heavy Dynamic Batching",
       "lighting",
-      () => pass.updateLights(units2500),
+      () => pass.updateLights(units2500, 0),
       Math.max(10, Math.floor(opts.iterations / 2)),
       opts.warmup,
       instGl,
     ),
   );
-  pass.updateLights(nukeUnits);
+  pass.updateLights(nukeUnits, 0);
   results.push(
     runBenchmark(
       "Nuke Smoothing Sub-Buffer Lerp & Draw",
