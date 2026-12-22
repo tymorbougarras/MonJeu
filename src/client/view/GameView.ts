@@ -58,6 +58,7 @@ import { RailroadCache } from "../render/frame/RailroadCache";
 import type { SpiralParams } from "../render/frame/SpiralTrails";
 import { SpiralTrails } from "../render/frame/SpiralTrails";
 import { TrailManager } from "../render/frame/TrailManager";
+import { UnitStates } from "../render/frame/UnitStates";
 import type { DeadUnitFx, FrameData, NameEntry } from "../render/types";
 import { STRUCTURE_TYPES, TRAIL_TYPES } from "../render/types";
 import { isNation, localNationName } from "../sovnation/NationNames";
@@ -98,7 +99,7 @@ export class GameView implements GameLike {
     number,
     import("../render/types").PlayerState
   >();
-  private _unitStates = new Map<number, import("../render/types").UnitState>();
+  private _unitStates = new UnitStates();
   /** Players whose last tile went this tick (frame.events.eliminations). */
   private readonly justFell: PlayerView[] = [];
   /** smallID → team, for the renderer's relation matrix (team games). */

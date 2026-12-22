@@ -4,8 +4,9 @@
  * of it when it isn't done to the player, and nothing out of view.
  */
 
+import { buildingsOf, unitsOfType } from "../../frame/UnitStates";
 import type { UnitState } from "../../types";
-import { STRUCTURE_TYPES, UT_CITY, UT_PORT } from "../../types";
+import { UT_CITY, UT_PORT } from "../../types";
 import { boomAt, LAID_IN, TAKEN_UP_IN } from "../influence/boom";
 import {
   CUT_WAVE,
@@ -169,9 +170,8 @@ export class InfluenceEffects {
     const down = this.once(this.started, visual.id, from);
     if (!down && !this.once(this.ended, visual.id, to)) return;
     const ports: Place[] = [];
-    for (const u of units.values()) {
-      if (u.unitType !== UT_PORT || u.ownerID !== visual.target) continue;
-      ports.push(this.placeOf(u));
+    for (const u of unitsOfType(units, UT_PORT)) {
+      if (u.ownerID === visual.target) ports.push(this.placeOf(u));
     }
     const lasts = down ? LAID_IN : TAKEN_UP_IN;
     for (const { x, y } of this.some(k, ports).slice(0, BOOMS_AT_ONCE)) {
@@ -300,8 +300,8 @@ export class InfluenceEffects {
 
   private listPlaces(units: ReadonlyMap<number, UnitState>): void {
     this.places = new Map(this.list.map((s) => [s.visual.target, []]));
-    for (const u of units.values()) {
-      if (!u.isActive || !STRUCTURE_TYPES.has(u.unitType)) continue;
+    for (const u of buildingsOf(units)) {
+      if (!u.isActive) continue;
       const town = u.unitType === UT_CITY && !u.underConstruction;
       const at = { ...this.placeOf(u), id: u.id, town };
       this.places.get(u.ownerID)?.push(at);

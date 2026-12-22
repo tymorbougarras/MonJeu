@@ -19,6 +19,7 @@ import {
 import { translateText } from "../../Utils";
 import type { GunSquare } from "../frame/derive/GunWaters";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
+import { unitsOfType } from "../frame/UnitStates";
 import type {
   AttackRingInput,
   BonusEvent,
@@ -45,7 +46,7 @@ import type {
   UnitState,
   VictoryFx,
 } from "../types";
-import { UT_AIRCRAFT_CARRIER, UT_WARSHIP } from "../types";
+import { UT_AIRCRAFT_CARRIER, UT_DEFENSE_POST, UT_WARSHIP } from "../types";
 import { Camera } from "./Camera";
 import { iceOpens } from "./effects/EffectsDirector";
 import type { SceneName } from "./effects/scenes";
@@ -1271,8 +1272,8 @@ export class GPURenderer {
     this.unitPass.setStructures(units);
     const posts: { x: number; y: number; ownerID: number }[] = [];
     const w = this.mapW;
-    for (const u of units.values()) {
-      if (u.unitType === "Defense Post" && !u.underConstruction && u.isActive) {
+    for (const u of unitsOfType(units, UT_DEFENSE_POST)) {
+      if (!u.underConstruction && u.isActive) {
         posts.push({
           x: u.pos % w,
           y: (u.pos - (u.pos % w)) / w,

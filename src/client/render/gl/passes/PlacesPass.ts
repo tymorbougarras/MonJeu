@@ -7,6 +7,7 @@
  */
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
+import { buildingsOf } from "../../frame/UnitStates";
 import type { MemorialVisual, UnitState, WonderVisual } from "../../types";
 import { STRUCTURE_TYPES, UT_CITY } from "../../types";
 import { BRIGHTEST, DIMMEST } from "../countries/Fortunes";
@@ -309,7 +310,7 @@ export class PlacesPass {
     );
     this.told = true;
     let n = 0;
-    for (const u of units.values()) {
+    for (const u of buildingsOf(units)) {
       if (!isSite(u)) continue;
       n++;
       const was = sites.get(u.id);
