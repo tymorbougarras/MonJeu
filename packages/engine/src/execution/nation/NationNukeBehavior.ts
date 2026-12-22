@@ -303,7 +303,14 @@ export class NationNukeBehavior {
           : nukeTypes;
       if (types.length === 0) continue;
       if (!held) salvoTarget ??= target;
-      const launched = this.tryNuke(target, types, silos, incoming, emp);
+      const launched = this.tryNuke(
+        target,
+        types,
+        silos,
+        incoming,
+        emp,
+        target === leader,
+      );
       if (launched !== null) {
         if (target === leader) {
           // One paid for with the rest of the gold leaves the fund as it is
@@ -323,10 +330,10 @@ export class NationNukeBehavior {
     ) {
       // Two small missiles do for a while what a salvo does for good, at a
       // fraction of the price: the bomb leaves next time.
-      const bomb = this.cost(UnitType.AtomBomb);
+      const atLeader = salvoTarget === leader;
+      const bomb = this.stillToPay(UnitType.AtomBomb, atLeader);
       if (emp?.openSky(salvoTarget, bomb)) return;
       if (influence?.blackOut(salvoTarget, bomb)) return;
-      const atLeader = salvoTarget === leader;
       const forLeader = (type: NukeType) =>
         atLeader && (this.nukeFund?.keptFromBombs(type, true) ?? 0n) === 0n;
       // No spot was worth the hydrogen bomb it could pay for: its gold opens the way
@@ -385,6 +392,7 @@ export class NationNukeBehavior {
     silos: Unit[],
     incoming: IncomingNuke[],
     emp: NationEmp | null,
+    atLeader: boolean,
   ): NukeType | null {
     const strike = this.isStrike(target);
     const structures = target.units(Structures.types);
@@ -412,7 +420,8 @@ export class NationNukeBehavior {
         incoming,
       );
       if (tile === null) continue;
-      const opens = emp?.openSkyOver(tile, this.cost(nukeType)) ?? 0;
+      const opens =
+        emp?.openSkyOver(tile, this.stillToPay(nukeType, atLeader)) ?? 0;
       // Those missiles are five times slower: a bomb that left with them was shot down first
       const waitTicks = opens > 0 ? opens + OPEN_SKY_LEAD_TICKS : 0;
       this.sendNuke(tile, nukeType, target, waitTicks);
@@ -1452,6 +1461,15 @@ export class NationNukeBehavior {
 
   private cost(type: UnitType): Gold {
     return this.game.unitInfo(type).cost(this.game, this.player);
+  }
+
+  /** What a bomb costs besides the gold set aside for it. */
+  private stillToPay(type: NukeType, atLeader: boolean): Gold {
+    const cost = this.cost(type);
+    const fund = this.nukeFund;
+    if (fund === null || fund.keptFromBombs(type, atLeader) > 0n) return cost;
+    const left = cost - fund.nukeFund();
+    return left > 0n ? left : 0n;
   }
 }
 

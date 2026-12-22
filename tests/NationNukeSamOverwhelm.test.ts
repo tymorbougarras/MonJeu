@@ -472,6 +472,8 @@ describe("NationNukeBehavior - maybeDestroyEnemySam", () => {
     const orders = spy.mock.calls.flat();
     return {
       opened: openSky.mock.calls.length > 0,
+      // The gold the opening missiles are told to leave
+      left: openSky.mock.calls[0]?.[1],
       upgrades: orders.filter((e) => e instanceof UpgradeStructureExecution)
         .length,
       bombs: orders.flatMap((e) =>
@@ -523,6 +525,29 @@ describe("NationNukeBehavior - maybeDestroyEnemySam", () => {
       leads.mockRestore();
       expect(answer.bombs.length).toBeGreaterThan(0);
       expect(spendNukeFund.mock.calls.length > 0).toBe(charged);
+    },
+  );
+
+  it.each([
+    ["its fund", 0n, 0n],
+    ["the rest, the fund being for a ship", 1_000_000n, 1_000_000n],
+  ])(
+    "the missiles that open the sky leave the bomb's price, paid by %s",
+    async (_, kept, left) => {
+      const answer = await answerTo(
+        Difficulty.Hard,
+        [[150, 150]],
+        [0, 1].map(() => ({ level: 1, reloading: 0 })),
+        {
+          nukeFund: () => 1_000_000n,
+          keptFromBombs: () => kept,
+          savesForBomb: () => false,
+          spendNukeFund: () => {},
+          spend: () => {},
+        },
+      );
+      expect(answer.opened).toBe(true);
+      expect(answer.left).toBe(left);
     },
   );
 
