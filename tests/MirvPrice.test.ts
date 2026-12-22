@@ -33,7 +33,7 @@ describe("MIRV price", () => {
 
   test("rises with every MIRV launched, by anyone", () => {
     expect(game.mirvsLaunched()).toBe(0);
-    expect(mirvPrice(human)).toBe(30_000_000n);
+    expect(mirvPrice(human)).toBe(15_000_000n);
 
     nation.buildUnit(UnitType.MissileSilo, game.ref(50, 50), {});
     game.addExecution(new MirvExecution(nation, game.ref(90, 90)));
@@ -41,8 +41,8 @@ describe("MIRV price", () => {
 
     // A nation has no per-player stats entry; its launch still counts.
     expect(game.mirvsLaunched()).toBe(1);
-    expect(mirvPrice(human)).toBe(45_000_000n);
-    expect(mirvPrice(nation)).toBe(45_000_000n);
+    expect(mirvPrice(human)).toBe(25_000_000n);
+    expect(mirvPrice(nation)).toBe(25_000_000n);
   });
 
   test("a fizzled launch does not count", () => {
@@ -52,6 +52,6 @@ describe("MIRV price", () => {
 
     expect(human.units(UnitType.MIRV)).toHaveLength(0);
     expect(game.mirvsLaunched()).toBe(0);
-    expect(mirvPrice(human)).toBe(30_000_000n);
+    expect(mirvPrice(human)).toBe(15_000_000n);
   });
 });

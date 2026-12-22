@@ -62,6 +62,7 @@ import {
 } from "./execution/SpawnTimerExecution";
 import { WarshipExecution } from "./execution/WarshipExecution";
 import { WinCheckExecution } from "./execution/WinCheckExecution";
+import { WonderExecution } from "./execution/WonderExecution";
 import { WorldEventsExecution } from "./execution/WorldEventsExecution";
 import { armyField, LOCAL_RADIUS } from "./game/ArmyField";
 import { Game, Player } from "./game/Game";
@@ -204,7 +205,14 @@ export async function createGameRunnerFromSnapshot(
   if (gameStart.scenario !== undefined) {
     assignScenarioNations(game, gameStart);
   }
-  // No init(): the snapshot already holds every execution init() adds.
+  // No init(): the snapshot already holds every execution init() adds, but
+  // for the wonders in a game saved before they existed.
+  if (
+    game.config().wonders() &&
+    !game.executions().some((e) => e instanceof WonderExecution)
+  ) {
+    game.addExecution(new WonderExecution());
+  }
   return new GameRunner(
     game,
     new Executor(
@@ -329,6 +337,9 @@ export class GameRunner {
       this.game.addExecution(
         new WorldEventsExecution(simpleHash(this.execManager.gameID())),
       );
+    }
+    if (this.game.config().wonders()) {
+      this.game.addExecution(new WonderExecution());
     }
     if (this.game.config().doomsdayClockConfig().enabled) {
       this.game.addExecution(new DoomsdayClockExecution());

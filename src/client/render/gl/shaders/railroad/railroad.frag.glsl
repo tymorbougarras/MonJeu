@@ -29,95 +29,90 @@ uniform float uHoverOwner;           // Hovered territory's owner smallID (0 = n
 uniform float uRevealAll;            // 1 while placing or picking a building: every rail shows
 uniform float uHasGhost;             // 1 while uGhostRailTex holds anything
 uniform float uRestAlpha;            // How much of the local player's rails shows the rest of the time
+uniform float uNear;                 // 0..1: how much of every track shows up close
 
 in vec2 vWorldPos;
 out vec4 fragColor;
 
-// Bridge pixel positions per rail type, from OpenFrontIO's RailroadSprites.ts.
-// Tests whether 2x-pixel offset (lp) from a tile origin is a bridge pixel.
-// Bridge pixel positions from game's RailroadSprites.ts, with -2 offsets
-// shifted to -1 to close the gap (game's rail extends into neighbors, ours doesn't).
-bool isBridgePixel(uint rt, ivec2 lp) {
-  int x = lp.x, y = lp.y;
-  if (rt == 1u) { // Vertical
-    return (x == -1 || x == 2) && y >= -1 && y <= 1;
-  } else if (rt == 2u) { // Horizontal
-    return (y == -1 && x >= -1 && x <= 1)
-        || (y == 2 && x >= -1 && x <= 1)
-        || (y == 3 && (x == -1 || x == 1));
-  } else if (rt == 3u) { // TopLeft
-    return (x == -1 && (y == -1 || y == 2))
-        || (x == 0 && y == 1)
-        || (x == 1 && y == 0)
-        || (x == 2 && y == -1);
-  } else if (rt == 4u) { // TopRight
-    return (x == -1 && (y == -1 || y == 0))
-        || (x == 0 && y == 1)
-        || (x == 1 && y == 2)
-        || (x == 2 && (y == -1 || y == 2));
-  } else if (rt == 5u) { // BottomLeft
-    return (x == -1 && (y == -1 || y == 2))
-        || (x == 0 && y == -1)
-        || (x == 1 && y == 0)
-        || (x == 2 && (y == 1 || y == 2));
-  } else if (rt == 6u) { // BottomRight
-    return (x == -1 && y >= 0 && y <= 2)
-        || (x == 0 && y == -1)
-        || (x == 1 && y == -1)
-        || (x == 2 && (y == -1 || y == 2));
+// Where p (0..1 in its tile) is from the middle of a rail of type rt: how far
+// beside it, and how far along it (0..1). Corners are quarters of a circle.
+vec2 alongRail(uint rt, vec2 p) {
+  if (rt == 1u) return vec2(p.x - 0.5, p.y);
+  if (rt == 2u) return vec2(p.y - 0.5, p.x);
+  vec2 centre = vec2((rt == 3u || rt == 5u) ? 0.0 : 1.0,
+                     (rt == 3u || rt == 4u) ? 0.0 : 1.0);
+  vec2 q = abs(p - centre);
+  return vec2(length(q) - 0.5, atan(q.y, q.x) / 1.5708);
+}
+
+bool isRail(uint rt) { return rt >= 1u && rt <= 6u; }
+
+bool isWater(ivec2 t) {
+  return (texelFetch(uTerrainTex, t, 0).r & 0x80u) == 0u;
+}
+
+const vec3 BALLAST = vec3(0.36, 0.33, 0.31);
+const vec3 SLEEPER = vec3(0.27, 0.19, 0.14);
+const vec3 STEEL = vec3(0.72, 0.73, 0.76);
+const vec3 GIRDER = vec3(0.70, 0.27, 0.25);
+
+// The track up close, in pixels of a quarter or an eighth of a tile: two
+// rails on their sleepers, in gravel. `tint` colours the rails.
+vec4 track(uint rt, vec2 f, vec3 tint, float tinted, ivec2 tc) {
+  float n = uZoom >= 9.0 ? 8.0 : 4.0;
+  vec2 at = alongRail(rt, (floor(f * n) + 0.5) / n);
+  float d = abs(at.x) / uRailThickness;
+  int k = int(floor(at.y * n));
+  if (d > 0.5) return vec4(0.0);
+  // Old steel, unless someone looks at it.
+  vec3 steel = mix(STEEL * 0.8, tint, tinted);
+  if (n < 8.0) {
+    if (d > 0.25) return vec4(steel, 1.0);
+    return vec4((k & 1) == 0 ? SLEEPER : BALLAST, 0.92);
   }
-  return false;
-}
-
-// Detailed-mode coverage: 3x3 sub-grid with cross-ties, rail band width
-// scaled by uRailThickness (clamped so the two bands never overlap fully).
-float railDetailCoverage(uint rt, vec2 f) {
-  if (rt == 0u) return 0.0;
-  float T = 1.0 / 3.0;
-  float T2 = 2.0 / 3.0;
-  float w = min(T * uRailThickness, 0.5);
-  bool center = (f.x >= T && f.x < T2 && f.y >= T && f.y < T2);
-  bool hit = false;
-  if (rt == 1u) {
-    hit = (f.x < w) || (f.x >= 1.0 - w) || center;
-  } else if (rt == 2u) {
-    hit = (f.y < w) || (f.y >= 1.0 - w) || center;
-  } else if (rt == 3u) {
-    hit = (f.y < w) || (f.x < w) || center;
-  } else if (rt == 4u) {
-    hit = (f.y < w) || (f.x >= 1.0 - w) || center;
-  } else if (rt == 5u) {
-    hit = (f.y >= 1.0 - w) || (f.x < w) || center;
-  } else if (rt == 6u) {
-    hit = (f.y >= 1.0 - w) || (f.x >= 1.0 - w) || center;
+  if (d > 0.25 && d < 0.375) {
+    // Worn bright by the wheels, a little less in places.
+    float worn = ((tc.x * 5 + tc.y * 3 + k) & 7) == 0 ? 0.86 : 1.0;
+    return vec4(steel * worn * (at.x < 0.0 ? 1.08 : 0.92), 1.0);
   }
-  return hit ? 1.0 : 0.0;
+  if ((k & 3) < 2) return vec4(SLEEPER * ((k & 1) == 0 ? 1.15 : 0.9), 0.95);
+  float stone = float((tc.x * 7 + tc.y * 13 + k * 5 + int(d * 8.0) * 3) & 3) * 0.05;
+  return vec4(BALLAST + stone, d > 0.4 ? 0.6 : 0.88);
 }
 
-float segDist(vec2 p, vec2 a, vec2 b) {
-  vec2 ab = b - a;
-  float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
-  return length(p - a - ab * t);
+// From further away, what maps draw for a railway: a dark line with light
+// dashes. Wide enough to be seen, thin enough to leave the land alone.
+vec4 mapLine(uint rt, vec2 f, vec3 tint, float tinted, ivec2 tc) {
+  float px = 1.0 / uZoom;
+  float d = abs(alongRail(rt, f).x);
+  float wide = 0.5 * min(0.95, max(0.3, 1.5 * px)) * uRailThickness;
+  float line = 1.0 - smoothstep(wide - 0.5 * px, wide + 0.5 * px, d);
+  bool dash = (((tc.x + tc.y) >> 1) & 1) == 0;
+  vec3 c = dash ? mix(vec3(0.86, 0.84, 0.8), tint, tinted) : mix(vec3(0.2, 0.17, 0.18), tint * 0.45, tinted);
+  return vec4(c, line);
 }
 
-// Distance from tile-local point p to the rail centerline of type rt.
-// Straights span the tile; corners are two half-segments meeting at center.
-float railLineDist(uint rt, vec2 p) {
-  if (rt == 1u) return segDist(p, vec2(0.5, 0.0), vec2(0.5, 1.0));
-  if (rt == 2u) return segDist(p, vec2(0.0, 0.5), vec2(1.0, 0.5));
-  vec2 c = vec2(0.5);
-  vec2 e1 = vec2(0.5, (rt == 3u || rt == 4u) ? 0.0 : 1.0); // top or bottom edge
-  vec2 e2 = vec2((rt == 3u || rt == 5u) ? 0.0 : 1.0, 0.5); // left or right edge
-  return min(segDist(p, c, e1), segDist(p, c, e2));
-}
-
-// Line-mode coverage: screen-space anti-aliased line of width uRailThickness
-// (in tiles) around the rail centerline of tile-local point p.
-float railLineCoverage(uint rt, vec2 p) {
-  if (rt == 0u || rt > 6u) return 0.0;
-  float halfW = 0.5 * uRailThickness;
-  float aa = 0.5 / uZoom; // ~1 screen pixel in tile units
-  return 1.0 - smoothstep(halfW - aa, halfW + aa, railLineDist(rt, p));
+// A bridge: a red girder on either side of the track, with its posts, and its
+// shadow on the water. It is wider than its tile: the ones around look too.
+vec4 bridge(ivec2 tc, vec2 f) {
+  for (int k = 0; k < 5; k++) {
+    ivec2 o = k == 0 ? ivec2(0) : k == 1 ? ivec2(1, 0) : k == 2 ? ivec2(-1, 0) : k == 3 ? ivec2(0, 1) : ivec2(0, -1);
+    ivec2 t = tc + o;
+    if (t.x < 0 || t.y < 0 || t.x >= int(uMapSize.x) || t.y >= int(uMapSize.y)) continue;
+    uint rt = texelFetch(uRailroadTex, t, 0).r;
+    if (!isRail(rt) || (k > 0 && !isWater(t))) continue;
+    float n = uZoom >= 9.0 ? 8.0 : 4.0;
+    vec2 p = (floor(f * n) + 0.5) / n - vec2(o);
+    if (rt <= 2u && (rt == 1u ? (p.y < 0.0 || p.y > 1.0) : (p.x < 0.0 || p.x > 1.0))) continue;
+    vec2 at = alongRail(rt, p);
+    float d = abs(at.x);
+    if (d > 0.5 && d < 0.75) {
+      bool post = (int(floor(at.y * n)) & 3) == 0;
+      return vec4(GIRDER * (post ? 1.25 : at.x < 0.0 ? 1.0 : 0.78), 1.0);
+    }
+    if (at.x > 0.0 && d >= 0.75 && d < 1.0) return vec4(0.05, 0.12, 0.2, 0.3);
+  }
+  return vec4(0.0);
 }
 
 // The owner's railroad cosmetic color, if equipped. Reads the railroad block
@@ -164,111 +159,69 @@ bool railroadEffectColor(int owner, out vec3 color) {
 
 void main() {
   ivec2 tc = ivec2(floor(vWorldPos));
-
   if (tc.x < 0 || tc.y < 0 || tc.x >= int(uMapSize.x) || tc.y >= int(uMapSize.y))
     discard;
 
+  uint railType = texelFetch(uRailroadTex, tc, 0).r;
   uint ghostRailType =
     uHasGhost > 0.5 ? texelFetch(uGhostRailTex, tc, 0).r : 0u;
   vec2 f = fract(vWorldPos);
-
-  // SovNation: rails show for the country the cursor is on, faintly for the
-  // local player, and everywhere only while placing a building.
-  uint railOwner = texelFetch(uTileTex, tc, 0).r & uint(OWNER_MASK);
-  float reveal = uRevealAll > 0.5
-    ? 1.0
-    : railOwner != 0u && railOwner == uint(uHoverOwner + 0.5)
-      ? 1.0
-      : railOwner != 0u && railOwner == uint(uLocalPlayerID)
-        ? uRestAlpha
-        : 0.0;
-  // Most pixels stop here, after a single look at who owns the land.
-  if (reveal <= 0.0 && ghostRailType == 0u) discard;
-  uint railType = texelFetch(uRailroadTex, tc, 0).r;
-
   bool detailMode = uZoom >= uRailDetailZoom;
+  uint owner = texelFetch(uTileTex, tc, 0).r & uint(OWNER_MASK);
 
-  // Compute coverage for real and ghost rails. In line mode, real coverage is
-  // accumulated from the 3x3 neighborhood below so thick lines can spill into
-  // neighboring tiles.
-  float realCov = detailMode ? railDetailCoverage(railType, f) : 0.0;
-  // Ghost only renders where there is no real rail (values 1-6 = ghost path)
-  // Value 7 = highlight marker (existing rail turns green)
-  float ghostCov = (ghostRailType >= 1u && ghostRailType <= 6u && railType == 0u)
-    ? (detailMode ? railDetailCoverage(ghostRailType, f) : railLineCoverage(ghostRailType, f))
-    : 0.0;
-  bool highlighted = (ghostRailType == 7u && railType != 0u);
-
-  // --- 3x3 neighborhood: bridges (both modes) + line coverage (line mode) ---
-  bool hitBridge = false;
-  ivec2 fp = ivec2(floor(vWorldPos * 2.0)); // fragment pos in game's 2x-pixel grid
-
-  for (int dy = -1; dy <= 1; dy++) {
-    for (int dx = -1; dx <= 1; dx++) {
-      ivec2 ntc = tc + ivec2(dx, dy);
-      if (ntc.x < 0 || ntc.y < 0 || ntc.x >= int(uMapSize.x) || ntc.y >= int(uMapSize.y))
-        continue;
-      uint nRail = texelFetch(uRailroadTex, ntc, 0).r;
-      if (nRail == 0u) continue;
-      if (!detailMode) {
-        realCov = max(realCov, railLineCoverage(nRail, vWorldPos - vec2(ntc)));
-      }
-      if (hitBridge) continue;
-      uint nTerr = texelFetch(uTerrainTex, ntc, 0).r;
-      if ((nTerr & 0x80u) != 0u) continue; // land tile, no bridge
-      ivec2 lp = fp - ntc * 2;
-      if (isBridgePixel(nRail, lp)) hitBridge = true;
+  if (!isRail(railType)) {
+    if (isRail(ghostRailType)) {
+      vec3 ghost = uGhostOwnerID <= 0.0
+        ? vec3(0.75)
+        : (uGhostOwnerID == uLocalPlayerID
+          ? uLocalRailColor
+          : texture(uPalette, vec2((uGhostOwnerID + 0.5) / float(PALETTE_SIZE), 0.75)).rgb);
+      vec4 c = detailMode ? track(ghostRailType, f, ghost, 1.0, tc) : mapLine(ghostRailType, f, ghost, 1.0, tc);
+      fragColor = vec4(c.rgb, c.a * 0.5 * uRailAlpha * uRailFade);
+      return;
     }
+    // A pixel of land without a rail stops here.
+    if (!detailMode || !isWater(tc)) discard;
+    vec4 c = bridge(tc, f);
+    fragColor = vec4(c.rgb, c.a * max(uNear * 1.3, uRevealAll) * uRailFade);
+    return;
   }
 
-  bool hitRail = (realCov * uRailAlpha > 0.001);
-  bool hitGhost = (ghostCov * uRailAlpha > 0.001);
+  // Up close every track lies there, in its own steel and wood. From further
+  // away only the ones that matter now, in their country's colour: those of
+  // the country under the cursor, all of them while a building is placed,
+  // and mine, faintly, the rest of the time.
+  bool mine = owner != 0u && owner == uint(uLocalPlayerID);
+  bool looked = uRevealAll > 0.5 || (owner != 0u && owner == uint(uHoverOwner + 0.5));
+  float shown = looked ? 1.0 : mine ? max(uRestAlpha, uNear * 1.3) : uNear;
+  if (shown <= 0.0) discard;
 
-  if (!hitBridge && !hitRail && !hitGhost) discard;
-
-  // --- Color output ---
-  vec3 bridgeColor = vec3(0.773, 0.271, 0.282);
-
-  if (hitRail) {
-    float railAlpha = uRailAlpha * realCov;
-    float shown = highlighted ? 1.0 : reveal;
-    uint tileRaw = texelFetch(uTileTex, tc, 0).r;
-    uint owner = tileRaw & uint(OWNER_MASK);
-    // Local rails use uLocalRailColor (white, or black over light territory)
-    // instead of the palette border row.
-    vec3 railColor = owner == 0u
-      ? vec3(0.75)
-      : (owner == uint(uLocalPlayerID)
-        ? uLocalRailColor
-        : texture(uPalette, vec2((float(owner) + 0.5) / float(PALETTE_SIZE), 0.75)).rgb);
-    // railroad cosmetic: rails are colored by the tile owner, so the owner's
-    // railroad effect (raw catalog colors, like trails) replaces that color —
-    // including the local player's white/black rail color. Like the
-    // structures effect it shows while the owner's territory is hovered, and
-    // always for the local player (touch devices never hover, and buyers
-    // should see what they paid for).
-    vec3 effectRGB;
-    if (owner != 0u &&
-        (owner == uint(uLocalPlayerID) || owner == uint(uHoverOwner + 0.5)) &&
-        railroadEffectColor(int(owner), effectRGB)) {
-      railColor = effectRGB;
-    }
-    // Overlapping railroad highlight — green tint
-    if (highlighted) railColor = vec3(0.2, 0.85, 0.3);
-    if (hitBridge) {
-      fragColor = vec4(mix(bridgeColor, railColor, railAlpha), uRailFade * shown);
-    } else {
-      fragColor = vec4(railColor, railAlpha * uRailFade * shown);
-    }
-  } else if (hitGhost) {
-    float ghostAlpha = uRailAlpha * ghostCov * 0.5;
-    vec3 ghostColor = uGhostOwnerID <= 0.0
-      ? vec3(0.75)
-      : (uGhostOwnerID == uLocalPlayerID
-        ? uLocalRailColor
-        : texture(uPalette, vec2((uGhostOwnerID + 0.5) / float(PALETTE_SIZE), 0.75)).rgb);
-    fragColor = vec4(ghostColor, ghostAlpha * uRailFade);
-  } else {
-    fragColor = vec4(bridgeColor, uRailFade * reveal);
+  vec3 tint = owner == 0u
+    ? vec3(0.75)
+    : mine
+      ? uLocalRailColor
+      : texture(uPalette, vec2((float(owner) + 0.5) / float(PALETTE_SIZE), 0.75)).rgb;
+  float tinted = looked ? (detailMode ? 0.6 : 1.0) : 0.0;
+  // The owner's railroad cosmetic replaces that colour, for whoever looks at
+  // its country and for its owner always.
+  vec3 effectRGB;
+  if ((mine || (owner != 0u && owner == uint(uHoverOwner + 0.5))) &&
+      railroadEffectColor(int(owner), effectRGB)) {
+    tint = effectRGB;
+    tinted = 1.0;
   }
+  // A track that a planned one would follow.
+  if (ghostRailType == 7u) {
+    tint = vec3(0.2, 0.85, 0.3);
+    tinted = shown = 1.0;
+  }
+
+  vec4 c = detailMode ? track(railType, f, tint, tinted, tc) : mapLine(railType, f, tint, tinted, tc);
+  if (detailMode && c.a < 0.95 && isWater(tc)) {
+    vec4 under = bridge(tc, f);
+    if (c.a <= 0.0) c = under;
+    else c = vec4(mix(BALLAST * 0.8, c.rgb, c.a), 1.0);
+  }
+  if (c.a <= 0.0) discard;
+  fragColor = vec4(c.rgb, c.a * shown * uRailAlpha * uRailFade);
 }

@@ -11,7 +11,12 @@ import { describe, expect, it } from "vitest";
 import en from "../../../resources/lang/en.json";
 import fr from "../../../resources/lang/fr.json";
 import { EYES } from "../../../src/client/cheats/CheatEyes";
-import { ALERTS, GALLERY } from "../../../src/client/cheats/Gallery";
+import {
+  ALERTS,
+  AMBIENCES,
+  ambienceKey,
+  GALLERY,
+} from "../../../src/client/cheats/Gallery";
 import { PRESETS } from "../../../src/client/cheats/Presets";
 import { READY_GAMES } from "../../../src/client/cheats/ReadyGames";
 import { MAP_WAYS, TABS } from "../../../src/client/cheats/ui/Picks";
@@ -39,6 +44,8 @@ const KEYS = [
     ...s.shows.map(([show]) => `show.${show}`),
   ]),
   ...ALERTS.map((a) => `show.alert_${a}`),
+  ...AMBIENCES.map((a) => `show.${ambienceKey(a)}`),
+  ...["alerts", "ambiences"].flatMap((s) => [`shelf.${s}`, `show_${s}_lead`]),
 ];
 
 describe.each([

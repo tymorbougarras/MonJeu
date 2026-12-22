@@ -186,7 +186,11 @@ describe("user-setting audio tab", () => {
 
   it("leaves the ratchet of a drag to the desk (sound/DeskSounds.ts)", async () => {
     const cues: SoundEffect[] = [];
-    setCuePlayer({ play: (name) => cues.push(name), preload: () => {} });
+    setCuePlayer({
+      play: (name) => cues.push(name),
+      preload: () => {},
+      stop: () => {},
+    });
     const el = await mountAudioTab();
     slide(el, "effects", 30);
     expect(cues).toEqual([]);
@@ -195,7 +199,11 @@ describe("user-setting audio tab", () => {
   it("does not tick when a value is set programmatically", async () => {
     const cues: SoundEffect[] = [];
     new UserSettings().setAudioVolume("music", 0.8);
-    setCuePlayer({ play: (name) => cues.push(name), preload: () => {} });
+    setCuePlayer({
+      play: (name) => cues.push(name),
+      preload: () => {},
+      stop: () => {},
+    });
     // Mounting seeds every slider's .value; only a user drag may tick.
     const el = await mountAudioTab();
     await el.updateComplete;

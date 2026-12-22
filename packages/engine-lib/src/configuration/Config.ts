@@ -570,6 +570,10 @@ export class Config {
   continents(): boolean {
     return hasPolarClimate(this._gameConfig.gameMap);
   }
+  /** SovNation: the thirteen wonders stand on the Earth map only. */
+  wonders(): boolean {
+    return hasPolarClimate(this._gameConfig.gameMap);
+  }
   /** SovNation: world events, on the Earth map unless the host turned them off. */
   worldEvents(): boolean {
     return (

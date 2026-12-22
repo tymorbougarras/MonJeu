@@ -133,6 +133,9 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 const DERIVED_FIELDS = new Set<string>([
   // SovNation: the continents under a player's borders, read again on demand.
   "continentsMemo",
+  // SovNation: a resumed game tells its clients again who has the wonders.
+  "told",
+  "spots",
   // GameImpl
   "updates",
   "tileUpdatePairs",

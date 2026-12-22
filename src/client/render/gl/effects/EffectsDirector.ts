@@ -7,6 +7,7 @@
  * Reads only what the renderer already receives; no WebGL, no game rules.
  */
 
+import { VICTORY } from "../../../sovnation/FinaleTimes";
 import type { BonusEvent, DeadUnitFx, UnitState } from "../../types";
 import {
   NUKE_MAGNITUDES,
@@ -204,7 +205,9 @@ const HEART_PX = 18;
 const SMALL_ZOOM = 1.1;
 
 /** Seconds of fireworks, and ticks between two rockets. */
-const SHOW_TICKS = 150;
+const SHOW_TICKS = VICTORY.ends * 10;
+/** The scene over the map has its own until the end screen opens. */
+const SHOW_FROM = VICTORY.opens * 10;
 const ROCKET_EVERY = 3;
 
 interface Fort {
@@ -1231,7 +1234,9 @@ export class EffectsDirector {
     const high = v.maxY - v.minY;
     for (const s of this.shows) {
       s.left--;
-      if (s.left % ROCKET_EVERY !== 0) continue;
+      if (s.left > SHOW_TICKS - SHOW_FROM || s.left % ROCKET_EVERY !== 0) {
+        continue;
+      }
       firework(
         k,
         v.minX + wide * (0.06 + 0.88 * k.random()),

@@ -1,3 +1,4 @@
+import type { Place } from "../controllers/AmbienceController";
 import { CARRIES, SIZE } from "../controllers/SoundEffectController";
 import type { DangerKind } from "../hud/danger/DangerArt";
 import type { AlertFrame } from "../hud/layers/AlertFrame";
@@ -111,6 +112,35 @@ export const ALERTS: readonly DangerKind[] = [
   "fleet",
   "betrayal",
 ];
+
+/** What is heard of a place, over and over while the camera is there. */
+export const AMBIENCES: readonly Place[] = [
+  "amb/space",
+  "amb/sky",
+  "amb/sea",
+  "amb/land",
+  "amb/south",
+  "amb/savanna",
+  "amb/jungle",
+  "amb/desert",
+  "amb/cold",
+  "amb/night",
+  "amb/city",
+  "amb/farm",
+  "amb/forest",
+  "amb/factory",
+  "amb/port",
+  "amb/airport",
+  "amb/mine",
+  "amb/pump",
+  "amb/silo",
+  "amb/radar",
+];
+
+/** The key of its name among the texts of the gallery. */
+export function ambienceKey(place: Place): string {
+  return place.replace("/", "_");
+}
 
 const SOUND_OF: ReadonlyMap<Show, SoundEffect | null> = new Map(
   GALLERY.flatMap((g) => g.shows),

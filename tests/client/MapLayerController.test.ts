@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GameMapSize, GameMapType } from "@sovnation/engine-api/game/GameTypes";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
@@ -13,30 +13,42 @@ const LAYERS: MapLayer[] = [
   { id: "reef", placement: "water" },
 ];
 
-/** Start the controller on a map with LAYERS and record what it tells the renderer. */
-async function startGame() {
+/**
+ * Start the controller on a map with LAYERS and record what it tells the
+ * renderer, and what it loads.
+ */
+async function startGame(map = GameMapType.Ommatrypta) {
   const visibility: [string, boolean][] = [];
   const alphas: [string, number][] = [];
+  const loaded: [string, boolean][] = [];
+  let pictures: string[] = [];
   const view = {
-    setMapLayers: () => {},
+    setMapLayers: (_: MapLayer[], images: Map<string, ImageBitmap>) => {
+      pictures = [...images.keys()];
+    },
     setLayerVisible: (id: string, visible: boolean) =>
       visibility.push([id, visible]),
     setLayerAlpha: (id: string, alpha: number) => alphas.push([id, alpha]),
   } as unknown as MapRenderer;
   const loader = {
-    getMapData: () => ({ layerImage: async () => ({}) as ImageBitmap }),
+    getMapData: () => ({
+      layerImage: async (id: string, compact: boolean) => {
+        loaded.push([id, compact]);
+        return {} as ImageBitmap;
+      },
+    }),
   } as unknown as GameMapLoader;
   new MapLayerController(
     view,
     { layers: LAYERS } as TerrainMapData,
     new UserSettings(),
-    GameMapType.Ommatrypta,
+    map,
     GameMapSize.Normal,
     loader,
     new AbortController().signal,
   ).init();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  return { visibility, alphas };
+  return { visibility, alphas, loaded, pictures };
 }
 
 describe("MapLayerController", () => {
@@ -74,5 +86,38 @@ describe("MapLayerController", () => {
       ["forest", false],
       ["reef", false],
     ]);
+  });
+
+  describe("on the Earth, which is painted from its pictures", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("loads the smaller ones, and the altitude", async () => {
+      vi.stubGlobal("createImageBitmap", async () => ({}));
+      const asked: string[] = [];
+      vi.stubGlobal("fetch", async (url: string) => {
+        asked.push(url);
+        return { ok: true, blob: async () => ({}) };
+      });
+
+      const { loaded, pictures } = await startGame(GameMapType.World4000);
+
+      expect(loaded).toEqual([
+        ["forest", true],
+        ["reef", true],
+      ]);
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toContain("altitude");
+      expect(pictures.sort()).toEqual(["altitude", "forest", "reef"]);
+    });
+
+    it("does without the altitude when it cannot be had", async () => {
+      vi.stubGlobal("fetch", async () => ({ ok: false, statusText: "gone" }));
+      const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      const { pictures } = await startGame(GameMapType.World4000);
+
+      expect(pictures).toEqual(["forest", "reef"]);
+      expect(warned).toHaveBeenCalled();
+    });
   });
 });

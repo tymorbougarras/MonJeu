@@ -5,13 +5,14 @@ import {
 import { html, nothing, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import type { OfIconName } from "../../components/OfIcon";
+import { holdAmbience, type Place } from "../../controllers/AmbienceController";
 import type { DangerKind } from "../../hud/danger/DangerArt";
 import type { SceneName } from "../../render/gl/effects/scenes";
 import { holdSun } from "../../render/gl/utils/SunPosition";
 import { currentDa, DAS, type Da, saveDa } from "../../sovnation/Da";
 import { translateText } from "../../Utils";
 import { eventName } from "../CheatTools";
-import { ALERTS, GALLERY, playAlert } from "../Gallery";
+import { ALERTS, AMBIENCES, ambienceKey, GALLERY, playAlert } from "../Gallery";
 import { CheatTab } from "./CheatTab";
 import { action, choices, group, sheet, slider, tiles } from "./parts";
 
@@ -80,6 +81,29 @@ const ALERT_ICONS: Record<DangerKind, OfIconName> = {
   betrayal: "traitor",
 };
 
+const AMBIENCE_ICONS: Record<Place, OfIconName> = {
+  "amb/space": "globe",
+  "amb/sky": "wind",
+  "amb/sea": "waves",
+  "amb/land": "land",
+  "amb/south": "sun",
+  "amb/savanna": "drought",
+  "amb/jungle": "leaf",
+  "amb/desert": "heat",
+  "amb/cold": "snowflake",
+  "amb/night": "moon",
+  "amb/city": "city",
+  "amb/farm": "farm",
+  "amb/forest": "lumber-camp",
+  "amb/factory": "factory",
+  "amb/port": "port",
+  "amb/airport": "airport",
+  "amb/mine": "gold-mine",
+  "amb/pump": "oil-well",
+  "amb/silo": "missile-silo",
+  "amb/radar": "sam-launcher",
+};
+
 /** By the key of WORLD_EVENTS. */
 const EVENT_ICONS: Record<string, OfIconName> = {
   pirates: "skull",
@@ -111,6 +135,7 @@ const SHELF_ICONS: Record<string, OfIconName> = {
   air: "airport",
   country: "city",
   alerts: "report",
+  ambiences: "terrain",
 };
 
 /** "The show": every effect, sound and event of the game, on demand. */
@@ -122,10 +147,16 @@ export class ShowTab extends CheatTab {
   protected readonly beat = 3;
   @state() private da: Da = currentDa();
   @state() private anywhere = false;
+  @state() private ambience: Place | null = null;
 
   render() {
     return html`${this.gallery()} ${this.events()} ${this.globe()}
     ${this.light()} ${this.bare()}`;
+  }
+
+  disconnectedCallback(): void {
+    this.listen(null);
+    super.disconnectedCallback();
   }
 
   /** The panel closes for good: the sun is the game's again. */
@@ -138,13 +169,12 @@ export class ShowTab extends CheatTab {
 
   private gallery(): TemplateResult {
     const { shelf } = this.picks;
-    const shown = GALLERY.find((g) => g.key === shelf);
     const { current } = this.tools;
     return group(
       translateText("cheat_panel.group.gallery"),
       html`${choices(
           translateText("cheat_panel.group.gallery"),
-          [...GALLERY.map((g) => g.key), "alerts"].map((key) => ({
+          [...GALLERY.map((g) => g.key), "alerts", "ambiences"].map((key) => ({
             value: key,
             text: "",
             icon: SHELF_ICONS[key],
@@ -153,45 +183,69 @@ export class ShowTab extends CheatTab {
           shelf,
           (s) => {
             if (current?.kind === "show") this.tools.drop();
+            this.listen(null);
             this.pick({ shelf: s });
           },
           "is-icons",
         )}
         <h4 class="ct-shelf">${translateText(`cheat_panel.shelf.${shelf}`)}</h4>
-        ${
-          shown === undefined
-            ? tiles(
-                ALERTS.map((kind) => ({
-                  key: kind,
-                  icon: ALERT_ICONS[kind],
-                  text: translateText(`cheat_panel.show.alert_${kind}`),
-                  act: () => playAlert(kind, this.desk),
-                })),
-              )
-            : tiles(
-                shown.shows.map(([show]) => {
-                  const on = current?.kind === "show" && current.show === show;
-                  return {
-                    key: show,
-                    icon: SHOW_ICONS[show],
-                    text: translateText(`cheat_panel.show.${show}`),
-                    on,
-                    act: () =>
-                      on
-                        ? this.tools.drop()
-                        : this.tools.arm({ kind: "show", show }),
-                  };
-                }),
-              )
-        }
+        ${this.shelf(shelf)}
         <p class="ct-lead">
           ${translateText(
-            shown === undefined
-              ? "cheat_panel.show_alerts_lead"
+            shelf === "alerts" || shelf === "ambiences"
+              ? `cheat_panel.show_${shelf}_lead`
               : "cheat_panel.show_lead",
           )}
         </p>`,
     );
+  }
+
+  private shelf(shelf: string): TemplateResult {
+    if (shelf === "alerts") {
+      return tiles(
+        ALERTS.map((kind) => ({
+          key: kind,
+          icon: ALERT_ICONS[kind],
+          text: translateText(`cheat_panel.show.alert_${kind}`),
+          act: () => playAlert(kind, this.desk),
+        })),
+      );
+    }
+    if (shelf === "ambiences") {
+      return tiles(
+        AMBIENCES.map((place) => {
+          const on = this.ambience === place;
+          return {
+            key: place,
+            icon: AMBIENCE_ICONS[place],
+            text: translateText(`cheat_panel.show.${ambienceKey(place)}`),
+            on,
+            act: () => this.listen(on ? null : place),
+          };
+        }),
+      );
+    }
+    const { current } = this.tools;
+    const shown = GALLERY.find((g) => g.key === shelf) ?? GALLERY[0];
+    return tiles(
+      shown.shows.map(([show]) => {
+        const on = current?.kind === "show" && current.show === show;
+        return {
+          key: show,
+          icon: SHOW_ICONS[show],
+          text: translateText(`cheat_panel.show.${show}`),
+          on,
+          act: () =>
+            on ? this.tools.drop() : this.tools.arm({ kind: "show", show }),
+        };
+      }),
+    );
+  }
+
+  /** That place alone is heard, wherever the camera is. */
+  private listen(place: Place | null): void {
+    this.ambience = place;
+    holdAmbience(place);
   }
 
   // ---------------------------------------------------------------- events

@@ -33,6 +33,7 @@ import {
   parseEffectColors,
 } from "../gl/utils/EffectPalette";
 import { createTexture2D } from "../gl/utils/GlUtils";
+import { NO_SEASONS } from "../gl/utils/Season";
 import type {
   NukeExplosionRenderParams,
   RendererConfig,
@@ -181,6 +182,7 @@ export class CosmeticPreviewRenderer {
       map.mapW,
       map.mapH,
     );
+    this.terrainPass.prepare();
 
     this.territoryPass = new PreviewTerritoryPass(
       this.gl,
@@ -462,7 +464,7 @@ export class CosmeticPreviewRenderer {
 
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
-    this.terrainPass.draw(camMat);
+    this.terrainPass.draw(camMat, 1, NO_SEASONS, false);
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

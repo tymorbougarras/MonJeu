@@ -1,5 +1,6 @@
 import { Cell } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
+import { type Flight, flight, type View } from "./camera/Flight";
 import {
   CenterCameraEvent,
   DragEvent,
@@ -38,9 +39,15 @@ export class GlobeChangeEvent implements GameEvent {
   constructor(public readonly to: "globe" | "map") {}
 }
 
+/** The last scene of a game: a country, whole, under the title. */
+export class FrameCountryEvent implements GameEvent {
+  constructor(
+    public player: PlayerView,
+    public ms: number,
+  ) {}
+}
+
 export const GOTO_INTERVAL_MS = 16;
-export const CAMERA_MAX_SPEED = 15;
-export const CAMERA_SMOOTHING = 0.03;
 
 /** The farthest the flat map goes, as a share of the zoom it all fits at. */
 const FARTHEST = 0.92;
@@ -60,10 +67,10 @@ export class TransformHandler {
   private _boundingRect: DOMRect;
   public offsetX: number = -350;
   public offsetY: number = -200;
-  private lastGoToCallTime: number | null = null;
 
-  private target: Cell | null;
-  private targetScale: number | null = null;
+  /** On its way to a place, since when, and what is waiting for it. */
+  private flight: { path: Flight; since: number; landed: () => void } | null =
+    null;
   private intervalID: NodeJS.Timeout | null = null;
   private changed = false;
   /** The Earth seen from space; null where the map isn't the whole Earth. */
@@ -83,6 +90,7 @@ export class TransformHandler {
     this.eventBus.on(GoToPositionEvent, (e) => this.onGoToPosition(e));
     this.eventBus.on(GoToUnitEvent, (e) => this.onGoToUnit(e));
     this.eventBus.on(CenterCameraEvent, () => this.centerCamera());
+    this.eventBus.on(FrameCountryEvent, (e) => this.frameCountry(e));
   }
 
   public updateCanvasBoundingRect() {
@@ -277,16 +285,13 @@ export class TransformHandler {
       this.diveOnto(event.player, event.zoom);
       return;
     }
-    this.target = new Cell(nameLocation.x, nameLocation.y);
-    this.targetScale = event.zoom ?? null;
-    this.intervalID = setInterval(() => this.goTo(), GOTO_INTERVAL_MS);
+    void this.glideTo(nameLocation.x, nameLocation.y, event.zoom);
   }
 
   onGoToPosition(event: GoToPositionEvent) {
     this.clearTarget();
     if (this.dive(event.x, event.y)) return;
-    this.target = new Cell(event.x, event.y);
-    this.intervalID = setInterval(() => this.goTo(), GOTO_INTERVAL_MS);
+    void this.glideTo(event.x, event.y);
   }
 
   onGoToUnit(event: GoToUnitEvent) {
@@ -294,8 +299,7 @@ export class TransformHandler {
     const x = this.game.x(event.unit.lastTile());
     const y = this.game.y(event.unit.lastTile());
     if (this.dive(x, y)) return;
-    this.target = new Cell(x, y);
-    this.intervalID = setInterval(() => this.goTo(), GOTO_INTERVAL_MS);
+    void this.glideTo(x, y);
   }
 
   centerCamera() {
@@ -307,68 +311,50 @@ export class TransformHandler {
       this.diveOnto(player);
       return;
     }
-    this.target = new Cell(nameLocation.x, nameLocation.y);
-    this.intervalID = setInterval(() => this.goTo(), GOTO_INTERVAL_MS);
+    void this.glideTo(nameLocation.x, nameLocation.y);
   }
 
-  private goTo() {
-    const { screenX, screenY } = this.screenCenter();
-
-    if (this.target === null) {
-      throw new Error("null target");
-    }
-    const positionClose =
-      Math.abs(this.target.x - screenX) + Math.abs(this.target.y - screenY) < 2;
-    const scaleClose =
-      this.targetScale === null ||
-      Math.abs(this.scale - this.targetScale) < 0.01;
-    if (positionClose && scaleClose) {
-      this.clearTarget();
+  private frameCountry({ player, ms }: FrameCountryEvent) {
+    const at = player.nameLocation();
+    if (!at) return;
+    if (this.onGlobe()) {
+      this.diveOnto(player);
       return;
     }
+    // One that is no more has no size: the land around it, then.
+    const zoom = player.numTilesOwned() > 0 ? this.countryZoom(player) : 2.4;
+    const lower = (0.29 * this.boundingRect().height) / zoom;
+    void this.glideTo(at.x, at.y - lower, zoom, ms);
+  }
 
-    let dt: number;
-    const now = window.performance.now();
-    if (this.lastGoToCallTime === null) {
-      dt = GOTO_INTERVAL_MS;
-    } else {
-      dt = now - this.lastGoToCallTime;
+  /**
+   * Flies to a tile: draws back on a long way, comes down softly. Any hand on
+   * the map stops it. Resolves when it lands or is stopped.
+   */
+  glideTo(x: number, y: number, zoom?: number, ms?: number): Promise<void> {
+    this.clearTarget();
+    const to: View = { x, y, zoom: zoom ?? this.scale };
+    if (prefersReducedMotion()) {
+      this.place(to.x, to.y, to.zoom);
+      this.changed = true;
+      return Promise.resolve();
     }
-    this.lastGoToCallTime = now;
+    const across = Math.max(1, this.boundingRect().width);
+    const path = flight(this.flatCamera(), to, across, ms);
+    return new Promise((landed) => {
+      this.flight = { path, since: performance.now(), landed };
+      this.intervalID = setInterval(() => this.fly(), GOTO_INTERVAL_MS);
+    });
+  }
 
-    const r = 1 - Math.pow(CAMERA_SMOOTHING, dt / 1000);
-
-    this.offsetX += Math.max(
-      Math.min((this.target.x - screenX) * r, CAMERA_MAX_SPEED),
-      -CAMERA_MAX_SPEED,
-    );
-    this.offsetY += Math.max(
-      Math.min((this.target.y - screenY) * r, CAMERA_MAX_SPEED),
-      -CAMERA_MAX_SPEED,
-    );
-
-    if (this.targetScale !== null) {
-      const oldScale = this.scale;
-      const zoomSmoothing = 0.7;
-      const zoomR = 1 - Math.pow(zoomSmoothing, dt / 1000);
-      const diff = this.targetScale - this.scale;
-      const smoothStep = diff * zoomR;
-      const minStep =
-        Math.sign(diff) * Math.min(Math.abs(diff), (6.0 * dt) / 1000);
-      this.scale +=
-        Math.abs(smoothStep) >= Math.abs(minStep) ? smoothStep : minStep;
-      // Keep screen center pinned as scale changes: (canvasSize - mapSize) / (2 * scale)
-      // shifts the apparent center when canvas != map dimensions (always on mobile).
-      const { width: canvasWidth, height: canvasHeight } = this.boundingRect();
-      this.offsetX +=
-        (canvasWidth - this.game.width()) *
-        (1 / (2 * oldScale) - 1 / (2 * this.scale));
-      this.offsetY +=
-        (canvasHeight - this.game.height()) *
-        (1 / (2 * oldScale) - 1 / (2 * this.scale));
-    }
-
+  private fly() {
+    if (this.flight === null) return;
+    const { path, since } = this.flight;
+    const share = (performance.now() - since) / path.ms;
+    const view = path.at(share);
+    this.place(view.x, view.y, view.zoom);
     this.changed = true;
+    if (share >= 1) this.clearTarget();
   }
 
   onZoom(event: ZoomEvent) {
@@ -639,8 +625,9 @@ export class TransformHandler {
       clearInterval(this.intervalID);
       this.intervalID = null;
     }
-    this.target = null;
-    this.targetScale = null;
+    const landed = this.flight?.landed;
+    this.flight = null;
+    landed?.();
   }
 
   override(x: number = 0, y: number = 0, s: number = 1) {

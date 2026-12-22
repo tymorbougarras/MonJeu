@@ -22,6 +22,7 @@
 
 import type { RenderSettings } from "../RenderSettings";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
+import { banksAcross, RIVER_REACH } from "../utils/Rivers";
 import { TILE_DEFINES } from "../utils/TileCodec";
 
 import borderComputeFragSrc from "../shaders/border-compute/border-compute.frag.glsl?raw";
@@ -63,6 +64,8 @@ export class BorderScatterPass {
     borderTex: WebGLTexture,
     tileTex: WebGLTexture,
     relationTex: WebGLTexture,
+    private readonly terrainTex: WebGLTexture,
+    private readonly isLand: (x: number, y: number) => boolean,
     settings: RenderSettings,
   ) {
     this.gl = gl;
@@ -75,7 +78,7 @@ export class BorderScatterPass {
     this.program = createProgram(
       gl,
       borderScatterVertSrc,
-      shaderSrc(borderComputeFragSrc, { ...TILE_DEFINES }),
+      shaderSrc(borderComputeFragSrc, { ...TILE_DEFINES, RIVER_REACH }),
       "BorderScatterPass",
     );
 
@@ -92,6 +95,7 @@ export class BorderScatterPass {
     gl.useProgram(this.program);
     gl.uniform1i(gl.getUniformLocation(this.program, "uTileTex"), 0);
     gl.uniform1i(gl.getUniformLocation(this.program, "uRelationTex"), 1);
+    gl.uniform1i(gl.getUniformLocation(this.program, "uTerrain"), 2);
 
     this.fbo = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -144,6 +148,8 @@ export class BorderScatterPass {
     prevOwner: number,
     newOwner: number,
   ): void {
+    // Whoever holds this bank decides whether the river is a border.
+    banksAcross(x, y, this.isLand, (bx, by) => this.push(bx, by));
     const touchesHighlight =
       this.highlightOwner !== 0 &&
       (prevOwner === this.highlightOwner || newOwner === this.highlightOwner);
@@ -215,6 +221,8 @@ export class BorderScatterPass {
     gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.relationTex);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.terrainTex);
 
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.POINTS, 0, this.patchCount);
