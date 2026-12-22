@@ -519,7 +519,12 @@ describe("NationStructureBehavior defense posts (real simulation)", () => {
   );
 
   /** The nation under attack by land, with `gold` and a few posts standing. */
-  function atWar(difficulty: Difficulty, posts: number[][], gold: bigint) {
+  function atWar(
+    difficulty: Difficulty,
+    posts: number[][],
+    gold: bigint,
+    seed = 42,
+  ) {
     const { game, nation, invader } = makeFrontGame(difficulty);
     game.addExecution(
       new AttackExecution(5_000, invader, nation.id(), null, false),
@@ -531,7 +536,7 @@ describe("NationStructureBehavior defense posts (real simulation)", () => {
     }
     nation.removeGold(nation.gold());
     nation.addGold(gold);
-    const behavior = makeBehavior(game, nation, new PseudoRandom(42));
+    const behavior = makeBehavior(game, nation, new PseudoRandom(seed));
     (behavior as any).placementsCount = 1;
     const spy = vi.spyOn(game, "addExecution");
     // The posts due are ordered first, then the rest of what it can buy.
@@ -558,6 +563,18 @@ describe("NationStructureBehavior defense posts (real simulation)", () => {
       expect(built()).toEqual([UnitType.City]);
     },
   );
+
+  it("Medium at war spends the gold of a post that is due on nothing else", () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const { built } = atWar(Difficulty.Medium, [], 200_000n, seed);
+      // One chance in two lets the post wait for the next look.
+      const orders: UnitType[] = [];
+      for (let i = 0; i < 12 && orders.length === 0; i++) {
+        orders.push(...built());
+      }
+      expect(orders).toEqual([UnitType.DefensePost]);
+    }
+  });
 
   it("Hard at war keeps its gold for a post it has a place for", () => {
     // Five posts far from the front: the next one costs more than a city.

@@ -438,12 +438,18 @@ export class NationStructureBehavior implements NukeFund {
 
   /**
    * From Medium up: whether a post is due behind an attack front and has a
-   * place there, but not the gold yet.
+   * place there, but not the gold yet; on Medium, which lets one chance in two
+   * go by, also when the gold is there: another building would take it.
    */
   private isSavingForDefensePost(): boolean {
     const { difficulty } = this.game.config().gameConfig();
     if (difficulty === Difficulty.Easy) return false;
-    if (this.player.gold() >= this.cost(UnitType.DefensePost)) return false;
+    if (
+      difficulty !== Difficulty.Medium &&
+      this.player.gold() >= this.cost(UnitType.DefensePost)
+    ) {
+      return false;
+    }
     const due = this.dueDefensePost();
     return (
       due !== null &&
