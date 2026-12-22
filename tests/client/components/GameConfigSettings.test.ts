@@ -96,4 +96,27 @@ describe("GameConfigSettings advanced settings", () => {
     expect(picker.searchQuery).toBe("");
     expect(picker.showCustomTab).toHaveBeenCalled();
   });
+
+  it("stops the nations slider at the map's own countries", async () => {
+    el.settings = {
+      ...settings,
+      options: {
+        ...settings.options,
+        nations: {
+          value: 108,
+          defaultValue: 108,
+          labelKey: "game_settings.nations",
+          disabledKey: "x",
+        },
+      },
+    };
+    el.querySelector<HTMLButtonElement>(
+      "[data-advanced-settings-toggle]",
+    )!.click();
+    await el.updateComplete;
+    const slider = el.querySelector(
+      'fluent-slider[labelKey="game_settings.nations"]',
+    ) as HTMLElement & { max: number };
+    expect(slider.max).toBe(108);
+  });
 });

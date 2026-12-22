@@ -417,6 +417,25 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
     return result;
   }
 
+  /**
+   * SovNation: plans the route that next() will follow and gives it, for a
+   * ship that tells its route before it leaves. A query of its own could
+   * differ by then: what the owner knows of the coastal batteries changes.
+   */
+  setOut(
+    from: TileRef,
+    to: TileRef,
+    avoidTollsOf: Player | null = null,
+  ): TileRef[] {
+    this.ensureFresh();
+    this.throughIce = false;
+    return (
+      this.asking(avoidTollsOf, null, () => this.stepper.setOut(from, to)) ?? [
+        from,
+      ]
+    );
+  }
+
   /** Runs a one-shot query without changing the path consumed by next(). */
   findPath(
     from: TileRef | TileRef[],

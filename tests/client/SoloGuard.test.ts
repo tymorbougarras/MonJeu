@@ -10,7 +10,12 @@ vi.mock("../../src/client/ClientEnv", async (importOriginal) => {
   return mod;
 });
 
-import { leaveWarningArmed } from "../../src/client/LeaveWarning";
+import {
+  LEAVE_SAVE_AT_MOST_MS,
+  leaveQuestionKey,
+  leaveWarningArmed,
+  saveBeforeLeaving,
+} from "../../src/client/LeaveWarning";
 import {
   AUTOSAVE_AT_MOST_MS,
   AUTOSAVE_EVERY_MS,
@@ -152,6 +157,45 @@ describe("SoloGuard", () => {
     expect(saves.autosave).toHaveBeenCalledTimes(1);
   });
 
+  it("saves the game the player leaves, however fresh, and says so", async () => {
+    expect(leaveQuestionKey()).toBe("help_modal.exit_confirmation");
+    await tick();
+    await tick(2000);
+    expect(saves.autosave).not.toHaveBeenCalled();
+    expect(leaveQuestionKey()).toBe("sovnation.leave_saved");
+    await saveBeforeLeaving();
+    expect(saves.autosave).toHaveBeenCalledTimes(1);
+    expect(saves.autosave.mock.calls[0][2].tick).toBe(state.ticks);
+    // Nothing new to keep.
+    await saveBeforeLeaving();
+    expect(saves.autosave).toHaveBeenCalledTimes(1);
+  });
+
+  it("never holds the player who leaves for long", async () => {
+    await tick();
+    await tick(2000);
+    saves.autosave.mockReturnValue(new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      const left = vi.fn();
+      void saveBeforeLeaving().then(left);
+      await vi.advanceTimersByTimeAsync(LEAVE_SAVE_AT_MOST_MS - 1);
+      expect(left).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(left).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't promise a save this browser refuses", async () => {
+    saves.autosave.mockResolvedValue("request_failed");
+    await tick();
+    await tick(AUTOSAVE_EVERY_MS);
+    await tick();
+    expect(leaveQuestionKey()).toBe("help_modal.exit_confirmation");
+  });
+
   it("warns before leaving while the game can still be lost", async () => {
     expect(leaveWarningArmed()).toBe(false);
     await tick();
@@ -169,6 +213,7 @@ describe("SoloGuard", () => {
     await tick();
     expect(leaveWarningArmed()).toBe(false);
     expect(saves.remove).toHaveBeenCalledWith("game1");
+    expect(leaveQuestionKey()).toBe("help_modal.exit_confirmation");
     await tick(AUTOSAVE_EVERY_MS);
     expect(saves.autosave).not.toHaveBeenCalled();
     expect(saves.remove).toHaveBeenCalledTimes(1);

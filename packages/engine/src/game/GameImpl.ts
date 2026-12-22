@@ -433,19 +433,14 @@ export class GameImpl implements Game {
       const type = first as UnitType;
       // Single-type query: every nation asks for e.g. all transport ships on
       // every tick, and walking every player's unit list each time was ~3 %
-      // of a headless game. The memo is exact — it is invalidated by any
-      // unit list change — and callers get their own copy.
+      // of a headless game. The memo is exact — it is dropped when a unit of
+      // the type comes, goes or changes hands — and callers get their own copy.
       const memo = this.unitsByTypeMemo.get(type);
-      if (memo !== undefined && memo.version === this._unitsVersion) {
-        return memo.units.slice();
-      }
+      if (memo !== undefined) return memo.slice();
       for (const p of this._players.values()) {
         for (const u of p.unitsOfType(type)) out.push(u);
       }
-      this.unitsByTypeMemo.set(type, {
-        version: this._unitsVersion,
-        units: out,
-      });
+      this.unitsByTypeMemo.set(type, out);
       return out.slice();
     }
     const types =
@@ -1567,15 +1562,17 @@ export class GameImpl implements Game {
     });
   }
 
-  // Bumped whenever any player's unit list changes (build, delete, capture);
-  // keys the units(type) memo below.
+  // Bumped whenever any player's unit list or a unit's level changes; keys
+  // the unitCount(type) memo.
   private _unitsVersion = 0;
-  private readonly unitsByTypeMemo = new Map<
-    UnitType,
-    { version: number; units: Unit[] }
-  >();
+  private readonly unitsByTypeMemo = new Map<UnitType, Unit[]>();
   bumpUnitsVersion(): void {
     this._unitsVersion++;
+  }
+  /** Call when a unit changed hands. */
+  noteNewOwner(u: Unit): void {
+    this._unitsVersion++;
+    this.unitsByTypeMemo.delete(u.type());
   }
 
   // Bumped when a City, Port or Factory is added or removed (the structures
@@ -1608,12 +1605,14 @@ export class GameImpl implements Game {
 
   addUnit(u: Unit) {
     this._unitsVersion++;
+    this.unitsByTypeMemo.delete(u.type());
     this.noteStructureChange(u);
     this.unitGrid.addUnit(u);
     this._unitMap.set(u.id(), u);
   }
   removeUnit(u: Unit) {
     this._unitsVersion++;
+    this.unitsByTypeMemo.delete(u.type());
     this.noteStructureChange(u);
     this.unitGrid.removeUnit(u);
     this._unitMap.delete(u.id());

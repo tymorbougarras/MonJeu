@@ -22,6 +22,7 @@ import {
   type WheelItem,
   type WheelModel,
 } from "../../src/client/hud/layers/RadialMenuElements";
+import { buildRefusal } from "../../src/client/hud/Refusal";
 import { SpreadArmyEvent } from "../../src/client/InputHandler";
 import {
   BuildUnitIntentEvent,
@@ -119,9 +120,9 @@ const gameView = (): GameView =>
     },
     units: (...types: UnitType[]) =>
       types.flatMap((type) => game.units(type)).map(unitView),
+    myPlayer: () => playerView(me),
     elapsedGameSeconds: () => elapsed,
     inSpawnPhase: () => spawning,
-    myPlayer: () => playerView(me),
     playerBySmallID: (id: number) => {
       const player = game.playerBySmallID(id);
       return player.isPlayer() ? playerView(player as Player) : player;
@@ -148,6 +149,7 @@ function actions(tile: TileRef): PlayerActions {
             canBreakAlliance: me.isAlliedWith(other),
             canDonateGold: me.canDonateGold(other),
             canDonateTroops: me.canDonateTroops(other),
+            donationWait: me.donationWait(other),
             allianceInfo: me.allianceInfo(other) ?? undefined,
             peace: peaceInfo(game, me, other),
           },
@@ -155,7 +157,11 @@ function actions(tile: TileRef): PlayerActions {
   } as PlayerActions;
 }
 
-function wheel(tile: TileRef, change?: (a: PlayerActions) => void): WheelModel {
+function wheel(
+  tile: TileRef,
+  change?: (a: PlayerActions) => void,
+  reach = 5,
+): WheelModel {
   const bus = new EventBus();
   bus.emit = (event: object) => void sent.push(event);
   const uiState = { attackRatio: 0.3 } as UIState;
@@ -174,7 +180,7 @@ function wheel(tile: TileRef, change?: (a: PlayerActions) => void): WheelModel {
     playerPanel: panel as any,
     eventBus: bus,
     uiState,
-    reach: 5,
+    reach,
   });
 }
 
@@ -227,7 +233,12 @@ const war = (from: Player, to: Player) => {
 beforeEach(async () => {
   game = await setup(
     WORLD,
-    { gameMap: GameMapType.World4000, instantBuild: true, donateTroops: true },
+    {
+      gameMap: GameMapType.World4000,
+      instantBuild: true,
+      donateTroops: true,
+      donateGold: true,
+    },
     [
       new PlayerInfo("me", PlayerType.Human, null, "me_id"),
       new PlayerInfo("Spain", PlayerType.Nation, null, "foe_id"),
@@ -406,6 +417,25 @@ describe("on a country", () => {
     );
   });
 
+  test("a boat too many: they are all at sea, whatever the coast", () => {
+    const shore = near(
+      ALGERIA,
+      (t) => game.owner(t) === foe && game.isOceanShore(t),
+    );
+    for (let i = 0; i < game.config().boatMaxNumber(); i++) {
+      me.buildUnit(
+        UnitType.TransportShip,
+        near(SEA, (t) => game.isOcean(t)),
+        {
+          troops: 10,
+        },
+      );
+    }
+    expect(pick(wheel(shore), "boat").off).toBe(
+      "events_display.no_boats_available",
+    );
+  });
+
   test("the opening truce holds every weapon, and says so", () => {
     elapsed = 0;
     vi.spyOn(game.config(), "spawnImmunityDuration").mockReturnValue(3000);
@@ -438,6 +468,30 @@ describe("on a country", () => {
     for (const i of ring) expect(i.off, i.id).toBeDefined();
     expect(ring.filter((i) => i.locked).length).toBeGreaterThan(3);
     expect(pick(ring, "build_Atom Bomb").note).toBeDefined();
+  });
+
+  test("a bomb near my land says so; near an ally's, it waits for the build bar", () => {
+    me.addGold(100_000_000n);
+    me.buildUnit(UnitType.MissileSilo, of(me, TUNIS), {});
+    executeTicks(game, 2);
+    const close = near(
+      TUNIS,
+      (t) =>
+        game.owner(t) === foe &&
+        game.neighbors(t).some((n) => game.owner(n) === me),
+    );
+    const bomb = (tile: TileRef) =>
+      pick(pick(wheel(tile), "bomb").ring!(), "build_Atom Bomb");
+    expect(bomb(close).off).toBeUndefined();
+    expect(bomb(close).detail).toBe("refusal.bomb_hits_you");
+    bomb(close).run!();
+    expect(sent[0]).toMatchObject({ tile: close, allowBetrayal: false });
+
+    them.buildUnit(UnitType.City, close, {});
+    expect(bomb(close).off).toBeUndefined();
+    me.createAllianceRequest(them)!.accept();
+    executeTicks(game, 1);
+    expect(bomb(close).off).toBe("refusal.ally_in_blast");
   });
 
   test("the EMP missile comes first, and names the building it goes for", () => {
@@ -589,6 +643,57 @@ describe("at home", () => {
     }
   });
 
+  test("a resource site says what it lacks: gold, room, a coast, the resource", () => {
+    /** My land around a spot given on the thumbnail the regions use. */
+    const spot = (tx: number, ty: number): TileRef => {
+      const at: [number, number] = [
+        Math.round((tx * game.width()) / 1030),
+        Math.round((ty * game.height()) / 515),
+      ];
+      const tile = near(at, (t) => game.isLand(t) && !game.hasOwner(t));
+      land(me, [game.x(tile), game.y(tile)], 20);
+      return tile;
+    };
+    const RAND = spot(562, 342);
+    const said = (tile: TileRef, type: UnitType) =>
+      buildRefusal(
+        gameView(),
+        playerView(me) as unknown as PlayerView,
+        me.buildableUnits(tile, [type as UnitType.GoldMine])[0],
+        tile,
+      ).key;
+    const mine = (tile: TileRef) =>
+      pick(pick(wheel(tile), "build").ring!(), "build_Gold Mine");
+
+    me.addGold(100_000_000n);
+    expect(mine(RAND).off).toBeUndefined();
+    expect(mine(inland())).toBeUndefined();
+    expect(said(inland(), UnitType.GoldMine)).toBe("resource_region");
+    expect(said(RAND, UnitType.OilWell)).toBe("resource_region");
+
+    // Like a city, it stays in the ring when only the gold is short.
+    const gold = me.gold();
+    me.removeGold(gold);
+    expect(mine(RAND).off).toContain("refusal.gold");
+    me.addGold(gold);
+
+    const y = game.y(RAND);
+    const cities: Unit[] = [];
+    for (let dx = -20; dx <= 20; dx += 5) {
+      for (let dy = -20; dy <= 20; dy += 5) {
+        const t = game.ref(game.x(RAND) + dx, y + dy);
+        cities.push(me.buildUnit(UnitType.City, t, {}, true));
+      }
+    }
+    expect(said(RAND, UnitType.GoldMine)).toBe("too_close");
+    for (const city of cities) city.delete(false);
+
+    for (let i = 0; i < 3; i++) {
+      them.buildUnit(UnitType.GoldMine, game.ref(game.x(RAND) + 40, y + i), {});
+    }
+    expect(said(RAND, UnitType.GoldMine)).toBe("resource_full");
+  });
+
   test("on a building: one more level, as many times as wanted, or raze it", () => {
     const tile = inland();
     const city = me.buildUnit(UnitType.City, tile, {});
@@ -606,6 +711,32 @@ describe("at home", () => {
 
     me.removeGold(me.gold());
     expect(pick(wheel(tile), "upgrade").off).toBeDefined();
+  });
+
+  test("a building just captured can be razed: nobody is building it", () => {
+    const tile = inland();
+    const city = foe.buildUnit(UnitType.City, tile, {});
+    me.captureUnit(city);
+    expect(city.isConverting()).toBe(true);
+    expect(pick(wheel(tile), "raze").off).toBeUndefined();
+
+    city.setUnderConstruction(true);
+    vi.spyOn(city, "isConverting").mockReturnValue(false);
+    expect(pick(wheel(tile), "raze").off).toBe("radial_menu.raze_building");
+  });
+
+  test("seen from afar, the building named still goes up a level", () => {
+    const tile = inland();
+    const city = me.buildUnit(UnitType.City, tile, {});
+    executeTicks(game, 2);
+    const away = game.ref(game.x(tile), game.y(tile) + 12);
+    expect(actions(away).buildableUnits.some((u) => u.canUpgrade)).toBe(false);
+    const upgrade = pick(wheel(away, undefined, 30), "upgrade");
+    expect(upgrade.off).toBeUndefined();
+    upgrade.run!();
+    expect(sent[0]).toEqual(
+      new SendUpgradeStructureIntentEvent(city.id(), UnitType.City),
+    );
   });
 
   test("an airport adds the flight, the coast adds its defence", () => {
@@ -637,6 +768,23 @@ describe("on a friend", () => {
     expect(sent[1]).toBeInstanceOf(SendBreakAllianceIntentEvent);
     pick(w, "gold").run!();
     expect(panel.openSendGoldModal).toHaveBeenCalled();
+  });
+
+  test("a gift that would not arrive says why", () => {
+    ally();
+    me.addGold(1000n);
+    const max = game.config().maxTroops(them);
+    them.addTroops(max);
+    expect(wheel(of(them, SICILY)).centre.off).toBe("refusal.army_full");
+    expect(pick(wheel(of(them, SICILY)), "gold").off).toBeUndefined();
+    me.donateGold(them, 10n);
+    const after = wheel(of(them, SICILY));
+    expect(pick(after, "gold").off).toBe("refusal.gift_wait");
+    expect(after.centre.off).toBe("refusal.gift_wait");
+    const never = wheel(of(them, SICILY), (a) => {
+      a.interaction!.donationWait = 0;
+    });
+    expect(pick(never, "gold").off).toBe("radial_menu.cant_give");
   });
 
   test("an alliance about to end can be renewed, once", () => {

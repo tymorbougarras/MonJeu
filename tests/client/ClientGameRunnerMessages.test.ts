@@ -247,6 +247,7 @@ import {
 import type { GameHealthIndicators } from "../../src/client/hud/layers/GameHealthIndicators";
 import { MouseUpEvent } from "../../src/client/InputHandler";
 import { loadCachedTerrainMap } from "../../src/client/TerrainMapFileLoader";
+import { GoToPlayerEvent } from "../../src/client/TransformHandler";
 import { SendHashEvent } from "../../src/client/Transport";
 import { reloadForUpdate } from "../../src/client/Utils";
 import { WorkerClient } from "../../src/client/WorkerClient";
@@ -755,6 +756,37 @@ describe("joinLobby lobby-phase messages", () => {
 });
 
 describe("ClientGameRunner in-game messages", () => {
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])(
+    'with a random start and "Go to player" %s, moves the view %i time(s)',
+    (setting, moves) => {
+      const { runner, gameView, emitSpy, onmessage } = makeStartedRunner(true);
+      const config = gameView.config();
+      const internals = runner as unknown as {
+        userSettings: { goToPlayer(): boolean };
+        goToMyCountryOnce(): void;
+      };
+      internals.userSettings.goToPlayer = () => setting;
+      Object.assign(gameView, {
+        config: () => ({ ...config, isRandomSpawn: () => true }),
+        myPlayer: () => ({
+          hasSpawned: () => true,
+          nameLocation: () => ({ x: 1, y: 1 }),
+        }),
+      });
+
+      onmessage({ type: "start", turns: [] });
+      internals.goToMyCountryOnce();
+
+      const gone = emitSpy.mock.calls.filter(
+        ([event]) => event instanceof GoToPlayerEvent,
+      );
+      expect(gone).toHaveLength(moves);
+    },
+  );
+
   it("forwards buffered turns to the worker on a start message", () => {
     const { worker, onmessage } = makeStartedRunner(true);
     const turns = [

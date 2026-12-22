@@ -1,7 +1,7 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { ALL_SHORES } from "@sovnation/engine-lib/game/Continents";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ownLandInBlast } from "../../src/client/controllers/BuildPreviewController";
+import { ownLandInBlast } from "../../src/client/hud/Blast";
 import { buildFact } from "../../src/client/hud/BuildFacts";
 import {
   attackRefusal,
@@ -133,6 +133,8 @@ describe("Why an order was refused", () => {
         spawnImmunityDuration: () => 900,
         SiloCooldown: () => 300,
         nukeMagnitudes: () => ({ inner: 20, outer: 36 }),
+        endgameOpensAtSeconds: () => 300,
+        unitInfo: () => ({ constructionDuration: 100 }),
       }),
       ...over,
     }) as unknown as GameView;
@@ -168,6 +170,41 @@ describe("Why an order was refused", () => {
     expect(siloWait(game(), me({ units: () => [silo([900], 2)] }))).toBe(0);
   });
 
+  it("a silo, a port or an airport on its way is not a missing one", () => {
+    const started = (at: number) => ({
+      isUnderConstruction: () => true,
+      isConverting: () => false,
+      secondsOff: () => 0,
+      createdAt: () => at,
+      isActive: () => true,
+      type: () => UnitType.Airport,
+    });
+    const building = me({ units: () => [started(955), started(930)] });
+    const told = (type: UnitType) =>
+      buildRefusal(game(), building, unit(type), 5);
+    for (const type of [UnitType.AtomBomb, UnitType.Warship, UnitType.Bomber]) {
+      expect(told(type)).toMatchObject({
+        key: "being_built",
+        params: { seconds: 3 },
+      });
+    }
+  });
+
+  it("a unit of the end of the game: when it opens, whatever the gold", () => {
+    const early = game({}, 299);
+    const poor = me({ gold: () => 10n });
+    for (const type of [UnitType.Airport, UnitType.MIRV, UnitType.Submarine]) {
+      expect(buildRefusal(early, poor, unit(type), 5)).toMatchObject({
+        key: "locked",
+        params: { time: "5:00" },
+      });
+    }
+    expect(buildRefusal(early, poor, unit(UnitType.City), 5).key).toBe("gold");
+    expect(buildRefusal(game(), poor, unit(UnitType.Airport), 5).key).toBe(
+      "gold",
+    );
+  });
+
   it("the gold, a coast, land that is not mine", () => {
     const poor = me({ gold: () => 10n });
     expect(buildRefusal(game(), poor, unit(UnitType.City), 5).key).toBe("gold");
@@ -189,14 +226,17 @@ describe("Why an order was refused", () => {
       translations: {
         "build_fact.silo_wait": "wait {seconds}",
         "build_fact.atom_bomb": "blast {radius}",
+        "build_fact.mirv": "one country",
       },
     });
     document.body.append(selector);
     const loading = me({ units: () => [silo([900])] });
     seen.push(buildFact(game(), loading, UnitType.AtomBomb, "atom_bomb"));
     seen.push(buildFact(game(), me(), UnitType.AtomBomb, "atom_bomb"));
+    seen.push(buildFact(game(), loading, UnitType.MIRV, "mirv"));
+    seen.push(buildFact(game(), me(), UnitType.MIRV, "mirv"));
     selector.remove();
-    expect(seen).toEqual(["wait 20", "blast 36"]);
+    expect(seen).toEqual(["wait 20", "blast 36", "wait 20", "one country"]);
   });
 });
 

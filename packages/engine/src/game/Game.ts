@@ -599,6 +599,8 @@ export interface Player extends PlayerLike {
   // Donation
   canDonateGold(recipient: Player): boolean;
   canDonateTroops(recipient: Player): boolean;
+  /** Ticks before another gift to `recipient`, 0 when none is needed. */
+  donationWait(recipient: Player): Tick;
   donateTroops(recipient: Player, troops: number): boolean;
   donateGold(recipient: Player, gold: Gold): boolean;
   canDeleteUnit(): boolean;

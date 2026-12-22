@@ -3,6 +3,10 @@ import {
   GraphicsOverridesSchema,
   type GraphicsOverrides,
 } from "./render/gl/GraphicsOverrides";
+import {
+  loadDayNightMode,
+  saveDayNightMode,
+} from "./render/gl/utils/SunPosition";
 import { UserSettings } from "./UserSettings";
 import { translateText } from "./Utils";
 
@@ -32,6 +36,37 @@ export function stableStringify(value: unknown): string {
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`);
   return `{${entries.join(",")}}`;
+}
+
+function isNightPreset(overrides: GraphicsOverrides): boolean {
+  const night = BUILTIN_PRESETS.find(
+    (preset) => preset.nameKey === "graphics_setting.preset_night",
+  );
+  return stableStringify(night?.overrides) === stableStringify(overrides);
+}
+
+/**
+ * Applies a preset. What the map looks like by night follows the day/night
+ * mode, not the ambient light: Night comes, and goes, with that mode.
+ */
+export function applyGraphicsPreset(
+  userSettings: UserSettings,
+  overrides: GraphicsOverrides,
+): void {
+  const wasNight = isNightPreset(userSettings.graphicsOverrides());
+  userSettings.setGraphicsOverrides(overrides);
+  if (isNightPreset(overrides)) {
+    saveDayNightMode("night");
+  } else if (wasNight && loadDayNightMode() === "night") {
+    saveDayNightMode("cycle");
+  }
+}
+
+/** Picking another time of day than the night drops the Night preset. */
+export function leaveNightPreset(userSettings: UserSettings): void {
+  if (isNightPreset(userSettings.graphicsOverrides())) {
+    userSettings.setGraphicsOverrides({});
+  }
 }
 
 /**

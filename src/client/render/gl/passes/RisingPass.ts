@@ -30,7 +30,10 @@ export class RisingPass {
   private readonly uniforms: (name: string) => WebGLUniformLocation | null;
   private readonly quad: AreaQuad;
   /** When each tile goes over, by influence. */
-  private readonly orders = new Map<number, WebGLTexture>();
+  private readonly orders = new Map<
+    number,
+    { tex: WebGLTexture; order: Uint8Array }
+  >();
   private calm = false;
   private me = 0;
 
@@ -65,10 +68,11 @@ export class RisingPass {
     for (const { visual, rising } of this.board.all) {
       if (rising === null) continue;
       left.delete(visual.id);
-      if (this.orders.has(visual.id)) continue;
+      const known = this.orders.get(visual.id);
+      if (known?.order === rising.order) continue;
+      if (known !== undefined) gl.deleteTexture(known.tex);
       const { minX, minY, maxX, maxY } = rising.area;
       gl.activeTexture(gl.TEXTURE0);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       const tex = createTexture2D(gl, {
         width: maxX - minX,
         height: maxY - minY,
@@ -77,11 +81,10 @@ export class RisingPass {
         type: gl.UNSIGNED_BYTE,
         data: rising.order,
       });
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-      this.orders.set(visual.id, tex);
+      this.orders.set(visual.id, { tex, order: rising.order });
     }
     for (const id of left) {
-      gl.deleteTexture(this.orders.get(id)!);
+      gl.deleteTexture(this.orders.get(id)!.tex);
       this.orders.delete(id);
     }
   }
@@ -92,7 +95,7 @@ export class RisingPass {
     const { gl, uniforms: u } = this;
     let ready = false;
     for (const s of this.board.shown("guerrilla", now)) {
-      const order = this.orders.get(s.visual.id);
+      const order = this.orders.get(s.visual.id)?.tex;
       if (order === undefined || s.rising === null) continue;
       const { area } = s.rising;
       if (!meets(area, view)) continue;
@@ -127,7 +130,7 @@ export class RisingPass {
   }
 
   dispose(): void {
-    for (const tex of this.orders.values()) this.gl.deleteTexture(tex);
+    for (const { tex } of this.orders.values()) this.gl.deleteTexture(tex);
     this.gl.deleteProgram(this.program);
     this.quad.dispose();
   }

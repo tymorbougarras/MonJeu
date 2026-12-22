@@ -2,7 +2,11 @@ import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import manifest from "resources/maps/world4000/manifest.json";
 import { whenModalLoaded } from "../LazyModals";
-import { type LocalSavedGame, localSavedGames } from "../LocalSavedGames";
+import {
+  LOCAL_SAVES_CHANGED_EVENT,
+  type LocalSavedGame,
+  localSavedGames,
+} from "../LocalSavedGames";
 import type { SinglePlayerModal } from "../SinglePlayerModal";
 import type { UsernameInput } from "../UsernameInput";
 import { renderDuration, translateText } from "../Utils";
@@ -36,10 +40,12 @@ export class SovHome extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this.stopDa = onDaChange((da) => (this.da = da));
+    window.addEventListener(LOCAL_SAVES_CHANGED_EVENT, this.findUnfinished);
     void this.findUnfinished();
   }
 
   disconnectedCallback(): void {
+    window.removeEventListener(LOCAL_SAVES_CHANGED_EVENT, this.findUnfinished);
     this.stopDa?.();
     super.disconnectedCallback();
   }
@@ -58,11 +64,11 @@ export class SovHome extends LitElement {
     });
   }
 
-  private async findUnfinished() {
+  private findUnfinished = async () => {
     const saves = await localSavedGames.list();
     if (saves === false) return;
     this.unfinished = saves.find((s) => s.auto) ?? null;
-  }
+  };
 
   private resume = () => {
     const save = this.unfinished;

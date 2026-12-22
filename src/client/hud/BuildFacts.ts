@@ -56,11 +56,14 @@ export function buildFact(
     case UnitType.MissileSilo:
       return say({ seconds: config.SiloCooldown() / 10 });
     case UnitType.AtomBomb:
-    case UnitType.HydrogenBomb: {
+    case UnitType.HydrogenBomb:
+    case UnitType.MIRV: {
       const wait = me === null ? null : siloWait(game, me);
       if (wait !== null && wait > 0) {
         return translateText("build_fact.silo_wait", { seconds: wait });
       }
+      // The MIRV's own blast is not what it is bought for.
+      if (type === UnitType.MIRV) return say();
       return say({ radius: config.nukeMagnitudes(type).outer });
     }
     case UnitType.EmpMissile: {
