@@ -8,6 +8,7 @@ precision highp float;
 #include_noise
 
 const float PI = 3.14159265;
+const float EDGE = 0.0098;   // the map's dark margins, as in sheet.glsl
 
 uniform sampler2D uSkin;     // the map in plain daylight, row 0 at the south
 uniform sampler2D uRelief;
@@ -65,12 +66,22 @@ void main() {
   }
   float round_ = smoothstep(0.0, 0.7, uCurl);
   float cap = 0.03 * smoothstep(0.15, 0.6, uCurl);
-  vec2 at = vec2(vMap.x, clamp(vMap.y, cap, 1.0 - cap));
+  // Where the edges are welded, the smaller copies of the map would let its
+  // dark margins in: stay two of their pixels away.
+  vec2 texel = vMap * vec2(textureSize(uSkin, 0));
+  float wide = sqrt(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel))));
+  float v = clamp(vMap.y, cap, 1.0 - cap);
+  // The frame of the map widens toward the poles.
+  float frame = max(EDGE, 0.002 + 0.00054 / max(0.01, min(v, 1.0 - v)));
+  float brink = mix(uCurl * EDGE, frame, round_) + round_ * 2.0 * max(1.0, wide) / float(textureSize(uSkin, 0).x);
+  brink = min(brink, 0.4);
+  vec2 at = vec2(clamp(vMap.x, brink, 1.0 - brink), v);
   vec3 base = texture(uSkin, vec2(at.x, 1.0 - at.y)).rgb;
   vec4 ground = texture(uRelief, at);
   float land = ground.a;
 
-  float lon = (vMap.x - 0.5) * 2.0 * PI;
+  // The sheet goes all the way round, the map without its margins with it.
+  float lon = (vSheet.x - 0.5) * 2.0 * PI;
   float lat = (0.5 - vMap.y) * PI;
   float cl = cos(lat), sl = sin(lat), co = cos(lon), so = sin(lon);
   vec3 E = vec3(cl * so, sl, cl * co);
@@ -138,7 +149,7 @@ void main() {
 
   if (uCloudy > 0.0) {
     vec2 off = vec2(dot(uSun, T) / across / (2.0 * PI), -dot(uSun, B) / PI) * 0.05;
-    float c = texture(uClouds, vMap + off).r;
+    float c = texture(uClouds, vSheet + off).r;
     col *= 1.0 - 0.34 * step(0.45, c) * day * uCloudy;
   }
 

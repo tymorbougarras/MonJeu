@@ -162,7 +162,7 @@ export class GlobeWar {
         GlobeFlights.left(f, now),
         f.weight,
         (f.id % 97) / 97,
-        0,
+        GlobeFlights.stopped(f) ? 1 : 0,
       );
     }
     if (this.arcs.count > 0) {

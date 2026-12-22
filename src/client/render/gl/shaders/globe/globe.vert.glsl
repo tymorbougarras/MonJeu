@@ -22,6 +22,12 @@ void main() {
   float lift = uLift;
   if (uRise > 0.0) {
     vec4 land = textureLod(uRelief, vMap, 2.5);
+    // The two edges stand as high as each other, or the weld would gape.
+    float off = min(aAt.x, 1.0 - aAt.x);
+    if (off < 0.012) {
+      vec4 facing = textureLod(uRelief, mapPlace(vec2(1.0 - aAt.x, aAt.y)), 2.5);
+      land = mix((land + facing) * 0.5, land, off / 0.012);
+    }
     lift += uRise * (land.b * 0.93 + land.a * 0.07);
   }
   vec3 p, n;

@@ -26,5 +26,8 @@ void main() {
     ivec2 q = clamp(t + ivec2(i & 1, i >> 1), ivec2(0), size - 1);
     land += float(texelFetch(uTerrain, q, 0).r >> 7u) * 0.25;
   }
+  // The map's frame is written as land nobody crosses: it is none.
+  float edge = min(at.x, 1.0 - at.x);
+  if (edge < 0.002 + 0.00054 / min(at.y, 1.0 - at.y) || at.y < 0.03) land = 0.0;
   fragColor = vec4(0.5 + clamp(vec2(dx, dy), -0.5, 0.5), h * step(0.01, land), land);
 }

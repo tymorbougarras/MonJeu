@@ -37,7 +37,7 @@ void hide() {
 }
 
 // aA: from, how far it is (0..1); aB: to, how high it goes; aC: how much of
-// it still shows, its weight (1 an atom bomb), its seed.
+// it still shows, its weight (1 an atom bomb), its seed, 1 if shot down.
 void flight() {
   float f = float(gl_VertexID) / float(uCount - 2);
   bool head = gl_VertexID == uCount - 1;
@@ -54,8 +54,15 @@ void flight() {
   // The engine's flame wavers.
   if (head) size += step(0.5, fract(uTime * 9.0 + aC.z));
   gl_Position = project(turned(p));
-  gl_PointSize = floor(size) * uPixel;
   vColor = vec4(mix(tail, hot, fresh), left * aC.x);
+  // Shot down: a cold flash where it was, that opens and is gone.
+  if (head && aC.w > 0.5) {
+    float open = (1.0 - aC.x) * 3.0;
+    size = 4.0 + (5.0 + aC.y * 2.0) * sqrt(min(1.0, open));
+    vec3 cold = uStyle == 0 ? vec3(0.62, 0.86, 1.0) : hot;
+    vColor = vec4(mix(vec3(1.0), cold, min(1.0, open * 1.5)), max(0.0, 1.0 - open));
+  }
+  gl_PointSize = floor(size) * uPixel;
 }
 
 // aA: longitude, latitude, heat, seed; aB: how far it spreads (rad).

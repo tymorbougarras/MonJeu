@@ -25,6 +25,8 @@ const WEIGHT: Readonly<Record<string, number>> = {
 /** Seconds the trail stays once the missile is down. */
 const STAYS_S = 1.6;
 const TICK_S = 0.1;
+/** Last seen past that share of its way, it got there. */
+const ARRIVED = 0.9;
 /** The most shown at once: the heaviest first. */
 export const MOST_FLIGHTS = 96;
 
@@ -105,9 +107,14 @@ export class GlobeFlights {
 
   /** How far it is between two ticks, 0..1. */
   static progress(f: Flight, now: number): number {
-    if (f.endedAt !== null) return Math.min(1, f.is + (f.is > 0.9 ? 1 : 0));
+    if (f.endedAt !== null) return f.is > ARRIVED ? 1 : f.is;
     const t = Math.min(1, Math.max(0, (now - f.seenAt) / TICK_S));
     return f.was + (f.is - f.was) * t;
+  }
+
+  /** Whether it was stopped on its way: it never came near its target. */
+  static stopped(f: Flight): boolean {
+    return f.endedAt !== null && f.is <= ARRIVED;
   }
 
   /** How much of its trail is left, 1 while it flies. */

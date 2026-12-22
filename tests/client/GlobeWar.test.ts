@@ -138,10 +138,23 @@ describe("the missiles seen from space", () => {
     f.tick(seen(missile(1, 1480)), 1.1);
     f.tick(seen(), 1.2);
     const [flight] = f.shown();
+    expect(GlobeFlights.stopped(flight)).toBe(false);
+    expect(GlobeFlights.progress(flight, 1.2)).toBe(1);
     expect(GlobeFlights.left(flight, 1.2)).toBe(1);
     expect(GlobeFlights.left(flight, 2)).toBeLessThan(1);
     f.tick(seen(), 3);
     expect(f.shown()).toHaveLength(0);
+  });
+
+  it("stop where they were shot down", () => {
+    const f = new GlobeFlights(MAP.w);
+    f.tick(seen(missile(1, 500)), 1);
+    f.tick(seen(missile(1, 1000)), 1.1);
+    expect(GlobeFlights.stopped(f.shown()[0])).toBe(false);
+    f.tick(seen(), 1.2);
+    const [flight] = f.shown();
+    expect(GlobeFlights.stopped(flight)).toBe(true);
+    expect(GlobeFlights.progress(flight, 1.5)).toBeCloseTo(0.5);
   });
 
   it("leave out ships, and keep the heaviest of too many", () => {

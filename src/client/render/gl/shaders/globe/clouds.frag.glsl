@@ -17,16 +17,15 @@ uniform float uCloudy;
 uniform float uTime;
 uniform int uStyle;
 
-in vec2 vMap;
 in vec2 vSheet;
 in vec3 vFacing;
 out vec4 fragColor;
 
 void main() {
-  float c = texture(uClouds, vMap).r;
+  float c = texture(uClouds, vSheet).r;
   if (c < uThick) discard;
-  float lon = (vMap.x - 0.5) * 2.0 * PI;
-  float lat = (0.5 - vMap.y) * PI;
+  float lon = (vSheet.x - 0.5) * 2.0 * PI;
+  float lat = (0.5 - vSheet.y) * PI;
   float cl = cos(lat), sl = sin(lat), co = cos(lon), so = sin(lon);
   float height = dot(vec3(cl * so, sl, cl * co), uSun);
   float day = uSunMode == 1 ? smoothstep(-0.22, 0.18, height) : uSunMode == 0 ? 1.0 : 0.0;
@@ -34,7 +33,7 @@ void main() {
   vec2 off = vec2(dot(uSun, vec3(co, 0.0, -so)) / max(0.25, cl) / (2.0 * PI),
                   -dot(uSun, vec3(-sl * so, cl, -sl * co)) / PI) * 0.035;
   float lit = 0.80 + 0.20 * uHigh + 0.10 * smoothstep(uThick, uThick + 0.4, c);
-  lit -= 0.16 * step(uThick + 0.05, texture(uClouds, vMap + off).r);
+  lit -= 0.16 * step(uThick + 0.05, texture(uClouds, vSheet + off).r);
   bool edge = uHigh == 0.0 && c < uThick + 0.045;
   vec3 col;
   float solid = mix(0.42, 0.94, uHigh);
@@ -53,8 +52,11 @@ void main() {
   }
   // Storms: the thickest clouds light up from inside, more often at night.
   if (c > 0.72) {
-    vec3 cell = vec3(floor(vMap * vec2(56.0, 28.0)), floor(uTime * 7.0));
+    vec2 place = vSheet * vec2(48.0, 24.0);
+    vec3 cell = vec3(floor(place), floor(uTime * 7.0));
     float flash = step(0.985, hash31(cell)) * step(0.35, hash31(cell + 5.0));
+    // A glow through the cloud, in steps, not a lit square.
+    flash *= floor(smoothstep(0.52, 0.08, length(fract(place) - 0.5)) * 4.0 + 0.3) / 4.0;
     col += (uStyle == 2 ? vec3(1.0, 0.7, 0.3) : vec3(0.75, 0.82, 1.0)) * flash * mix(0.7, 0.12, day);
   }
   if (uHigh == 0.0) solid *= smoothstep(uThick - 0.02, uThick + 0.16, c);
