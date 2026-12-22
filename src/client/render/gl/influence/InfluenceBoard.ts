@@ -211,7 +211,8 @@ export class InfluenceBoard {
       const none = { minX: mapW, minY: mapH, maxX: 0, maxY: 0 };
       areas.set(v.target, none);
     }
-    this.each(areas, (area, x, y) => {
+    const land = this.landOf(areas);
+    each(areas, land, (area, x, y) => {
       area.minX = Math.min(area.minX, x);
       area.minY = Math.min(area.minY, y);
       area.maxX = Math.max(area.maxX, x);
@@ -238,7 +239,7 @@ export class InfluenceBoard {
       else same.push(shown);
     }
     const me = this.lands.me();
-    this.each(hearts, (all, x, y) => {
+    each(hearts, land, (all, x, y) => {
       const near = all[0].near || this.touches(me, x, y);
       for (const s of all) {
         s.near = near;
@@ -248,17 +249,19 @@ export class InfluenceBoard {
     return found;
   }
 
-  private each<T>(
-    of: ReadonlyMap<number, T>,
-    look: (of: T, x: number, y: number) => void,
-  ): void {
+  /** Places over the land of these countries: whose, x, y, whose, x, y... */
+  private landOf(countries: ReadonlyMap<number, unknown>): number[] {
     const { mapW, mapH, ownerAt } = this.lands;
+    const wanted = new Uint8Array(this.width);
+    for (const country of countries.keys()) wanted[country] = 1;
+    const land: number[] = [];
     for (let y = 0; y < mapH; y += STRIDE) {
       for (let x = 0; x < mapW; x += STRIDE) {
-        const country = of.get(ownerAt(x, y));
-        if (country !== undefined) look(country, x, y);
+        const owner = ownerAt(x, y);
+        if (wanted[owner] === 1) land.push(owner, x, y);
       }
     }
+    return land;
   }
 
   /**
@@ -301,5 +304,15 @@ export class InfluenceBoard {
 
   dispose(): void {
     this.gl.deleteTexture(this.tex);
+  }
+}
+
+function each<T>(
+  of: ReadonlyMap<number, T>,
+  land: readonly number[],
+  look: (of: T, x: number, y: number) => void,
+): void {
+  for (let i = 0; i < land.length; i += 3) {
+    look(of.get(land[i])!, land[i + 1], land[i + 2]);
   }
 }

@@ -27,6 +27,7 @@ import {
   PlaceMap,
   type Planned,
   SINKS,
+  type Square,
 } from "../places/PlaceMap";
 import {
   Ground,
@@ -36,6 +37,7 @@ import {
   ROAM,
   type Rect,
   type Site,
+  type Span,
   Spare,
   type Thing,
 } from "../places/Plan";
@@ -90,6 +92,20 @@ const LAYERS: readonly (readonly Ground[])[] = [
   [Ground.Runway, Ground.RunwayUp, Ground.Plaza],
 ];
 const layerOf = new Map(LAYERS.flatMap((l, i) => l.map((k) => [k, i])));
+const byLayer = (a: Patch, b: Patch) =>
+  layerOf.get(a.kind)! - layerOf.get(b.kind)!;
+const depth = ({ y, behind }: Thing) => y - (behind ?? 0);
+const byDepth = (a: Thing, b: Thing) => depth(a) - depth(b) || a.x - b.x;
+
+/** What shows of a square of the map, in the order it is drawn. */
+interface Sorted {
+  readonly version: number;
+  /** What was asked for: how near, how much. */
+  readonly asked: string;
+  readonly spans: readonly Span[];
+  readonly patches: readonly Patch[];
+  readonly things: readonly Thing[];
+}
 
 /** Zooms at which more of what stands is sent. */
 const NEAR = [1.5, 2.1, 2.9, 4];
@@ -459,17 +475,18 @@ export class PlacesPass {
     this.seen = seen;
     this.held = held;
     this.sentAt = this.now();
-    const squares = [...this.map.inside(wide)];
     const shown = ({ least, spare }: { least: number; spare?: Spare }) =>
       spare === undefined
         ? least * 0.85 < from
         : spare <= most && least * 0.85 * nearer < from;
-    const patches = squares.flatMap(([, s]) => s.patches.filter(shown));
-    const things = squares.flatMap(([, s]) => s.things.filter(shown));
-    this.roads.send(squares.flatMap(([, s]) => s.spans.filter(shown)));
-    patches.sort((a, b) => layerOf.get(a.kind)! - layerOf.get(b.kind)!);
-    const depth = ({ y, behind }: Thing) => y - (behind ?? 0);
-    things.sort((a, b) => depth(a) - depth(b) || a.x - b.x);
+    const asked = `${near}|${most}|${nearer}`;
+    const squares = [...this.map.inside(wide)].map(([, s]) =>
+      this.sorted(s, asked, shown),
+    );
+    this.roads.send(squares.flatMap((s) => s.spans));
+    // Each square is in order already: only their lists are left to merge.
+    const patches = squares.flatMap((s) => s.patches).sort(byLayer);
+    const things = squares.flatMap((s) => s.things).sort(byDepth);
     // Over all the rest: it is what the player looks at.
     if (ghost !== null) things.push(ghost);
     this.groundCount = patches.length;
@@ -515,6 +532,28 @@ export class PlacesPass {
       data.subarray(0, things.length * FLOATS),
       gl.DYNAMIC_DRAW,
     );
+  }
+
+  private readonly sortedSquares = new WeakMap<Square, Sorted>();
+
+  /** What shows of a square, in order; most don't change between two sends. */
+  private sorted(
+    square: Square,
+    asked: string,
+    shown: (what: { least: number; spare?: Spare }) => boolean,
+  ): Sorted {
+    const { version } = square;
+    const was = this.sortedSquares.get(square);
+    if (was?.version === version && was.asked === asked) return was;
+    const sorted = {
+      version,
+      asked,
+      spans: square.spans.filter(shown),
+      patches: square.patches.filter(shown).sort(byLayer),
+      things: square.things.filter(shown).sort(byDepth),
+    };
+    this.sortedSquares.set(square, sorted);
+    return sorted;
   }
 
   /** The ground, darkened by the night with the rest of the land. */

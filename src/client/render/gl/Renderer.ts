@@ -1903,6 +1903,7 @@ export class GPURenderer {
   }
 
   private renderFrame(): void {
+    this.lit = this.isLightCompositingActive();
     this.terrainPass.prepare();
     const pose = this.globePose;
     if (pose === null) {
@@ -1925,7 +1926,7 @@ export class GPURenderer {
       this.placesPass.prepare(view, this.screenZoom());
     }
     const compositingActive =
-      this.isLightCompositingActive() &&
+      this.lit &&
       !this.nightCompositePass.isFullDayInView(cam, this.mapW, this.mapH);
 
     // Choosing where to start, or reading who is who: a clear sky. Only the
@@ -1938,7 +1939,7 @@ export class GPURenderer {
         this.camera.getWorldBounds(0, this.effectBounds),
         this.gameSeconds(),
         { seasons: this.config.seasons(), shift: this.config.seasonShift() },
-        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+        this.nightCompositePass.daylight(this.lit),
       );
     }
 
@@ -2018,6 +2019,9 @@ export class GPURenderer {
     });
     toScreen(this.gl, scene.viewW, scene.viewH, () => globe.draw(scene));
   }
+
+  /** Whether this frame has a night. */
+  private lit = false;
 
   private isLightCompositingActive(): boolean {
     if (!this.lights && !isSunHeld()) {
@@ -2110,7 +2114,7 @@ export class GPURenderer {
         this.screenZoom(),
         this.inView(),
         this.gameSeconds(),
-        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+        this.nightCompositePass.daylight(this.lit),
       );
     }
   }
@@ -2150,7 +2154,7 @@ export class GPURenderer {
         cam,
         this.screenZoom(),
         this.effectsTick,
-        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+        this.nightCompositePass.daylight(this.lit),
       );
     }
     if (!this.altView) {
@@ -2179,7 +2183,7 @@ export class GPURenderer {
     }
     this.placesPass.drawStanding(
       cam,
-      this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      this.nightCompositePass.daylight(this.lit),
       this.gameSeconds(),
       this.influences,
     );
@@ -2188,7 +2192,7 @@ export class GPURenderer {
         cam,
         this.screenZoom(),
         this.gameSeconds(),
-        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+        this.nightCompositePass.daylight(this.lit),
       );
     }
     this.skyPass.drawFall(cam, zoom);
@@ -2202,7 +2206,7 @@ export class GPURenderer {
     this.bridgePass.draw(
       cam,
       this.screenZoom(),
-      this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      this.nightCompositePass.daylight(this.lit),
       this.gameSeconds(),
     );
     if (pe.falloutBloom && this.lights)
