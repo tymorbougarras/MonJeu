@@ -43,6 +43,7 @@ import type {
 import { AttackExecution } from "./AttackExecution";
 import { seizeZone } from "./Bridgehead";
 import { isWalledCoast } from "./CoastalBatteryExecution";
+import { homeBehindIce } from "./utils/Winter";
 
 const malusForRetreat = 25;
 
@@ -380,10 +381,10 @@ export class TransportShipExecution implements Execution {
 
       if (
         this.retreatDst === false &&
-        this.src !== null &&
-        this.mg.joinedInSummer(this.boat.tile(), this.src)
+        homeBehindIce(this.mg, this.attacker, this.boat.tile())
       ) {
-        // Every coast of ours is behind the ice.
+        // SovNation: every coast of ours is behind the ice: it waits. With no
+        // coast left at all, it would wait for ever: not that one.
         this.retreatDst = null;
         this.lieStill(ticks);
         return;
