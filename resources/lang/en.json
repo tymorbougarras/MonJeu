@@ -4226,7 +4226,7 @@
     "army_full": "Its army is full: it cannot take more soldiers.",
     "at_peace": "You are at peace with this country for another {time}.",
     "being_built": "{unit} still being built: {seconds} s left.",
-    "bomb_hits_you": "This bomb would hit your own land: {tiles} tiles, {buildings} buildings.",
+    "bomb_hits_you": "This bomb would hit your own land: {tiles} tiles{buildings, plural, =0 {} one {, # building} other {, # buildings}}.",
     "bomb_target": "This bomb can't be fired there.",
     "bomber_full": "Your bases are full: 2 bombers per airport level, 3 per carrier.",
     "bomber_no_base": "Build an airport or a carrier first.",

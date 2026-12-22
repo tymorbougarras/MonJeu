@@ -4441,7 +4441,7 @@
     "no_boat": "Aucun bateau ne peut y débarquer depuis votre côte.",
     "airlift_on_sea": "Les troupes atterrissent sur la terre : cliquez sur un pays.",
     "fleet_on_land": "Les navires restent en mer : cliquez sur l'eau.",
-    "bomb_hits_you": "Cette bombe toucherait vos propres terres : {tiles} cases, {buildings} bâtiments.",
+    "bomb_hits_you": "Cette bombe toucherait vos propres terres : {tiles} cases{buildings, plural, =0 {} one {, # bâtiment} other {, # bâtiments}}.",
     "airlift_far": "Trop loin : vos avions volent à {range} cases au plus d'un aéroport ou d'un porte-avions.",
     "airlift_carrier_repair": "Votre porte-avions est en réparation : ses avions restent au sol.",
     "airlift_no_base": "Construisez d'abord un aéroport ou un porte-avions.",
