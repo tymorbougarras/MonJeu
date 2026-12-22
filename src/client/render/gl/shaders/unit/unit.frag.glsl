@@ -37,6 +37,8 @@ flat in float vHash;
 flat in float vGlow;
 flat in float vGone;
 flat in vec2 vAxis;
+flat in float vWear;
+flat in float vScars;
 
 out vec4 fragColor;
 
@@ -149,6 +151,47 @@ vec4 paint(vec2 texel, vec3 hull, vec3 flank, float beat) {
   c = k <= 0.5 ? c * mix(vec3(0.42, 0.38, 0.55), vec3(1.0), k * 2.0)
                : mix(c, vec3(1.0), (k - 0.5) * 1.1);
   return vec4(c, 1.0);
+}
+
+float speck(vec2 at) {
+  return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+// What the hits have left on a ship's own pixels: soot, then holes with a torn
+// edge that catches the light, and that glow while it is in ruins. They are
+// placed on the ship itself, and turn with it.
+vec3 scarred(vec3 c, vec2 uv) {
+  vec2 p = uv - 0.5;
+  vec2 q = vec2(dot(p, vAxis), dot(p, vec2(-vAxis.y, vAxis.x)));
+  vec2 cell = floor(q * vSide);
+  float seed = vScars * 5.0 + vAtlasCol * 3.0 + vOwnerID;
+  float torn = speck(cell + seed);
+  // Soot, thicker toward the stern: the smoke is blown there.
+  if (torn < 0.07 * vWear + 0.1 * step(q.x, 0.0)) c *= 0.74;
+  vec3 bare = c;
+  int hits = int(vWear) * 2;
+  for (int i = 0; i < hits; i++) {
+    float n = seed + float(i) * 7.0;
+    vec2 hit = vec2(speck(vec2(n, 1.0)) - 0.5, speck(vec2(n, 2.0)) - 0.5) * vec2(0.72, 0.2);
+    float wide = (0.022 + 0.03 * speck(vec2(n, 3.0))) * (0.8 + 0.2 * vWear);
+    // Longer one way than the other, each in its own direction.
+    float turn = 6.2832 * speck(vec2(n, 4.0));
+    vec2 off = q - hit;
+    vec2 along = vec2(cos(turn), sin(turn));
+    float d = length(vec2(dot(off, along) * 0.62, dot(off, vec2(-along.y, along.x)))) / wide
+      + (torn - 0.5) * 0.6;
+    if (d < 0.6) {
+      // The hole: dark, or fire under the deck.
+      bool lit = vWear > 2.5 ? i % 2 == 0 : vWear > 1.5 && i == 0;
+      c = lit && torn > 0.3 ? HOT[int(uTime * 7.0 + torn * 9.0) % 3] * 0.95
+                            : mix(vec3(0.1, 0.075, 0.11), bare, 0.12);
+    } else if (d < 0.85 && dot(p - hit.x * vAxis - hit.y * vec2(-vAxis.y, vAxis.x), vec2(0.7)) > 0.0) {
+      c = min(bare * 1.2 + 0.07, vec3(1.0));
+    } else if (torn > (d - 0.7) * 1.1) {
+      c = min(c, bare * 0.55);
+    }
+  }
+  return c;
 }
 
 // A ship in its last moments, on its picture's own pixels. The sea takes it
@@ -323,6 +366,7 @@ void main() {
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(i & 1, i >> 1) * 2.0 - 1.0;
     vec4 p = paint(atlas(vCellUV + o * px), hull, flank, beat);
+    if (vWear > 0.5) p.rgb = scarred(p.rgb, vCellUV + o * px);
     sum += vec4(p.rgb * p.a, p.a);
   }
   float alpha = sum.a * 0.25;
@@ -358,7 +402,7 @@ void main() {
       : texelFetch(uAffiliation, ivec2(int(vOwnerID), 1), 0).rgb;
   } else if (flagged(FLAG_OUT_OF_SERVICE)) {
     // No planes, no landing: lights out.
-    color = mix(color, vec3(dot(color, vec3(0.3, 0.5, 0.2))), 0.55) * 0.42;
+    color = mix(color, vec3(dot(color, vec3(0.3, 0.5, 0.2))), 0.45) * 0.6;
   } else if (flagged(FLAG_LEAVES) || flagged(FLAG_STAYS)) {
     // Taken away pixel by pixel.
     vec2 at = floor(vCellUV * vSide);
