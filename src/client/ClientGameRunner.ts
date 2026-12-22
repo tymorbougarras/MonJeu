@@ -73,6 +73,7 @@ import {
   boatsOutRefusal,
   Refusal,
   showRefusal,
+  upgradeRefusal,
 } from "./hud/Refusal";
 import { showInGameAlert } from "./InGameModal";
 import {
@@ -1916,6 +1917,7 @@ export class ClientGameRunner {
         }
 
         if (upgradeUnits.length === 0) {
+          this.refuseUpgrade(clickedTile, actions.buildableUnits);
           return;
         }
 
@@ -1949,6 +1951,7 @@ export class ClientGameRunner {
               if (dist <= bestUpgrade.distance) {
                 // An unaffordable building of type bu.type is at least as close
                 // as bestUpgrade — player clicked on it, not on bestUpgrade.
+                this.refuseUpgrade(clickedTile, actions.buildableUnits);
                 return;
               }
             }
@@ -1965,6 +1968,25 @@ export class ClientGameRunner {
       .catch((error) => {
         console.warn("Failed to check structure upgrade actions:", error);
       });
+  }
+
+  /** Says why the building clicked gets no level more. */
+  private refuseUpgrade(tile: TileRef, buildables: BuildableUnit[]): void {
+    const me = this.me();
+    if (me === null) return;
+    const reach = this.gameView.config().structureMinDist();
+    const building = findClosestBy(
+      this.gameView
+        .nearbyUnits(tile, reach, Structures.types, undefined, true)
+        .filter(({ unit }) => unit.owner() === me),
+      ({ distSquared }) => distSquared,
+    )?.unit;
+    const sale = buildables.find((b) => b.type === building?.type());
+    const refusal =
+      building === undefined
+        ? null
+        : upgradeRefusal(this.gameView, me, building, sale?.cost ?? 0n);
+    showRefusal(refusal ?? { key: "upgrade_where" });
   }
 
   private doBoatAttackUnderCursor(e: DoBoatAttackEvent): void {

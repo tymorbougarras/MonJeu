@@ -3,6 +3,7 @@ import {
   BridgeBlock,
   BuildableUnit,
   bulkCost,
+  Gold,
   PlayerBuildableUnitType,
   Structures,
   UnitType,
@@ -21,6 +22,7 @@ import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { EMP_LAUNCHERS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
 import {
   fullResourceRegions,
+  hasLevels,
   isResourceType,
   resourceAreaAt,
   RESOURCES,
@@ -157,7 +159,14 @@ function builtSoon(
   type: UnitType,
 ): Refusal | null {
   const works = me.units(type).filter(beingBuilt);
-  if (works.length === 0) return null;
+  return works.length === 0 ? null : worksRefusal(game, type, works);
+}
+
+function worksRefusal(
+  game: GameView,
+  type: UnitType,
+  works: readonly UnitView[],
+): Refusal {
   const since = Math.min(...works.map((u) => u.createdAt()));
   const duration = game.config().unitInfo(type).constructionDuration ?? 0;
   const left = Math.ceil((since + duration - game.ticks()) / 10);
@@ -362,6 +371,31 @@ export function buildRefusal(
     return { key: "farm_plain" };
   }
   return { key: "too_close" };
+}
+
+/** Why `building` of mine can't gain a level at `price`, or null. */
+export function upgradeRefusal(
+  game: GameView,
+  me: PlayerView,
+  building: UnitView,
+  price: Gold,
+): Refusal | null {
+  const type = building.type();
+  const unit = unitTypeName(type);
+  if (!hasLevels(type)) return { key: "no_levels", params: { unit } };
+  if (beingBuilt(building)) return worksRefusal(game, type, [building]);
+  if (building.isUnderConstruction()) {
+    return {
+      key: "building_off",
+      params: { unit, seconds: building.secondsOff() },
+    };
+  }
+  const locked = lockedRefusal(game, me, type);
+  if (locked !== null || me.gold() >= price) return locked;
+  return {
+    key: "gold",
+    params: { missing: renderNumber(price - me.gold()) },
+  };
 }
 
 /**

@@ -21,13 +21,8 @@ vi.mock("../../src/client/InGameModal", () => ({
   showInGameAlert: vi.fn(async () => {}),
   showInGameConfirm: vi.fn(async () => false),
 }));
-vi.mock("../../src/client/Utils", () => ({
-  translateText: (key: string) => key,
-  showToast: (message: string) =>
-    window.dispatchEvent(
-      new CustomEvent("show-message", { detail: { message } }),
-    ),
-  formatKeyForDisplay: (code: string) => code.replace("Key", ""),
+vi.mock("../../src/client/Utils", async (original) => ({
+  ...(await original<typeof import("../../src/client/Utils")>()),
   reloadForUpdate: vi.fn(),
   createCanvas: () => document.createElement("canvas"),
   homeHref: () => "/",
@@ -82,6 +77,7 @@ import {
 } from "../../src/client/ClientGameRunner";
 import {
   ArmyHoldEvent,
+  AutoUpgradeEvent,
   DoBoatAttackEvent,
   DoRequestAllianceEvent,
   DoRetaliateAttackEvent,
@@ -118,6 +114,7 @@ function makeRunner(overrides: {
     actions: vi.fn(async () => overrides.actions ?? {}),
     troops: () => 100,
     isAlive: () => true,
+    gold: () => 100n,
     incomingAttacks: () => [],
     smallID: () => 1,
     units: () => new Array(overrides.boatsAtSea ?? 0).fill({}),
@@ -132,6 +129,8 @@ function makeRunner(overrides: {
       isReplay: () => false,
       gameConfig: () => ({ gameType: "Private" }),
       spawnImmunityDuration: () => 0,
+      structureMinDist: () => 6,
+      unitInfo: () => ({ constructionDuration: 20 }),
     }),
     isImpassable: () => false,
     elapsedGameSeconds: () => 600,
@@ -375,6 +374,67 @@ describe("auto boat", () => {
     expect(toasts).toEqual([
       "events_display.no_boats_available",
       "events_display.no_boats_available",
+    ]);
+  });
+});
+
+describe("middle click", () => {
+  const building = (type: UnitType, distSquared: number, over = {}) => ({
+    distSquared,
+    unit: {
+      type: () => type,
+      isUnderConstruction: () => false,
+      isConverting: () => false,
+      ...over,
+    },
+  });
+
+  it("says why the building clicked gets no level more", async () => {
+    const { eventBus, gameView, myPlayer } = makeRunner({
+      hasOwner: true,
+      actions: {
+        buildableUnits: [
+          { type: UnitType.City, canUpgrade: false, cost: 125_000n },
+        ],
+      },
+    });
+    let near: ReturnType<typeof building>[] = [];
+    Object.assign(gameView, {
+      units: () => [],
+      nearbyUnits: () =>
+        near.map((n) => ({
+          ...n,
+          unit: { owner: () => myPlayer, ...n.unit },
+        })),
+    });
+    const click = async (...units: typeof near) => {
+      near = units;
+      eventBus.emit(new AutoUpgradeEvent(CLICK.x, CLICK.y));
+      await flushPromises();
+    };
+
+    await click();
+    await click(building(UnitType.DefensePost, 9), building(UnitType.City, 1));
+    await click(building(UnitType.DefensePost, 1), building(UnitType.City, 9));
+    await click(
+      building(UnitType.City, 1, {
+        isUnderConstruction: () => true,
+        createdAt: () => 5990,
+      }),
+    );
+    await click(
+      building(UnitType.City, 1, {
+        isUnderConstruction: () => true,
+        isConverting: () => true,
+        secondsOff: () => 12,
+      }),
+    );
+    expect(toasts).toEqual([
+      "refusal.upgrade_where",
+      "refusal.gold",
+      "refusal.no_levels",
+      "refusal.being_built",
+      "refusal.building_off",
     ]);
   });
 });

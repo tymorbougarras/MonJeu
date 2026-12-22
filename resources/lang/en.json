@@ -4039,6 +4039,7 @@
     "needs_coast": "Place it on your coast.",
     "no_attacker": "No country is attacking you.",
     "no_boat": "No boat can land there from your coast.",
+    "no_levels": "{unit}: this one has no levels.",
     "no_port": "Build a port first.",
     "no_silo": "Build a missile silo first.",
     "no_troops": "You have no troops left to send.",
@@ -4059,7 +4060,8 @@
     "strike_on_sea": "Aim at land.",
     "strike_protected": "This country can't be attacked yet.",
     "too_close": "Too close to another building.",
-    "truce": "Truce: no country can be attacked for another {time}. Take the free land."
+    "truce": "Truce: no country can be attacked for another {time}. Take the free land.",
+    "upgrade_where": "Aim at one of your buildings to upgrade it."
   },
   "relation": {
     "default": "Default",

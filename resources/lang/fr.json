@@ -4264,6 +4264,8 @@
     "ship_far": "Vos ports n'atteignent pas cette eau : cliquez au large, près de l'un d'eux.",
     "not_yours": "Construisez sur vos terres.",
     "needs_coast": "À placer au bord de l'eau, sur votre côte.",
+    "upgrade_where": "Visez un de vos bâtiments pour l'améliorer.",
+    "no_levels": "{unit} : pas de niveau supérieur.",
     "bridge_no_bank": "Visez un fleuve ou un détroit au bord de vos terres.",
     "bridge_own": "Les deux rives sont à vous : votre armée traverse déjà ici.",
     "bridge_peace": "Vous êtes en paix avec le pays d'en face.",
