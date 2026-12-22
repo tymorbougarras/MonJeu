@@ -1958,6 +1958,9 @@ export class GameImpl implements Game {
   isSolidIce(tile: TileRef): boolean {
     return this._waterManager.isSolidIce(tile);
   }
+  isDryBed(tile: TileRef): boolean {
+    return this._waterManager.isDryBed(tile);
+  }
   isBrokenIce(tile: TileRef): boolean {
     return this._waterManager.isBrokenIce(tile);
   }

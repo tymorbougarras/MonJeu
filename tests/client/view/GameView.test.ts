@@ -866,6 +866,13 @@ describe("GameView.unitsOwnedBy — per-tick owner index", () => {
     expect(game.unitsOwnedBy(1).map((u) => u.id())).toEqual([1, 2]);
     expect(game.unitsOwnedBy(2).map((u) => u.id())).toEqual([3]);
     expect(game.unitsOwnedBy(99)).toEqual([]);
+    expect(game.unitsOwnedOfType(1, UnitType.City).map((u) => u.id())).toEqual(
+      game
+        .unitsOwnedBy(1)
+        .filter((u) => u.type() === UnitType.City)
+        .map((u) => u.id()),
+    );
+    expect(game.unitsOwnedOfType(99, UnitType.City)).toEqual([]);
   });
 
   it("excludes inactive units", () => {
@@ -877,6 +884,8 @@ describe("GameView.unitsOwnedBy — per-tick owner index", () => {
       ]),
     );
     expect(game.unitsOwnedBy(1).map((u) => u.id())).toEqual([1]);
+    const kind = game.unitsOwnedBy(1)[0].type();
+    expect(game.unitsOwnedOfType(1, kind).map((u) => u.id())).toEqual([1]);
   });
 
   it("reflects ownership changes on the next tick (capture)", () => {
