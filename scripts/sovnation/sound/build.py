@@ -6,6 +6,7 @@ Nothing here can hear: the report is what replaces the ear."""
 import argparse
 import importlib
 import os
+import re
 import subprocess
 import sys
 from multiprocessing import Pool
@@ -94,7 +95,9 @@ if __name__ == "__main__":
     ap.add_argument("--only")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
-    keys = [k for k, c in CUES.items() if (not a.only or c["folder"].startswith(a.only)) and (not a.names or any(n in k for n in a.names))]
+    # "build/on" is that sound (and its takes), "on" whatever has it in its name.
+    wanted = lambda k, n: k == n or re.fullmatch(re.escape(n) + r"-\d+", k) if "/" in n else n in k
+    keys = [k for k, c in CUES.items() if (not a.only or c["folder"].startswith(a.only)) and (not a.names or any(wanted(k, n) for n in a.names))]
     with Pool(a.jobs) as p:
         rows = p.map(one, keys, chunksize=1)
     for r in rows:

@@ -479,6 +479,7 @@ vec4 molten(vec2 w, vec2 p, float d) {
 // rings close on the place, a point of light grows over it. vAngle 1: the
 // last instant, when all the light is drawn back into that point ----
 vec4 omen(vec2 p, float d) {
+  vec3 warm = vTint.b > vTint.r ? vTint : WARM; // a cold one has a cold light
   float k = vLife;
   float px = uPixel / vSize;
   float r = length(p);
@@ -490,7 +491,7 @@ vec4 omen(vec2 p, float d) {
   float a = atan(p.y, p.x);
   if (last) {
     float front = 0.62 * (1.0 - k) * (1.0 - k);
-    if (r < front && r > front - 0.16 * (1.0 - k)) o = over(light(WARM, 0.8, d), o);
+    if (r < front && r > front - 0.16 * (1.0 - k)) o = over(light(warm, 0.8, d), o);
     if (abs(r - front) < px) o = solid(CREAM, 1.0);
   } else {
     // Three broken rings, each turning its own way, closing one by one.
@@ -518,13 +519,13 @@ vec4 omen(vec2 p, float d) {
       r < near * 0.05) {
     o = solid(vec3(1.0, 0.99, 0.94), 1.0);
   } else {
-    o += light(WARM, near * 0.55 * smoothstep(0.5, 0.0, r), d);
+    o += light(warm, near * 0.55 * smoothstep(0.5, 0.0, r), d);
     // Its shaft, thin, lost in the sky.
     float shaft = max(px * 0.6, 0.012 + 0.016 * near);
     float far = smoothstep(2.6, 0.1, p.y);
     if (p.y > 0.0) {
       if (q.x < shaft * far) o += light(CREAM, near * 0.95 * far, d);
-      else if (q.x < shaft * 3.2) o += light(WARM, near * 0.45 * far * (1.0 - q.x / (shaft * 3.2)), d);
+      else if (q.x < shaft * 3.2) o += light(warm, near * 0.45 * far * (1.0 - q.x / (shaft * 3.2)), d);
     }
   }
   return o;
@@ -689,6 +690,118 @@ vec4 slick(vec2 p, float d) {
   return solid(vec3(0.07, 0.07, 0.13), edge > 0.86 ? 0.22 : 0.42);
 }
 
+// ---- 14: something heavy and cold hits the ground: earth thrown up in a
+// crown, dust running off, a crater; no fire ----
+vec4 earth(vec2 p, float d) {
+  float t = vAge;
+  float px = uPixel / vSize;
+  float big = noise(p * 4.0 + vSeed * 40.0);
+  float fine = noise(p * 11.0 + vSeed * 23.0);
+  float grain = noise(p * 7.0 + vec2(vSeed * 60.0, -t * 0.7)) - 0.5;
+  vec4 o = vec4(0.0);
+
+  // The crater, and the earth spat out round it.
+  vec2 g = p * vec2(1.0, 1.5);
+  float r = length(g);
+  float open = 1.0 - exp(-t * 14.0);
+  float left = 1.0 - smoothstep(0.7, 1.0, vLife);
+  float hole = 0.31 * open * (0.82 + big * 0.4);
+  float ray = noise(vec2(atan(g.y, g.x) * 3.5 + vSeed * 30.0, 2.0));
+  if (left > d) {
+    float up = dot(g / max(r, 0.01), vec2(-0.6, 0.8)); // toward the sun
+    if (r < hole) {
+      o = solid(earthStep(r < hole * 0.55 ? 0.95 : up > 0.1 ? 0.75 : 0.5), 0.95);
+    } else if (r < hole * 1.35 + px * 0.5 && fine > 0.25) {
+      o = solid(earthStep(up > 0.1 ? 0.25 : 0.65), 0.9);
+    } else if (r < hole + ray * ray * 1.3 * open && fine > 0.42 + (r - hole) * 0.5) {
+      o = solid(earthStep(0.7), 0.5);
+    }
+  }
+
+  // Dust running along the ground.
+  float run = 1.32 * (1.0 - exp(-2.4 * t));
+  float behind = run - length(p * vec2(1.0, 1.3));
+  float worn = smoothstep(0.3, 2.7, t);
+  float roll = noise(vec2(atan(p.y, p.x) * 5.0, (behind - t * 0.3) * 5.0 + vSeed * 20.0));
+  if (uDetail > 0.5 && behind > 0.0 && behind < 0.75 &&
+      roll * 0.8 + fine * 0.35 + (d - 0.5) * 0.12 > 0.4 + behind * 0.55 + worn * 0.65) {
+    o = over(solid(earthStep(fine > 0.55 ? 0.1 : 0.3), 0.75), o);
+  }
+
+  // The crown: jets of earth going up, spreading, falling back as dust.
+  vec3 best = vec3(0.0);
+  for (int i = 0; i < 9; i++) {
+    float f = (float(i) - 4.0) / 4.0;
+    float n = hash(vec2(float(i) + 5.0, floor(vSeed * 97.0)));
+    float k = t / (1.25 + n * 0.35 - abs(f) * 0.25);
+    if (k >= 1.0) continue;
+    float top = (1.55 - abs(f) * 0.75 + n * 0.35) * (1.0 - (1.0 - 2.0 * min(k, 0.5)) * (1.0 - 2.0 * min(k, 0.5)));
+    top *= 1.0 - 0.55 * max(0.0, k - 0.5) * 2.0;
+    for (int j = 0; j < 3; j++) {
+      float at = (float(j) + 1.0) / 3.0;
+      float y = top * at;
+      vec2 c = vec2(f * 0.12 + (f * 0.62 + (n - 0.5) * 0.16) * y, y);
+      puff(p + grain * 0.12, c, 0.07 + 0.11 * at * (0.6 + k) + 0.05 * k, best);
+    }
+  }
+  // Its foot.
+  puff(p + grain * 0.1, vec2(0.0, 0.06), 0.3 * open * (1.0 - smoothstep(0.5, 1.6, t) * 0.5), best);
+  float gone = smoothstep(0.35, 1.7, t) * 1.35;
+  if (best.z > 0.04 && gone < best.z * 0.5 + (grain + 0.5) * 0.75 + d * 0.15) {
+    float shade = 0.5 - best.x * 0.24 + best.y * 0.36 + best.z * 0.12 + grain * 0.7
+                + (d - 0.5) * 0.14 + gone * 0.2;
+    o = over(solid(earthStep(clamp(1.0 - shade, 0.0, 0.99)), 0.96), o);
+  }
+  // Metal on stone: one hard blink, no fire.
+  if (t < 0.07 && (min(abs(p.x), abs(p.y)) < px * 0.8 + 0.05 * (1.0 - length(p)) && length(p) < 0.8 || length(p) < 0.2)) {
+    o = solid(CREAM, 1.0);
+  }
+  return o;
+}
+
+float segment(vec2 p, vec2 a, vec2 b) {
+  vec2 ab = b - a;
+  return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
+}
+
+// ---- 15: lightning over the ground from one point: branches drawn anew
+// several times, a ring, a light that stutters ----
+vec4 arc(vec2 p, float d) {
+  float k = vLife;
+  vec2 g = p * vec2(1.0, 1.35);
+  float r = length(g);
+  float px = uPixel / vSize;
+  float beat = floor(vAge / 0.055);
+  float roll = hash(vec2(beat, floor(vSeed * 97.0)));
+  float on = beat < 1.5 ? 1.0 : step(k * 0.8, roll); // it stutters
+  float left = 1.0 - smoothstep(0.35, 1.0, k);
+  vec4 o = light(vec3(0.35, 0.68, 1.0), on * left * smoothstep(1.15, 0.1, r) * 0.45, d);
+  float ring = 1.08 * (1.0 - exp(-9.0 * vAge));
+  if (abs(r - ring) < px * 0.6 && left > d * 0.9) o = over(solid(vec3(0.82, 0.96, 1.0), 0.95), o);
+  if (on < 0.5) return o;
+  float near = 9.0;
+  for (int i = 0; i < 6; i++) {
+    vec2 key = vec2(float(i) * 3.1 + beat * 7.0, vSeed * 50.0);
+    float n = hash(key);
+    if (n > left * 1.2) continue;
+    float way = (float(i) + n * 0.7) * 1.0472;
+    vec2 from = vec2(0.0);
+    for (int j = 0; j < 5; j++) {
+      if (float(j) > vAge * 70.0) break; // it runs outward
+      float turn = way + (hash(key + float(j) * 1.7) - 0.5) * 1.7;
+      vec2 to = from + vec2(cos(turn), sin(turn)) * (0.26 + 0.12 * n);
+      near = min(near, segment(g, from, to));
+      // A twig.
+      if (j == 2) near = min(near, segment(g, from, from + vec2(cos(turn + 1.5), sin(turn + 1.5)) * 0.3) + px * 0.2);
+      from = to;
+    }
+  }
+  if (near < px * 0.5) o = solid(vec3(1.0), 1.0);
+  else if (near < px * 1.25) o = over(solid(vec3(0.42, 0.74, 1.0), 0.85), o);
+  if (r < 0.1 * left + px * 0.6) o = solid(vec3(1.0), 1.0);
+  return o;
+}
+
 void main() {
   ivec2 cell = ivec2(floor(vWorld / uPixel));
   vec2 w = (vec2(cell) + 0.5) * uPixel;
@@ -709,7 +822,9 @@ void main() {
   else if (vKind < 10.5) c = canopy(p, d);
   else if (vKind < 11.5) c = column(p, d);
   else if (vKind < 12.5) c = slick(p, d);
-  else c = beacon(p, d);
+  else if (vKind < 13.5) c = beacon(p, d);
+  else if (vKind < 14.5) c = earth(p, d);
+  else c = arc(p, d);
   if (c.a <= 0.0 && max(c.r, max(c.g, c.b)) <= 0.0) discard;
   fragColor = c;
 }

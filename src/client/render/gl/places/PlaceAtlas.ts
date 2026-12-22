@@ -7,7 +7,7 @@
 import atlas from "resources/atlases/place-atlas.json";
 
 /** Atlas pixels to a tile. */
-export const PX = 4;
+export const PX = 6;
 
 export interface Picture {
   /** Its number: the row of the pass's table. */

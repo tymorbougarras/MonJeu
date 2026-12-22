@@ -36,6 +36,7 @@ import type {
 import { isGreatPower, POWER_GOLD, POWER_TROOPS } from "./nation/GreatPowers";
 import { NationAttackBehavior } from "./nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "./nation/NationEmojiBehavior";
+import { NationEmp } from "./nation/NationEmp";
 import { NationMIRVBehavior } from "./nation/NationMIRVBehavior";
 import { NationModernBehavior } from "./nation/NationModernBehavior";
 import { NationNukeBehavior } from "./nation/NationNukeBehavior";
@@ -286,10 +287,17 @@ export class NationExecution implements Execution {
     this.warshipBehavior.maybeSpawnWarship();
     this.handleEmbargoesToHostileNations();
     seekPeace(this.mg, this.player, this.stance);
-    this.attackBehavior.maybeAttack();
+    const emp = new NationEmp(
+      this.random,
+      this.mg,
+      this.player,
+      this.structureBehavior.savings,
+    );
+    const assault = this.attackBehavior.maybeAttack();
+    if (assault !== null) emp.openAttack(assault);
     this.warshipBehavior.counterWarshipInfestation();
     this.warshipBehavior.answerCarriers();
-    this.nukeBehavior.maybeSendNuke();
+    this.nukeBehavior.maybeSendNuke(emp);
     new NationModernBehavior(
       this.random,
       this.mg,
@@ -302,6 +310,7 @@ export class NationExecution implements Execution {
       this.player,
       this.structureBehavior.savings,
       (other) => this.attackBehavior.shouldAttack(other),
+      emp,
     ).act();
   }
 

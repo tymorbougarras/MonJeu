@@ -53,10 +53,19 @@ void main() {
     c = mix(vColor, vec3(1.0), t < 0.15 ? 0.6 : 0.22);
     glow = 0.45;
     a = t < 0.3 ? 0.62 : t < 0.65 ? 0.4 : 0.18;
-  } else {
+  } else if (vRamp < 8.5) {
     // Tracer: a shot across the border.
     c = vec3(1.0, 0.93, 0.68);
     glow = 0.8;
+  } else if (vRamp < 9.5) {
+    // Electric spark: white, blue, out; it never burns steadily.
+    c = iceStep(t * 0.85);
+    glow = 0.7;
+    a = fract(vSeed * 5.0 + t * 9.0) < 0.25 ? 0.35 : 1.0;
+  } else {
+    // A clod of earth: it stays what it is.
+    c = earthStep(0.45 + vSeed * 0.5);
+    a = t < 0.9 ? 1.0 : 0.5;
   }
   fragColor = vec4(c * a, a * (1.0 - glow));
 }

@@ -780,12 +780,14 @@ export class GameView implements GameLike {
     searchRange: number,
     types: UnitType | readonly UnitType[],
     predicate?: UnitPredicate,
+    includeUnderConstruction?: boolean,
   ): Array<{ unit: UnitView; distSquared: number }> {
     return this.unitGrid.nearbyUnits(
       tile,
       searchRange,
       types,
       predicate,
+      includeUnderConstruction,
     ) as Array<{
       unit: UnitView;
       distSquared: number;

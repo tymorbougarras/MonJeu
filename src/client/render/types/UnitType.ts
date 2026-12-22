@@ -30,6 +30,7 @@ export const UT_FIGHTER_JET = "Fighter Jet" as const;
 export const UT_TRANSPORT_PLANE = "Transport Plane" as const;
 export const UT_BOMBER = "Bomber" as const;
 export const UT_CRUISE_MISSILE = "Cruise Missile" as const;
+export const UT_EMP_MISSILE = "EMP Missile" as const;
 export const UT_AIRPORT = "Airport" as const;
 
 // Structures
@@ -150,4 +151,5 @@ export const ALL_UNIT_TYPES = [
   UT_FARM,
   UT_COASTAL_BATTERY,
   ...RESOURCE_SITE_TYPES,
+  UT_EMP_MISSILE,
 ] as const;

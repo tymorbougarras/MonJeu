@@ -34,6 +34,7 @@ import { NukeExecution } from "./NukeExecution";
 import { PortExecution } from "./PortExecution";
 import { ResourceSiteExecution } from "./ResourceSiteExecution";
 import { SAMLauncherExecution } from "./SAMLauncherExecution";
+import { EmpMissileExecution } from "./strike/EmpMissileExecution";
 import { SubmarineExecution } from "./SubmarineExecution";
 import { formationSpacing, formationTile } from "./utils/NavalFormation";
 import { WarshipExecution } from "./WarshipExecution";
@@ -280,6 +281,11 @@ export class ConstructionExecution implements Execution {
               patrolTile: this.slot(i, UnitType.Submarine),
             }),
           );
+        }
+        break;
+      case UnitType.EmpMissile:
+        for (let i = 0; i < (this.amount ?? 1); i++) {
+          this.mg.addExecution(new EmpMissileExecution(player, this.tile));
         }
         break;
       case UnitType.Bomber:

@@ -37,7 +37,7 @@ const OVER_LAND: Rgb = [1, 1, 0];
 const CREWED = 7;
 
 /** Seconds a tick lasts, more or less: what trails is spread over it. */
-const TICK = 0.1;
+export const TICK = 0.1;
 
 /** A point of a hull: `along` toward the bow, `across` to starboard, tiles. */
 export function on(

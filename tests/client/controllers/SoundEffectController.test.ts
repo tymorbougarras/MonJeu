@@ -35,6 +35,9 @@ interface Fake {
   health: number;
   station: boolean;
   building: boolean;
+  /** Switched off by an EMP missile, taken or struck, until these ticks. */
+  offUntil?: number;
+  busyUntil?: number;
 }
 
 const ME = { smallID: () => 1, id: () => "me", isAlive: () => true };
@@ -57,6 +60,8 @@ describe("SoundEffectController", () => {
   let controller: SoundEffectController;
   let ids: number;
 
+  const off = (u: Fake) => (u.offUntil ?? 0) > tick;
+  const busy = (u: Fake) => (u.busyUntil ?? 0) > tick;
   const view = (u: Fake) => ({
     id: () => u.id,
     type: () => u.type,
@@ -74,14 +79,20 @@ describe("SoundEffectController", () => {
     health: () => u.health,
     maxHealth: () => 100,
     hasTrainStation: () => u.station,
-    isUnderConstruction: () => u.building,
+    isUnderConstruction: () => u.building || busy(u) || off(u),
+    isConverting: () => busy(u) || off(u),
+    isDisabled: () => off(u),
   });
 
   /** One tick of the game: what changed in it, and its news. */
   const step = (changed: Fake[] = [], news: object = {}) => {
     tick++;
     game.updatesSinceLastTick = () => ({
-      [GameUpdateType.Unit]: changed.map((u) => ({ id: u.id })),
+      [GameUpdateType.Unit]: changed.map((u) => ({
+        id: u.id,
+        unitType: u.type,
+        isActive: u.active,
+      })),
       ...news,
     });
     controller.tick();
@@ -256,13 +267,37 @@ describe("SoundEffectController", () => {
     });
 
     it("says when it is finished, better, or on the railway", () => {
+      const port = old(UnitType.Port, { building: true });
+      port.building = false;
+      step([port]);
+      expect(drain()).toEqual(["build/done"]);
+      port.level = 2;
+      step([port]);
+      expect(drain()).toEqual(["build/upgrade"]);
+      port.station = true;
+      step([port]);
+      expect(drain()).toEqual(["build/station"]);
+      step([port]);
+      expect(drain()).toEqual([]);
+    });
+
+    it("is finished however little time it took", () => {
+      const city = appears(UnitType.City, { building: true });
+      drain();
+      for (let i = 0; i < 18; i++) step();
+      city.building = false;
+      step([city]);
+      expect(drain()).toEqual(["build/town"]);
+    });
+
+    it("sets a city's houses down one by one", () => {
       const city = old(UnitType.City, { building: true });
       city.building = false;
       step([city]);
-      expect(drain()).toEqual(["build/done"]);
+      expect(drain()).toEqual(["build/town"]);
       city.level = 2;
       step([city]);
-      expect(drain()).toEqual(["build/upgrade"]);
+      expect(drain()).toEqual(["build/town-grows"]);
       city.station = true;
       step([city]);
       expect(drain()).toEqual(["build/station"]);
@@ -287,7 +322,7 @@ describe("SoundEffectController", () => {
       step([theirs]);
       expect(drain()).toEqual(["build/lost"]);
       gone(theirs);
-      expect(drain()).toEqual(["build/destroyed"]);
+      expect(drain()).toEqual(["build/destroyed", "build/rubble"]);
       tick += 20;
       const mine = old(UnitType.Farm);
       eventBus.emit(new SendDeleteUnitIntentEvent(mine.id));
@@ -425,6 +460,19 @@ describe("SoundEffectController", () => {
       expect(desk.preloaded).toEqual(["war/omen-hydrogen", "war/hydrogen-hit"]);
     });
 
+    it("leaves its silence alone: what falls with it isn't heard apart", () => {
+      const bomb = appears(UnitType.AtomBomb, { target: 100, tile: 60 });
+      const [port, city] = [old(UnitType.Port), old(UnitType.City)];
+      drain();
+      port.active = false;
+      Object.assign(bomb, { active: false, reached: true, tile: 100 });
+      step([port, bomb]);
+      expect(drain()).toEqual(["war/atom-hit"]);
+      city.active = false;
+      step([city]);
+      expect(drain()).toEqual(["build/destroyed", "build/rubble"]);
+    });
+
     it("starts the omen so that it ends with the blow", () => {
       const bomb = appears(UnitType.AtomBomb, { target: 200, tile: 100 });
       drain();
@@ -460,6 +508,15 @@ describe("SoundEffectController", () => {
       expect(drain()).toEqual(["war/bomb-stick"]);
       appears(UnitType.CruiseMissile, { target: 400, tile: 100 });
       expect(drain()).toEqual(["war/sea-launch"]);
+    });
+
+    it("opens a MIRV for whoever watches the land it is meant for", () => {
+      far.add(900);
+      gone(old(UnitType.MIRV, { owner: FOE, tile: 900, target: 100 }));
+      expect(drain()).toEqual(["war/mirv-opens"]);
+      far.add(100);
+      gone(old(UnitType.MIRV, { owner: FOE, tile: 900, target: 100 }));
+      expect(drain()).toEqual([]);
     });
 
     it("opens a MIRV, then its lances, then the end of all of them", () => {
@@ -506,6 +563,116 @@ describe("SoundEffectController", () => {
       for (let i = 0; i < 20; i++) step();
       expect(drain()).toEqual([]);
     });
+  });
+
+  describe("an EMP missile", () => {
+    /** The missile lands on `there`, which goes out for `ticks`. */
+    const hits = (there: Fake, ticks: number, owner: object = FOE) => {
+      const m = appears(UnitType.EmpMissile, {
+        owner,
+        tile: there.tile - 50,
+        target: there.tile,
+      });
+      drain();
+      if (ticks > 0) there.offUntil = tick + 1 + ticks;
+      Object.assign(m, { active: false, reached: true, tile: there.tile });
+      step([m, there]);
+    };
+
+    it("leaves, lands and switches the building off in the same moment", () => {
+      const port = old(UnitType.Port, { owner: FOE });
+      appears(UnitType.EmpMissile, { target: 100, tile: 60 });
+      expect(drain()).toEqual(["war/emp-launch"]);
+      hits(port, 300, ME);
+      expect(drain()).toEqual(["war/emp-hit", "build/off"]);
+    });
+
+    it("lights up again by itself, once, without an update", () => {
+      const port = old(UnitType.Port);
+      hits(port, 20);
+      drain();
+      for (let i = 0; i < 19; i++) step();
+      expect(drain()).toEqual([]);
+      step();
+      expect(drain()).toEqual(["build/on"]);
+      step([port]);
+      expect(drain()).toEqual([]);
+    });
+
+    it("stays dark when it was taken or struck meanwhile", () => {
+      const port = old(UnitType.Port);
+      hits(port, 20);
+      port.busyUntil = tick + 200;
+      drain();
+      for (let i = 0; i < 40; i++) step();
+      expect(drain()).toEqual([]);
+    });
+
+    it("is announced where it falls, as long as its shadow is drawn", () => {
+      const m = appears(UnitType.EmpMissile, {
+        tile: 60,
+        last: 60,
+        target: 100,
+      });
+      drain();
+      // 2 tiles a tick: 16 ticks before the end.
+      for (let at = 62; at <= 72; at += 2) {
+        Object.assign(m, { last: at - 2, tile: at });
+        step([m]);
+      }
+      expect(cues()).toEqual(["war/omen-emp"]);
+      expect(played[0].options?.from ?? 0).toBeLessThan(0.3);
+    });
+
+    it("only thuds on a building that is sheltered", () => {
+      hits(old(UnitType.Port), 0);
+      expect(drain()).toEqual(["war/emp-hit"]);
+    });
+
+    it("is stopped like any other, and says nothing of what it did", () => {
+      const m = appears(UnitType.EmpMissile, { owner: FOE, target: 300 });
+      drain();
+      m.active = false;
+      step([m]);
+      expect(drain()).toEqual(["war/intercept"]);
+    });
+
+    it("is news when it hits me out of view, and not in view", () => {
+      const news = {
+        [GameUpdateType.DisplayEvent]: [
+          {
+            playerID: 1,
+            message: "events_display.emp_missile_hit",
+            focusTile: 700,
+          },
+        ],
+      };
+      step([], news);
+      expect(drain()).toEqual([]);
+      far.add(700);
+      step([], news);
+      expect(drain()).toEqual(["alert/bad-news"]);
+    });
+
+    it("isn't a building site when it comes back", () => {
+      const port = old(UnitType.Port);
+      hits(port, 5);
+      for (let i = 0; i < 8; i++) step();
+      drain();
+      step([port]);
+      expect(drain()).toEqual([]);
+    });
+  });
+
+  it("doesn't look at goods on their way", () => {
+    const train = old(UnitType.Train);
+    const ship = old(UnitType.TradeShip, { owner: FOE });
+    const looked = vi.spyOn(game, "unit");
+    step([train, ship]);
+    expect(looked).not.toHaveBeenCalled();
+    ship.active = false;
+    step([ship]);
+    expect(looked).toHaveBeenCalledTimes(1);
   });
 
   describe("in the distance", () => {

@@ -83,7 +83,7 @@ import { UnitPass } from "./passes/UnitPass";
 import { WorldEventPass } from "./passes/WorldEventPass";
 import { WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
-import { regionAt } from "./places/Regions";
+import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
@@ -124,6 +124,7 @@ const SAM_RADIUS_GHOST_TYPES = new Set([
   "City",
   "Atom Bomb",
   "Hydrogen Bomb",
+  "EMP Missile",
 ]);
 
 /** Subset for build-button hover — excludes City/Silo (SAM radii irrelevant). */
@@ -482,7 +483,7 @@ export class GPURenderer {
         ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
         isLand: (x, y) => this.isLand(x, y),
         taken: (x, y) => this.railroadPass.railAt(x, y),
-        regionAt: (x, y) => regionAt(x, y, mapW, mapH),
+        styleAt: styleMap(mapW, mapH),
       },
     );
     this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);
@@ -663,6 +664,7 @@ export class GPURenderer {
       this.paletteTex,
       this.effectTex,
       this.settings,
+      config,
     );
     this.structureLevelPass = new StructureLevelPass(gl, header, this.settings);
     this.unitPass = new UnitPass(
@@ -1033,14 +1035,17 @@ export class GPURenderer {
     this.unitPass.updateUnits(units, gameTick);
     if (gameTick !== this.effectsTick) {
       this.effectsTick = gameTick;
-      this.effects.tick(units);
+      this.effects.tick(units, gameTick);
     }
     this.samRadiusPass.setTick(gameTick);
-    // Converting structures' rings move with the game.
-    if (this.structurePass.hasConverting) {
+    // The rings round the tokens move with the game; nothing else tells that
+    // an outage is over.
+    if (this.structurePass.ringsMove) {
+      const outage = this.structurePass.outage;
       this.structurePass.updateStructures(this.lastStructures, gameTick);
+      if (outage) this.placesPass.update(this.lastStructures, gameTick);
     }
-    this.barPass.updateBars(units, this.lastStructures, gameTick);
+    this.barPass.updateBars(units);
     this.pointLightPass.updateLights(units);
     this.heatManager.decayHeat();
   }
@@ -1082,7 +1087,7 @@ export class GPURenderer {
   updateStructures(units: Map<number, UnitState>): void {
     this.lastStructures = units;
     this.structurePass.updateStructures(units, this.sunTick);
-    this.placesPass.update(units);
+    this.placesPass.update(units, this.sunTick);
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
     this.unitPass.setStructures(units);
@@ -1232,6 +1237,18 @@ export class GPURenderer {
 
   updateGhostPreview(data: GhostPreviewData | null): void {
     this.structurePass.updateGhostPreview(data);
+    // One that is only upgraded stands there already.
+    this.placesPass.setGhost(
+      data === null || data.canUpgrade
+        ? null
+        : {
+            type: data.ghostType,
+            x: data.tileX,
+            y: data.tileY,
+            owner: data.ownerID,
+            allowed: data.canBuild,
+          },
+    );
     this.placing = data !== null;
     this.syncMapDetail();
     this.railroadPass.updateGhostPreview(data);
@@ -1741,7 +1758,7 @@ export class GPURenderer {
     if (pe.structure) this.structureLevelPass.draw(cam, zoom);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
-    if (pe.bar) this.barPass.draw(cam);
+    if (pe.bar) this.barPass.draw(cam, zoom);
     this.updateSelectionBox();
     this.selectionBoxPass.draw(cam, this.frameTick);
     this.moveIndicatorPass.draw(cam, zoom);

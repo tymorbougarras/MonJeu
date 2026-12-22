@@ -11,6 +11,7 @@ import {
   UT_BOMBER,
   UT_CARGO_PLANE,
   UT_CRUISE_MISSILE,
+  UT_EMP_MISSILE,
   UT_FIGHTER_JET,
   UT_HYDROGEN_BOMB,
   UT_MIRV,
@@ -65,13 +66,14 @@ export const UNIT_LOOKS = {
   [UT_HYDROGEN_BOMB]: look(1.1, 18, 1.1),
   [UT_MIRV]: look(1.3, 22, 1),
   [UT_CRUISE_MISSILE]: look(0.55, 10, 0.5),
+  [UT_EMP_MISSILE]: look(0.6, 11, 0.7),
   [UT_SAM_MISSILE]: look(0.5, 7, 1.2),
   [UT_SHELL]: look(0.5, 4, 0.5),
   [UT_MIRV_WARHEAD]: look(0.36, 6, 1.5),
   [UT_ARMY]: look(1, 16, 0.08),
-  TrainEngine: look(0.8, 7, 0.06),
-  TrainCarriage: look(0.8, 7, 0.06),
-  TrainCarriageLoaded: look(0.8, 7, 0.06),
+  TrainEngine: look(0.42, 6, 0.08),
+  TrainCarriage: look(0.42, 6, 0.08),
+  TrainCarriageLoaded: look(0.42, 6, 0.08),
 } as const satisfies Record<string, Look>;
 
 /** Tiles a unit of size 1 measures. */
@@ -91,6 +93,7 @@ const SHARES: Readonly<Record<string, readonly [number, number]>> = {
   [UT_HYDROGEN_BOMB]: [0.94, 0.5],
   [UT_MIRV]: [1, 0.59],
   [UT_CRUISE_MISSILE]: [0.91, 0.53],
+  [UT_EMP_MISSILE]: [0.92, 0.42],
 };
 
 export interface Drawn {

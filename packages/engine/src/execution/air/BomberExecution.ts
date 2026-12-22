@@ -4,7 +4,6 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   BOMB_SPREAD,
   BOMBER_REARM_SECONDS,
@@ -27,6 +26,7 @@ import type {
 import {
   bombImpact,
   noToll,
+  tollParams,
   resentStrike,
   strikeTarget,
   strikeTargets,
@@ -163,11 +163,7 @@ export class BomberExecution implements Execution {
     this.load = by.buildUnit(UnitType.CruiseMissile, dst, { targetTile: dst });
     bombImpact(mg, by, dst, building, toll);
     resentStrike(victim, by);
-    const params = {
-      stopped: toll.stopped,
-      broken: toll.broken,
-      troops: renderTroops(toll.troops),
-    };
+    const params = tollParams(toll);
     if (by.type() === PlayerType.Human) {
       mg.displayMessage(
         "events_display.bomb_report",

@@ -31,6 +31,7 @@ const NAMES: Record<string, string> = {
   "Hydrogen Bomb": "hydrogen",
   MIRV: "mirv",
   "Cruise Missile": "cruise",
+  "EMP Missile": "emp",
   SAMMissile: "sam",
   Shell: "shell",
   "MIRV Warhead": "warhead",

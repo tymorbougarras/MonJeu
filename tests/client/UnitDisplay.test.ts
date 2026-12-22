@@ -65,6 +65,7 @@ function makeDisplay(
       defensePostRange: () => 30,
       samRange: () => 70,
       SiloCooldown: () => 300,
+      spawnImmunityDuration: () => 0,
       nukeMagnitudes: () => ({ inner: 12, outer: 30 }),
     }),
   } as any;

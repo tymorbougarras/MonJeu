@@ -95,13 +95,17 @@ def mirv_lance(rng, i):
 
 @cue("mirv-end", -11.5, F, kbps=128, **W)
 def mirv_end(rng, i):
-    """The raid's last blow, after a silence. The dearest sound of the game."""
-    d = 10.5
-    t = play(TIMPANI, [(1.5, "D2", 3, 1.0)], 6)
-    b = play(TROMBONE, [(1.5, "D2", 3.4, 0.9), (1.5, "Ab2", 3.4, 0.7)], 6, expr=[(0, 1), (1.6, 1), (4.8, 0)])
-    return scene(d, (wide(hush(rng, 1.5, 1.0), rng, 0.7), 0, 0.4), (wide(blast(rng, 5.0, 1.0, 0.25, 42, 190, 1.0, 2.4), rng, 0.5), 1.5, 1.0),
+    """The raid's last blow, after a silence. The dearest sound of the game.
+
+    The light goes out at 1.5 s; the last spear takes 0.13 s of its own slowed
+    time (a pace of 0.42) to come down, in silence."""
+    d = 10.8
+    blow = 1.5 + 0.13 / 0.42
+    t = play(TIMPANI, [(blow, "D2", 3, 1.0)], 6)
+    b = play(TROMBONE, [(blow, "D2", 3.4, 0.9), (blow, "Ab2", 3.4, 0.7)], 6, expr=[(0, 1), (blow + 0.1, 1), (5.1, 0)])
+    return scene(d, (wide(hush(rng, 1.5, 1.0), rng, 0.7), 0, 0.4), (wide(blast(rng, 5.0, 1.0, 0.25, 42, 190, 1.0, 2.4), rng, 0.5), blow, 1.0),
                  *[(wide(wave(rng, 2.6, h), rng, 0.85), at, g) for at, h, g in ((1.7, 700, 0.3), (2.3, 560, 0.27), (3.0, 460, 0.22), (3.9, 360, 0.17))],
-                 (wide(cloud(rng, 8.4, 170), rng, 0.6), 1.8, 0.5), (wide(embers(rng, 7.5, 40), rng, 0.9), 2.4, 0.12), (t, 0, 0.3), (b, 0, 0.17),
+                 (wide(cloud(rng, 8.4, 170), rng, 0.6), 2.1, 0.5), (wide(embers(rng, 7.5, 40), rng, 0.9), 2.4, 0.12), (t, 0, 0.3), (b, 0, 0.17),
                  (lament(9, ("D3", "F3", "A3"), 2.6, [(0, 0), (3, 0.1), (5, 0.9), (8.2, 0)]), 0.4, 0.15), wet=0.24)
 
 
@@ -135,6 +139,17 @@ def omen(rng, dur, hz, beat):
 @cue("omen-strike", -26, F)
 def omen_strike(rng, i):
     return omen(rng, 1.2, 420, 0.4)
+
+
+@cue("omen-emp", -29, F)
+def omen_emp(rng, i):
+    """A thin current that rises, no weight behind it."""
+    d = 1.6
+    f = ramp([(0, 330), (d, 740)], d, True)
+    hum = harmonics(f, [1, 0.4, 0.3, 0.12], d) * (0.7 + 0.3 * np.sin(2 * np.pi * np.cumsum(ramp([(0, 9), (d, 26)], d)) / SR))
+    air = sweep(pink(d, rng), ramp([(0, 400), (d, 1800)], d, True), 1.2, "bp")
+    e = env([(0, 0), (d * 0.88, 1), (d, 0.5)], d, 0) ** 1.8
+    return (norm(hum) * 0.4 + norm(air) * 0.5) * e
 
 
 @cue("omen-atom", -22, F)
@@ -214,6 +229,36 @@ def sea_launch(rng, i):
     r = rocket(rng, 1.7, 0.3)
     y = bal(d, (norm(bubbles(0.4, rng, 90, 160, 600)), 0, 0.4), (splash(rng, 1.4, 0.8), 0.12, 0.8), (r, 0.2, 0.75), (thump(64, 0.4, rng, 0.6, 0.35, 0.5), 0.1, 0.6))
     return reverb(wide(y, rng, 0.45), "field", 0.14)
+
+
+# ------------------------------------------------------------ the EMP missile
+# The smallest of all, and the most frequent: nothing here rumbles for long.
+
+
+@cue("emp-launch", -26, F, variants=2, mono=True)
+def emp_launch(rng, i):
+    """A spring lets go, a thin breath climbs away."""
+    d = 0.95
+    p = 1 + 0.07 * i
+    air = sweep(pink(d, rng), ramp([(0, 500), (0.35, 1900 * p), (d, 900)], d, True), 1.2, "bp") * env([(0, 0), (0.05, 1), (d, 0)], d, 2.6)
+    return bal(d, (click(0.02, 500, 2400, rng), 0, 0.5), (thump(170 * p, 0.12, rng), 0.004, 0.45), (norm(air), 0.02, 0.7))
+
+
+@cue("emp-hit", -21.5, F, variants=2)
+def emp_hit(rng, i):
+    """Still a missile: a short dull blow in the ground, the earth it throws
+    up and that falls back. No fire. Then the spark, and the current that runs
+    over everything and lets go."""
+    d = 2.1
+    p = 1 + 0.05 * i
+    blow = lp(blast(rng, 0.9, 0.14, 0.35, 78 * p, 300, 0.4), 1500)
+    dust = bp(pink(1.5, rng), 260, 1500) * env([(0, 0), (0.05, 1), (1.5, 0)], 1.5, 3)
+    earth = crackle(1.4, rng, 46, 260, 1700, ([0, 0.18, 0.5, 1.4], [0.1, 1, 0.7, 0.02]), (0.01, 0.04))
+    f = ramp([(0, 220), (0.12, 164), (1.4, 104)], 1.4, True)
+    hum = harmonics(f, [1, 0.7, 0.55, 0.3, 0.24, 0.12, 0.1], 1.4) * (0.72 + 0.28 * np.sin(2 * np.pi * 27 * T(1.4))) * env([(0, 0), (0.02, 1), (0.5, 0.5), (1.4, 0)], 1.4, 2)
+    arc = crackle(0.9, rng, 120, 900, 4200, ([0, 0.25, 0.9], [1, 0.45, 0.02]), (0.003, 0.014))
+    x = bal(d, (blow, 0, 1.0), (wide(norm(dust), rng, 0.7), 0.02, 0.42), (wide(norm(earth), rng, 0.9), 0.1, 0.4), (lp(norm(hum), 1500), EMP_SPARK, 0.46), (norm(arc), EMP_SPARK, 0.3), (glass(1244.5 * p, rng, 0.8, 0.4, 0.2), EMP_SPARK, 0.12))
+    return reverb(x, "field", 0.15)
 
 
 # --------------------------------------------------------------- the sea

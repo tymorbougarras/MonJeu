@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { Structures, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   BOMB_RADIUS,
   BOMB_TROOP_CAP,
@@ -31,6 +32,17 @@ export interface StrikeToll {
 
 export function noToll(): StrikeToll {
   return { stopped: 0, broken: 0, troops: 0 };
+}
+
+/** A strike's toll as its report tells it (EventsDisplay adds up those of a
+ *  wing, hence the bare number of soldiers). */
+export function tollParams(toll: StrikeToll) {
+  return {
+    stopped: toll.stopped,
+    broken: toll.broken,
+    lost: toll.troops,
+    troops: renderTroops(toll.troops),
+  };
 }
 
 /** The country `attacker` may strike at `tile`, or null. */
@@ -89,7 +101,8 @@ function hitBuilding(
 ): void {
   if (isSheltered(mg, building)) return;
   const owner = building.owner();
-  const wasStopped = building.isUnderConstruction();
+  // Only switched off by an EMP missile: it still has all its levels to lose.
+  const wasStopped = building.isUnderConstruction() && !building.isDisabled();
   const stopped = !building.isConverting();
   building.knockOut(STRIKE_KNOCKOUT_TICKS);
   if (stopped) toll.stopped++;
@@ -167,7 +180,8 @@ export function bombImpact(
     hitBuilding(mg, by, building, true, toll);
   }
   for (const near of victim.units(Structures.types)) {
-    if (near === building || !near.isActive() || near.isConverting()) continue;
+    if (near === building || !near.isActive()) continue;
+    if (near.isConverting() && !near.isDisabled()) continue;
     if (
       mg.euclideanDistSquared(near.tile(), tile) <= BOMB_RADIUS * BOMB_RADIUS &&
       !isSheltered(mg, near)

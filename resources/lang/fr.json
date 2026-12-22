@@ -196,6 +196,7 @@
   },
   "build_menu": {
     "desc": {
+      "emp_missile": "Part de n'importe lequel de vos bâtiments, d'un porte-avions ou d'un sous-marin, sans silo. Il ne casse rien : le bâtiment touché s'arrête 30 secondes. Un silo ne tire plus, un port ne commerce plus, une ville garde une partie de ses soldats hors du combat. Attaquez juste derrière. Les batteries antimissiles et les postes de défense l'abattent, et chaque tir augmente le prix pendant une minute.",
       "atom_bomb": "Ouvre une brèche dans une frontière, une flotte ou une ville. Attaquez juste derrière.",
       "city": "De la place pour plus de soldats. Utile quand votre armée est pleine.",
       "defense_post": "Tient une frontière menacée : autour, l'attaquant perd bien plus de soldats.",
@@ -1522,11 +1523,15 @@
     "salvo_no_gold": "Pas assez d'or pour une salve.",
     "salvo_sunk": "Vos sous-marins ont été coulés avant de tirer.",
     "salvo_report": "Salve sur {name} : {stopped, plural, =0 {aucun bâtiment à l'arrêt} one {# bâtiment à l'arrêt} other {# bâtiments à l'arrêt}}, {broken, plural, =0 {aucun abîmé} one {# abîmé} other {# abîmés}}, {troops} soldats perdus.",
+    "salvo_report_none": "Salve sur {name} : rien n'a été touché.",
     "salvo_suffered": "{name} a tiré des missiles sur votre côte : {stopped, plural, =0 {aucun bâtiment à l'arrêt} one {# bâtiment à l'arrêt} other {# bâtiments à l'arrêt}}, {broken, plural, =0 {aucun abîmé} one {# abîmé} other {# abîmés}}, {troops} soldats perdus.",
+    "salvo_suffered_none": "Les missiles de {name} sont tombés sur votre côte sans rien toucher.",
     "bombers_incoming": "{name} vous envoie {count, plural, one {un bombardier} other {# bombardiers}}. Les antimissiles peuvent les abattre.",
     "no_bomber_ready": "Aucun bombardier prêt à portée de cet endroit.",
     "bomb_report": "Bombes sur {name} : {stopped, plural, =0 {aucun bâtiment à l'arrêt} one {# bâtiment à l'arrêt} other {# bâtiments à l'arrêt}}, {broken, plural, =0 {aucun abîmé} one {# abîmé} other {# abîmés}}, {troops} soldats perdus.",
+    "bomb_report_none": "Bombes sur {name} : rien n'a été touché.",
     "bomb_suffered": "Bombardé par {name} : {stopped, plural, =0 {aucun bâtiment à l'arrêt} one {# bâtiment à l'arrêt} other {# bâtiments à l'arrêt}}, {broken, plural, =0 {aucun abîmé} one {# abîmé} other {# abîmés}}, {troops} soldats perdus.",
+    "bomb_suffered_none": "{name} vous a bombardé sans rien toucher.",
     "bomber_shot_down": "Votre bombardier a été abattu par {name}.",
     "bomber_no_base": "Un de vos bombardiers est perdu : plus aucun aéroport ni porte-avions pour le recevoir.",
     "landing_no_coast": "Aucun bateau ne peut atteindre cet endroit : cliquez plus près de la côte.",
@@ -1557,7 +1562,11 @@
     "peace_nukes_cancelled": "{count, plural, one {La bombe} other {Les # bombes}} en vol entre vous et {name} {count, plural, one {est annulée} other {sont annulées}}.",
     "peace_spares": "Vous êtes en paix avec {name} : cette bombe toucherait ses terres, elle ne part pas.",
     "boat_land_peace": "Vous avez fait la paix avec {name} : vos troupes rentrent en bateau.",
-    "boat_target_peace": "Vous êtes en paix avec {name} : vos troupes attendent sur la côte."
+    "boat_target_peace": "Vous êtes en paix avec {name} : vos troupes attendent sur la côte.",
+    "emp_missile_hit": "{name} : missile IEM. {unit} hors service {seconds} s.",
+    "emp_missile_hit_city": "{name} : missile IEM. {unit} hors service {seconds} s, {troops} soldats bloqués dedans.",
+    "emp_missile_landed": "Missile IEM sur {name}. {unit} hors service {seconds} s.",
+    "emp_missile_shot_down": "Votre missile IEM a été abattu par {name}."
   },
   "featured_stream": {
     "expand": "Agrandir",
@@ -1895,7 +1904,8 @@
     },
     "bombs": {
       "title": "Les bombes",
-      "silo": "Il faut un silo à missiles. Il met {seconds} secondes à se recharger.",
+      "silo": "Les bombes nucléaires demandent un silo à missiles. Il met {seconds} secondes à se recharger.",
+      "emp": "Un missile IEM se passe de silo : n'importe quel bâtiment le lance, à {range} cases au plus. Il ne casse rien, mais le bâtiment touché s'arrête {seconds} secondes.",
       "use": "Une bombe atomique ouvre une brèche : attaquez juste derrière. Une bombe à hydrogène estropie un grand pays.",
       "own": "Le souffle n'épargne personne, vous compris : un avertissement s'affiche si vos terres sont dedans.",
       "sam": "Les batteries antimissiles les abattent, une à la fois : lancées ensemble, plusieurs bombes passent. Placez les vôtres près de vos villes avant la minute {minute}."
@@ -2942,7 +2952,8 @@
     "troops": "Soldats",
     "troops_title": "Envoyer des soldats",
     "upgrade": "Améliorer",
-    "upgrade_title": "{unit} : passer au niveau {level}"
+    "upgrade_title": "{unit} : passer au niveau {level}",
+    "emp_title": "Éteindre : {unit}"
   },
   "relation": {
     "default": "Défaut",
@@ -3355,6 +3366,7 @@
   "unit_type": {
     "aircraft_carrier": "Porte-avions",
     "airport": "Aéroport",
+    "emp_missile": "Missile IEM",
     "atom_bomb": "Bombe atomique",
     "boat": "Bateau",
     "city": "Ville",
@@ -3903,7 +3915,7 @@
     "defense": "Défense",
     "economy": "Économie",
     "forces": "Forces",
-    "nuclear": "Nucléaire",
+    "nuclear": "Missiles",
     "resources": "Ressources"
   },
   "fleet_order": {
@@ -3995,7 +4007,8 @@
     "troops": "Troupes",
     "you": "À vous",
     "at_war": "En guerre",
-    "at_peace": "Paix"
+    "at_peace": "Paix",
+    "off": "{unit} hors service encore {seconds} s"
   },
   "world_event": {
     "coup": {
@@ -4163,6 +4176,7 @@
     "airlift": "Pont aérien",
     "submarine": "Sous-marin",
     "missile_silo": "Silo",
+    "emp_missile": "IEM",
     "atom_bomb": "Atomique",
     "hydrogen_bomb": "Bombe H",
     "mirv": "MIRV",
@@ -4217,7 +4231,15 @@
     "bomber_no_base": "Construisez d'abord un aéroport ou un porte-avions.",
     "bomber_full": "Vos bases sont pleines : 2 bombardiers par niveau d'aéroport, 3 par porte-avions.",
     "defend_where": "Cliquez une de vos côtes.",
-    "at_peace": "Vous êtes en paix avec ce pays, encore {time}."
+    "at_peace": "Vous êtes en paix avec ce pays, encore {time}.",
+    "building_off": "{unit} hors service encore {seconds} s.",
+    "emp_no_launcher": "Construisez d'abord un bâtiment : n'importe lequel le lance.",
+    "emp_no_target": "Visez un bâtiment d'un autre pays.",
+    "emp_off": "Ce bâtiment ne fonctionne pas : rien à éteindre.",
+    "emp_reloading": "Vos bâtiments à portée rechargent : prêts dans {seconds} s.",
+    "emp_sheltered": "Ce bâtiment est protégé des missiles IEM, encore {time}.",
+    "emp_too_far": "Trop loin : un missile IEM vole à {range} cases au plus de vos bâtiments.",
+    "emp_too_many": "Trop de ses bâtiments sont déjà éteints : attendez qu'un redémarre."
   },
   "build_fact": {
     "city": "+{troops} soldats au maximum",
@@ -4232,6 +4254,7 @@
     "aircraft_carrier": "La clé des autres continents, avec 5 chasseurs",
     "submarine": "Invisible, coule les porte-avions, tire sur les côtes",
     "missile_silo": "Lance les bombes, 1 toutes les {seconds} s",
+    "emp_missile": "Éteint un bâtiment {seconds} s, à {range} cases au plus",
     "atom_bomb": "Rase tout à {radius} cases autour",
     "hydrogen_bomb": "Rase tout à {radius} cases autour",
     "mirv": "Une pluie de bombes sur tout un pays",
@@ -4250,7 +4273,8 @@
       "uranium_mine": "Kazakhstan, Niger, Australie"
     },
     "silo_wait": "Silo en recharge : prêt dans {seconds} s",
-    "bomber": "Casse un bâtiment, jusqu'à {range} cases"
+    "bomber": "Casse un bâtiment, jusqu'à {range} cases",
+    "emp_truce": "Pas avant la fin de la trêve, dans {time}"
   },
   "start_card": {
     "title": "Où commencer ?",

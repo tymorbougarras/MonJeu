@@ -56,7 +56,8 @@ const int HOT_BAND = 8;
 const int LAMP = 9;
 const int FLAME = 10;
 const int PROP = 11;
-const vec3 PLAIN[13] = vec3[13](
+const int SPARK = 13;
+const vec3 PLAIN[14] = vec3[14](
   vec3(0.0),               // nothing
   vec3(0.0),               // ink: from the owner's border colour
   vec3(0.0),               // side: the owner's border colour
@@ -69,7 +70,8 @@ const vec3 PLAIN[13] = vec3[13](
   vec3(1.0, 0.94, 0.67),   // lamp: blinks
   vec3(1.0, 0.59, 0.2),    // flame: flickers
   vec3(0.8, 0.83, 0.88),   // propeller: spins
-  vec3(0.71, 0.52, 0.33)   // wood
+  vec3(0.71, 0.52, 0.33),  // wood
+  vec3(0.48, 0.82, 1.0)    // spark: crackles
 );
 
 bool flagged(int flag) {
@@ -137,6 +139,11 @@ vec4 paint(vec2 texel, vec3 hull, vec3 flank, float beat) {
   else if (m == HOT_BAND) c = HOT[int(beat) % 4];
   else if (m == LAMP) c = mix(c * 0.45, c, step(0.5, fract(uTime * 0.9 + vHash)));
   else if (m == FLAME) c = HOT[1 + int(uTime * 14.0 + vHash * 8.0) % 3];
+  else if (m == SPARK) {
+    // Each pixel at its own moment.
+    float at = fract(texel.g * 37.0 + floor(uTime * 12.0) * 0.618 + vHash);
+    return vec4(at < 0.35 ? vec3(1.0) : at < 0.8 ? c : c * 0.55, 1.0);
+  }
   else if (m == PROP) return vec4(c, 0.35 + 0.4 * step(0.5, fract(uTime * 9.0 + vHash)));
   float k = texel.g;
   c = k <= 0.5 ? c * mix(vec3(0.42, 0.38, 0.55), vec3(1.0), k * 2.0)

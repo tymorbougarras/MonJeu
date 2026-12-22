@@ -3,6 +3,7 @@ import {
   MAX_UPGRADE_AMOUNT,
   PlayerBuildableUnitType,
   PlayerID,
+  Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
@@ -151,6 +152,9 @@ export function highlightTypesForUnit(
       return [UnitType.Port];
     case UnitType.MIRV:
       return [UnitType.MissileSilo];
+    // Any building launches it, and any building is a target.
+    case UnitType.EmpMissile:
+      return [...Structures.types];
     case UnitType.Bomber:
       return [UnitType.Airport, UnitType.AircraftCarrier];
     default:

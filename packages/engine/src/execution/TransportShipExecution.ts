@@ -165,6 +165,8 @@ export class TransportShipExecution implements Execution {
           this.attacker.id(),
           undefined,
           { name: other.displayName() },
+          undefined,
+          other.id(),
         );
       }
       this.active = false;
@@ -586,6 +588,8 @@ export class TransportShipExecution implements Execution {
         this.attacker.id(),
         undefined,
         { name: holder.displayName() },
+        undefined,
+        holder.id(),
       );
     }
   }

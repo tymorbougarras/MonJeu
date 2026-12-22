@@ -31,6 +31,7 @@ import {
   UT_ATOM_BOMB,
   UT_BOMBER,
   UT_CRUISE_MISSILE,
+  UT_EMP_MISSILE,
   UT_HYDROGEN_BOMB,
   UT_MIRV,
   UT_MIRV_WARHEAD,
@@ -157,6 +158,7 @@ const TRAIN_CARRIAGE_LOADED_COL = UNIT_ORDER.indexOf("TrainCarriageLoaded");
  *  Ground/sea units (boats, trains) render below structures. */
 const MISSILE_TYPES: ReadonlySet<string> = new Set([
   UT_CRUISE_MISSILE,
+  UT_EMP_MISSILE,
   UT_ATOM_BOMB,
   UT_HYDROGEN_BOMB,
   UT_MIRV,

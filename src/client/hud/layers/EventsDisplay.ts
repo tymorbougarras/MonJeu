@@ -83,6 +83,8 @@ interface GameEvent {
   missileGroup?: InboundMissileGroup;
   /** Set on the line that stands for every trade ship of mine captured lately. */
   captureGroup?: CapturedShipsGroup;
+  /** Set on a strike's report: the next bomber of the wing adds to it. */
+  strikeReport?: StrikeReport;
   /** How many of my soldiers march to a front: the next order updates it. */
   marching?: boolean;
   /**
@@ -122,6 +124,23 @@ interface CapturedShipsGroup {
   /** Each capturer's small ID and how many ships they took, in the order they first took one. */
   capturers: Map<number, number>;
 }
+
+/** What the salvo or the wing the line stands for has done so far. */
+interface StrikeReport {
+  key: string;
+  stopped: number;
+  broken: number;
+  lost: number;
+}
+
+// Reports of strikes, given and suffered, and what each says when nothing at
+// all was hit.
+const STRIKE_REPORTS: Readonly<Record<string, string>> = {
+  "events_display.salvo_report": "events_display.salvo_report_none",
+  "events_display.salvo_suffered": "events_display.salvo_suffered_none",
+  "events_display.bomb_report": "events_display.bomb_report_none",
+  "events_display.bomb_suffered": "events_display.bomb_suffered_none",
+};
 
 // The capture line names this many capturers. With more, it names the two
 // that took the most and counts the rest.
@@ -841,6 +860,55 @@ export class EventsDisplay extends LitElement implements Controller {
     });
   }
 
+  // Each bomber reports on its own; the wing is one line that adds them up.
+  private addStrikeReport(event: DisplayMessageUpdate) {
+    const now = this.game.ticks();
+    const existing = this.events.find((e) => {
+      const age = now - e.createdAt;
+      return (
+        e.strikeReport?.key === event.message &&
+        e.focusID === event.focusPlayerID &&
+        age >= 0 &&
+        age < 80
+      );
+    });
+    const { name, ...toll } = this.resolveParams(event);
+    const report: StrikeReport = existing?.strikeReport ?? {
+      key: event.message,
+      stopped: 0,
+      broken: 0,
+      lost: 0,
+    };
+    report.stopped += Number(toll.stopped);
+    report.broken += Number(toll.broken);
+    report.lost += Number(toll.lost);
+    const { stopped, broken, lost } = report;
+    const line = {
+      ...(stopped + broken + Math.floor(lost / 10) === 0
+        ? sentence(STRIKE_REPORTS[event.message], { name }, ["name"])
+        : sentence(
+            event.message,
+            { name, stopped, broken, troops: renderTroops(lost) },
+            ["name", "troops"],
+          )),
+      createdAt: now,
+      focusTile: event.focusTile,
+    };
+    if (existing) {
+      Object.assign(existing, line);
+      this.events = [...this.events];
+      this.requestUpdate();
+      return;
+    }
+    this.addEvent({
+      ...line,
+      type: event.messageType,
+      highlight: true,
+      focusID: event.focusPlayerID,
+      strikeReport: report,
+    });
+  }
+
   // One ship keeps the sentence a single capture has always had. More name
   // the capturers who took the most first, in this viewer's names, so
   // Anonymous Names hold.
@@ -887,8 +955,6 @@ export class EventsDisplay extends LitElement implements Controller {
   ): Record<string, string | number> {
     let params = event.params ?? {};
     if (
-      (event.message === "events_display.missile_intercepted" ||
-        event.message === "events_display.unit_destroyed") &&
       typeof params.unit === "string" &&
       params.unit.startsWith("unit_type.")
     ) {
@@ -949,6 +1015,11 @@ export class EventsDisplay extends LitElement implements Controller {
       return;
     }
 
+    if (event.message in STRIKE_REPORTS) {
+      this.addStrikeReport(event);
+      return;
+    }
+
     if (
       event.message === "events_display.army_massing" &&
       event.focusPlayerID !== undefined &&
@@ -994,6 +1065,9 @@ export class EventsDisplay extends LitElement implements Controller {
       highlight: true,
       type: event.messageType,
       unsafeDescription: true,
+      icon: event.message.startsWith("events_display.emp_missile_")
+        ? "emp-missile"
+        : undefined,
       unitView: unitView,
       focusID: event.focusPlayerID,
       focusTile: event.focusTile,

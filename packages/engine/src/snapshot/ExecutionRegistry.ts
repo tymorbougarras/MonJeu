@@ -56,6 +56,7 @@ import { SpawnExecutionSnapshot } from "../execution/SpawnExecution";
 import { SpawnTimerExecutionSnapshot } from "../execution/SpawnTimerExecution";
 import { AirAssaultSnapshot } from "../execution/strike/AirAssaultExecution";
 import { CoastalStrikeSnapshot } from "../execution/strike/CoastalStrikeExecution";
+import { EmpMissileSnapshot } from "../execution/strike/EmpMissileExecution";
 import { LandingSnapshot } from "../execution/strike/LandingExecution";
 import { SaturationSnapshot } from "../execution/strike/SaturationExecution";
 import { SubmarineSnapshot } from "../execution/SubmarineExecution";
@@ -92,6 +93,7 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   BomberSnapshot,
   BombRunSnapshot,
   CoastalStrikeSnapshot,
+  EmpMissileSnapshot,
   LandingSnapshot,
   AirAssaultSnapshot,
   SaturationSnapshot,

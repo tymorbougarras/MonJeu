@@ -77,14 +77,14 @@ export function winBarScale(game: Game): number {
   return game.config().percentageTilesOwnedToWin(0) / REFERENCE_WIN_PERCENT;
 }
 
-type Box = { min: Cell; max: Cell };
+export type Box = { min: Cell; max: Cell };
 
 // A player's border bounding box, memoised per player. Valid while the
 // player's tiles (hence border) are unchanged. Every nation samples the land
 // leader each tick for its MIRV estimate, each walking the same whole border.
 const borderBoxes = new WeakMap<Player, { tileVersion: number; box: Box }>();
 
-function borderBoundingBox(mg: Game, player: Player): Box {
+export function borderBoundingBox(mg: Game, player: Player): Box {
   const tileVersion = player.tileChangeVersion();
   const cached = borderBoxes.get(player);
   if (cached?.tileVersion === tileVersion) return cached.box;
@@ -118,15 +118,18 @@ function randTerritoryTile(
 ): TileRef | null {
   // Prefer sampling inside the bounding box first (fast, usually good enough)
   boundingBox ??= calculateBoundingBox(mg, p.borderTiles());
+  const { min, max } = boundingBox;
+  // Nations draw thousands of tiles a second here: ids, no objects.
+  const id = p.smallID();
   for (let i = 0; i < 100; i++) {
-    const randX = random.nextInt(boundingBox.min.x, boundingBox.max.x);
-    const randY = random.nextInt(boundingBox.min.y, boundingBox.max.y);
-    if (!mg.isOnMap(new Cell(randX, randY))) {
+    const randX = random.nextInt(min.x, max.x);
+    const randY = random.nextInt(min.y, max.y);
+    if (!mg.isValidCoord(randX, randY)) {
       // Sanity check should never happen
       continue;
     }
     const randTile = mg.ref(randX, randY);
-    if (mg.owner(randTile) === p) {
+    if (mg.ownerID(randTile) === id) {
       return randTile;
     }
   }
