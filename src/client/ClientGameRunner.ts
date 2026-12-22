@@ -68,7 +68,12 @@ import { GameHealthIndicators } from "./hud/layers/GameHealthIndicators";
 import { goldRateTracker } from "./hud/layers/lib/GoldRateTracker";
 import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
 import { UnitDisplay } from "./hud/layers/UnitDisplay";
-import { OrderContext, placeOrder, refusalAction } from "./hud/MapOrders";
+import {
+  isInfluence,
+  OrderContext,
+  placeOrder,
+  refusalAction,
+} from "./hud/MapOrders";
 import {
   attackRefusal,
   boatsOutRefusal,
@@ -167,6 +172,7 @@ import {
   USER_SETTINGS_CHANGED_EVENT,
   UserSettings,
 } from "./UserSettings";
+import { type ClickAt, isDouble } from "./utilities/DoubleClick";
 import { createCanvas, formatKeyForDisplay } from "./Utils";
 import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
@@ -1321,6 +1327,8 @@ async function createClientGame(
 
 export class ClientGameRunner {
   private myPlayer: PlayerView | null = null;
+  /** The last click that gave an Influence. */
+  private influenceClick: ClickAt | null = null;
   private isActive = false;
   private hasStarted = false;
   private isStopped = false;
@@ -1828,9 +1836,16 @@ export class ClientGameRunner {
       if (myPlayer === null) return;
       this.myPlayer = myPlayer;
     }
+    // SovNation: the second click of a double click that gave an Influence:
+    // with nothing in hand any more, it would attack.
+    const at = { time: performance.now(), x: event.x, y: event.y };
+    if (this.influenceClick !== null && isDouble(this.influenceClick, at)) {
+      return;
+    }
     // SovNation: an order of the Operations board waits for its spot.
     const order = armedOrder(this.renderer.uiState);
     if (order !== null && order !== "march") {
+      this.influenceClick = isInfluence(order) ? at : null;
       placeOrder(this.orderContext(this.myPlayer), order, tile);
       return;
     }

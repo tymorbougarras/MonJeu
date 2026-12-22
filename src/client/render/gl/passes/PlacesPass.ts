@@ -589,7 +589,7 @@ export class PlacesPass {
     gl.useProgram(this.ground);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
     gl.uniform1f(u("uNow"), this.now());
-    setSeasons(gl, u, this.seasons, 3, this.terrainTex);
+    setSeasons(gl, u, this.seasons, 3, this.paints);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
     gl.uniform1i(u("uTiles"), 0);
@@ -640,7 +640,7 @@ export class PlacesPass {
     gl.useProgram(this.standing);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
     gl.uniform1f(u("uNow"), this.now());
-    setSeasons(gl, u, this.seasons, 5, this.terrainTex);
+    setSeasons(gl, u, this.seasons, 5, this.paints);
     gl.uniform1f(u("uZoom"), this.zoom);
     gl.uniform2f(u("uMapSize"), this.mapW, this.mapH);
     gl.uniform1i(u("uSunMode"), sun.mode === "sun" ? 1 : 0);

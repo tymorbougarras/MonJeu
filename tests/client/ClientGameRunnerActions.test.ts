@@ -265,6 +265,34 @@ describe("left click", () => {
     expect(attacks[0].troops).toBe(50); // 100 troops * 0.5 attack ratio
   });
 
+  it("the second click of a double click on an Influence attacks nobody", async () => {
+    const { runner, eventBus, gameView } = makeRunner({
+      hasOwner: true,
+      actions: { canAttack: true, buildableUnits: [] },
+    });
+    const attacks: SendAttackIntentEvent[] = [];
+    eventBus.on(SendAttackIntentEvent, (e) => attacks.push(e));
+    const ui = runner["renderer"].uiState;
+    const enemy = gameView.owner;
+    const now = vi.spyOn(performance, "now").mockReturnValue(1_000);
+
+    ui.strikeArmed = "bounty";
+    gameView.owner = () => ({ isPlayer: () => false }) as never;
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    // Given: the hand is free when the second click comes.
+    ui.strikeArmed = null;
+    gameView.owner = enemy;
+    now.mockReturnValue(1_150);
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    await flushPromises();
+    expect(attacks).toHaveLength(0);
+
+    now.mockReturnValue(2_500);
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    await flushPromises();
+    expect(attacks).toHaveLength(1);
+  });
+
   it("dives on the place clicked from space, and orders nothing", async () => {
     const { eventBus, transformHandler } = makeRunner({
       hasOwner: true,

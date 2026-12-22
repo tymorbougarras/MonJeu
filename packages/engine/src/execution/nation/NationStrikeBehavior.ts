@@ -28,6 +28,7 @@ import { worldEventFlagAt } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { armyField, LOCAL_RADIUS } from "../../game/ArmyField";
 import { Game, Player, Unit } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import { worldEvents } from "../../game/WorldEventState";
 import { AirliftExecution } from "../air/AirliftExecution";
 import { BombRunExecution } from "../air/BombRunExecution";
@@ -317,6 +318,8 @@ export class NationStrikeBehavior {
   // ---- Bombers and submarines -------------------------------------------
 
   private bomb(t: StrikeTuning): void {
+    // No oil under an embargo: they stay on the ground (BombRunExecution).
+    if (isGrounded(this.game, this.player)) return;
     const bombers = this.player.units(UnitType.Bomber);
     const baseOf = (b: Unit) => b.targetUnit();
     const ready = bombers.filter(
@@ -687,6 +690,7 @@ export class NationStrikeBehavior {
         readySubmarines(this.game, this.player.units(UnitType.Submarine), goal)
           .length > 0,
       bombers:
+        !isGrounded(this.game, this.player) &&
         readyBombers(this.game, this.player.units(UnitType.Bomber), goal, (b) =>
           b.targetUnit(),
         ).length > 0,
@@ -698,6 +702,7 @@ export class NationStrikeBehavior {
   /** A landing somewhere the sea and its carrier lead to. */
   private land(t: StrikeTuning): void {
     if (this.player.landing !== null || this.busyAtHome()) return;
+    if (isGrounded(this.game, this.player)) return;
     if (this.game.config().isUnitDisabled(UnitType.TransportShip)) return;
     const stance = nationStance(this.game, this.player);
     if (stance?.tired() && !this.random.chance(TIRED_LANDING_ODDS)) return;

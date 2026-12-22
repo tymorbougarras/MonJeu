@@ -8,14 +8,12 @@
 import {
   ALWAYS_SNOW,
   type ByHalf,
-  climateOf,
   SEASON_STEP,
   seasonAt,
   yearAt,
   yearTickAt,
 } from "@sovnation/engine-lib/game/Seasons";
 import seasonSrc from "../shaders/shared/season.glsl?raw";
-import { createTexture2D } from "./GlUtils";
 
 /** What the shaders need to know of it (season.glsl). */
 export interface Seasons {
@@ -31,7 +29,7 @@ export interface Seasons {
   /** Land of that frost is under snow all year round; under 0: whatever lies
    *  beyond the polar circles. */
   forever: number;
-  /** The frost of each place (frostTexture), or null without any. */
+  /** The frost of each place (Frost), or null without any. */
   frost: WebGLTexture | null;
 }
 
@@ -85,36 +83,14 @@ export function seasonsAt(
   };
 }
 
-/** How deep the winter must be for each place to freeze: R8, a texel to a
- *  cell of the climate (2 x 2 tiles). */
-export function frostTexture(
-  gl: WebGL2RenderingContext,
-  mapW: number,
-  mapH: number,
-): WebGLTexture {
-  const { width, height, frost } = climateOf({
-    width: () => mapW,
-    height: () => mapH,
-  });
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  return createTexture2D(gl, {
-    width,
-    height,
-    internalFormat: gl.R8,
-    format: gl.RED,
-    type: gl.UNSIGNED_BYTE,
-    data: frost,
-    filter: gl.NEAREST,
-  });
-}
-
 /** A shader with season.glsl where it says so. */
 export function withSeasons(source: string): string {
   return source.replace("#include_season", seasonSrc);
 }
 
-/** `unit`: a texture unit nothing else uses in that program; `spare`: any
- *  picture, for a map without frost. */
+/** `unit`: a texture unit nothing else uses in that program; `spare`: a
+ *  picture of colours (never of whole numbers, WebGL would draw nothing), for
+ *  a map without frost or whose frost is still to come. */
 export function setSeasons(
   gl: WebGL2RenderingContext,
   uniform: (name: string) => WebGLUniformLocation | null,

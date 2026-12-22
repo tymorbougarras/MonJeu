@@ -273,6 +273,11 @@ body.in-game .ops-aim {
   border-radius: var(--da-radius-lg) !important;
   animation: var(--da-anim-pop);
 }
+/* A bounty's sums sit under its line, not after it: a narrow window keeps the
+   Influence list clear of them. */
+body.in-game .ops-aim[data-order="bounty"] {
+  max-width: min(100%, 640px);
+}
 body.in-game .ops-aim-icon {
   display: grid;
   place-items: center;
