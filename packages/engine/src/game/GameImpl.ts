@@ -729,9 +729,8 @@ export class GameImpl implements Game {
       });
     }
     // Flush pending water conversions + throttled graph rebuild
-    const waterChangedTiles = this._waterManager.tick(
-      this._ticks,
-      this._config.seasonAt(this._ticks),
+    const waterChangedTiles = this._waterManager.tick(this._ticks, (tick) =>
+      this._config.seasonAt(tick),
     );
     for (const tile of waterChangedTiles) {
       this.recordTileUpdate(tile);
@@ -1907,7 +1906,7 @@ export class GameImpl implements Game {
     return this._waterManager.joinedInSummer(a, b);
   }
   closeWater(closed: ClosedWater): void {
-    this._waterManager.closeWater(closed);
+    this._waterManager.closeWater(closed, this._ticks);
   }
   breakIce(tile: TileRef, radius: number, by: UnitType): boolean {
     const cells = this._waterManager.breakIce(tile, radius);

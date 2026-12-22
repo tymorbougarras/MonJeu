@@ -162,6 +162,10 @@ const DERIVED_FIELDS = new Set<string>([
   "myUnitsOwnedMemo",
   "nearbyMemo",
   "touching",
+  // WaterManager: a head start on the next ice, made again or done without,
+  // and what tells whether it still holds
+  "nextIce",
+  "shutVersion",
   // GameMapImpl: keys nearbyMemo, emptied with it
   "crossingVersion_",
   // MilitaryBridgeExecution: when it last looked at its lanes, which are
