@@ -21,6 +21,7 @@ import {
   cueFiles,
   CueOptions,
   cueRest,
+  cueUnder,
   cueWeight,
   DESK_CUES,
   SoundEffect,
@@ -431,7 +432,10 @@ export class AudioMixer {
     if (!this.isAudible(categoryOf(name)) || this.isLocked()) return;
     const now = performance.now();
     const rest = Math.max(SAME_CUE_GAP_MS, cueRest(name));
-    if (now - (this.lastPlayed.get(name) ?? -Infinity) < rest) return;
+    const under = cueUnder(name);
+    const since = (cue: SoundEffect) =>
+      now - (this.lastPlayed.get(cue) ?? -Infinity);
+    if (since(name) < rest || (under && since(under) < rest)) return;
     this.lastPlayed.set(name, now);
     this.safely(`play sound ${name}`, () => {
       const howl = this.load(this.nextTake(name));

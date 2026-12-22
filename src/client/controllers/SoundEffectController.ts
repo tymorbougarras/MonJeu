@@ -14,6 +14,8 @@ import {
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
+import type { DangerKind } from "../hud/danger/DangerArt";
+import { DangerEvent } from "../hud/danger/DangerWatch";
 import { preloadCue } from "../sound/CuePlayer";
 import type { Ear, Source } from "../sound/Ear";
 import { PlaySoundEffectEvent, SoundEffect } from "../sound/Sounds";
@@ -201,7 +203,6 @@ const BURST_EVERY = 4;
 /** Ticks before the same thing is worth hearing again. */
 const EVERY = {
   warhead: 2,
-  alarm: 10,
   ruin: 6,
   hands: 8,
   upgrade: 3,
@@ -223,21 +224,34 @@ const ARRIVED = 4;
  *  fighter from this near a carrier has left its deck. */
 const MUZZLE = 3;
 
-const INBOUND: Partial<Record<MessageType, SoundEffect>> = {
-  [MessageType.NUKE_INBOUND]: "alert/nuclear-atom",
-  [MessageType.HYDROGEN_BOMB_INBOUND]: "alert/nuclear-hydrogen",
-  [MessageType.MIRV_INBOUND]: "alert/nuclear-mirv",
-  [MessageType.NAVAL_INVASION_INBOUND]: "alert/landing",
+/**
+ * What each danger sounds like, on the very frame its drawing lights up at
+ * the edge of the screen (hud/danger/), from the same side and to the same
+ * beat (cues_state.py).
+ */
+const ALARMS: Readonly<Record<DangerKind, SoundEffect>> = {
+  attack: "alert/attacked",
+  landing: "alert/landing",
+  strike: "alert/air-raid",
+  airborne: "alert/airborne",
+  nuke: "alert/nuclear-atom",
+  mirv: "alert/nuclear-mirv",
+  fleet: "alert/blockade",
+  betrayal: "state/betrayed",
 };
+/** Two dangers can share a drawing, never a sound. */
+const FINER: Readonly<Record<string, SoundEffect>> = {
+  salvo_incoming: "alert/salvo",
+  hydrogen_bomb_inbound: "alert/nuclear-hydrogen",
+  enemy_carrier_near: "alert/carrier-near",
+};
+/** A danger on the edge of the screen isn't all in one ear. */
+const ALARM_WIDEST = 0.6;
+
+const key = (message: string) => message.replace("events_display.", "");
 
 /** News of the engine that has a sound of its own, by its key. */
 const NEWS: Readonly<Record<string, SoundEffect>> = {
-  port_blockaded: "alert/blockade",
-  enemy_carrier_near: "alert/carrier-near",
-  bombers_incoming: "alert/air-raid",
-  salvo_incoming: "alert/salvo",
-  assault_incoming: "alert/airborne",
-  landing_incoming: "alert/landing",
   bridgehead_lost: "alert/bad-news",
   carrier_out_of_service: "alert/bad-news",
   trade_ship_captured: "alert/bad-news",
@@ -338,14 +352,21 @@ export class SoundEffectController implements Controller {
 
   init(): void {
     this.eventBus.on(SendDeleteUnitIntentEvent, this.onDelete);
+    this.eventBus.on(DangerEvent, this.onDanger);
   }
 
   dispose(): void {
     this.eventBus.off(SendDeleteUnitIntentEvent, this.onDelete);
+    this.eventBus.off(DangerEvent, this.onDanger);
   }
 
   private onDelete = (e: SendDeleteUnitIntentEvent): void => {
     this.sold.add(e.unitId);
+  };
+
+  private onDanger = ({ threat, side }: DangerEvent): void => {
+    const cue = FINER[key(threat.said ?? "")] ?? ALARMS[threat.kind];
+    this.emit(cue, { pan: side * ALARM_WIDEST });
   };
 
   tick(): void {
@@ -716,14 +737,9 @@ export class SoundEffectController implements Controller {
       else if (type === PlayerType.Nation) this.emit("state/nation-falls");
       else this.emit("state/gold");
     }
-    for (const u of updates[GameUpdateType.UnitIncoming] ?? []) {
-      const alarm = INBOUND[u.messageType];
-      if (u.playerID !== mine || alarm === undefined) continue;
-      if (this.due("alarm")) this.emit(alarm);
-    }
     for (const d of updates[GameUpdateType.DisplayEvent] ?? []) {
       if (d.playerID !== mine) continue;
-      const news = NEWS[d.message.replace("events_display.", "")];
+      const news = NEWS[key(d.message)];
       if (news !== undefined) this.emit(news);
       else if (d.messageType === MessageType.ATTACK_FAILED) {
         this.emit("ui/refuse");

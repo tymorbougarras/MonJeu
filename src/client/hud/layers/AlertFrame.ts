@@ -69,7 +69,10 @@ export class AlertFrame extends LitElement implements Controller {
   }
 
   private raise(threat: Threat) {
-    this.eventBus?.emit(new DangerEvent(threat));
+    const [dx, dy] = this.toward(threat);
+    const { innerWidth: w, innerHeight: h } = window;
+    const wide = Math.max(Math.abs(dx), (Math.abs(dy) * w) / h);
+    this.eventBus?.emit(new DangerEvent(threat, wide === 0 ? 0 : dx / wide));
     if (!this.userSettings.alertFrame()) return;
     const canvas = this.canvas ?? this.open();
     const c = threat.by?.territoryColor().toRgb();
@@ -78,7 +81,7 @@ export class AlertFrame extends LitElement implements Controller {
       danger: {
         kind: threat.kind,
         color: c === undefined ? UNKNOWN : [c.r, c.g, c.b],
-        at: this.side(threat, canvas),
+        at: edgeToward(dx, dy, canvas.width, canvas.height),
       },
       born: performance.now(),
     });
@@ -87,12 +90,12 @@ export class AlertFrame extends LitElement implements Controller {
     this.frame ??= requestAnimationFrame(this.paint);
   }
 
-  /** The side of the screen it comes from. */
-  private side(threat: Threat, { width, height }: HTMLCanvasElement): number {
+  /** The side of the screen it comes from, from the middle: nowhere, [0, 0]. */
+  private toward(threat: Threat): readonly [number, number] {
     const place = this.onScreen(threat.place);
     const from = this.onScreen(threat.from);
     const target = place ?? from;
-    if (target === null) return width / 2;
+    if (target === null) return [0, 0];
     const { innerWidth: w, innerHeight: h } = window;
     const seen =
       target.x > w * 0.1 &&
@@ -100,11 +103,9 @@ export class AlertFrame extends LitElement implements Controller {
       target.y > h * 0.1 &&
       target.y < h * 0.9;
     // In sight: the side it arrives from. Out of sight: the side to look at.
-    const [dx, dy] =
-      seen && place !== null && from !== null
-        ? [from.x - place.x, from.y - place.y]
-        : [target.x - w / 2, target.y - h / 2];
-    return edgeToward(dx, dy, width, height);
+    return seen && place !== null && from !== null
+      ? [from.x - place.x, from.y - place.y]
+      : [target.x - w / 2, target.y - h / 2];
   }
 
   private onScreen(tile: number | null): { x: number; y: number } | null {

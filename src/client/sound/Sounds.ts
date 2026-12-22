@@ -35,6 +35,8 @@ interface Cue {
    * ten alarms.
    */
   every?: number;
+  /** Not worth hearing for that long after this one either. */
+  under?: string;
 }
 
 const desk: Cue = { channel: "interface" };
@@ -92,16 +94,19 @@ const CUES = {
   "state/pause": desk,
   "state/resume": desk,
 
-  "alert/attacked": alarm(12),
-  "alert/landing": alarm(12),
-  "alert/air-raid": alarm(12),
-  "alert/airborne": alarm(12),
-  "alert/salvo": alarm(12),
-  "alert/nuclear-atom": alarm(8),
-  "alert/nuclear-hydrogen": alarm(8),
-  "alert/nuclear-mirv": alarm(8),
-  "alert/carrier-near": news(30),
-  "alert/blockade": news(30),
+  "alert/skirmish": { ...news(12), under: "alert/attacked" },
+  // How often a danger lights up is DangerWatch's to say: these only never
+  // sound over themselves.
+  "alert/attacked": alarm(3),
+  "alert/landing": alarm(4),
+  "alert/air-raid": alarm(4),
+  "alert/airborne": alarm(4),
+  "alert/salvo": alarm(4),
+  "alert/nuclear-atom": alarm(5),
+  "alert/nuclear-hydrogen": alarm(5),
+  "alert/nuclear-mirv": alarm(5),
+  "alert/carrier-near": news(5),
+  "alert/blockade": news(5),
   "alert/notice": news(6),
   "alert/bad-news": news(6),
 
@@ -262,6 +267,11 @@ export function cueFiles(name: SoundEffect, da = currentDa()): string[] {
 /** Milliseconds before a cue may be heard again. */
 export function cueRest(name: SoundEffect): number {
   return ((CUES[name] as Cue).every ?? 0) * 1000;
+}
+
+/** The cue that makes this one needless for a while. */
+export function cueUnder(name: SoundEffect): SoundEffect | undefined {
+  return (CUES[name] as Cue).under as SoundEffect | undefined;
 }
 
 export function cueWeight(name: SoundEffect): number {

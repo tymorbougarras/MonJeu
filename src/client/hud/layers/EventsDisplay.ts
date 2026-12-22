@@ -1212,7 +1212,6 @@ export class EventsDisplay extends LitElement implements Controller {
         focusID: update.betrayedID,
       });
     } else if (betrayed === myPlayer) {
-      this.eventBus.emit(new PlaySoundEffectEvent("state/betrayed"));
       this.addEvent({
         ...sentence(
           "events_display.betrayed_you",
@@ -1505,7 +1504,8 @@ export class EventsDisplay extends LitElement implements Controller {
         unsafeDescription: false,
         goTo: () => void this.goToAttack(attacker, attack.id),
       });
-      this.eventBus.emit(new PlaySoundEffectEvent("alert/attacked"));
+      // The serious ones light the edge of the screen and have their alarm.
+      this.eventBus.emit(new PlaySoundEffectEvent("alert/skirmish"));
     }
     this.seenAttacks = current;
   }

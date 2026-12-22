@@ -81,12 +81,13 @@ def alliance_over(rng, i):
 
 @cue("betrayed", -17.5, F)
 def betrayed(rng, i):
-    """The one sound that is allowed to hurt: low strings against each other."""
-    s = play(TREMOLO, [(0.05, "D3", 2.0, 0.85), (0.05, "Eb3", 2.0, 0.8), (0.05, "A2", 2.0, 0.8)], 4.0, expr=[(0, 0.95), (0.35, 0.55), (1.2, 0.95), (2.1, 0.2)])
-    b = play(TROMBONE, [(0.0, "D3", 0.9, 0.8), (0.0, "Ab2", 0.9, 0.8)], 4.0, expr=[(0, 1), (0.9, 0.4)])
-    t = play(TIMPANI, [(0, "D2", 1.4, 0.95), (0.2, "D2", 1.4, 0.5), (1.15, "D2", 1.6, 0.7)], 4.0)
-    p = play(PIANO, [(0, "D1", 2.4, 0.8), (0, "D2", 2.4, 0.8)], 4.0)
-    return score(3.8, (s, 0.7), (b, 0.55), (t, 0.7), (p, 0.6), wet=0.24)
+    """The one sound that is allowed to hurt: low strings against each other.
+    Three blows, as the edge of the screen cracks in three (0, 0.75, 1.5)."""
+    s = play(TREMOLO, [(0.05, "D3", 2.3, 0.85), (0.05, "Eb3", 2.3, 0.8), (0.05, "A2", 2.3, 0.8)], 4.2, expr=[(0, 0.95), (0.35, 0.5), (0.7, 0.4), (0.76, 0.9), (1.1, 0.5), (1.45, 0.4), (1.51, 1), (2.4, 0.2)])
+    b = play(TROMBONE, [(0.0, "D3", 0.7, 0.8), (0.0, "Ab2", 0.7, 0.8), (1.5, "D3", 0.8, 0.6), (1.5, "Ab2", 0.8, 0.6)], 4.2, expr=[(0, 1), (0.7, 0.4), (1.5, 0.9), (2.3, 0.3)])
+    t = play(TIMPANI, [(0, "D2", 1.4, 0.95), (0.75, "D2", 1.4, 0.85), (1.5, "D2", 1.8, 0.95)], 4.2)
+    p = play(PIANO, [(0, "D1", 2.4, 0.8), (0, "D2", 2.4, 0.8), (0.75, "D1", 1.0, 0.6), (1.5, "D1", 2.4, 0.7)], 4.2)
+    return score(4.0, (s, 0.7), (b, 0.55), (t, 0.7), (p, 0.6), wet=0.24)
 
 
 @cue("gold", -26, F, variants=3, mono=True)
@@ -214,37 +215,67 @@ G = "alert"
 
 @cue("attacked", -18, G)
 def attacked(rng, i):
-    """By land: two strokes, twice, and a low horn."""
+    """By land: two strokes, three times, and a low horn. One for each chevron
+    that marches in at the edge of the screen, a second apart."""
     from cues_orders import drum
 
-    d = mix(1.4, *[(drum(rng, h, 1.0), t, g) for h, t, g in ((150, 0, 0.6), (112, 0.12, 1.0), (150, 0.42, 0.6), (112, 0.54, 1.0))])
-    h = play(HORN, [(0.12, "D3", 0.34, 0.8), (0.54, "D3", 0.9, 0.85), (0.54, "Eb3", 0.9, 0.55)], 2.4, expr=[(0, 1), (0.6, 1), (1.5, 0.3)])
-    return score(2.2, (d, 0.9), (h, 0.75))
+    beats = ((0, 1.0), (1.0, 0.85), (2.0, 0.6))
+    d = mix(3.0, *[(drum(rng, h, 1.0), t + o, g * k) for t, k in beats for h, o, g in ((150, 0, 0.6), (112, 0.12, 1.0))])
+    h = play(HORN, [(0.12, "D3", 0.6, 0.8), (1.12, "D3", 1.5, 0.85), (1.12, "Eb3", 1.5, 0.55)], 3.4, expr=[(0, 1), (1.2, 1), (2.0, 0.6), (2.7, 0.2)])
+    return score(3.2, (d, 0.9), (h, 0.75))
+
+
+@cue("skirmish", -25, G)
+def skirmish(rng, i):
+    """A few of them over the border: the same two strokes, once, muffled."""
+    from cues_orders import drum
+
+    d = lp(mix(0.9, (drum(rng, 150, 0.4), 0, 0.5), (drum(rng, 112, 0.4), 0.12, 1.0)), 900)
+    return score(1.0, (d, 1.0), wet=0.16)
 
 
 @cue("landing", -18, G)
 def landing(rng, i):
-    """By sea: a horn in the fog, two notes, and the water."""
-    x = bal(2.3, (ship_horn(rng, 146.83, 0.5), 0, 0.75), (ship_horn(rng, 110.0, 1.1), 0.52, 0.9), (splash(rng, 1.5, 0.6), 0.25, 0.3))
-    return reverb(wide(x, rng, 0.35), "field", 0.16)
+    """By sea: a horn in the fog, two notes, and the water: a wave with every
+    crest that rolls in at the edge of the screen (0.46, then every 1.85)."""
+    from cues_war import wave
+
+    d = 4.6
+    sea = [(lp(wave(rng, 1.7, 900), 2400), max(0, t - 0.44), g, p) for t, g, p in ((0.46, 0.5, -0.25), (2.31, 0.42, 0.3), (4.0, 0.12, 0.0))]
+    x = bal(d, (wide(ship_horn(rng, 146.83, 0.5), rng, 0.35), 0, 0.75), (wide(ship_horn(rng, 110.0, 1.3), rng, 0.35), 0.52, 0.9), (splash(rng, 1.5, 0.6), 0.3, 0.3), (splash(rng, 1.4, 0.4), 2.2, 0.18), *sea)
+    return reverb(x * env([(0, 1), (3.6, 1), (d, 0)], d, 1)[: len(x), None], "field", 0.16)
+
+
+# When the bombs drawn at the edge burst, lane by lane, and how far to the side
+# (strike in src/client/hud/danger/DangerArt.ts).
+BURSTS = ((0.52, 0.5), (0.75, 0.0), (1.23, -0.25), (1.33, 0.5), (1.57, -0.5), (1.8, 0.1), (2.28, -0.25), (2.38, 0.5), (2.63, -0.5), (2.85, 0.1), (3.33, -0.25))
+
+
+def bursts(rng):
+    """Far under the alarm: thuds, not blows."""
+    return [(lp(blast(rng, 0.8, 0.1, 0.1, 72, 260, 0.3), 700), t, 0.26 * (1 - 0.18 * t), p) for t, p in BURSTS]
 
 
 @cue("air-raid", -19, G)
 def air_raid(rng, i):
-    """By air: a hand-turned siren, far off, once."""
-    d = 2.7
-    f = ramp([(0, 130), (0.85, 392), (1.5, 415), (d, 165)], d, True)
+    """By air: a hand-turned siren, far off, once, and under it the bombs that
+    burst along the edge of the screen, each at its own moment."""
+    d = 3.9
+    f = ramp([(0, 130), (0.85, 392), (1.9, 415), (d, 150)], d, True)
     x = harmonics(f, [1, 0.55, 0.4, 0.22, 0.14, 0.08], d)
-    x = lp(norm(x) * (0.86 + 0.14 * np.sin(2 * np.pi * 11 * T(d))), 1350, 1) * env([(0, 0), (0.6, 0.85), (1.6, 1), (d, 0)], d, 1.4)
-    t = play(TIMPANI, [(0, "D2", 0.8, 0.7), (0.85, "D2", 1.2, 0.8)], d)
-    y = bal(d, (st(x), 0, 0.85), (t, 0, 0.45))
+    x = lp(norm(x) * (0.86 + 0.14 * np.sin(2 * np.pi * 11 * T(d))), 1350, 1) * env([(0, 0), (0.6, 0.85), (2.0, 1), (d, 0)], d, 1.4)
+    t = play(TIMPANI, [(0, "D2", 0.8, 0.7), (0.76, "D2", 1.2, 0.8)], d)
+    y = bal(d, (st(x), 0, 0.85), (t, 0, 0.45), *bursts(rng))
     return reverb(y, "field", 0.2)
 
 
 def dread(rng, beats, deep, dur, choir):
-    """Nuclear: no siren. A slow heart, strings too close, a gong."""
-    pace = 0.62
-    t = play(TIMPANI, [(k * pace + o, "D2", 0.5, v) for k in range(beats) for o, v in ((0, 0.95), (0.17, 0.55))], dur)
+    """Nuclear: no siren. A slow heart, strings too close, a gong. The heart
+    beats with the light at the edge of the screen: every other beat on its
+    pulse, the last ones as it draws back."""
+    pace = np.pi / 5.2
+    fade = lambda k: 1 if k < beats - 3 else (0.85, 0.7, 0.55)[k - beats + 3]
+    t = play(TIMPANI, [(k * pace + o, "D2", 0.5, v * fade(k)) for k in range(beats) for o, v in ((0, 0.95), (0.17, 0.55))], dur)
     s = play(TREMOLO, [(0, "D3", dur - 1.2, 0.8), (0, "Eb3", dur - 1.2, 0.75), (0, "A2", dur - 1.2, 0.7)], dur, expr=[(0, 0.25), (dur * 0.45, 1), (dur - 1.0, 0.15)])
     h = play(TROMBONE, [(0, "D2" if deep else "D3", dur - 1.6, 0.8), (0, "Ab2" if deep else "Ab3", dur - 1.6, 0.7)], dur, expr=[(0, 0.3), (dur * 0.4, 1), (dur - 1.3, 0.2)])
     gong = lp(metal(62, rng, dur, dur * 1.3, 0.75), 900) * env([(0, 0), (0.05, 1), (dur, 0.3)], dur, 1)
@@ -256,17 +287,17 @@ def dread(rng, beats, deep, dur, choir):
 
 @cue("nuclear-atom", -17, G)
 def nuclear_atom(rng, i):
-    return dread(rng, 3, False, 3.4, False)
+    return dread(rng, 5, False, 4.6, False)
 
 
 @cue("nuclear-hydrogen", -16, G)
 def nuclear_hydrogen(rng, i):
-    return dread(rng, 4, True, 4.4, False)
+    return dread(rng, 7, True, 5.4, False)
 
 
 @cue("nuclear-mirv", -15, G)
 def nuclear_mirv(rng, i):
-    return dread(rng, 6, True, 5.8, True)
+    return dread(rng, 9, True, 6.4, True)
 
 
 @cue("carrier-near", -20, G)
@@ -277,15 +308,18 @@ def carrier_near(rng, i):
 
 @cue("blockade", -20, G)
 def blockade(rng, i):
-    """The port is shut: a chain, a bell that nobody answers."""
-    ch = np.zeros(n_of(0.8))
-    for k in range(9):
-        c = norm(lp(metal(rng.uniform(700, 1100), rng, 0.14, 0.09, 0.5), 3600)) * rng.uniform(0.4, 1)
-        j = int((0.07 * k + rng.uniform(0, 0.02)) * SR)
+    """The port is shut: a chain drawn tight, link by link for as long as it
+    slides along the edge of the screen, a bell that nobody answers."""
+    ch = np.zeros(n_of(3.4))
+    t = 0.0
+    while t < 3.1:
+        c = norm(lp(metal(rng.uniform(700, 1100), rng, 0.14, 0.09, 0.5), 3600)) * rng.uniform(0.4, 1) * (1 if t < 0.7 else 0.45 * (1 - t / 3.6))
+        j = int(t * SR)
         m = min(len(c), len(ch) - j)
         ch[j : j + m] += c[:m]
+        t += rng.uniform(0.06, 0.09) if t < 0.7 else rng.uniform(0.2, 0.34)
     b = norm(brass(587.33, rng, 1.4, 1.2, 0.4))
-    x = bal(2.2, (ch, 0, 0.5), (b, 0.55, 0.5), (b, 0.95, 0.35), (lapping(rng, 1.8, 1.4), 0.2, 0.25))
+    x = bal(3.6, (ch, 0, 0.5), (b, 0.55, 0.5), (b, 0.95, 0.35), (lapping(rng, 3.0, 1.4), 0.2, 0.25))
     return reverb(wide(x, rng, 0.35), "hall", 0.16)
 
 
@@ -373,26 +407,37 @@ def peace_over(rng, i):
     return score(3.4, (far(b, 0.25), 0.5), (roll, 0.7), (h, 0.5))
 
 
+# When each canopy drawn at the edge opens, and how far to the side (standing()
+# in src/client/hud/danger/DangerArt.ts).
+CANOPIES = ((0.05, 0.3), (0.09, -0.5), (0.3, -0.7), (0.37, 0.35), (0.61, -0.4), (0.76, 0.1), (0.86, 0.5), (0.94, 0.7), (1.29, 0.6), (1.35, -0.2), (1.47, -0.7), (1.8, -0.1), (1.94, -0.45))
+
+
 @cue("airborne", -18.5, G)
 def airborne(rng, i):
-    """From the sky, troops: engines that fill the air and a muted trumpet
-    coming down, three notes, the way they do."""
-    d = 3.2
-    e = env([(0, 0), (1.3, 1), (2.2, 0.8), (d, 0)], d, 1.4)
+    """From the sky, troops: engines that fill the air, a muted trumpet coming
+    down, three notes, the way they do, and the canopies that open one after
+    the other at the edge of the screen."""
+    from cues_war import pop
+
+    d = 4.6
+    e = env([(0, 0), (1.3, 1), (2.6, 0.75), (d, 0)], d, 1.4)
     p = sum(propeller(rng, d, hz=h) for h in (47, 53, 61)) * e
     m = play(MUTED, [(0.35, "A4", 0.26, 0.75), (0.63, "F4", 0.26, 0.75), (0.91, "D4", 0.8, 0.8)], d, expr=[(0, 1), (1.0, 1), (1.7, 0.3)])
     w = play(TROMBONE, [(0.91, "D3", 0.8, 0.6)], d, expr=[(0, 1), (1.0, 1), (1.7, 0.2)])
     t = play(TIMPANI, [(0.35, "A2", 0.3, 0.6), (0.91, "D2", 1.2, 0.85)], d)
-    return score(3.0, (wide(norm(p), rng, 0.6), 0.62), (m, 0.6), (w, 0.35), (t, 0.6), at="field", wet=0.2)
+    c = bal(d, *[(pop(rng, rng.uniform(0.9, 1.4)), o, rng.uniform(0.5, 1), s) for o, s in CANOPIES])
+    return score(4.4, (wide(norm(p), rng, 0.6), 0.62), (m, 0.6), (w, 0.35), (t, 0.6), (c, 0.3), at="field", wet=0.2)
 
 
 @cue("salvo", -19, G)
 def salvo(rng, i):
-    """Missiles on their way from the sea: a sonar that quickens."""
+    """Missiles on their way from the sea: a sonar that quickens, then their
+    bursts along the edge of the screen."""
     from cues_orders import sonar
 
-    ts = (0, 0.62, 1.05, 1.34, 1.53)
-    x = mix(2.9, *[(sonar(rng, 587.33 if k < 4 else 783.99, 1.1), t, 0.3 + 0.1 * k) for k, t in enumerate(ts)])
-    t = play(TIMPANI, [(1.53, "D2", 1.2, 0.85)], 2.9)
-    h = play(HORN, [(1.53, "D3", 0.8, 0.75), (1.53, "Eb3", 0.8, 0.5)], 2.9, expr=[(0, 1), (1.7, 1), (2.4, 0.2)])
-    return score(2.8, (x, 0.75), (t, 0.7), (h, 0.6), wet=0.2)
+    ts = (0, 0.62, 1.05, 1.34, 1.57)
+    x = mix(3.6, *[(sonar(rng, 587.33 if k < 4 else 783.99, 1.1), t, 0.3 + 0.1 * k) for k, t in enumerate(ts)])
+    t = play(TIMPANI, [(1.57, "D2", 1.2, 0.85)], 3.6)
+    h = play(HORN, [(1.57, "D3", 0.9, 0.75), (1.57, "Eb3", 0.9, 0.5)], 3.6, expr=[(0, 1), (1.7, 1), (2.6, 0.2)])
+    b = bal(3.6, *bursts(rng))
+    return score(3.6, (x, 0.75), (t, 0.7), (h, 0.6), (b, 0.35), wet=0.2)

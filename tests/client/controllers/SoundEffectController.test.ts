@@ -1,6 +1,5 @@
 import {
   AllPlayers,
-  MessageType,
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
@@ -10,7 +9,10 @@ import {
   WorldEventPhase,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
+import en from "../../../resources/lang/en.json";
 import { SoundEffectController } from "../../../src/client/controllers/SoundEffectController";
+import type { DangerKind } from "../../../src/client/hud/danger/DangerArt";
+import { DangerEvent } from "../../../src/client/hud/danger/DangerWatch";
 import type { Heard } from "../../../src/client/sound/Ear";
 import { PlaySoundEffectEvent } from "../../../src/client/sound/Sounds";
 import { SendDeleteUnitIntentEvent } from "../../../src/client/Transport";
@@ -518,52 +520,67 @@ describe("SoundEffectController", () => {
   });
 
   describe("news", () => {
-    const incoming = (messageType: MessageType, playerID = 1) =>
-      step([], {
-        [GameUpdateType.UnitIncoming]: [{ playerID, messageType }],
-      });
     const event = (message: string, playerID = 1) =>
       step([], {
         [GameUpdateType.DisplayEvent]: [
           { playerID, message: `events_display.${message}` },
         ],
       });
+    const danger = (kind: DangerKind, said?: string, side = 0) =>
+      eventBus.emit(
+        new DangerEvent(
+          {
+            kind,
+            by: null,
+            place: null,
+            from: null,
+            said: said && `events_display.${said}`,
+          },
+          side,
+        ),
+      );
 
-    it("has a signal for each danger, for me alone", () => {
-      const dangers: [MessageType, string][] = [
-        [MessageType.NUKE_INBOUND, "alert/nuclear-atom"],
-        [MessageType.HYDROGEN_BOMB_INBOUND, "alert/nuclear-hydrogen"],
-        [MessageType.MIRV_INBOUND, "alert/nuclear-mirv"],
-        [MessageType.NAVAL_INVASION_INBOUND, "alert/landing"],
-      ];
-      for (const [type, cue] of dangers) {
-        incoming(type, 2);
-        expect(drain()).toEqual([]);
-        incoming(type);
-        expect(drain()).toEqual([cue]);
-        tick += 10;
+    it.each<[DangerKind, string | undefined, string]>([
+      ["attack", undefined, "alert/attacked"],
+      ["landing", "naval_invasion_inbound", "alert/landing"],
+      ["landing", "landing_incoming", "alert/landing"],
+      ["strike", "bombers_incoming", "alert/air-raid"],
+      ["strike", "salvo_incoming", "alert/salvo"],
+      ["airborne", "assault_incoming", "alert/airborne"],
+      ["nuke", "atom_bomb_inbound", "alert/nuclear-atom"],
+      ["nuke", "hydrogen_bomb_inbound", "alert/nuclear-hydrogen"],
+      ["mirv", "mirv_inbound_alarm", "alert/nuclear-mirv"],
+      ["fleet", "port_blockaded", "alert/blockade"],
+      ["fleet", "enemy_carrier_near", "alert/carrier-near"],
+      ["betrayal", undefined, "state/betrayed"],
+    ])("sounds a %s (%s) as it lights up", (kind, said, cue) => {
+      if (said) {
+        // The engine still says it under that name.
+        const texts = en.events_display as Record<string, string>;
+        expect(texts[said]).toBeTruthy();
       }
-      for (const [key, cue] of [
-        ["bombers_incoming", "alert/air-raid"],
-        ["salvo_incoming", "alert/salvo"],
-        ["assault_incoming", "alert/airborne"],
-        ["port_blockaded", "alert/blockade"],
-        ["enemy_carrier_near", "alert/carrier-near"],
-      ]) {
-        event(key, 2);
-        expect(drain()).toEqual([]);
-        event(key);
-        expect(drain()).toEqual([cue]);
-      }
+      step();
+      danger(kind, said);
+      expect(drain()).toEqual([cue]);
+      // The message itself says nothing more.
+      if (said) event(said);
+      expect(drain()).toEqual([]);
     });
 
-    it("doesn't pile up alarms", () => {
-      incoming(MessageType.NUKE_INBOUND);
-      incoming(MessageType.MIRV_INBOUND);
-      expect(drain()).toEqual(["alert/nuclear-atom"]);
-      tick += 10;
-      incoming(MessageType.MIRV_INBOUND);
-      expect(drain()).toEqual(["alert/nuclear-mirv"]);
+    it("sounds it from the side it lights, never all in one ear", () => {
+      step();
+      danger("attack", undefined, -1);
+      danger("landing", undefined, 0.5);
+      expect(played.map((e) => e.options?.pan)).toEqual([-0.6, 0.3]);
+    });
+
+    it("lets the dangers of a saved game be", () => {
+      const fresh = new SoundEffectController(game, eventBus, stubEar());
+      controller.dispose();
+      fresh.init();
+      danger("nuke");
+      expect(drain()).toEqual([]);
+      fresh.dispose();
     });
 
     it("tells a friend's country from a nation's and a tribe's", () => {

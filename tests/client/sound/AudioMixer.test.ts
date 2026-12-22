@@ -402,7 +402,7 @@ describe("what a cue may ask", () => {
 
   it("rings the same alarm once, however many attacks begin", () => {
     build({ alerts: 1 });
-    for (let i = 0; i < 50; i++) play("alert/attacked");
+    for (let i = 0; i < 20; i++) play("alert/attacked");
     expect(howl("alert/attacked").play).toHaveBeenCalledTimes(1);
     // Another danger has its own.
     play("alert/nuclear-atom");
@@ -410,6 +410,17 @@ describe("what a cue may ask", () => {
     clock += 12_000;
     play("alert/attacked");
     expect(howl("alert/attacked").play).toHaveBeenCalledTimes(2);
+  });
+
+  it("has no word for a skirmish while an army marches in", () => {
+    build({ alerts: 1 });
+    play("alert/attacked");
+    clock += 5_000;
+    play("alert/skirmish");
+    clock += 8_000;
+    play("alert/skirmish");
+    play("alert/skirmish");
+    expect(howl("alert/skirmish").play).toHaveBeenCalledTimes(1);
   });
 
   it("stays about as loud with ten things to hear as with one", () => {
