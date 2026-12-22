@@ -6,7 +6,11 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { unpackMotionPlans } from "@sovnation/engine-lib/game/MotionPlans";
-import { isIce, SEASON_STEP } from "@sovnation/engine-lib/game/Seasons";
+import {
+  isIce,
+  SEASON_STEP,
+  seasonAt,
+} from "@sovnation/engine-lib/game/Seasons";
 import { readVersioned } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
 import { PortExecution } from "@sovnation/engine/execution/PortExecution";
@@ -232,6 +236,49 @@ describe("trade", () => {
     const gold = them.tradeGold();
     until(() => !ship.isActive(), 1500);
     expect(them.tradeGold()).toBeGreaterThan(gold);
+  });
+
+  test("no captain sails into a gulf that freezes before the ship is there", () => {
+    const build = (p: Player, at: [number, number]) => {
+      const tile = coast(...at);
+      p.conquer(tile);
+      return p.buildUnit(UnitType.Port, tile, {});
+    };
+    const amsterdam = build(me, AMSTERDAM);
+    const petersburg = build(them, [29.5, 60]);
+    const gdansk = build(them, [18.5, 54.8]);
+    const way = PathFinding.Water(game).findPath(
+      amsterdam.tile(),
+      petersburg.tile(),
+    )!;
+    // The first minute of the autumn the gulf before Petersburg freezes.
+    let freeze = AUTUMN;
+    const frozen = () => {
+      const season = seasonAt(Math.round(freeze * 600));
+      return way.some((tile) => isIce(game.map(), tile, season));
+    };
+    while (!frozen()) freeze += 0.1;
+    turnTo(game, freeze - 1);
+
+    const ships = new Set<Unit>();
+    const soldIn = new Map<Unit, Unit | undefined>();
+    let caught = 0;
+    for (let t = 0; t < 1200; t++) {
+      if (t < 600 && t % 10 === 0) {
+        game.addExecution(new TradeShipExecution(me, amsterdam, petersburg));
+      }
+      game.executeNextTick();
+      for (const ship of me.units(UnitType.TradeShip)) {
+        ships.add(ship);
+        soldIn.set(ship, ship.targetUnit());
+        if (game.isIcebound(ship.tile())) caught++;
+      }
+    }
+    expect(caught).toBe(0);
+    expect(ships.size).toBe(60);
+    expect([...ships].every((ship) => !ship.isActive())).toBe(true);
+    // The first ones are there in time, the last ones sell on the way.
+    expect(new Set(soldIn.values())).toEqual(new Set([petersburg, gdansk]));
   });
 
   test("caught in the ice it waits, and goes on at the thaw", () => {

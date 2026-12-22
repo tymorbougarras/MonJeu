@@ -34,7 +34,11 @@ export function cutOffByIce(mg: Game, here: TileRef, there: TileRef): boolean {
 }
 
 /** Whether only the ice keeps a ship at `here` from a coast of `player`'s. */
-export function homeBehindIce(mg: Game, player: Player, here: TileRef): boolean {
+export function homeBehindIce(
+  mg: Game,
+  player: Player,
+  here: TileRef,
+): boolean {
   if (!mg.config().seasons()) return false;
   for (const tile of player.borderTiles()) {
     if (mg.isShore(tile) && cutOffByIce(mg, here, tile)) return true;
@@ -78,6 +82,31 @@ export function freezesSoon(mg: Game, tile: TileRef): boolean {
   if (mg.isClosedWater(tile)) return true;
   const later = mg.config().seasonAt(mg.ticks() + FREEZE_LEAD_TICKS);
   return later !== null && isIce(mg.map(), tile, later);
+}
+
+/** How far apart it looks at the water of a route (tiles). */
+const ROUTE_LOOK_TILES = 16;
+
+/**
+ * Whether the ice will be there first: a ship that leaves now and makes a
+ * tile a tick would find its way shut somewhere along `route`.
+ */
+export function routeWillFreeze(mg: Game, route: ArrayLike<TileRef>): boolean {
+  if (!mg.config().seasons()) return false;
+  const last = route.length - 1;
+  for (let i = 0; i <= last; i += ROUTE_LOOK_TILES) {
+    const tile = route[i];
+    const then = mg.config().seasonAt(mg.ticks() + i + SEASON_STEP);
+    if (then !== null && isIce(mg.map(), tile, then) && !mg.isBrokenIce(tile)) {
+      return true;
+    }
+  }
+  return last >= 0 && portFreezesSoon(mg, route[last]);
+}
+
+/** Whether the water before the port at `tile` is closed, or soon freezes. */
+export function portFreezesSoon(mg: Game, tile: TileRef): boolean {
+  return mg.neighbors(tile).every((t) => !mg.isWater(t) || freezesSoon(mg, t));
 }
 
 /**
