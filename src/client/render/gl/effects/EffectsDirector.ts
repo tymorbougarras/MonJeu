@@ -35,6 +35,7 @@ import {
 } from "../../types";
 import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
+import type { Course } from "../units/Courses";
 import { type Drawn, drawnSize, smoothHeading } from "../units/UnitLooks";
 import { Ending, type Wreck } from "../units/Wrecks";
 import { BEACON, dropBeacon, FLIES_ON, paradrop } from "./airborne";
@@ -268,8 +269,8 @@ interface Show {
 }
 
 export interface EffectOutput {
-  /** Which way a unit is drawn, when it is. */
-  headingOf(unitID: number): number | undefined;
+  /** Where and which way a unit is drawn, or was just before it was gone. */
+  courseOf(unitID: number): Course | undefined;
   emit(p: Particle): void;
   add(b: Blast): void;
   flash(
@@ -576,7 +577,9 @@ export class EffectsDirector {
     smallCatch: boolean,
   ): void {
     const k = this.kitchen;
-    const heading = d.heading ?? 0;
+    const course =
+      d.unitID === undefined ? undefined : this.out.courseOf(d.unitID);
+    const heading = course?.heading ?? d.heading ?? 0;
     const type = d.unitType;
     if (reach !== undefined) {
       if (d.reachedTarget) {
@@ -599,7 +602,8 @@ export class EffectsDirector {
         mirvOpens(k, x, y);
         return;
       case UT_CRUISE_MISSILE:
-        if (d.reachedTarget) strike(k, x, y, STRIKE_REACH, d.heading);
+        if (d.reachedTarget)
+          strike(k, x, y, STRIKE_REACH, course?.heading ?? d.heading);
         else shotDown(k, x, y, 3.5);
         return;
       case UT_EMP_MISSILE:
@@ -621,7 +625,8 @@ export class EffectsDirector {
     }
     const color = this.colorOf(d.ownerSmallID);
     if (d.fell === true) {
-      this.lost(d, x, y, heading);
+      if (course === undefined) this.lost(d, x, y, heading);
+      else this.lost(d, course.x + 0.5, course.y + 0.5, heading);
       return;
     }
     // It got where it was going.
@@ -804,15 +809,15 @@ export class EffectsDirector {
 
   private mover(u: UnitState, close: boolean): void {
     const type = u.unitType;
-    const x = (u.pos % this.mapW) + 0.5;
-    const y = Math.floor(u.pos / this.mapW) + 0.5;
+    let x = (u.pos % this.mapW) + 0.5;
+    let y = Math.floor(u.pos / this.mapW) + 0.5;
     const seen = this.sees(x, y);
     // Most of the world's traffic is out of view: nothing to do for it, but
     // a bomb is told from afar.
     if (!seen && ANNOUNCED[type] === undefined) return;
     const moved = u.pos !== u.lastPos;
-    const lx = (u.lastPos % this.mapW) + 0.5;
-    const ly = Math.floor(u.lastPos / this.mapW) + 0.5;
+    let lx = (u.lastPos % this.mapW) + 0.5;
+    let ly = Math.floor(u.lastPos / this.mapW) + 0.5;
     const up = u.targetable;
     let m = this.movers.get(u.id);
     // Unknown, or lost from view meanwhile: it only comes back into it.
@@ -829,9 +834,9 @@ export class EffectsDirector {
       this.movers.set(u.id, m);
     }
     m.tick = this.ticks;
-    // As the unit is drawn, so that its foam leaves from its stern.
+    const course = this.out.courseOf(u.id);
     m.heading =
-      this.out.headingOf(u.id) ??
+      course?.heading ??
       smoothHeading(back ? undefined : m.heading, u.lastPos, u.pos, this.mapW);
     const { owner: wasOwner, up: wasUp } = m;
     m.owner = u.ownerID;
@@ -843,7 +848,15 @@ export class EffectsDirector {
     const k = this.kitchen;
     if (isNew) {
       if (this.primed) this.leaves(u, moved ? lx : x, moved ? ly : y, close);
-    } else if (!back) {
+    }
+    // From here on as the unit is drawn, so that its foam leaves its stern.
+    if (course !== undefined) {
+      x = course.x + 0.5;
+      y = course.y + 0.5;
+      lx = course.lastX + 0.5;
+      ly = course.lastY + 0.5;
+    }
+    if (!isNew && !back) {
       if (wasOwner !== u.ownerID) {
         // Boarded, or turned round by a fighter.
         captured(k, x, y, drawnSize(type, this.zoom), this.colorOf(u.ownerID));

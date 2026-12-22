@@ -714,10 +714,12 @@ export class GPURenderer {
       flash: (x, y, r, s, d) => this.pointLightPass.flash(x, y, r, s, d),
       scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
       wreck: (w) => this.unitPass.addWreck(w),
-      headingOf: (id) => this.unitPass.headingOf(id),
+      courseOf: (id) => this.unitPass.courseOf(id),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
     });
-    this.barPass = new BarPass(gl, header, this.settings, config);
+    this.barPass = new BarPass(gl, this.settings, config, (id) =>
+      this.unitPass.courseNow(id),
+    );
     this.worldTextPass = new WorldTextPass(gl, this.settings, config);
     this.worldTextPass.setMapWidth(this.mapW);
     this.selectionBoxPass = new SelectionBoxPass(gl);
@@ -1461,6 +1463,7 @@ export class GPURenderer {
     // Build the entries for this frame and prune dead unit IDs in place.
     const entries = this.selectionBoxEntries;
     entries.length = 0;
+    const along = this.unitPass.along();
     let writeIdx = 0;
     for (let i = 0; i < this.selectedUnitIds.length; i++) {
       const id = this.selectedUnitIds[i];
@@ -1468,8 +1471,13 @@ export class GPURenderer {
       if (!unit || !unit.isActive) continue; // dead — drop
       this.selectedUnitIds[writeIdx++] = id;
 
-      const centerX = unit.pos % this.mapW;
-      const centerY = Math.floor(unit.pos / this.mapW);
+      // It goes with the ship as it is drawn.
+      const course = this.unitPass.courseOf(id);
+      const x = unit.pos % this.mapW;
+      const y = (unit.pos - x) / this.mapW;
+      const back = 1 - along;
+      const centerX = course ? course.x - (course.x - course.lastX) * back : x;
+      const centerY = course ? course.y - (course.y - course.lastY) * back : y;
       // Lighten the owner's territory color by ~20% (mix toward white).
       const off = unit.ownerID * 4;
       const r = Math.min(
@@ -1833,7 +1841,7 @@ export class GPURenderer {
     if (pe.structure) this.structureLevelPass.draw(cam, zoom);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
-    if (pe.bar) this.barPass.draw(cam, zoom);
+    if (pe.bar) this.barPass.draw(cam, zoom, this.unitPass.along());
     this.updateSelectionBox();
     this.selectionBoxPass.draw(cam, this.frameTick);
     this.moveIndicatorPass.draw(cam, zoom);

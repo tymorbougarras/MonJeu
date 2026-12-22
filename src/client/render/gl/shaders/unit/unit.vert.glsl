@@ -5,7 +5,7 @@ layout(location = 0) in vec2 aPos;
 
 // Per-instance attributes
 layout(location = 1) in vec3 aInstPos;   // x, y, ownerID
-layout(location = 2) in vec4 aInstFlags; // atlas column, flags, heading, gone (uint8→float)
+layout(location = 2) in vec4 aInstFlags; // atlas column, flags, heading, heading a tick ago or, for a wreck, how far gone (uint8→float)
 layout(location = 3) in vec2 aInstLast;  // x, y a tick ago
 
 uniform mat3  uCamera;
@@ -42,7 +42,7 @@ void main() {
   vFlags = aInstFlags.y;
   vHash = aInstFlags.z / 256.0;
 
-  // Units move tile by tile, once a tick: glide from one to the next.
+  // Units move once a tick: glide from one place to the next (Courses.ts).
   vec2 at = mix(aInstLast, aInstPos.xy, uAlong) + 0.5;
 
   float zoom = max(uZoom, 1e-4);
@@ -50,8 +50,11 @@ void main() {
   // Seen from afar, what counts wears a medal of a constant size.
   bool wreck = vFlags > float(FLAG_SINKS) - 0.1;
   bool falls = abs(vFlags - float(FLAG_FALLS)) < 0.1;
-  vGone = aInstFlags.w / 255.0;
-  float turn = aInstFlags.z / 256.0 * 6.2831853;
+  vGone = wreck ? aInstFlags.w / 255.0 : 0.0;
+  // It turns as it goes, by the short way round.
+  float swing = wreck ? 0.0 : mod(aInstFlags.z - aInstFlags.w + 128.0, 256.0) - 128.0;
+  float way = aInstFlags.z - swing * (1.0 - uAlong) + 256.0;
+  float turn = way / 256.0 * 6.2831853;
   vAxis = vec2(cos(turn), sin(turn));
   bool medal = !wreck && look.w > 0.0 && uUnitSize < float(MEDAL_BELOW_PX) * css;
   float size = medal
@@ -77,7 +80,7 @@ void main() {
     ivec3(MEDAL_CELL, ATLAS_COLS * 64, HEADINGS * 32)
   );
   ivec3 b = BLOCKS[block];
-  int row = int(aInstFlags.z * float(HEADINGS) / 256.0 + 0.5) % HEADINGS;
+  int row = int(way * float(HEADINGS) / 256.0 + 0.5) % HEADINGS;
   vCell = b.yz + ivec2(c, row) * b.x;
   vSide = float(b.x);
 
