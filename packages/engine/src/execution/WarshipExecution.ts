@@ -663,15 +663,18 @@ export class WarshipExecution implements Execution {
       passiveHealingRange * passiveHealingRange;
     const warshipTile = this.warship.tile();
 
+    // A sound ship has nothing to look for: most of them, on every tick.
     let isNearPort = false;
-    for (const port of owner.units(UnitType.Port)) {
-      const distSquared = this.mg.euclideanDistSquared(
-        warshipTile,
-        port.tile(),
-      );
-      if (distSquared <= passiveHealingRangeSquared) {
-        isNearPort = true;
-        break;
+    if (!this.isFullyHealed()) {
+      for (const port of owner.units(UnitType.Port)) {
+        const distSquared = this.mg.euclideanDistSquared(
+          warshipTile,
+          port.tile(),
+        );
+        if (distSquared <= passiveHealingRangeSquared) {
+          isNearPort = true;
+          break;
+        }
       }
     }
 

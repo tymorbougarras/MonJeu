@@ -148,6 +148,53 @@ describe("What nations save up for", () => {
     );
   });
 
+  it("saves for its first SAM launcher once an enemy can send bombs, and only the first", async () => {
+    const { game, nation, savings } = await start(Difficulty.Medium, [carrier]);
+    for (let i = 0; i < 5; i++) {
+      nation.buildUnit(UnitType.City, game.ref(10, 5 + 11 * i), {});
+    }
+    nation.buildUnit(UnitType.MissileSilo, game.ref(30, 20), {});
+    vi.spyOn(nation, "goldEarned").mockReturnValue(20_000_000n);
+    const ticks = vi.spyOn(game, "ticks");
+    let now = 0;
+    const seen = () => {
+      const goals = new Set<UnitType | null>();
+      for (let i = 0; i < 30; i++) {
+        ticks.mockReturnValue((now += 6000));
+        savings.update(0n, true);
+        goals.add(savings.goal());
+      }
+      return goals;
+    };
+    // Its own silo threatens nobody at home.
+    expect(seen()).not.toContain(UnitType.SAMLauncher);
+
+    const enemy = game.player("enemy_id");
+    enemy.conquer(game.ref(80, 80));
+    enemy.buildUnit(UnitType.MissileSilo, game.ref(80, 80), {});
+    expect(seen()).toContain(UnitType.SAMLauncher);
+
+    nation.buildUnit(UnitType.SAMLauncher, game.ref(40, 40), {});
+    expect(seen()).not.toContain(UnitType.SAMLauncher);
+  });
+
+  it("shields itself before its first silo when that is cheap for it", async () => {
+    const { game, nation, savings } = await start(Difficulty.Hard, [carrier]);
+    for (let i = 0; i < 4; i++) {
+      nation.buildUnit(UnitType.City, game.ref(10, 5 + 11 * i), {});
+    }
+    const enemy = game.player("enemy_id");
+    enemy.conquer(game.ref(80, 80));
+    enemy.buildUnit(UnitType.MissileSilo, game.ref(80, 80), {});
+    vi.spyOn(nation, "goldEarned").mockReturnValue(20_000_000n);
+    savings.update(0n, true);
+    expect(savings.goal()).toBe(UnitType.SAMLauncher);
+    expect(savings.maySaveForBombs()).toBe(false);
+    nation.buildUnit(UnitType.SAMLauncher, game.ref(40, 40), {});
+    savings.update(0n, true);
+    expect(savings.goal()).toBe(UnitType.MissileSilo);
+  });
+
   it("saves for its first silo before any ship, once the endgame is near", async () => {
     const { game, nation, savings } = await start(Difficulty.Impossible, [
       carrier,

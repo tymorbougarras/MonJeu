@@ -49,8 +49,20 @@ describe("resource outlines", () => {
         let inside = 0;
         let onLand = 0;
         // Map4x pixels are half a thumbnail pixel.
-        for (let y = 0; y < H; y++) {
-          for (let x = 0; x < W; x++) {
+        const xs = region.area.map((p) => p[0] * 2);
+        const ys = region.area.map((p) => p[1] * 2);
+        const x1 = Math.min(W, Math.ceil(Math.max(...xs)) + 1);
+        const y1 = Math.min(H, Math.ceil(Math.max(...ys)) + 1);
+        for (
+          let y = Math.max(0, Math.floor(Math.min(...ys)) - 1);
+          y < y1;
+          y++
+        ) {
+          for (
+            let x = Math.max(0, Math.floor(Math.min(...xs)) - 1);
+            x < x1;
+            x++
+          ) {
             if (!inArea(region.area, (x + 0.5) / 2, (y + 0.5) / 2)) continue;
             inside++;
             if (land(x, y)) onLand++;

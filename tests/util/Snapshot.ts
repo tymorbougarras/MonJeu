@@ -149,7 +149,8 @@ const DERIVED_FIELDS = new Set<string>([
   "ghostPathsCache",
   // PlayerImpl
   "lastSentUpdate",
-  "myUnitsMemo",
+  "unitsByType",
+  "unitsByTypeVersion",
   "myUnitCountMemo",
   "myUnitsOwnedMemo",
   "nearbyMemo",
