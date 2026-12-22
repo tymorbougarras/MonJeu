@@ -169,12 +169,12 @@ describe("Beasts", () => {
             piled++;
           }
           const runners = all.flatMap((b, i) =>
-            b.act === Act.Loop && now > b.begin ? [i] : [],
+            b.act === Act.Loop && now > b.begin && now < b.until ? [i] : [],
           );
           if (runners.length === 2) {
             const [i, j] = runners;
             const far = Math.hypot(at[i].x - at[j].x, at[i].y - at[j].y);
-            if (far < 9) caught++;
+            if (far < (long(all[i]) + long(all[j])) / 4) caught++;
           }
         }
       });
