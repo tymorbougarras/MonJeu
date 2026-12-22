@@ -589,6 +589,29 @@ describe("strikes and landings", () => {
       );
     });
 
+    test("is over as soon as every boat is sunk, not when they were due", () => {
+      carrier(me, 2010, 600);
+      executeTicks(game, 2);
+      const goal = landNear(them, 2078, 616, (t) => game.isOceanShore(t));
+      const said = vi.spyOn(game, "displayMessage");
+      game.addExecution(new LandingExecution(me, goal, 900_000));
+      for (let i = 0; i < 900; i++) {
+        executeTicks(game, 1);
+        if (me.units(UnitType.TransportShip).length > 0) break;
+      }
+      executeTicks(game, 12);
+      const boats = me.units(UnitType.TransportShip);
+      expect(boats.length).toBeGreaterThanOrEqual(2);
+      const due = landingOf(me)!.until;
+      expect(due - game.ticks()).toBeGreaterThan(20);
+      for (const boat of boats) boat.delete(true, them);
+      executeTicks(game, 6);
+      expect(landingOf(me)).toBeNull();
+      expect(said.mock.calls.map(([message]) => message)).toContain(
+        "events_display.landing_repelled",
+      );
+    });
+
     test("stops when the carrier is sunk", () => {
       const c = carrier(me, 2010, 600);
       executeTicks(game, 2);

@@ -378,11 +378,15 @@ export class LandingExecution implements Execution {
     if (!this.silenced && ticks >= this.landAt - SUPPORT_LEAD_TICKS) {
       this.silence();
     }
-    if (ticks <= this.landAt || this.boatsAtSea()) return;
+    // They put to sea in the ticks after launchBoats.
+    const launched = this.landAt - this.crossing + 2 * CHECK_INTERVAL;
+    if (ticks < launched || this.boatsAtSea()) return;
+    // All sunk on the way: it is over now, not at the time they were due.
     if (this.heldBeach() === null) {
       this.end("events_display.landing_repelled");
       return;
     }
+    if (ticks <= this.landAt) return;
     this.phase = "hold";
     this.reinforceAt = ticks + LANDING_REINFORCE_TICKS;
     this.reinforcements = LANDING_REINFORCEMENTS;
