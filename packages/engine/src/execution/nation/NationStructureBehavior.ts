@@ -855,10 +855,16 @@ export class NationStructureBehavior implements NukeFund {
     return false;
   }
 
-  /** Whether the structure type is enabled and of use to us: ports need a coast, silos and SAMs need nukes. */
+  /**
+   * Whether the structure type is enabled and of use to us: ports need a
+   * coast, silos and SAMs need nukes. Airports and silos wait for the
+   * endgame: until then no place would do, however long we look for one.
+   */
   private usesStructure(type: UnitType, hasCoastalTiles: boolean): boolean {
     const config = this.game.config();
     if (config.isUnitDisabled(type)) return false;
+    const seconds = this.game.elapsedGameSeconds();
+    if (config.isEndgameLocked(type, this.player, seconds)) return false;
     const nukesEnabled = NUKE_TYPES.some((t) => !config.isUnitDisabled(t));
     switch (type) {
       case UnitType.Port:
@@ -946,11 +952,6 @@ export class NationStructureBehavior implements NukeFund {
     if (
       type === UnitType.Airport &&
       targetCount < MAJOR_NATION_AIRPORTS[difficulty] &&
-      !gameConfig.isEndgameLocked(
-        type,
-        this.player,
-        this.game.elapsedGameSeconds(),
-      ) &&
       isMajorNation(this.game, this.player)
     ) {
       targetCount = MAJOR_NATION_AIRPORTS[difficulty];

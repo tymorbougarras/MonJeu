@@ -904,4 +904,31 @@ describe("SovNation structures", () => {
       expect(sams(15, true)).toBeGreaterThan(0);
     },
   );
+
+  it("looks for a place for its airport and its silo once they can be built", () => {
+    const looked = (minute: number) => {
+      const { game, nation, behavior, cities } = setupCoast({
+        difficulty: Difficulty.Impossible,
+        gameMode: GameMode.FFA,
+      });
+      (game.config() as TestConfig).setEndgameMinute(30);
+      cities(4);
+      nation.addGold(100_000_000n);
+      game.endSpawnPhase();
+      vi.spyOn(game, "elapsedGameSeconds").mockReturnValue(minute * 60);
+      const look = vi.spyOn(behavior["placement"], "spawnTile");
+      for (let i = 0; i < 60; i++) {
+        behavior.handleStructures();
+        game.executeNextTick();
+      }
+      return look.mock.calls.map(([type]) => type);
+    };
+    const early = looked(20);
+    expect(early).toContain(UnitType.Farm);
+    expect(early).not.toContain(UnitType.Airport);
+    expect(early).not.toContain(UnitType.MissileSilo);
+    const late = looked(30);
+    expect(late).toContain(UnitType.Airport);
+    expect(late).toContain(UnitType.MissileSilo);
+  });
 });
