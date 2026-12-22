@@ -156,7 +156,7 @@ export class ArmyOrdersController implements Controller {
     const g = this.ensureGauge();
     g.root.className = "sov-army-gauge";
     g.root.dataset.kind = "absorb";
-    g.label.textContent = translateText("army_orders.absorb");
+    g.label.textContent = translateText("army_orders.gather");
     g.odds.textContent = "";
     this.draw();
     this.place();
@@ -221,7 +221,7 @@ export class ArmyOrdersController implements Controller {
       label = translateText("army_orders.sail");
     } else if (h.phase === 0) {
       kind = "absorb";
-      label = translateText("army_orders.absorb");
+      label = translateText("army_orders.gather");
     }
     g.root.dataset.kind = kind;
     if (g.label.textContent !== label) g.label.textContent = label;

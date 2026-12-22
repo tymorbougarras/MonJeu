@@ -1322,7 +1322,7 @@
       "shade": "Vos soldats sont la teinte plus foncée sur vos terres : plus c'est foncé, plus il y en a. D'eux-mêmes, ils bordent vos frontières.",
       "attack": "Un clic sur un pays l'attaque avec la part réglée par le curseur du bas. Les soldats les plus proches du clic partent d'abord ; recliquer en fait venir d'autres.",
       "defend": "Une terre est tenue par les soldats qui s'y trouvent. Attaquer coûte plus cher que défendre, et un poste de défense coûte bien plus encore à l'attaquant.",
-      "g": "Maintenez {key} : vos soldats affluent vers le curseur, toujours plus nombreux. Visez ensuite un endroit et relâchez : ils y foncent, et attaquent s'il est à l'ennemi. Échap annule.",
+      "g": "Maintenez {key} : vos troupes se rassemblent au curseur, toujours plus nombreuses. Visez ensuite un endroit et relâchez : elles s'y rendent, et attaquent s'il est à l'ennemi. Échap annule.",
       "h": "{key} renvoie tout le monde sur les frontières.",
       "boat": "Pour une terre au-delà de la mer, cliquez dessus : des bateaux partent de la côte la plus proche. {key} fait de même sous le curseur."
     },
@@ -2730,7 +2730,7 @@
       "read_nations": "Survolez le pays marqué : la fiche en bas à gauche dit sa force et s'il vous craint.",
       "spawn": "Cliquez sur une terre libre pour y fonder votre pays.",
       "spawn_wait": "Emplacement choisi ! Vous pouvez encore vous déplacer jusqu’à la fin du compte à rebours — la partie commencera à ce moment-là.",
-      "army_g": "Votre armée est la teinte sombre le long de vos frontières. Maintenez G : elle se rassemble au curseur, de plus en plus nombreuse. Visez un endroit et relâchez : elle y fonce. H la ramène.",
+      "army_g": "Votre armée est la teinte sombre le long de vos frontières. Maintenez G : elle se rassemble au curseur, de plus en plus nombreuse. Visez un endroit et relâchez : elle s'y rend. H la ramène.",
       "truce_wait": "La trêve dure encore {time} : continuez à prendre des terres, puis vous attaquerez votre voisin le plus faible.",
       "attack_nation": "La trêve est finie : cliquez sur les terres de votre voisin le plus faible pour l'attaquer.",
       "goal": "Le but est affiché ici : tenez cette part des terres pour gagner. Surveillez surtout le pays en tête."
@@ -3005,7 +3005,7 @@
     "donate_gold_desc": "Ouvre le menu de don d'or pour l'allié ou le coéquipier dont la tuile est sous votre curseur.",
     "donate_troops": "Donner des troupes",
     "donate_troops_desc": "Envoie la part de troupes réglée par le curseur d'attaque à l'allié ou au coéquipier dont la tuile est sous votre curseur.",
-    "ground_attack_desc2": "Maintenir : vos troupes affluent vers le curseur, les plus proches d'abord, et plus vous maintenez, plus il y en a. Déplacez le curseur : elles le suivent. Relâchez chez vous pour les poster là, sur un ennemi pour attaquer, sur une terre au-delà de la mer pour y embarquer. Échap annule.",
+    "ground_attack_desc2": "Maintenir : vos troupes se rassemblent au curseur, les plus proches d'abord, et plus vous maintenez, plus il y en a. Déplacez le curseur : elles le suivent. Relâchez chez vous pour les poster là, sur un ennemi pour attaquer, sur une terre au-delà de la mer pour y embarquer. Échap annule.",
     "hud_scale_auto": "Automatique",
     "hud_scale_desc": "Agrandit ou réduit les panneaux du jeu, le classement et les menus. Automatique les agrandit sur les grands écrans. Ils ne dépassent jamais ce que l'écran peut contenir.",
     "hud_scale_label": "Taille de l'interface",
@@ -3271,10 +3271,10 @@
     "you": "Vous {troops}"
   },
   "army_orders": {
-    "absorb": "Absorption",
     "attack": "Attaquer {name}",
     "barred": "Porte-avions nécessaire",
     "facing": "contre {troops} en face",
+    "gather": "Rassemblement",
     "move": "Déplacer ici",
     "sail": "Embarquer",
     "spread": "Toute l'armée aux frontières · {troops}",
