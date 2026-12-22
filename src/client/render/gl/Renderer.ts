@@ -94,6 +94,7 @@ import { type MapTitle, WorldTextPass } from "./passes/WorldTextPass";
 import { type Zone, ZonePass } from "./passes/ZonePass";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
+import type { CalledSky } from "./sky/Called";
 import type { SkyInView, Strike } from "./sky/Weather";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
@@ -1170,6 +1171,11 @@ export class GPURenderer {
   /** One effect on demand (the solo test panel's gallery). */
   playScene(name: SceneName, x: number, y: number, owner: number): void {
     this.effects.director.perform(name, x, y, owner);
+  }
+
+  /** The weather of the gallery, passing over that place (tiles). */
+  callSky(kind: CalledSky, x: number, y: number): void {
+    this.skyPass.call(kind, x, y);
   }
 
   /** How many sparks, how much countryside (the map's quality). */

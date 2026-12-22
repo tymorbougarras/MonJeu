@@ -221,6 +221,8 @@ export const CHEAT_REFUSALS = [
   "shielded",
   "no_target",
   "no_way",
+  "no_crossing",
+  "at_peace",
   "no_coast",
   "no_port",
   "sheltered",

@@ -113,6 +113,32 @@ describe("setting something down", () => {
     expect(tag()!.textContent).toContain("France");
   });
 
+  it("shows the bridge a click would set down, or that there is none", () => {
+    const bridge = { ...warships, unit: UnitType.MilitaryBridge, count: 1 };
+    tools.arm({ ...bridge, player: "me" });
+    // A bay of six tiles between the two countries: free water on x 22..27.
+    const terrain = desk.game;
+    vi.spyOn(terrain, "isWater").mockImplementation((t) => {
+      const x = terrain.x(t);
+      return (x >= 22 && x < 28) || x >= COAST;
+    });
+    vi.spyOn(terrain, "isLand").mockImplementation((t) => !terrain.isWater(t));
+    vi.spyOn(terrain, "isShore").mockImplementation((t) =>
+      [21, 28, COAST - 1].includes(terrain.x(t)),
+    );
+    const zones = vi.mocked(place.view.setZones);
+    place.eventBus.emit(new MouseMoveEvent(18, 30));
+    desk.tick();
+    expect(tag()!.dataset.kind).toBe("good");
+    const circles = zones.mock.lastCall![1][0].circles;
+    expect(circles[0].x).toBe(21);
+    expect(circles[circles.length - 1].x).toBe(28);
+    place.eventBus.emit(new MouseMoveEvent(COAST + 10, 30));
+    desk.tick();
+    expect(tag()!.dataset.kind).toBe("bad");
+    vi.restoreAllMocks();
+  });
+
   it("never writes under the panel", () => {
     const { classList, style } = document.body;
     const left = () => Number(/\((-?\d+)px/.exec(tag()!.style.transform)![1]);

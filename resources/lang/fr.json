@@ -427,7 +427,8 @@
     "chip": {
       "finale": "Finale",
       "frozen": "{count, plural, one {# pays gelé} other {# pays gelés}}",
-      "frozen_all": "Nations gelées"
+      "frozen_all": "Nations gelées",
+      "season": "Saison déplacée"
     },
     "choose_country": "Choisir un pays",
     "close": "Fermer (Tab)",
@@ -565,6 +566,7 @@
       "ready_games": "Parties toutes prêtes",
       "report": "Signaler un bug",
       "return_points": "Points de retour",
+      "season": "Saison",
       "speed": "Fluidité",
       "what": "Quoi poser"
     },
@@ -671,12 +673,14 @@
       "middle": "Milieu"
     },
     "refusal": {
+      "at_peace": "Ces deux pays sont en paix ou alliés.",
       "bad_tile": "Cet endroit n'est pas sur la carte.",
       "dead": "Ce pays a disparu.",
       "needs_land": "Il faut cliquer sur la terre.",
       "needs_shore": "Il faut cliquer sur une côte.",
       "needs_water": "Il faut cliquer en mer.",
       "no_coast": "Ce pays n'a pas de côte par là.",
+      "no_crossing": "Trop loin : d'ici, un pont n'atteint aucune autre rive.",
       "no_event": "Cet événement n'est pas possible ici.",
       "no_player": "Ce pays est introuvable.",
       "no_port": "La cible n'a pas de port à fermer.",
@@ -725,6 +729,16 @@
       "placed": "{unit} en place pour {name}."
     },
     "search_country": "Chercher un pays",
+    "season": {
+      "autumn": "Automne",
+      "lead": "Tout le calendrier se déplace : la glace, la neige et la boue suivent aussitôt, avec leurs effets sur les bateaux et les armées. Dans le sud de la Terre, c'est l'inverse.",
+      "month": "Mois",
+      "none": "Cette partie n'a pas de saisons.",
+      "said": "Nous voilà en {month}.",
+      "spring": "Printemps",
+      "summer": "Été",
+      "winter": "Hiver"
+    },
     "shelf": {
       "air": "Dans les airs",
       "alerts": "Signaux de danger",
@@ -733,7 +747,8 @@
       "country": "Bâtiments et pays",
       "endings": "Dernière scène de la partie",
       "front": "Fronts",
-      "sea": "En mer"
+      "sea": "En mer",
+      "sky": "Dans le ciel"
     },
     "show": {
       "alert_airborne": "Parachutage",
@@ -812,6 +827,10 @@
       "shot_down": "Abattu en vol",
       "silo_launch": "Tir de silo",
       "silo_launch_big": "Gros tir de silo",
+      "sky_aurora": "Aurore",
+      "sky_rain": "Pluie",
+      "sky_snow": "Neige",
+      "sky_storm": "Orage",
       "strike": "Missile de croisière",
       "submarine_lost": "Sous-marin perdu",
       "surfaces": "Sous-marin émerge",

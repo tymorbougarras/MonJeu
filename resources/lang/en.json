@@ -516,7 +516,8 @@
     "chip": {
       "finale": "Final phase",
       "frozen": "{count, plural, one {# country frozen} other {# countries frozen}}",
-      "frozen_all": "Nations frozen"
+      "frozen_all": "Nations frozen",
+      "season": "Season moved"
     },
     "choose_country": "Choose a country",
     "close": "Close (Tab)",
@@ -654,6 +655,7 @@
       "ready_games": "Ready-made games",
       "report": "Report a bug",
       "return_points": "Return points",
+      "season": "Season",
       "speed": "Performance",
       "what": "What to place"
     },
@@ -760,12 +762,14 @@
       "middle": "Middle"
     },
     "refusal": {
+      "at_peace": "These two countries are at peace, or allies.",
       "bad_tile": "This place isn't on the map.",
       "dead": "This country is gone.",
       "needs_land": "This goes on land.",
       "needs_shore": "This goes on a coast.",
       "needs_water": "This goes at sea.",
       "no_coast": "This country has no coast there.",
+      "no_crossing": "Too far: from here a bridge reaches no other bank.",
       "no_event": "This event can't happen here.",
       "no_player": "This country can't be found.",
       "no_port": "The target has no port to close.",
@@ -814,6 +818,16 @@
       "placed": "{unit} in place for {name}."
     },
     "search_country": "Search for a country",
+    "season": {
+      "autumn": "Autumn",
+      "lead": "The whole calendar moves: ice, snow and mud follow at once, with all they do to ships and armies. In the south of the Earth it is the other way round.",
+      "month": "Month",
+      "none": "This game has no seasons.",
+      "said": "Here we are in {month}.",
+      "spring": "Spring",
+      "summer": "Summer",
+      "winter": "Winter"
+    },
     "shelf": {
       "air": "In the air",
       "alerts": "Danger signals",
@@ -822,7 +836,8 @@
       "country": "Buildings and country",
       "endings": "Last scene of a game",
       "front": "Fronts",
-      "sea": "At sea"
+      "sea": "At sea",
+      "sky": "In the sky"
     },
     "show": {
       "alert_airborne": "Paradrop",
@@ -901,6 +916,10 @@
       "shot_down": "Shot down",
       "silo_launch": "Silo launch",
       "silo_launch_big": "Big silo launch",
+      "sky_aurora": "Aurora",
+      "sky_rain": "Rain",
+      "sky_snow": "Snow",
+      "sky_storm": "Thunderstorm",
       "strike": "Cruise missile",
       "submarine_lost": "Submarine lost",
       "surfaces": "Submarine surfaces",

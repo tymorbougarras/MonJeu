@@ -20,11 +20,16 @@ import {
   GALLERY,
   playAlert,
   playEnding,
+  type SkyShow,
 } from "../Gallery";
 import { CheatTab } from "./CheatTab";
 import { action, choices, group, sheet, slider, tiles } from "./parts";
 
-const SHOW_ICONS: Record<SceneName, OfIconName> = {
+const SHOW_ICONS: Record<SceneName | SkyShow, OfIconName> = {
+  sky_rain: "flood",
+  sky_storm: "storm",
+  sky_snow: "snowflake",
+  sky_aurora: "sparkle",
   omen_atom: "target",
   omen_hydrogen: "target",
   omen_mirv: "target",
@@ -144,6 +149,7 @@ const SHELF_ICONS: Record<string, OfIconName> = {
   sea: "warship",
   air: "airport",
   country: "city",
+  sky: "wind",
   alerts: "report",
   ambiences: "terrain",
   endings: "crown",

@@ -52,6 +52,7 @@ import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
+import type { CalledSky } from "./sky/Called";
 import type { SkyInView, Strike } from "./sky/Weather";
 import { setRenderScale } from "./utils/Dpr";
 
@@ -498,6 +499,11 @@ export class MapRenderer {
   /** SovNation: one effect of the game, on demand (the test panel's gallery). */
   playScene(name: SceneName, x: number, y: number, owner: number): void {
     this.renderer?.playScene(name, x, y, owner);
+  }
+
+  /** SovNation: weather on demand over that place (the same gallery). */
+  callSky(kind: CalledSky, x: number, y: number): void {
+    this.renderer?.callSky(kind, x, y);
   }
 
   /**

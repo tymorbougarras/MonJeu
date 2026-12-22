@@ -9,6 +9,7 @@ import {
 } from "@sovnation/engine-api/Cheats";
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
+  type BridgeBlock,
   GameType,
   PlayerID,
   PlayerInfo,
@@ -45,6 +46,7 @@ import {
   nationExecution,
   nearestTile,
   paint,
+  setBridge,
   setDown,
   standsOnShore,
   wake,
@@ -57,6 +59,16 @@ const CLICK_REACH = 12;
 const SPACING = 4;
 /** Tiles between the buildings of one order for several. */
 const ROW_SPACING = 16;
+/** Why there is no bridge there, in the panel's words. */
+const NO_BRIDGE: Readonly<Record<BridgeBlock, CheatRefusal>> = {
+  no_bank: "no_crossing",
+  too_wide: "no_crossing",
+  own: "no_crossing",
+  crowded: "taken",
+  ally: "at_peace",
+  peace: "at_peace",
+  carrier: "no_way",
+};
 /** What a country brought back starts with. */
 const REVIVE_RADIUS = 14;
 const REVIVE_TROOPS = 500_000;
@@ -218,6 +230,7 @@ export class CheatOrderExecution implements Execution {
       return null;
     }
     if (unit === UnitType.Bomber) return this.placeBombers(p, tile, count);
+    if (unit === UnitType.MilitaryBridge) return this.placeBridge(p, tile);
     if (!Structures.has(unit)) return "no_unit";
     const mine = this.sameBuilding(p, unit, tile);
     if (mine !== null) {
@@ -232,6 +245,13 @@ export class CheatOrderExecution implements Execution {
     this.placeRow(p, unit, spot, host, level, count - 1);
     wake(mg, p, this.gameID);
     return null;
+  }
+
+  /** One at a time: each needs its own strait. */
+  private placeBridge(p: Player, tile: TileRef): CheatRefusal | null {
+    const why = setBridge(this.mg, p, tile);
+    if (why === null) wake(this.mg, p, this.gameID);
+    return why === null ? null : NO_BRIDGE[why];
   }
 
   /** A building of that kind clicked on: it grows instead. */
