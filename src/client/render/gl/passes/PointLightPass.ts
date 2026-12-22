@@ -238,7 +238,7 @@ export class PointLightPass {
   }
 
   /** How bright a country's buildings are by night (Fortunes.ts). */
-  brightness: ((x: number, y: number, owner: number) => number) | null = null;
+  brightness?: (x: number, y: number, owner: number) => number;
 
   /** The units of the tick that begins. */
   updateLights(units: ReadonlyMap<number, UnitState>, tick: number): void {
@@ -269,9 +269,7 @@ export class PointLightPass {
         ? undefined
         : this.moving.courseNow(unit.id);
       const lit =
-        course === undefined && this.brightness !== null
-          ? this.brightness(x, y, unit.ownerID)
-          : 1;
+        course === undefined ? (this.brightness?.(x, y, unit.ownerID) ?? 1) : 1;
       const off = count * FLOATS_PER_LIGHT;
       const pOff = unit.ownerID * 4;
       this.lightData[off + 0] = course?.x ?? x;
