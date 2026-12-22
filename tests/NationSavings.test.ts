@@ -645,13 +645,13 @@ describe("Saving up for a MIRV", () => {
     return { ...setup, structures, savings, after };
   }
 
-  it("goes on with it for five minutes with nobody in sight, no longer", async () => {
+  it("goes on with it for ten minutes with nobody in sight, no longer", async () => {
     const { nation, rival, savings, after } = await wellUnderWay();
     expect(after(0)).toBe(UnitType.MIRV);
     vi.spyOn(nation, "isFriendly").mockImplementation((p) => p === rival);
-    expect(after(4)).toBe(UnitType.MIRV);
+    expect(after(9)).toBe(UnitType.MIRV);
     expect(savings.nukeFund()).toBe(9_000_000n);
-    expect(after(5)).not.toBe(UnitType.MIRV);
+    expect(after(10)).not.toBe(UnitType.MIRV);
   });
 
   // The next goal was a silo, and all beyond its price went to anything.
@@ -670,6 +670,6 @@ describe("Saving up for a MIRV", () => {
     for (let i = 0; i < 5; i++) game.executeNextTick();
     expect(nation.unitsOwned(UnitType.MissileSilo)).toBe(1);
     expect(savings.budget(UnitType.MissileSilo)).toBeLessThan(1_000_000n);
-    expect(after(7)).toBe(UnitType.MIRV);
+    expect(after(12)).toBe(UnitType.MIRV);
   });
 });

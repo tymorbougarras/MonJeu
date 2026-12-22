@@ -114,9 +114,10 @@ const BOMBS_TICKS = 3 * 600;
 const KEPT_GOAL_FUND = 6n;
 /**
  * How long such a MIRV is kept without a silo, or anyone in sight to launch it
- * at: the first bomb on its only silo used to end it, and all was spent.
+ * at: the first bomb on its only silo, or a truce with the only rival, used
+ * to end it, and all was spent.
  */
-const MIRV_PATIENCE_TICKS = 5 * 600;
+const MIRV_PATIENCE_TICKS = GOAL_TICKS;
 
 /** Whether there is someone to launch a MIRV at is slow to tell: a nation goes by its last look this long. */
 const MIRV_SIGHT_TICKS = 150;
@@ -480,7 +481,7 @@ export class NationSavings implements NukeFund {
 
   /** A MIRV, for the greatest nations, while there is someone to launch it at. */
   private mirv(): SavingGoal | null {
-    const { game, player } = this;
+    const { game } = this;
     const config = game.config();
     const type = UnitType.MIRV;
     if (config.isUnitDisabled(type)) return null;
