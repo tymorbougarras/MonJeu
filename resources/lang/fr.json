@@ -2202,7 +2202,7 @@
     "solo": "Solo",
     "store": "Boutique",
     "terms_of_service": "Conditions d'utilisation",
-    "title": "SovNation (ALPHA)",
+    "title": "SovNation (ALPHA) · Jeu de stratégie solo",
     "tutorial": "Tutoriel",
     "user_avatar_alt": "Avatar de {username}",
     "wiki": "Wiki",
@@ -3900,7 +3900,7 @@
       "nav_style": "Style"
     },
     "home": {
-      "tagline_atlas": "Conquérez la Terre, une province à la fois. Seul contre {n} nations, ou entre amis.",
+      "tagline_atlas": "Conquérez la Terre, une province à la fois. Seul contre {n} nations.",
       "tagline_dossier": "Dossier n° 001 : la conquête de la Terre, une province à la fois.",
       "tagline_crise": "Conquérez la Terre, une province à la fois. Lisez la carte, choisissez vos fronts, frappez au bon moment.",
       "chip_nations": "{n} nations",

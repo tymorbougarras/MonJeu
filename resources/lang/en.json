@@ -2981,7 +2981,7 @@
     "solo": "Solo",
     "store": "Store",
     "terms_of_service": "Terms of Service",
-    "title": "SovNation (ALPHA)",
+    "title": "SovNation (ALPHA) · Solo strategy game",
     "tutorial": "Tutorial",
     "user_avatar_alt": "{username}'s avatar",
     "wiki": "Wiki"
@@ -4464,7 +4464,7 @@
       "learn": "Learn by playing",
       "resume": "Resume your game",
       "resume_line": "{time} played · saved {date}",
-      "tagline_atlas": "Conquer the Earth, one province at a time. Alone against {n} nations, or with friends.",
+      "tagline_atlas": "Conquer the Earth, one province at a time. Alone against {n} nations.",
       "tagline_crise": "Conquer the Earth, one province at a time. Read the map, pick your fronts, strike at the right moment.",
       "tagline_dossier": "File no. 001: the conquest of the Earth, one province at a time."
     },
