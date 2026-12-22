@@ -309,6 +309,22 @@ describe("left click", () => {
     expect(attacks).toHaveLength(0);
   });
 
+  it("a click of someone who only watches asks for nothing", async () => {
+    const { eventBus, myPlayer } = makeRunner({
+      hasOwner: true,
+      actions: { canAttack: false, buildableUnits: [] },
+    });
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    await flushPromises();
+    expect(toasts).toHaveLength(1);
+    toasts.length = 0;
+    myPlayer.isAlive = () => false;
+    myPlayer.troops = () => 0;
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    await flushPromises();
+    expect(toasts).toEqual([]);
+  });
+
   it("no key sends a boat or an army from space", async () => {
     const { eventBus } = makeRunner({
       hasOwner: true,

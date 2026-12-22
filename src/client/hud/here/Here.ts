@@ -37,7 +37,7 @@ export function tell(look: Look, wonder: () => Sheet | null): Told | null {
   const owner = game.owner(tile);
   const country = owner.isPlayer() ? (owner as PlayerView) : null;
   if (isReplay(game)) {
-    const subject = moverAt(look);
+    const subject = scale > 0 ? moverAt(look) : null;
     return subject === null && country === null
       ? null
       : {

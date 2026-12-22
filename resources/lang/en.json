@@ -2082,6 +2082,7 @@
     "boat_target_friendly": "{name} is your ally: your troops wait on the coast.",
     "boat_target_peace": "You are at peace with {name}: your troops wait on the coast.",
     "boat_target_protected": "{name} is still under start protection: your troops wait on the coast.",
+    "boat_troops_marching": "{troops} troops are marching to the coast. Their boat sails once they are all there.",
     "bomb_report": "Bombs on {name}: {razed, plural, =0 {} one {# building razed, } other {# buildings razed, }}{broken, plural, =0 {} one {# building damaged, } other {# buildings damaged, }}{stopped, plural, =0 {} one {# building stopped, } other {# buildings stopped, }}{soldiers, plural, =0 {no soldiers lost} one {{troops} soldier lost} other {{troops} soldiers lost}}.",
     "bomb_report_none": "Bombs on {name}: nothing was hit.",
     "bomb_suffered": "Bombed by {name}: {razed, plural, =0 {} one {# building razed, } other {# buildings razed, }}{broken, plural, =0 {} one {# building damaged, } other {# buildings damaged, }}{stopped, plural, =0 {} one {# building stopped, } other {# buildings stopped, }}{soldiers, plural, =0 {no soldiers lost} one {{troops} soldier lost} other {{troops} soldiers lost}}.",
@@ -4873,7 +4874,7 @@
     "army_full": "Its army is full: it cannot take more soldiers.",
     "at_peace": "You are at peace with this country for another {time}.",
     "being_built": "{unit} still being built: {seconds} s left.",
-    "bomb_hits_you": "This bomb would hit your own land: {tiles} tiles, {buildings} buildings.",
+    "bomb_hits_you": "This bomb would hit your own land: {tiles} tiles{buildings, plural, =0 {} one {, # building} other {, # buildings}}.",
     "bomb_target": "This bomb can't be fired there.",
     "bomber_full": "Your bases are full: 2 bombers per airport level, 3 per carrier.",
     "bomber_no_base": "Build an airport or a carrier first.",
@@ -5803,7 +5804,7 @@
       "defend_now": "One click: ships and soldiers go there now.",
       "fleet": "Pick your ships, then where they go.",
       "landing": "Carrier and boats leave together to take a coast.",
-      "salvo": "Your submarines strike a coast. Nothing can stop it.",
+      "salvo": "Your submarines strike a coast. No launcher stops their missiles.",
       "saturation": "Several atom bombs land together, to get past the launchers."
     },
     "landing": {
@@ -5860,6 +5861,7 @@
       "repair": "Carrier under repair",
       "salvo": "{count, plural, one {# submarine ready} other {# submarines ready}}",
       "ships": "{count, plural, one {# ship} other {# ships}}",
+      "threat": "Threat: {name}",
       "two_missiles": "2 silos, or one at level 2",
       "under_way": "Already under way"
     },
@@ -6034,7 +6036,7 @@
     "message": "A new version of SovNation is available. The page will now refresh to update."
   },
   "user_setting": {
-    "alert_frame_desc": "Toggle the alert frame. When enabled, the frame will be displayed when you are betrayed or attacked over land.",
+    "alert_frame_desc": "A coloured frame lights up around the screen in serious danger: a big attack, a landing, bombs, a blockade or a betrayal.",
     "alert_frame_label": "Alert Frame",
     "ally_keybinds": "Ally Keybinds",
     "anonymize_cosmetics_disable": "Disable all",

@@ -10,17 +10,22 @@ export function natureOf({ view, scale, x, y }: Look): NatureSeen | null {
   return scale >= DRAWN ? (view?.natureAt(x, y) ?? null) : null;
 }
 
+/** A famous place ("La Grande Barrière"): it is what the whole spot is. */
+const isSight = ({ kind }: NatureSeen): boolean => String(kind) === "sight";
+
 /** "Forêt de cèdres et de pins", or the open land around. */
-export const nameOf = ({ kind, name, wood }: NatureSeen): string | null =>
-  wood !== null
-    ? translateText(wood)
-    : kind === "ground"
-      ? translateText(name)
-      : null;
+export const nameOf = (seen: NatureSeen): string | null =>
+  isSight(seen)
+    ? translateText(seen.name)
+    : seen.wood !== null
+      ? translateText(seen.wood)
+      : seen.kind === "ground"
+        ? translateText(seen.name)
+        : null;
 
 /** The tree under the cursor, and what became of it. */
 export function treeLine(seen: NatureSeen | null): Line | null {
-  if (seen === null || seen.kind === "ground") return null;
+  if (seen === null || seen.kind === "ground" || isSight(seen)) return null;
   const name = translateText(seen.name);
   const state = seen.state;
   return {
