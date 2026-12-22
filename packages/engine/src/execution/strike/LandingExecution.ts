@@ -103,12 +103,27 @@ export class LandingExecution implements Execution {
     return this.active && this.phase !== "hold" ? this.carrier : null;
   }
 
+  /** Whether `player` has troops on their way to a beach. */
+  private static underWay(mg: Game, player: Player): boolean {
+    return mg
+      .executions()
+      .some(
+        (e) =>
+          e instanceof LandingExecution &&
+          e.attacker === player &&
+          e.busyCarrier() !== null,
+      );
+  }
+
   init(mg: Game, _ticks: number): void {
     this.mg = mg;
     const attacker = this.attacker;
     if (strikeTarget(mg, attacker, this.dst) === null) {
       this.active = false;
       return;
+    }
+    if (LandingExecution.underWay(mg, attacker)) {
+      return this.refuse("events_display.landing_under_way");
     }
     const coast = targetTransportTile(mg, attacker, this.dst);
     if (coast === null) return this.refuse("events_display.landing_no_coast");
@@ -462,7 +477,7 @@ export class LandingExecution implements Execution {
 
   private end(message: string | null): void {
     this.active = false;
-    this.attacker.setLanding(null);
+    if (this.isShown()) this.attacker.setLanding(null);
     if (message === null) return;
     this.mg.displayMessage(
       message,
@@ -476,8 +491,21 @@ export class LandingExecution implements Execution {
     );
   }
 
+  /** Whether the landing its country's screen follows is this one. */
+  private isShown(): boolean {
+    return this.attacker.landing?.tile === this.dst;
+  }
+
   /** What the owner's screen shows of it. */
   private publish(): void {
+    // A new landing takes over from a beachhead that already stands.
+    if (
+      this.phase === "hold" &&
+      this.attacker.landing !== null &&
+      !this.isShown()
+    ) {
+      return;
+    }
     this.attacker.setLanding({
       tile: this.dst,
       phase: this.phase,

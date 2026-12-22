@@ -162,37 +162,6 @@ body.in-game .ops-troops span {
   align-items: center;
   gap: 4px;
 }
-body.in-game .ops-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-}
-body.in-game .ops-chip {
-  flex: 1 0 auto;
-  padding: 2px 6px;
-  border-radius: 999px;
-  font-size: 11px;
-  border: 1px solid var(--hud-hairline);
-  background: linear-gradient(
-    180deg,
-    var(--hud-chip-top),
-    var(--hud-chip-bottom)
-  );
-  transition:
-    transform var(--hud-fast) var(--hud-ease),
-    border-color var(--hud-fast) var(--hud-ease);
-}
-body.in-game .ops-chip:hover:not(:disabled) {
-  transform: translateY(-1px);
-  border-color: var(--hud-hairline-strong);
-}
-body.in-game .ops-chip.is-picked {
-  border-color: var(--da-acc);
-  background: var(--da-acc-soft);
-}
-body.in-game .ops-chip:disabled {
-  opacity: 0.4;
-}
 body.in-game .ops-btn {
   display: flex;
   align-items: center;
@@ -235,17 +204,6 @@ body.in-game .ops-key {
   padding: 0 5px;
   border-radius: 6px;
   background: rgb(var(--hud-fg) / 0.12);
-}
-body.in-game .ops-fleet {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0 2px;
-}
-body.in-game .ops-armed-hint {
-  font-size: 11px;
-  color: rgb(var(--hud-text) / 0.65);
-  padding: 0 4px;
 }
 
 body.in-game .fronts-list {

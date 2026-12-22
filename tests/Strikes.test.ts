@@ -20,9 +20,9 @@ import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution
 import { BombRunExecution } from "@sovnation/engine/execution/air/BombRunExecution";
 import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatteryExecution";
 import { MissileSiloExecution } from "@sovnation/engine/execution/MissileSiloExecution";
-import { SAMLauncherExecution } from "@sovnation/engine/execution/SAMLauncherExecution";
 import { portBlockader } from "@sovnation/engine/execution/PortBlockade";
 import { PortExecution } from "@sovnation/engine/execution/PortExecution";
+import { SAMLauncherExecution } from "@sovnation/engine/execution/SAMLauncherExecution";
 import { AirAssaultExecution } from "@sovnation/engine/execution/strike/AirAssaultExecution";
 import { CoastalStrikeExecution } from "@sovnation/engine/execution/strike/CoastalStrikeExecution";
 import { LandingExecution } from "@sovnation/engine/execution/strike/LandingExecution";
@@ -432,6 +432,47 @@ describe("strikes and landings", () => {
       expect(silenced).toBeLessThanOrEqual(LANDING_SILENCE_TICKS + 5);
       expect(landed).toBeGreaterThan(0);
       expect(planes).toBeGreaterThan(0);
+    });
+
+    test("tells its owner once that the beach is taken, not once a boat", () => {
+      carrier(me, 2010, 600);
+      executeTicks(game, 2);
+      const goal = landNear(them, 2078, 616, (t) => game.isOceanShore(t));
+      const said = vi.spyOn(game, "displayMessage");
+      game.addExecution(new LandingExecution(me, goal, 900_000));
+      let boats = 0;
+      for (let i = 0; i < 900; i++) {
+        executeTicks(game, 1);
+        boats = Math.max(boats, me.units(UnitType.TransportShip).length);
+        if (boats > 0 && me.units(UnitType.TransportShip).length === 0) break;
+      }
+      const opened = said.mock.calls.filter(
+        ([message]) => message === "events_display.bridgehead_opened",
+      );
+      expect(boats).toBeGreaterThanOrEqual(2);
+      expect(me.bridgeheads.length).toBeGreaterThanOrEqual(2);
+      expect(opened).toHaveLength(1);
+    });
+
+    test("a second one waits for the first, which goes on", () => {
+      carrier(me, 2010, 600);
+      carrier(me, 2016, 596);
+      executeTicks(game, 2);
+      const goal = landNear(them, 2078, 616, (t) => game.isOceanShore(t));
+      const other = landNear(them, 2092, 624, (t) => game.isOceanShore(t));
+      const said = vi.spyOn(game, "displayMessage");
+      game.addExecution(new LandingExecution(me, goal, 600_000));
+      executeTicks(game, 20);
+      const first = landingOf(me)?.tile;
+      expect(first).not.toBeUndefined();
+      const second = new LandingExecution(me, other, 600_000);
+      game.addExecution(second);
+      executeTicks(game, 3);
+      expect(second.isActive()).toBe(false);
+      expect(landingOf(me)?.tile).toBe(first);
+      expect(said.mock.calls.map(([message]) => message)).toContain(
+        "events_display.landing_under_way",
+      );
     });
 
     test("stops when the carrier is sunk", () => {

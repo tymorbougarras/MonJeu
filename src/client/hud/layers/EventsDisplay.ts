@@ -1631,10 +1631,11 @@ export class EventsDisplay extends LitElement implements Controller {
                 this.game.y(focusTile),
               ),
             )
-        : focusID
-          ? () => this.emitGoToPlayerEvent(focusID)
-          : unitView
-            ? () => this.emitGoToUnitEvent(unitView)
+        : unitView && (threat !== undefined || !focusID)
+          ? // The ship that threatens me, not its country's capital.
+            () => this.emitGoToUnitEvent(unitView)
+          : focusID
+            ? () => this.emitGoToPlayerEvent(focusID)
             : undefined);
     // A threat row says plainly that it can take me there.
     const seeIt =

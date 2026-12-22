@@ -304,6 +304,12 @@ export function renderDuration(totalSeconds: number): string {
   return `\u2067${parts.join(" ")}\u2069`;
 }
 
+/** Time of the game as its clock shows it: "20:00". */
+export function renderClock(totalSeconds: number): string {
+  const whole = Math.max(0, Math.floor(totalSeconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
 export async function copyToClipboard(
   text: string,
   onSuccess?: () => void,
@@ -871,14 +877,21 @@ export function getServerNow(
   return localNowMs + serverTimeOffsetMs;
 }
 
+/** A button in a toast. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export function showToast(
   message: string,
   color: "red" | "green",
   duration = 3500,
+  action?: ToastAction,
 ): void {
   window.dispatchEvent(
     new CustomEvent("show-message", {
-      detail: { message, color, duration },
+      detail: { message, color, duration, action },
     }),
   );
 }
