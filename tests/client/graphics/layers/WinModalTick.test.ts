@@ -21,6 +21,7 @@ vi.mock("../../../../src/client/Utils", () => ({
   }),
   renderDuration: (s: number) => `${s}s`,
   formatPercentage: (v: number) => `${v * 100}%`,
+  formatKeyForDisplay: (value: string) => value,
   TUTORIAL_VIDEO_URL: "https://example.com/tutorial",
 }));
 

@@ -117,6 +117,7 @@ import { UserSettings } from "../../UserSettings";
 import { isShareable, shareGame } from "../../utilities/ShareGame";
 import { GameView, PlayerView } from "../../view";
 import { endScreenStats, type EndScreenStats } from "../EndScreenStats";
+import { armyKeys } from "../HudKeys";
 import { HUD_BUTTON_MAIN, HUD_BUTTON_QUIET } from "../HudModal";
 import type { EndCardClan, EndCardMode } from "./EndCardSection";
 import {
@@ -715,7 +716,7 @@ export class WinModal extends LitElement implements Controller {
     } else if (this.lastAlive.cities === 0) {
       tips.push({ key: "win_modal.tip_city" });
     }
-    tips.push({ key: "win_modal.tip_army" });
+    tips.push({ key: "win_modal.tip_army", params: armyKeys() });
     if (tips.length < 3) tips.push({ key: "win_modal.tip_moods" });
     return { tips: tips.slice(0, 3) };
   }

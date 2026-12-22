@@ -58,7 +58,7 @@ import {
   translateText,
 } from "../../Utils";
 import { requestTicksLeft, ticksToSeconds } from "../GameTicks";
-import { keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
+import { armyKeys, keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
 import { peaceReason } from "../PeaceText";
 import { timeLeftLine } from "../TimeLeftLine";
 import { TINT } from "../Tint";
@@ -152,6 +152,12 @@ const STRIKE_REPORTS: Readonly<Record<string, string>> = {
 // The capture line names this many capturers. With more, it names the two
 // that took the most and counts the rest.
 const CAPTURERS_NAMED = 3;
+/** The messages that name the army's keys, G and H. */
+const NAMES_ARMY_KEYS: ReadonlySet<string> = new Set([
+  "events_display.army_massing",
+  "events_display.attack_no_troops_here",
+]);
+
 /** What an order to attack answers while part of the troops is on its way. */
 const MARCHING_KEYS: ReadonlySet<string> = new Set([
   "events_display.attack_troops_marching",
@@ -1095,7 +1101,13 @@ export class EventsDisplay extends LitElement implements Controller {
       const strong = Object.keys(params).filter(
         (name) => typeof params[name] === "string",
       );
-      text = sentence(event.message, params, strong);
+      text = sentence(
+        event.message,
+        NAMES_ARMY_KEYS.has(event.message)
+          ? { ...params, ...armyKeys() }
+          : params,
+        strong,
+      );
     }
 
     // One line for the troops on the march, however many orders went out.

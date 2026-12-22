@@ -25,6 +25,7 @@ import { GameView } from "../../view";
 import { PlayerView } from "../../view/PlayerView";
 import { BUILD_CATEGORIES, categoryOf } from "../BuildCategories";
 import { roundNumber } from "../BuildFacts";
+import { armyKeys } from "../HudKeys";
 import { HUD_ICON_BUTTON } from "../HudModal";
 import { truceSecondsLeft } from "../Refusal";
 import { choosingStart } from "../StartPlaces";
@@ -570,6 +571,7 @@ export class TutorialPanel extends LitElement implements Controller {
     }
     return translateText(`tutorial.step.${step.id}`, {
       key: this.hotkeyFor(step),
+      ...armyKeys(),
       troops: roundNumber(this.game.config().cityTroopIncrease() / 10),
     });
   }
