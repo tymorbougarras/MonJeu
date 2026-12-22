@@ -3915,15 +3915,14 @@ describe("guardSelfNuke", () => {
   const game = (owner: unknown) =>
     ({ myPlayer: () => me, owner: () => owner }) as any;
 
-  test("a bomb aimed at my own land can't be fired", () => {
-    const out = guardSelfNuke(
-      game(me),
-      [bu(UnitType.AtomBomb), bu(UnitType.City)],
-      5,
-    );
-    expect(out[0].canBuild).toBe(false);
-    expect(out[1].canBuild).toBe(7);
-  });
+  test.each([UnitType.AtomBomb, UnitType.HydrogenBomb, UnitType.MIRV])(
+    "a bomb aimed at my own land can't be fired: %s",
+    (bomb) => {
+      const out = guardSelfNuke(game(me), [bu(bomb), bu(UnitType.City)], 5);
+      expect(out[0].canBuild).toBe(false);
+      expect(out[1].canBuild).toBe(7);
+    },
+  );
 
   test("a bomb aimed at someone else's land is untouched", () => {
     const out = guardSelfNuke(game({}), [bu(UnitType.HydrogenBomb)], 5);

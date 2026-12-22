@@ -2188,7 +2188,9 @@ export function guardSelfNuke(
   tile: TileRef | undefined | null,
 ): BuildableUnit[] {
   const isBomb = (t: UnitType) =>
-    t === UnitType.AtomBomb || t === UnitType.HydrogenBomb;
+    t === UnitType.AtomBomb ||
+    t === UnitType.HydrogenBomb ||
+    t === UnitType.MIRV;
   if (tile === undefined || tile === null) return buildables;
   if (!buildables.some((u) => isBomb(u.type) && u.canBuild !== false)) {
     return buildables;
