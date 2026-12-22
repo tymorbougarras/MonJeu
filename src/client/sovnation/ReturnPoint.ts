@@ -2,6 +2,7 @@ import { CustomGameMap, GameType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import type { GameID, GameStartInfo } from "@sovnation/engine-api/Schemas";
 import { ClientEnv } from "../ClientEnv";
+import { withStory } from "../story/Recorder";
 import type { GameView } from "../view/GameView";
 
 /** Between two copies of a running game. */
@@ -80,7 +81,10 @@ export class ReturnPoint {
     const start = this.now();
     try {
       const commit = ClientEnv.gitCommit();
-      const snapshot = await this.game.worker.snapshot(commit);
+      const snapshot = withStory(
+        this.game,
+        await this.game.worker.snapshot(commit),
+      );
       this.wait = Math.min(
         Math.max((this.now() - start) * COPY_COST_RATIO, COPY_EVERY_MS),
         COPY_AT_MOST_MS,

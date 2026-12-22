@@ -24,6 +24,7 @@ import {
   shaderSrc,
   uniformsOf,
 } from "../utils/GlUtils";
+import { watersOf } from "../utils/Waters";
 
 /** The Earth from space, half as fine as the map or better. */
 export interface EarthPictures {
@@ -76,6 +77,8 @@ export class MapPaint {
   private land: WebGLTexture | null = null;
   private sea: WebGLTexture | null = null;
   private altitude: WebGLTexture | null = null;
+  /** The colours the seas are known for (Waters.ts). */
+  private waters: WebGLTexture | null = null;
   /** How much of the painting there is over plain colours, land and sea. */
   private readonly share = [1, 1];
   private readonly tint = new Float32Array(TINTED.length * 3).fill(1);
@@ -179,12 +182,13 @@ export class MapPaint {
 
   /** What the Earth looks like, or null for a world of its own. */
   setEarth(pictures: EarthPictures | null): void {
-    for (const t of [this.land, this.sea, this.altitude]) {
+    for (const t of [this.land, this.sea, this.altitude, this.waters]) {
       if (t !== null) this.gl.deleteTexture(t);
     }
     this.land = pictures && this.pictureOf(pictures.land);
     this.sea = pictures && this.pictureOf(pictures.sea);
     this.altitude = pictures && this.pictureOf(pictures.altitude);
+    this.waters = pictures && this.watersPicture();
     if (this.altitude !== null) {
       // Its smaller copies tell what is around a place.
       const gl = this.gl;
@@ -209,6 +213,20 @@ export class MapPaint {
     });
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
     return tex;
+  }
+
+  private watersPicture(): WebGLTexture {
+    const gl = this.gl;
+    const { w, h, data } = watersOf(this.mapW, this.mapH);
+    return createTexture2D(gl, {
+      width: w,
+      height: h,
+      internalFormat: gl.RGBA8,
+      format: gl.RGBA,
+      type: gl.UNSIGNED_BYTE,
+      data,
+      filter: gl.LINEAR,
+    });
   }
 
   /** 1 the painting, 0 plain colours. */
@@ -310,6 +328,7 @@ export class MapPaint {
       ["uSea", this.sea ?? this.blastedTex],
       ["uAltitude", this.altitude ?? this.blastedTex],
       ["uLift", this.lift],
+      ["uWaters", this.waters ?? this.blastedTex],
     ]);
     gl.uniform1f(uniform("uEarth"), this.isEarth() ? 1 : 0);
     gl.uniform2f(uniform("uShare"), this.share[0], this.share[1]);
@@ -396,6 +415,7 @@ export class MapPaint {
       this.land,
       this.sea,
       this.altitude,
+      this.waters,
     ]) {
       if (t !== null) gl.deleteTexture(t);
     }

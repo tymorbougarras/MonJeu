@@ -2,8 +2,10 @@
  * ReachController — SovNation: how far a thing reaches is told when asked
  * for, never all the time: the zone of the carrier, launcher, battery or post
  * under the pointer or of the ship that is selected; and, while an order or a
- * building waits for its place, the zones that decide where it may go. No
- * circle, flag or name ever stays on the map by itself.
+ * building waits for its place, the zones that decide where it may go. All are
+ * circles but a coastal battery's: the shore it defends and the strip of water
+ * under its guns come forward. No zone, flag or name ever stays on the map by
+ * itself.
  */
 
 import {
@@ -12,14 +14,15 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import { CARRIER_AIR_ZONE } from "@sovnation/engine-lib/game/Balance";
-import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import type { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
+import { GunZones } from "../GunZones";
 import {
   AlternateViewEvent,
   MouseMoveEvent,
   UnitSelectionEvent,
 } from "../InputHandler";
+import { GunWaters } from "../render/frame/derive/GunWaters";
 import type { MapRenderer } from "../render/gl";
 import type { Zone, ZoneCircle } from "../render/gl/passes/ZonePass";
 import type { TransformHandler } from "../TransformHandler";
@@ -51,6 +54,13 @@ const PLACED_APART: ReadonlySet<PlayerBuildableUnitType> = new Set([
   UnitType.DefensePost,
 ] as const);
 
+/** What the player sends over water, by hand. */
+const SAILING: ReadonlySet<UnitType> = new Set([
+  UnitType.Warship,
+  UnitType.AircraftCarrier,
+  UnitType.Submarine,
+]);
+
 export class ReachController implements Controller {
   private pointer: { x: number; y: number } | null = null;
   private under: { id: number; since: number } | null = null;
@@ -58,6 +68,8 @@ export class ReachController implements Controller {
   private hidden = false;
   private shown = "";
   private readonly tags: CarrierTags;
+  /** The coasts lit now, once any has been. */
+  private guns: { zones: GunZones; waters: GunWaters } | null = null;
 
   constructor(
     private readonly game: GameView,
@@ -87,6 +99,7 @@ export class ReachController implements Controller {
     const looked = seen ? new Set(this.lookedAt()) : new Set<UnitView>();
     const planned = seen ? this.planned() : [];
     this.show([...new Set([...looked, ...planned])]);
+    this.view.setGunAim(seen && this.isSending() ? this.pointedAt() : null);
     this.tags.show(
       [...looked].filter((u) => u.type() === UnitType.AircraftCarrier),
     );
@@ -94,6 +107,7 @@ export class ReachController implements Controller {
 
   dispose() {
     this.show([]);
+    this.view.setGunAim(null);
     this.tags.dispose();
   }
 
@@ -119,6 +133,14 @@ export class ReachController implements Controller {
     }
   }
 
+  /** Whether the next click may send a ship somewhere. */
+  private isSending(): boolean {
+    return (
+      this.ui.ghostStructure === UnitType.TransportShip ||
+      this.selected.some((u) => u.isActive() && SAILING.has(u.type()))
+    );
+  }
+
   private standing(...types: UnitType[]): UnitView[] {
     return this.game
       .units(...types)
@@ -139,11 +161,16 @@ export class ReachController implements Controller {
     return now - this.under.since >= STAYS ? unit : null;
   }
 
-  private underPointer(): UnitView | null {
+  private pointedAt(): { x: number; y: number } | null {
     if (this.pointer === null) return null;
     const { x, y } = this.pointer;
     const at = this.transformHandler.screenToWorldCoordinates(x, y);
-    if (!this.game.isValidCoord(at.x, at.y)) return null;
+    return this.game.isValidCoord(at.x, at.y) ? at : null;
+  }
+
+  private underPointer(): UnitView | null {
+    const at = this.pointedAt();
+    if (at === null) return null;
     let best: UnitView | null = null;
     let near = Math.max(
       1.5,
@@ -164,8 +191,6 @@ export class ReachController implements Controller {
     switch (u.type()) {
       case UnitType.AircraftCarrier:
         return CARRIER_AIR_ZONE;
-      case UnitType.CoastalBattery:
-        return coastalBatteryRange(u.level());
       case UnitType.SAMLauncher:
         return config.samRange(u.level());
       default:
@@ -173,8 +198,25 @@ export class ReachController implements Controller {
     }
   }
 
-  /** One shape per country, and per state of its carriers. */
   private show(units: readonly UnitView[]) {
+    const isGun = (u: UnitView) => u.type() === UnitType.CoastalBattery;
+    this.showGuns(units.filter(isGun));
+    this.showCircles(units.filter((u) => !isGun(u)));
+  }
+
+  private showGuns(batteries: readonly UnitView[]) {
+    if (this.guns === null && batteries.length === 0) return;
+    this.guns ??= {
+      zones: new GunZones(this.game),
+      waters: new GunWaters(this.game),
+    };
+    const { zones, waters } = this.guns;
+    const changed = waters.set(zones.of(batteries, true));
+    if (changed.length > 0) this.view.updateGunWaters("reach", changed);
+  }
+
+  /** One shape per country, and per state of its carriers. */
+  private showCircles(units: readonly UnitView[]) {
     const me = this.game.myPlayer();
     const groups = new Map<string, { zone: Zone; at: ZoneCircle[] }>();
     for (const u of units) {

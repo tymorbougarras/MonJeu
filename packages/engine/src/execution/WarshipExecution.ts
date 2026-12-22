@@ -27,7 +27,7 @@ import {
   UnitParams,
 } from "../game/Game";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
-import { PathStatus } from "../pathfinding/types";
+import { PathResult, PathStatus } from "../pathfinding/types";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import {
   restoreWaterPathFinder,
@@ -54,6 +54,14 @@ import {
   waterClearOf,
 } from "./utils/Seamanship";
 import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
+import {
+  breakTheWay,
+  cutOffByIce,
+  freezesSoon,
+  WARSHIP_ICE_TICKS,
+  wayOutOfIce,
+  winterStation,
+} from "./utils/Winter";
 
 export { CONVOY_ESCORT_RADIUS };
 
@@ -134,16 +142,19 @@ const ORDER_HULL_MARGIN = 0.2;
 const ORDER_HULL_FLOOR = 0.3;
 /** It has reached the spot it was sent to within this distance. */
 const ARRIVED_DIST = 10;
-/** Points looked at along a patrol leg, for the guns of a coast. */
-const GUNS_SAMPLES = 5;
-/** ...and along the route it takes, every this many tiles. */
+/**
+ * The guns of a coast are looked for this often along a leg of its patrol and
+ * along the route it takes: closer than their strip is wide.
+ */
 const GUNS_STEP = 4;
 /** A leg cut shorter than this is not worth sailing. */
 const MIN_CUT_LEG = 12;
 /** How far out of a coastal battery's reach a ship keeps. */
 const GUNS_MARGIN = 4;
 /** Shells follow a ship this far out of a coastal battery's zone. */
-const SHELL_CHASE = 20;
+const SHELL_CHASE = 10;
+/** With no open water in reach, it looks again this much later. */
+const WAY_OUT_RETRY_TICKS = 300;
 
 type Mode = "patrol" | "regroup" | "contact" | "escort" | "carrierRepair";
 
@@ -174,6 +185,15 @@ export class WarshipExecution implements Execution {
   private wake: [TileRef, TileRef] | null = null;
   /** A person's order it has not carried out yet: it presses on. */
   private underWay = false;
+  /**
+   * SovNation: it breaks the ice only on its way there: its station, sent
+   * across the ice, or the open water it gets out to. Null at other times.
+   */
+  private iceGoal: TileRef | null = null;
+  /** Where it last broke ice, and until when that holds it up. */
+  private iceTile: TileRef | null = null;
+  private iceUntil = 0;
+  private wayOutAt = 0;
 
   constructor(
     private input: (UnitParams<UnitType.Warship> & OwnerComp) | Unit,
@@ -249,6 +269,8 @@ export class WarshipExecution implements Execution {
       }
     }
 
+    if (this.getOutOfTheIce()) return;
+
     if (this.handleRepairRetreat()) {
       return;
     }
@@ -298,6 +320,58 @@ export class WarshipExecution implements Execution {
     }
 
     this.idleMove(ticks);
+  }
+
+  /**
+   * SovNation: caught in the ice, it grinds its way to the closest open water
+   * or on to where it was sent, firing at what comes near. True while it does.
+   */
+  private getOutOfTheIce(): boolean {
+    const mg = this.mg;
+    if (!mg.config().seasons()) return false;
+    const here = this.warship.tile();
+    const caught = mg.isIcebound(here);
+    const sentThere =
+      this.iceGoal !== null &&
+      this.iceGoal === this.warship.warshipState().patrolTile;
+    if (!caught) {
+      // Sent across the ice, it does all the rest as usual on its way.
+      if (this.iceGoal === null || sentThere) return false;
+      const sea = mg.getWaterComponent(here);
+      if (sea !== null && mg.hasWaterComponent(this.iceGoal, sea)) {
+        this.iceGoal = null;
+        return false;
+      }
+    }
+    if (this.iceGoal === null || (!sentThere && mg.isSolidIce(this.iceGoal))) {
+      this.iceGoal = null;
+      if (mg.ticks() >= this.wayOutAt) {
+        this.iceGoal = wayOutOfIce(mg, here);
+        if (this.iceGoal === null) {
+          this.wayOutAt = mg.ticks() + WAY_OUT_RETRY_TICKS;
+        }
+      }
+    }
+    this.fightFromTheIce();
+    if (
+      this.iceGoal !== null &&
+      this.sailTo(this.iceGoal) === PathStatus.NOT_FOUND
+    ) {
+      this.iceGoal = null;
+      this.wayOutAt = mg.ticks() + WAY_OUT_RETRY_TICKS;
+    }
+    return true;
+  }
+
+  private fightFromTheIce() {
+    const target = this.findBestTarget([
+      UnitType.TransportShip,
+      UnitType.Warship,
+      UnitType.AircraftCarrier,
+      UnitType.Submarine,
+    ]);
+    this.warship.setTargetUnit(target);
+    if (target !== undefined) this.shootTarget();
   }
 
   private noteWake() {
@@ -632,7 +706,7 @@ export class WarshipExecution implements Execution {
         this.random.nextInt(-SKIRMISH_RADIUS, SKIRMISH_RADIUS + 1);
       if (!this.mg.isValidCoord(x, y)) continue;
       const tile = this.mg.ref(x, y);
-      if (!this.mg.isWater(tile)) continue;
+      if (!this.isSailable(tile)) continue;
       if (component !== null && !this.mg.hasWaterComponent(tile, component)) {
         continue;
       }
@@ -671,23 +745,65 @@ export class WarshipExecution implements Execution {
   }
 
   /**
-   * SovNation tolls: on a routine course (patrol, back to port) an AI's
-   * warship skirts foreign coastal batteries when the detour is short. A
-   * player's ships, and every chase, go straight.
+   * On a routine course (an order, a patrol, back to port) a warship keeps
+   * clear of foreign coastal batteries when the detour is short. A chase goes
+   * straight.
    */
   private tollAvoider(): Player | null {
-    const owner = this.warship.owner();
-    return owner.type() === PlayerType.Human ? null : owner;
+    return this.warship.owner();
+  }
+
+  /**
+   * The next step along the water path to `dst`: the tile it is on while it
+   * breaks the ice under it.
+   */
+  private nextStep(
+    dst: TileRef,
+    avoidTollsOf: Player | null = null,
+  ): PathResult<TileRef> {
+    const mg = this.mg;
+    const here = this.warship.tile();
+    if (mg.ticks() < this.iceUntil) {
+      return { status: PathStatus.NEXT, node: here };
+    }
+    const result = this.pathfinder.next(
+      here,
+      dst,
+      undefined,
+      avoidTollsOf,
+      dst === this.iceGoal ? WARSHIP_ICE_TICKS : null,
+    );
+    if (result.status !== PathStatus.NEXT) return result;
+    const to = result.node;
+    // Not on its way across, it only leaves the edge of the ice.
+    if (this.iceGoal !== null && mg.isSolidIce(to)) {
+      breakTheWay(mg, here, to, 0, UnitType.Warship);
+      this.iceTile = to;
+    }
+    if (
+      this.iceTile !== null &&
+      mg.x(this.iceTile) >> 1 === mg.x(to) >> 1 &&
+      mg.y(this.iceTile) >> 1 === mg.y(to) >> 1
+    ) {
+      this.iceUntil = mg.ticks() + WARSHIP_ICE_TICKS;
+    } else {
+      this.iceTile = null;
+    }
+    return result;
+  }
+
+  private moveTo(tile: TileRef) {
+    if (tile !== this.warship.tile()) this.warship.move(tile);
   }
 
   /** One step along the water path to `dst`. */
   private sailTo(dst: TileRef): PathStatus {
-    const result = this.pathfinder.next(this.warship.tile(), dst);
+    const result = this.nextStep(dst);
     if (
       result.status === PathStatus.NEXT ||
       result.status === PathStatus.COMPLETE
     ) {
-      if (result.node !== this.warship.tile()) this.warship.move(result.node);
+      this.moveTo(result.node);
     }
     return result.status;
   }
@@ -1222,9 +1338,26 @@ export class WarshipExecution implements Execution {
         this.orderedHull = this.hull();
         this.underWay = true;
       }
+      this.iceGoal =
+        patrolTile !== undefined && this.goesThroughIce(patrolTile)
+          ? patrolTile
+          : null;
       this.sailToStation();
     }
     this.lastObservedPatrolTile = patrolTile;
+  }
+
+  /**
+   * Whether a ship just sent there may break the ice on its way: a person's
+   * wherever that is quicker, the AI's only where there is no other way.
+   */
+  private goesThroughIce(station: TileRef): boolean {
+    const mg = this.mg;
+    if (!mg.config().seasons() || !mg.isValidRef(station)) return false;
+    const here = this.warship.tile();
+    return this.warship.owner().type() === PlayerType.Human
+      ? mg.joinedInSummer(here, station)
+      : cutOffByIce(mg, here, station);
   }
 
   private handleRepairRetreat(): boolean {
@@ -1294,18 +1427,13 @@ export class WarshipExecution implements Execution {
     }
 
     this.warship.setTargetTile(berth);
-    const result = this.pathfinder.next(
-      this.warship.tile(),
-      berth,
-      undefined,
-      this.tollAvoider(),
-    );
+    const result = this.nextStep(berth, this.tollAvoider());
     switch (result.status) {
       case PathStatus.COMPLETE:
         this.warship.move(result.node);
         break;
       case PathStatus.NEXT:
-        this.warship.move(result.node);
+        this.moveTo(result.node);
         break;
       case PathStatus.NOT_FOUND: {
         const newPort = this.findNearestAvailablePortTile();
@@ -1561,6 +1689,7 @@ export class WarshipExecution implements Execution {
       this.chaseDst = null;
       if (!this.underWay) this.warship.setTargetTile(undefined);
     }
+    this.leaveIce();
     const newLeg = this.warship.targetTile() === undefined;
     if (newLeg) {
       if (this.mg.ticks() < this.lieUntil) return;
@@ -1570,10 +1699,8 @@ export class WarshipExecution implements Execution {
       }
     }
 
-    const result = this.pathfinder.next(
-      this.warship.tile(),
+    const result = this.nextStep(
       this.warship.targetTile()!,
-      undefined,
       this.tollAvoider(),
     );
     if (newLeg && result.status === PathStatus.NEXT && !this.cutLeg()) {
@@ -1587,13 +1714,43 @@ export class WarshipExecution implements Execution {
         this.warship.move(result.node);
         break;
       case PathStatus.NEXT:
-        this.warship.move(result.node);
+        this.moveTo(result.node);
         break;
       case PathStatus.NOT_FOUND: {
         console.log(`path not found to target`);
         this.warship.setTargetTile(undefined);
         break;
       }
+    }
+  }
+
+  /** Water it may sail to: open, and not about to freeze. */
+  private isSailable(tile: TileRef): boolean {
+    return this.mg.isWater(tile) && !freezesSoon(this.mg, tile);
+  }
+
+  /**
+   * Where it keeps station: where it was sent, or as near as the ice lets it
+   * (winterStation). Undefined when its patrol tile is no tile of the map.
+   */
+  private station(): TileRef | undefined {
+    const tile = this.warship.warshipState().patrolTile;
+    if (tile === undefined || !this.mg.isValidRef(tile)) return undefined;
+    // Sent into the ice, it goes there and stays.
+    if (tile === this.iceGoal) return tile;
+    return winterStation(this.mg, this.warship.tile(), tile);
+  }
+
+  /** The water around it, or where it was going, is about to freeze. */
+  private leaveIce(): void {
+    if (this.mg.ticks() % THINK_INTERVAL !== 0) return;
+    const to = this.warship.targetTile();
+    if (!freezesSoon(this.mg, to ?? this.warship.tile())) return;
+    const station = this.station();
+    if (station !== undefined && station !== to) {
+      this.warship.setTargetTile(
+        station === this.warship.tile() ? undefined : station,
+      );
     }
   }
 
@@ -1628,7 +1785,7 @@ export class WarshipExecution implements Execution {
         const y = Math.round(mg.y(station) + r * (side * vx * sin + vy * cos));
         if (!mg.isValidCoord(x, y)) continue;
         const tile = mg.ref(x, y);
-        if (!mg.isWater(tile) || mg.isShoreline(tile)) continue;
+        if (!this.isSailable(tile) || mg.isShoreline(tile)) continue;
         if (component !== null && !mg.hasWaterComponent(tile, component)) {
           continue;
         }
@@ -1660,10 +1817,11 @@ export class WarshipExecution implements Execution {
     const y = mg.y(this.warship.tile());
     const dx = mg.x(tile) - x;
     const dy = mg.y(tile) - y;
-    for (let i = 1; i <= GUNS_SAMPLES; i++) {
+    const looks = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / GUNS_STEP);
+    for (let i = 1; i <= looks; i++) {
       const on = mg.ref(
-        x + Math.round((dx * i) / GUNS_SAMPLES),
-        y + Math.round((dy * i) / GUNS_SAMPLES),
+        x + Math.round((dx * i) / looks),
+        y + Math.round((dy * i) / looks),
       );
       if (underCoastalGuns(mg, owner, on)) return true;
     }
@@ -1683,6 +1841,12 @@ export class WarshipExecution implements Execution {
     }
     const here = this.warship.tile();
     const to = this.warship.targetTile()!;
+    // Far from its station, with nothing but a guarded strait between them:
+    // it runs the guns once rather than wait outside for ever.
+    const reach = mg.config().warshipPatrolRange() / 2;
+    if (to === station && mg.euclideanDistSquared(here, to) > reach ** 2) {
+      return true;
+    }
     const route = this.pathfinder.pathForTraversal(here, to);
     let clear = !underCoastalGuns(mg, owner, here);
     for (let i = 0; i < route.length; i += GUNS_STEP) {
@@ -1701,9 +1865,26 @@ export class WarshipExecution implements Execution {
 
   /** The next point of its patrol: ahead of it rather than behind. */
   private nextPatrolTile(): TileRef | undefined {
-    const patrolTile = this.warship.warshipState().patrolTile;
+    const patrolTile = this.station();
     const behind = this.astern();
-    if (patrolTile !== undefined && this.mg.isValidRef(patrolTile)) {
+    if (patrolTile !== undefined) {
+      if (patrolTile === this.iceGoal) {
+        const here = this.warship.tile();
+        if (this.mg.manhattanDist(here, patrolTile) > ARRIVED_DIST) {
+          return patrolTile;
+        }
+        if (this.mg.isSolidIce(patrolTile) || this.mg.isBrokenIce(patrolTile)) {
+          // It lies in the hole it made, its guns ready.
+          this.lieUntil = this.mg.ticks() + THINK_INTERVAL;
+          return undefined;
+        }
+        this.iceGoal = null;
+      }
+      if (freezesSoon(this.mg, patrolTile)) {
+        // No water in reach stays open: it lies still, and winters here.
+        this.lieUntil = this.mg.ticks() + THINK_INTERVAL;
+        return undefined;
+      }
       const next = this.circuitTile(patrolTile, behind);
       if (next !== null) return next;
     }
@@ -1722,7 +1903,7 @@ export class WarshipExecution implements Execution {
       const y = this.mg.y(patrolTile) + this.random.nextInt(-reach, reach);
       if (!this.mg.isValidCoord(x, y)) continue;
       const tile = this.mg.ref(x, y);
-      if (!this.mg.isWater(tile)) continue;
+      if (!this.isSailable(tile)) continue;
       if (!narrow && this.mg.isShoreline(tile)) continue;
       if (component !== null && !this.mg.hasWaterComponent(tile, component)) {
         continue;
@@ -1740,9 +1921,12 @@ export class WarshipExecution implements Execution {
 
   /** Sent somewhere, it goes there first, then patrols around it. */
   private sailToStation(): void {
-    const tile = this.warship.warshipState().patrolTile;
-    if (tile === undefined || !this.mg.isValidRef(tile)) return;
-    if (!this.mg.isWater(tile)) return;
+    const tile = this.station();
+    if (tile === undefined || !this.mg.isWater(tile)) return;
+    if (tile === this.iceGoal) {
+      this.warship.setTargetTile(tile);
+      return;
+    }
     const component = this.mg.getWaterComponent(this.warship.tile());
     if (component !== null && !this.mg.hasWaterComponent(tile, component)) {
       return;
@@ -1777,15 +1961,13 @@ export class WarshipExecution implements Execution {
     // Get warship's water component for connectivity check
     const warshipComponent = this.mg.getWaterComponent(this.warship.tile());
 
-    const patrolTile = this.warship.warshipState().patrolTile;
+    const patrolTile = this.station();
     // A non-integer or out-of-range patrolTile makes mg.x()/mg.y() return
     // undefined, so every candidate coordinate below is NaN, isValidCoord is
     // always false, and the loop's out-of-bounds `continue` (which does not
     // advance expandCount) spins forever, hanging the whole synchronous sim.
     // Bail out instead of trusting patrolTile is a valid tile.
-    if (patrolTile === undefined || !this.mg.isValidRef(patrolTile)) {
-      return undefined;
-    }
+    if (patrolTile === undefined) return undefined;
 
     while (expandCount < 3) {
       const x =
@@ -1799,7 +1981,7 @@ export class WarshipExecution implements Execution {
       }
       const tile = this.mg.ref(x, y);
       if (
-        !this.mg.isWater(tile) ||
+        !this.isSailable(tile) ||
         (!allowShoreline && this.mg.isShoreline(tile))
       ) {
         attempts++;
@@ -1896,6 +2078,16 @@ export class WarshipExecution implements Execution {
         ...(this.underWay ? { underWay: true } : {}),
         ...(this.wake === null ? {} : { wake: this.wake }),
         ...(this.lieUntil === 0 ? {} : { lieUntil: this.lieUntil }),
+        ...(this.iceGoal === null && this.iceTile === null && !this.wayOutAt
+          ? {}
+          : {
+              ice: {
+                goal: this.iceGoal,
+                tile: this.iceTile,
+                until: this.iceUntil,
+                wayOutAt: this.wayOutAt,
+              },
+            }),
       },
     });
   }
@@ -1929,6 +2121,10 @@ export class WarshipExecution implements Execution {
     this.underWay = t?.underWay ?? false;
     this.wake = t?.wake ?? null;
     this.lieUntil = t?.lieUntil ?? 0;
+    this.iceGoal = t?.ice?.goal ?? null;
+    this.iceTile = t?.ice?.tile ?? null;
+    this.iceUntil = t?.ice?.until ?? 0;
+    this.wayOutAt = t?.ice?.wayOutAt ?? 0;
   }
 }
 
@@ -1964,6 +2160,15 @@ const WarshipExecutionStateSchema = z.object({
       underWay: z.boolean().optional(),
       wake: z.tuple([zTile(), zTile()]).optional(),
       lieUntil: zInt().optional(),
+      /** Absent out of the ice. */
+      ice: z
+        .object({
+          goal: zTile().nullable(),
+          tile: zTile().nullable(),
+          until: zInt(),
+          wayOutAt: zInt(),
+        })
+        .optional(),
     })
     .optional(),
 });

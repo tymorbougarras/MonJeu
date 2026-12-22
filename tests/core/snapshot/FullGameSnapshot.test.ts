@@ -214,12 +214,14 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
       // CrowdControl needs a crowdControl game; CrowdControlExecution.test.ts.
       // ResourceSite needs the Earth map's regions; Resources.test.ts.
       // WorldEvents and Wonder too; WorldEvents.test.ts, Wonders.test.ts.
+      // Season as well; SeaIce.test.ts.
       const neverStored = new Set([
         "Pause",
         "CrowdControl",
         "ResourceSite",
         "WorldEvents",
         "Wonder",
+        "Season",
         // Living army orders: handed to the army field in init, ending there.
         "BorderGarrison",
         "Army",

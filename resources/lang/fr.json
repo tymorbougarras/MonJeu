@@ -210,7 +210,7 @@
       "aircraft_carrier": "Le maître des mers, et le seul moyen de traverser un océan : sur un continent qui n'a aucune mer en commun avec vous, vos bateaux et vos avions ne débarquent que tout près de lui. Ses 5 chasseurs coulent les navires de guerre et capturent les avions marchands ennemis. Il répare vos navires autour de lui et abrite 3 bombardiers. À la moitié de sa coque, il ne sert plus et rentre réparer. Il ne voit pas les sous-marins : donnez-lui une escorte.",
       "airlift": "Transporte par avion une part de vos troupes, depuis votre aéroport ou porte-avions le plus proche, jusqu'à l'endroit cliqué. De l'autre côté d'un océan, il faut un porte-avions tout près de cet endroit.",
       "airport": "Ses avions marchands commercent avec tous les autres aéroports, ennemis compris ; seuls les chasseurs d'un porte-avions ennemi les arrêtent. Il abrite 2 bombardiers par niveau et envoie vos troupes par avion là où vous cliquez.",
-      "coastal_battery": "Fortifie la côte de sa zone (les débarquements y perdent la moitié de leurs troupes), bombarde les navires ennemis, les porte-avions même de loin, et empêche les bâtiments voisins de perdre un niveau sous les missiles. Elle prélève aussi un petit péage sur chaque navire étranger qui entre : idéale sur un détroit ou un canal.",
+      "coastal_battery": "Défend le bout de côte autour d'elle. Les navires ennemis qui longent cette côte de près se font bombarder, par un seul canon à la fois même s'il y a plusieurs batteries ; ceux qui restent au large passent tranquilles. Un débarquement y perd la moitié de ses troupes, et chaque obus sur un bateau un cinquième des soldats à bord. Les bâtiments voisins ne perdent pas de niveau sous les missiles. Elle prélève aussi un petit péage sur chaque navire étranger qui passe si près : idéale sur un détroit ou un canal.",
       "military_bridge": "Relie votre côte à la terre d'en face : vos attaques et votre armée passent dessus comme par une frontière. Ni les navires ni les batteries côtières ne l'arrêtent. L'ennemi peut le traverser aussi : gardez des troupes au bout. Il se construit en 10 secondes, et le pays d'en face est prévenu. Un missile IEM le ferme un moment, une bombe le casse.",
       "farm": "Nourrit vos troupes : elles se reforment plus vite. En plaine seulement. Chaque niveau rapporte un peu moins.",
       "fishery": "Rapporte de l'or chaque seconde. Sur votre côte en Norvège, au Pérou, au Japon et à Terre-Neuve.",
@@ -1498,6 +1498,7 @@
     "betrayal_debuff_ends": "{time} secondes restantes jusqu'à la fin du malus de trahison",
     "betrayal_description": "Vous avez rompu votre alliance avec {name}, ce qui fait de vous un TRAÎTRE (affaiblissement de défense de {malusPercent} % pendant {durationText})",
     "betrayed_you": "{name} a rompu son alliance avec vous",
+    "boat_sea_frozen": "La mer a gelé avant l'arrivée de votre bateau : vos troupes rentrent. Une bombe, un porte-avions ou un navire de guerre ouvre la glace.",
     "bridge_toward_you": "{name} construit un pont militaire vers vous.",
     "conquered_no_gold": "{name} conquis (n'a pas joué, pas d'or reçu)",
     "duration_second": "1 seconde",
@@ -1526,6 +1527,8 @@
     "bridgehead_lost": "Votre zone de parachutage est tombée : encerclée, avec trop peu de troupes pour la tenir.",
     "bridgehead_opened": "Tête de pont prise : elle tient {seconds} secondes. Ensuite, gardez-la avec un poste de défense, une attaque ou beaucoup de troupes.",
     "cargo_plane_captured": "Les chasseurs ennemis ({name}) ont capturé un de vos avions marchands",
+    "ships_freed": "La glace fond : vos navires peuvent repartir.",
+    "ships_icebound": "{count, plural, one {La glace a pris un de vos navires.} other {La glace a pris # de vos navires.}} Un porte-avions, un navire de guerre ou une bombe peut ouvrir la voie avant le dégel.",
     "trade_ship_captured": "Votre navire marchand a été capturé par {name}",
     "unit_destroyed": "Détruit chez vous : {unit}",
     "unit_voluntarily_deleted": "Unité volontairement supprimée",
@@ -1542,6 +1545,7 @@
     "boat_land_allied": "{name} est maintenant votre allié : vos troupes rentrent en bateau.",
     "boat_land_taken": "{name} a pris cette côte avant l'arrivée de votre bateau : vos troupes rentrent.",
     "boat_no_troops_free": "Aucune troupe au repos à embarquer : elles marchent ou combattent toutes.",
+    "boat_shelled": "La batterie côtière de {name} a touché votre bateau : {troops} soldats perdus.",
     "boat_target_friendly": "{name} est votre allié : vos troupes attendent sur la côte.",
     "boat_target_protected": "{name} est encore protégé par la trêve : vos troupes attendent sur la côte.",
     "hydrogen_bomb_inbound_count": "{name} : {count, plural, one {# bombe à hydrogène} other {# bombes à hydrogène}} en approche",
@@ -2990,6 +2994,7 @@
     "state_calm": "Pas en guerre avec vous",
     "state_free": "Personne n'habite ici",
     "state_home": "Vos terres",
+    "state_ice": "Gelée : une bombe ou un porte-avions l'ouvre",
     "state_peace": "En paix, encore {time}",
     "state_sea": "Vos navires peuvent venir ici",
     "state_team": "Dans votre équipe",
@@ -4049,10 +4054,15 @@
     "starting": "La partie commence !"
   },
   "terrain_note": {
-    "frozen": "Terres gelées : marches 2,5 fois plus lentes, attaques plus lentes et plus meurtrières. Les avions les survolent.",
-    "frozen_mountains": "Montagnes gelées : le pire terrain qui soit. Passez par les airs.",
+    "frozen": "Calotte glaciaire : les attaques y vont {slow} fois moins vite et perdent {loss} de soldats en plus. Les avions la survolent.",
+    "frozen_mountains": "Montagnes sous la glace : le pire terrain qui soit. Passez par les airs.",
     "highland": "Hautes terres : les armées y marchent moins vite et les attaques y coûtent plus cher.",
-    "mountains": "Montagnes : très lentes et meurtrières à franchir. Les avions les survolent."
+    "ice": "Glace : aucun bateau ne passe, mais les armées traversent à pied là où l'eau est étroite.",
+    "left": "Encore {time}.",
+    "mountains": "Montagnes : très lentes et meurtrières à franchir. Les avions les survolent.",
+    "mud": "Boue : les attaques vont {slow} fois moins vite et les armées se traînent.",
+    "snow": "Neige : les attaques vont {slow} fois moins vite et perdent {loss} de soldats en plus.",
+    "snow_mountains": "Montagnes enneigées : les attaques y vont encore {slow} fois moins vite et perdent {loss} de soldats en plus."
   },
   "unit_info": {
     "ally": "Allié",
@@ -4246,6 +4256,10 @@
     "bomber": "Bombardier"
   },
   "refusal": {
+    "coast_frozen": "La mer est gelée devant cette côte. Une bombe ou un porte-avions ouvre la voie à vos barges.",
+    "port_icebound": "La glace a fermé vos ports. Une bombe dessus rouvre la voie avant le dégel.",
+    "sea_frozen": "Cette mer est gelée. Envoyez un porte-avions ou un navire de guerre casser la glace, ou bombardez-la.",
+    "strike_open_sea": "Il n'y a rien à toucher en pleine mer. Visez la glace ou un pays.",
     "truce": "Trêve : aucun pays attaquable avant {time}. Prenez les terres libres.",
     "gold": "Or insuffisant : il manque {missing}.",
     "no_silo": "Construisez d'abord un silo à missiles.",
@@ -4306,7 +4320,7 @@
     "airport": "Avions marchands, bombardiers et avions de troupes",
     "defense_post": "L'attaquant perd {times}× plus à {range} cases autour",
     "sam_launcher": "Abat bombes et avions à {range} cases autour",
-    "coastal_battery": "Tire sur les navires, divise les débarquements par 2",
+    "coastal_battery": "Tire sur les navires qui longent sa côte, divise les débarquements par 2",
     "military_bridge": "Attaquez par-dessus l'eau, sur {range} cases au plus",
     "warship": "Coule les navires, capture les marchands",
     "aircraft_carrier": "Pour traverser les océans, avec 5 chasseurs",
@@ -4468,6 +4482,10 @@
       "two_missiles": "Il faut 2 silos"
     },
     "aim": {
+      "fleet_ice": "Le porte-avions casse la glace, les navires de guerre lentement",
+      "ice_bombers": "{count, plural, one {# bombardier casse} other {# bombardiers cassent}} la glace ici",
+      "ice_detail": "Les navires passent jusqu'au dégel",
+      "ice_salvo": "{count} missiles cassent la glace ici",
       "salvo": "{count} missiles sur {name}",
       "salvo_detail": "{gold} d'or. Tir {seconds} s après la remontée.",
       "bombers": "{count, plural, one {# bombardier} other {# bombardiers}} sur {name}",

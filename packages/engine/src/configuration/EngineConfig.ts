@@ -54,15 +54,13 @@ import {
   BRIDGE_PRICE_MAX,
   BRIDGE_PRICE_STEP,
 } from "@sovnation/engine-lib/game/BridgeRules";
-import {
-  FROZEN_ATTACK_LOSS_MULT,
-  FROZEN_ATTACK_SPEED_MULT,
-} from "@sovnation/engine-lib/game/Climate";
+import { GROUND_RULES } from "@sovnation/engine-lib/game/Climate";
 import { EMP_PRICE, EMP_PRICE_STEP } from "@sovnation/engine-lib/game/EmpRules";
 import {
   RESOURCES,
   resourceIncome,
 } from "@sovnation/engine-lib/game/Resources";
+import type { Ground } from "@sovnation/engine-lib/game/Seasons";
 import { SALVO_PRICE } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   assertNever,
@@ -92,8 +90,8 @@ export interface AttackLogicInput {
   } | null;
   /** A defense post owned by the defender is in range of the tile. */
   defenderHasDefensePost: boolean;
-  /** SovNation: the tile is frozen polar land. */
-  frozen?: boolean;
+  /** SovNation: mud, snow... under the attack (firm if left out). */
+  ground?: Ground;
   /** Fraction of land tiles with fallout, or null if the tile has no fallout. */
   falloutRatio: number | null;
   /** Tiles on the attack front this tick (plus jitter); fixed for the tick. */
@@ -729,9 +727,10 @@ export class EngineConfig extends Config {
       mag *= this.defensePostDefenseBonus();
       tileCost *= this.defensePostSpeedBonus();
     }
-    if (input.frozen) {
-      mag *= FROZEN_ATTACK_LOSS_MULT;
-      tileCost *= FROZEN_ATTACK_SPEED_MULT;
+    if (input.ground !== undefined) {
+      const ground = GROUND_RULES[input.ground];
+      mag *= ground.loss;
+      tileCost *= ground.slow;
     }
     if (input.falloutRatio !== null) {
       const fallout = this.falloutDefenseModifier(input.falloutRatio);

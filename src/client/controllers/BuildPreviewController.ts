@@ -23,7 +23,10 @@ import {
 } from "@sovnation/engine-lib/execution/NukeAlliance";
 import { renderNumber } from "@sovnation/engine-lib/Format";
 import { BRIDGE_PRICE } from "@sovnation/engine-lib/game/BridgeRules";
-import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
+import {
+  coastalBatteryRange,
+  type CoastalStrip,
+} from "@sovnation/engine-lib/game/CoastalBattery";
 import {
   canLaunchEmp,
   EMP_AIM_RADIUS,
@@ -40,6 +43,7 @@ import {
 } from "@sovnation/engine-lib/game/Resources";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
+import { GunZones } from "../GunZones";
 import { isBulkBuyable } from "../hud/BuildCategories";
 import { buildRefusal, showRefusal } from "../hud/Refusal";
 import {
@@ -52,6 +56,7 @@ import {
   TouchGhostPlacementSelectEvent,
   ToggleStructureEvent,
 } from "../InputHandler";
+import { GunSide, GunWaters } from "../render/frame/derive/GunWaters";
 import type { MapRenderer } from "../render/gl";
 import {
   buildNukeTrajectory,
@@ -397,6 +402,13 @@ export class BuildPreviewController implements Controller {
   // continuous instead of stepping tile-to-tile. cursorLoop re-emits each
   // frame with the current cursor world position.
   private lastGhostData: GhostPreviewData | null = null;
+
+  /** SovNation: the coast a battery being placed would defend. */
+  private ghostGuns: {
+    zones: GunZones;
+    waters: GunWaters;
+    strip: CoastalStrip | undefined;
+  } | null = null;
 
   // Static inputs for the nuke trajectory preview (source silo + threatening
   // SAMs). Recomputed in the throttled renderGhost path; cursorLoop rebuilds
@@ -1147,6 +1159,7 @@ export class BuildPreviewController implements Controller {
       this.lastGhostData = null;
       this.resetRangeWarningCache();
       this.view.updateGhostPreview(null);
+      this.showGhostGuns(null);
       this.clearNukeTrajectory();
       return;
     }
@@ -1183,6 +1196,7 @@ export class BuildPreviewController implements Controller {
     } else {
       this.lastGhostData = data;
     }
+    this.showGhostGuns(data);
     // The trajectory target is tracked separately from the ghost tile:
     // impassable terrain voids the ghost but still gets a trajectory arc.
     this.updateNukeTrajectoryPreview(trajectoryTileRef, rangeWarning);
@@ -2093,8 +2107,44 @@ export class BuildPreviewController implements Controller {
     this.renderedGhostBuffer = null;
     this.resetCursorCaches();
     this.view.updateGhostPreview(null);
+    this.showGhostGuns(null);
     this.clearNukeTrajectory();
     this.updateBridgePreview();
+  }
+
+  /**
+   * SovNation: with the circle of a coastal battery being placed, the very
+   * shore it would defend and the water it would hold under its guns.
+   */
+  private showGhostGuns(ghost: GhostPreviewData | null): void {
+    const me = this.game.myPlayer();
+    const placed =
+      ghost?.ghostType === UnitType.CoastalBattery &&
+      (ghost.canBuild || ghost.canUpgrade) &&
+      me !== null;
+    if (!placed) {
+      if (this.ghostGuns === null) return;
+      this.ghostGuns.strip = undefined;
+    } else {
+      this.ghostGuns ??= {
+        zones: new GunZones(this.game),
+        waters: new GunWaters(this.game),
+        strip: undefined,
+      };
+      this.ghostGuns.strip = this.ghostGuns.zones.strip(
+        ghost.upgradeTargetTile ?? this.game.ref(ghost.tileX, ghost.tileY),
+        ghost.rangeRadius,
+        me,
+        this.ghostGuns.strip,
+      );
+    }
+    const { strip, waters } = this.ghostGuns;
+    const changed = waters.set(
+      strip === undefined
+        ? []
+        : [{ id: 0, side: GunSide.Mine, strip, shore: true }],
+    );
+    if (changed.length > 0) this.view.updateGunWaters("ghost", changed);
   }
 
   private removeGhostStructure() {
@@ -2109,13 +2159,18 @@ export class BuildPreviewController implements Controller {
   private resolveGhostRangeLevel(
     buildableUnit: BuildableUnit,
   ): number | undefined {
-    if (buildableUnit.type !== UnitType.SAMLauncher) return undefined;
+    if (
+      buildableUnit.type !== UnitType.SAMLauncher &&
+      buildableUnit.type !== UnitType.CoastalBattery
+    ) {
+      return undefined;
+    }
     if (buildableUnit.canUpgrade !== false) {
       const existing = this.game.unit(buildableUnit.canUpgrade);
       if (existing) {
         return existing.level() + 1;
       } else {
-        console.warn("Failed to find existing SAMLauncher for upgrade");
+        console.warn("Failed to find the building to upgrade");
       }
     }
     return 1;

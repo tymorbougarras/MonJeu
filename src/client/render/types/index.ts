@@ -26,6 +26,7 @@ export type {
   TerrainRect,
   UnitState,
   VictoryFx,
+  MemorialVisual,
   WonderVisual,
   WorldEventVisual,
   BridgePlan,

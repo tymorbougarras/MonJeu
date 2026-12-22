@@ -24,6 +24,9 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 
+/** How often a ship cut off by the ice looks for another port. */
+const PORT_SEARCH_TICKS = 20;
+
 export class TradeShipExecution implements Execution {
   private active = true;
   private mg: Game;
@@ -108,6 +111,12 @@ export class TradeShipExecution implements Execution {
 
     const curTile = this.tradeShip.tile();
 
+    // SovNation: caught in the ice, it waits for the thaw.
+    if (this.mg.isIcebound(curTile)) {
+      this.lieStill(ticks, curTile);
+      return;
+    }
+
     if (
       this.wasCaptured &&
       (tradeShipOwner !== dstPortOwner || !this._dstPort.isActive())
@@ -182,6 +191,10 @@ export class TradeShipExecution implements Execution {
         this.complete();
         return;
       case PathStatus.NOT_FOUND:
+        if (this.mg.joinedInSummer(curTile, dst)) {
+          this.portIcedUp(ticks, curTile);
+          return;
+        }
         console.warn("captured trade ship cannot find route");
         if (this.tradeShip.isActive()) {
           this.tradeShip.delete(false);
@@ -189,6 +202,54 @@ export class TradeShipExecution implements Execution {
         this.active = false;
         return;
     }
+  }
+
+  /**
+   * SovNation: the sea froze between the ship and its port: it sells its
+   * cargo in the nearest one still open, or waits where it is.
+   */
+  private portIcedUp(ticks: number, here: TileRef): void {
+    const ship = this.tradeShip!;
+    if (!this.wasCaptured && ticks % PORT_SEARCH_TICKS === 0) {
+      const sea = this.mg.getWaterComponent(here);
+      const owner = ship.owner();
+      const port =
+        sea === null
+          ? null
+          : findClosestBy(
+              this.mg
+                .players()
+                .filter((p) => p !== owner && owner.canTrade(p))
+                .flatMap((p) => p.units(UnitType.Port)),
+              (p) => this.mg.manhattanDist(p.tile(), here),
+              (p) =>
+                p.isActive() &&
+                !p.isUnderConstruction() &&
+                !p.isMarkedForDeletion() &&
+                this.mg.hasWaterComponent(p.tile(), sea),
+            );
+      if (port !== null) {
+        this._dstPort = port;
+        ship.setTargetUnit(port);
+        ship.touch();
+        return;
+      }
+    }
+    this.lieStill(ticks, here);
+  }
+
+  /** The screen draws the ship along its last plan: this one keeps it here. */
+  private lieStill(ticks: number, here: TileRef): void {
+    if (this.motionPlanDst === here) return;
+    this.motionPlanDst = here;
+    this.mg.recordMotionPlan({
+      kind: "grid",
+      unitId: this.tradeShip!.id(),
+      planId: ++this.motionPlanId,
+      startTick: ticks + 1,
+      ticksPerStep: 1,
+      path: [here],
+    });
   }
 
   private complete() {
