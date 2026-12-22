@@ -1896,6 +1896,7 @@
       "h": "Send the army back to the borders",
       "menu": "Open the menu of what you point at",
       "move": "Move the map",
+      "operations": "Open the Operations: strikes, landings, fleet",
       "pause": "Pause",
       "ratio": "Fewer or more troops per attack",
       "right": "Right click",
@@ -1914,7 +1915,7 @@
       "blockade": "{ships} warships off an enemy port close it: its trade ships stay at the quay, and half of their gold goes to you. Break such a fleet, or trade by plane.",
       "continent": "Nobody lands on another continent, by boat or by plane, nor sends bombers there, without a carrier close to that coast. A sea within your own continent is open to all.",
       "move": "Click a ship, then the sea, to move it. {key} selects all your warships.",
-      "orders": "The Operations panel gives orders to the whole fleet, and starts everything below.",
+      "orders": "The Operations panel ({key}) gives orders to the whole fleet, and starts everything below.",
       "title": "The sea",
       "triangle": "The carrier rules the sea: two submarines, or some ten warships, are what it takes to sink it. Warships hunt submarines."
     },
