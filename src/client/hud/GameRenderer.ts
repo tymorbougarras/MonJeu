@@ -8,6 +8,7 @@ import { BurningGroundController } from "../controllers/BurningGroundController"
 import { CarrierZonesController } from "../controllers/CarrierZonesController";
 import { FrontHoverController } from "../controllers/FrontHoverController";
 import { FrontSoundController } from "../controllers/FrontSoundController";
+import { GlobeSoundController } from "../controllers/GlobeSoundController";
 import { HoverHighlightController } from "../controllers/HoverHighlightController";
 import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
@@ -432,6 +433,7 @@ export function createRenderer(
     new FrontSoundController(game, eventBus, ear),
     new BurningGroundController(game, eventBus, ear),
     new AmbienceController(game, ear),
+    new GlobeSoundController(eventBus, transformHandler),
     ...(mapLayerController ? [mapLayerController] : []),
     eventsDisplay,
     actionableEvents,

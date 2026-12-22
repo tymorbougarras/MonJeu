@@ -11,7 +11,10 @@ import {
   placeOnSheet,
   type SheetPose,
 } from "../../src/client/render/gl/globe/GlobeShape";
-import { TransformHandler } from "../../src/client/TransformHandler";
+import {
+  GlobeChangeEvent,
+  TransformHandler,
+} from "../../src/client/TransformHandler";
 import type { GameView } from "../../src/client/view";
 
 const MAP = { w: 4120, h: 2060 };
@@ -184,7 +187,7 @@ describe("the camera and the globe", () => {
     numTilesOwned: () => 20000,
   };
 
-  function camera(earth = true): TransformHandler {
+  function camera(earth = true, bus = new EventBus()): TransformHandler {
     const canvas = document.createElement("div");
     canvas.getBoundingClientRect = () =>
       ({ left: 0, top: 0, width: VIEW.w, height: VIEW.h }) as DOMRect;
@@ -198,7 +201,7 @@ describe("the camera and the globe", () => {
         ref: (x: number, y: number) => y * MAP.w + x,
         owner: () => player,
       } as unknown as GameView,
-      new EventBus(),
+      bus,
       canvas as unknown as HTMLCanvasElement,
     );
     if (earth) handler.enableGlobe();
@@ -223,6 +226,23 @@ describe("the camera and the globe", () => {
     expect(handler.globePose()!.k).toBe(0);
     wait(handler, ENTER_MS + 50);
     expect(handler.globePose()!.k).toBe(1);
+  });
+
+  it("says when it starts to rise, and to dive, once each", () => {
+    const bus = new EventBus();
+    const said: string[] = [];
+    bus.on(GlobeChangeEvent, (e) => said.push(e.to));
+    const handler = camera(true, bus);
+    handler.lookAt(2060, 1030, FIT * 0.92);
+    expect(said).toEqual([]);
+    handler.onZoom(wheel(100));
+    handler.onZoom(wheel(100));
+    wait(handler, ENTER_MS + 50);
+    expect(said).toEqual(["globe"]);
+    handler.dive(900, 300);
+    handler.dive(900, 300);
+    wait(handler, LEAVE_MS + 50);
+    expect(said).toEqual(["globe", "map"]);
   });
 
   it("isn't carried up by the last breath of a swipe", () => {

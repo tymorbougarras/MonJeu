@@ -119,6 +119,10 @@ const CUES = {
   "alert/notice": news(6),
   "alert/bad-news": news(6),
 
+  "globe/rise": field,
+  "globe/dive": field,
+  "globe/notch": steady(3),
+
   "order/attack": { channel: "effects", takes: 3 },
   "order/expand": { channel: "effects", takes: 3, weight: 0 },
   "order/boat": field,
@@ -268,6 +272,7 @@ export const GAME_CUES: readonly SoundEffect[] = [
   "state/game-start",
   "state/gold",
   "alert/attacked",
+  "globe/rise",
 ];
 
 /** Every file a cue may play, now that the art direction is `da`. */
@@ -333,9 +338,15 @@ const march: Bed = { channel: "effects", round: 4, follow: 0.12 };
 
 /** Sounds that last: they loop, and only their level moves (sound/Beds.ts). */
 const BEDS = {
+  "amb/space": place(18),
   "amb/sky": place(17),
   "amb/sea": place(16),
   "amb/land": place(16),
+  "amb/south": place(17),
+  "amb/savanna": place(17),
+  "amb/jungle": place(17),
+  "amb/desert": place(17),
+  "amb/cold": place(17),
   "amb/night": place(14),
   "amb/city": place(16),
   "amb/factory": place(14),

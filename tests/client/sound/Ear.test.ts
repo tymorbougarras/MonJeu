@@ -7,6 +7,7 @@ function earAt(scale: number): Ear {
   return new Ear(
     {
       scale,
+      globePose: () => null,
       screenBoundingRect: () => [
         { x: 100, y: 100 },
         { x: 300, y: 200 },
@@ -95,5 +96,47 @@ describe("Ear", () => {
     expect(span(2, 1, 4)).toBeCloseTo(0.5);
     expect(span(4, 1, 4)).toBe(1);
     expect(span(9, 1, 4)).toBe(1);
+  });
+
+  describe("from space", () => {
+    /** A globe in the middle of a window 1000 pixels wide: what is east of
+     *  tile 1000 is on its far side. */
+    const above = new Ear(
+      {
+        scale: 0.2,
+        globePose: () => ({ space: 0.5, flat: { zoom: 0.6 } }),
+        boundingRect: () => ({ width: 1000 }),
+        worldToCanvasCoordinates: ({ x }: { x: number }) =>
+          x < 1000 ? { x, y: 300 } : { x: -1e5, y: -1e5 },
+      } as unknown as TransformHandler,
+      { width: () => 4120 } as unknown as GameView,
+    );
+    const bomb = { size: 90, carries: 900 };
+
+    it("says how much of space there is", () => {
+      expect(above.space()).toBe(0.5);
+      expect(near.space()).toBeNull();
+    });
+
+    it("hears only what shakes the world, muffled, on its side", () => {
+      const west = above.atPoint(250, 150, bomb)!;
+      expect(west.gain).toBeCloseTo(0.6);
+      expect(west.far).toBeGreaterThan(0);
+      expect(west.pan).toBeLessThan(0);
+      expect(above.atPoint(750, 150, bomb)!.pan).toBeCloseTo(-west.pan);
+      // Neither ship nor town shows from there, not even mine.
+      expect(above.atPoint(500, 150, { size: 90, least: 0.8 })).toBeNull();
+    });
+
+    it("hears nothing of the far side of the Earth", () => {
+      expect(above.atPoint(1500, 150, bomb)).toBeNull();
+    });
+
+    it("still answers an order", () => {
+      expect(above.atPoint(1500, 150, { always: 1 })).toEqual({
+        gain: 1,
+        pan: 0,
+      });
+    });
   });
 });

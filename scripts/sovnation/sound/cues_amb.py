@@ -82,6 +82,18 @@ def sky(rng, i):
     return turn(17.0, make, 3.0)
 
 
+@cue("space", -40, **L)
+def space(rng, i):
+    """Beyond the air: no wind left, a chord that breathes, glints of glass."""
+
+    def make(d):
+        chord = sum(sine(h * (1 + 0.0005 * k), d, k) * (0.25 + 0.75 * wander(d, 0.1, rng)) * a for k, (h, a) in enumerate(((146.83, 0.7), (220.0, 0.6), (293.66, 0.3), (329.63, 0.16), (440.0, 0.12))))
+        glint = lambda: glass(rng.choice([1174.66, 1318.51, 1760.0]), rng, 2.4, 2.2, 0.15, 0.06)
+        return lay(rng, d, (wide(chord, rng, 0.9), 0.7), (wide(lp(pink(d, rng), 320), rng, 0.8), 0.25), (reverb(scatter(rng, d - 3, 0.5, glint, 0.15), "hall", 0.6)[: n_of(d)], 0.05))
+
+    return turn(18.0, make, 3.0)
+
+
 @cue("sea", -36, **L)
 def sea(rng, i):
     return turn(16.0, lambda d: lay(rng, d, (surf(rng, d), 1.0), (scatter(rng, d, 0.09, lambda: lp(gull(rng, rng.uniform(1200, 1600)), 2600), 0.1), 0.05)))
@@ -90,6 +102,73 @@ def sea(rng, i):
 @cue("land", -40, **L)
 def land(rng, i):
     return turn(16.0, lambda d: lay(rng, d, (wind(rng, d, 200, 1100, 0.2), 0.6), (wide(rustle(rng, d, 1400, 4800, 2.2), rng, 0.8), 0.18), (scatter(rng, d, 0.55, lambda: bird(rng, rng.uniform(2300, 3600)), 0.08), 0.1)))
+
+
+@cue("desert", -40, **L)
+def desert(rng, i):
+    """Nothing but wind, and the sand it carries."""
+
+    def make(d):
+        g = 0.25 + 0.75 * wander(d, 0.3, rng) ** 1.6
+        sand = bp(white(d, rng), 2400, 5200) * g * (0.7 + 0.6 * wander(d, 7, rng))
+        return lay(rng, d, (wind(rng, d, 190, 760, 0.16), 0.9), (wide(sand, rng, 0.9), 0.13))
+
+    return turn(17.0, make, 3.0)
+
+
+@cue("cold", -40, **L)
+def cold(rng, i):
+    """Snow and bare rock: a wind with an edge, that whistles far off."""
+
+    def make(d):
+        hz = 520 * 1.7 ** wander(d, 0.22, rng)
+        whistle = sweep(pink(d, rng), hz, 9, "bp") * wander(d, 0.28, rng) ** 2
+        drift = bp(white(d, rng), 1900, 4300) * (0.2 + 0.8 * wander(d, 0.5, rng) ** 2)
+        return lay(rng, d, (wind(rng, d, 210, 1300, 0.24), 0.9), (wide(whistle, rng, 0.8), 0.2), (wide(drift, rng, 0.9), 0.08))
+
+    return turn(17.0, make, 3.0)
+
+
+@cue("jungle", -39, **L)
+def jungle(rng, i):
+    """Insects like a held breath, drops from leaf to leaf, birds that answer
+    each other."""
+
+    def call():
+        h = rng.uniform(900, 1500)
+        k = rng.integers(2, 4)
+        return mix(0.2 * k + 0.2, *[(sine(h * (1.22 if j % 2 else 1.0) * (1 + 0.06 * np.sin(np.linspace(0, np.pi, n_of(0.16)))), 0.16) * np.hanning(n_of(0.16)), 0.2 * j, 1) for j in range(k)])
+
+    def make(d):
+        t = T(d)
+        hum = bp(white(d, rng), 2900, 4300) * (0.75 + 0.25 * np.sin(2 * np.pi * 11.3 * t)) * (0.4 + 0.6 * wander(d, 0.4, rng))
+        return lay(rng, d, (wide(rustle(rng, d, 900, 3600, 1.8), rng, 0.8), 0.5), (wide(hum, rng, 0.9), 0.1), (wide(bubbles(d, rng, 2.4, 420, 1500), rng, 0.8), 0.12), (scatter(rng, d - 1, 0.3, lambda: far(call(), 0.25), 0.1), 0.1), (scatter(rng, d, 0.35, lambda: bird(rng, rng.uniform(1900, 3000)), 0.08), 0.07), (wind(rng, d, 180, 700, 0.15), 0.35))
+
+    return turn(17.0, make, 2.5)
+
+
+@cue("savanna", -40, **L)
+def savanna(rng, i):
+    """High dry grass, and open air."""
+    dove = lambda: far(mix(0.8, (sine(520, 0.16) * np.hanning(n_of(0.16)), 0, 0.7), (sine(590, 0.24) * np.hanning(n_of(0.24)), 0.2, 1), (sine(520, 0.2) * np.hanning(n_of(0.2)), 0.5, 0.6)), 0.2)
+    return turn(17.0, lambda d: lay(rng, d, (wind(rng, d, 200, 980, 0.2), 0.7), (wide(rustle(rng, d, 1800, 5000, 3.4), rng, 0.9), 0.24), (scatter(rng, d - 1, 0.16, dove, 0.2), 0.08), (scatter(rng, d, 0.9, lambda: cricket(rng, rng.uniform(3000, 3500)), 0.1), 0.05)), 2.5)
+
+
+@cue("south", -40, **L)
+def south(rng, i):
+    """Warm stone and pines: cicadas, not too close."""
+
+    def make(d):
+        t = T(d)
+        out = np.zeros((n_of(d), 2))
+        for k in range(3):
+            rate = rng.uniform(5.6, 7.4)
+            pulse = np.maximum(0, np.sin(2 * np.pi * rate * t + k)) ** 1.5
+            x = bp(white(d, rng), 3300 + 260 * k, 4100 + 300 * k) * (0.25 + 0.75 * pulse) * wander(d, 0.22, rng) ** 1.4
+            out += st(x, (-0.6, 0.1, 0.6)[k])
+        return lay(rng, d, (wind(rng, d, 200, 1000, 0.2), 0.62), (out, 0.1), (wide(rustle(rng, d, 1300, 4200, 1.6), rng, 0.8), 0.16), (scatter(rng, d, 0.25, lambda: bird(rng, rng.uniform(2300, 3300)), 0.08), 0.06))
+
+    return turn(17.0, make, 2.5)
 
 
 @cue("night", -42, **L)
