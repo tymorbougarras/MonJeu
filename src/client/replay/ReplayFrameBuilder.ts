@@ -9,7 +9,7 @@
  *     since the frame doesn't have a unit's earlier path.
  *   - railroads, by replaying the railroad events tick by tick, so a seek
  *     ends up on the same network the live game had.
- *   - dead-unit FX, from the dead-unit events.
+ *   - dead-unit FX, from the dead-unit events and the frame before.
  *   - the spawn phase, from the spawn-phase-end tick.
  *   - when nuke telegraphs start, from the motion plan delivery ticks.
  *
@@ -26,6 +26,11 @@ import { computeAllianceClusters } from "../render/frame/derive/AllianceClusters
 import { extractNukeTelegraphs } from "../render/frame/derive/NukeTelegraphs";
 import { computePlayerStatus } from "../render/frame/derive/PlayerStatus";
 import { buildRelationMatrix } from "../render/frame/derive/RelationMatrix";
+import {
+  describeDeath,
+  type LastSeen,
+  sunkByBombs,
+} from "../render/frame/derive/UnitDeaths";
 import { RailroadCache } from "../render/frame/RailroadCache";
 import { SpiralTrails, type SpiralParams } from "../render/frame/SpiralTrails";
 import { TrailManager } from "../render/frame/TrailManager";
@@ -40,6 +45,7 @@ import type {
 } from "../render/types";
 import { STRUCTURE_TYPES, TRAIL_TYPES } from "../render/types";
 import type {
+  DeadUnitEvent,
   RailroadEvent,
   ReplayAppend,
   ReplayEvents,
@@ -70,7 +76,7 @@ export class ReplayFrameBuilder {
   >();
   /** The ticks in railroadUpdates, ascending. */
   private readonly railroadTicks: number[] = [];
-  private readonly deadUnits = new Map<number, DeadUnitFx[]>();
+  private readonly deadUnits = new Map<number, DeadUnitEvent[]>();
   /** Grid plans per unit, in the order they arrived. */
   private readonly gridPlans = new Map<
     number,
@@ -88,6 +94,10 @@ export class ReplayFrameBuilder {
   private structures = new Map<number, UnitState>();
   /** Last frame's trail units, kept one frame after they die (like live). */
   private trailUnits = new Map<number, UnitState>();
+  /** Where every unit was last frame, for how the dead ones left. */
+  private lastSeen = new Map<number, LastSeen & { pos: number }>();
+  /** The map's original terrain bytes, set by the viewer. */
+  baseTerrain: Uint8Array | null = null;
 
   constructor(
     private readonly header: ReplayHeader,
@@ -149,12 +159,7 @@ export class ReplayFrameBuilder {
     for (const d of events.deadUnitEvents) {
       let list = this.deadUnits.get(d.tick);
       if (list === undefined) this.deadUnits.set(d.tick, (list = []));
-      list.push({
-        unitType: d.unitType,
-        pos: d.pos,
-        reachedTarget: d.reachedTarget,
-        ownerSmallID: d.ownerSmallID,
-      });
+      list.push(d);
     }
     for (const p of events.motionPlans) {
       let list = this.gridPlans.get(p.unitId);
@@ -219,9 +224,10 @@ export class ReplayFrameBuilder {
     ev.conquestEvents.length = 0; // local player only
     ev.bonusEvents.length = 0;
     if (withEvents) {
-      ev.deadUnits.push(...(this.deadUnits.get(f.tick) ?? []));
+      this.deaths(f, ev.deadUnits);
       ev.bonusEvents.push(...this.bonusEvents(f));
     }
+    this.remember(f.units);
 
     fd.playerStatus = computePlayerStatus(f.players, f.units, {
       localPlayerSmallID: 0,
@@ -250,6 +256,44 @@ export class ReplayFrameBuilder {
     );
     fd.attackRings = []; // local player only
     fd.structuresDirty = this.structuresChanged(f.units);
+  }
+
+  /** The units that died this frame, told like GameView does. */
+  private deaths(f: ReplayFrame, out: DeadUnitFx[]): void {
+    const w = this.header.mapWidth;
+    const isLand = (tile: number) =>
+      (((f.terrain.get(tile) ?? this.baseTerrain?.[tile] ?? 0) >> 7) & 1) === 1;
+    for (const d of this.deadUnits.get(f.tick) ?? []) {
+      const dead: DeadUnitFx = {
+        unitType: d.unitType,
+        pos: d.pos,
+        reachedTarget: d.reachedTarget,
+        ownerSmallID: d.ownerSmallID,
+      };
+      const seen = this.lastSeen.get(d.unitId);
+      describeDeath(
+        dead,
+        {
+          // It may have stood still on its last tick.
+          lastPos: seen?.pos === d.pos ? seen.lastPos : (seen?.pos ?? d.pos),
+          targetTile: seen?.targetTile,
+        },
+        w,
+        isLand,
+      );
+      out.push(dead);
+    }
+    sunkByBombs(out, w);
+  }
+
+  /** What the next frame needs of each unit, should it be its last. */
+  private remember(units: ReadonlyMap<number, UnitState>): void {
+    this.lastSeen.clear();
+    for (const u of units.values()) {
+      if (STRUCTURE_TYPES.has(u.unitType)) continue;
+      const { pos, lastPos, targetTile } = u;
+      this.lastSeen.set(u.id, { pos, lastPos, targetTile });
+    }
   }
 
   private updateTrails(units: ReadonlyMap<number, UnitState>): void {

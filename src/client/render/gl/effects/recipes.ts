@@ -23,8 +23,6 @@ export interface Kitchen {
   ): void;
   /** 0..1: how generous to be with particles. */
   readonly density: number;
-  /** Mushroom clouds, the dearest thing to draw. */
-  readonly clouds: boolean;
   readonly random: () => number;
 }
 
@@ -37,7 +35,6 @@ export const TAU = Math.PI * 2;
 function staged(k: Kitchen, pace: number, delay = 0): Kitchen {
   return {
     density: k.density,
-    clouds: k.clouds,
     random: k.random,
     particle: (p) =>
       k.particle({
@@ -338,16 +335,14 @@ export function hydrogenBomb(
   const k = staged(kitchen, 0.42, quiet);
   k.blast({ kind: BlastKind.Ground, x, y, size: reach, life: 2.6 });
   k.flash(x, y, reach * 3.2, 2.6);
-  if (k.clouds) {
-    k.blast({
-      kind: BlastKind.Cloud,
-      x,
-      y,
-      size: reach * 0.55,
-      life: 7.5,
-      delay: 0.2,
-    });
-  }
+  k.blast({
+    kind: BlastKind.Cloud,
+    x,
+    y,
+    size: reach * 0.55,
+    life: 7.5,
+    delay: 0.2,
+  });
   for (const [delay, wide, tint] of [
     [0.35, 2.1, [1, 0.86, 0.6]],
     [0.95, 1.8, [1, 0.6, 0.3]],
@@ -397,7 +392,7 @@ export function atomBomb(
     x,
     y,
     size: reach * 0.95,
-    life: k.clouds ? 6 : 2.6,
+    life: 6,
     delay: 0.12,
   });
   k.flash(x, y, reach * 3.2, 2.2);

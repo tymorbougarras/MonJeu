@@ -33,7 +33,7 @@ describe("MapQualityControl", () => {
   it("draws at full quality until told otherwise", () => {
     expect(mapQualityChoice()).toBe("auto");
     expect(control.current).toBe("high");
-    expect(shown).toEqual([{ scale: 1, lights: true }]);
+    expect(shown).toEqual([{ scale: 1, lights: true, effects: "full" }]);
   });
 
   it("lowers by itself, and the next game starts there", () => {

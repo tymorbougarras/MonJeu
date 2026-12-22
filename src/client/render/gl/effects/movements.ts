@@ -1027,8 +1027,6 @@ export function planeFalls(
       life: between(k, 5, 6.5),
       delay: 0.35 + i * 0.4,
       color,
-      // From afar, one man; from farther, none.
-      angle: 2 + i * 1.2,
     });
   }
   ropeOfSmoke(k, fall, 24 + length * 4);

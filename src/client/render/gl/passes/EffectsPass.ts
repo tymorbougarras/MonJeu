@@ -32,14 +32,14 @@ interface Allowance {
   blasts: number;
   /** Share of the particles a recipe asks for. */
   density: number;
-  /** Mushroom clouds, dust behind the waves. */
+  /** Dust behind the waves. */
   detail: boolean;
 }
 
 const ALLOWED: Record<EffectLevel, Allowance> = {
   full: { particles: 6000, blasts: 220, density: 1, detail: true },
   light: { particles: 2400, blasts: 90, density: 0.5, detail: true },
-  least: { particles: 700, blasts: 30, density: 0.18, detail: false },
+  least: { particles: 700, blasts: 48, density: 0.18, detail: false },
 };
 
 /** What the effects need from the rest of the renderer. */
@@ -99,7 +99,7 @@ export class EffectsPass {
     this.allowed = ALLOWED[level];
     this.particles?.setLimit(this.allowed.particles);
     this.blasts?.setLimit(this.allowed.blasts);
-    this.director.setAllowance(this.allowed.density, this.allowed.detail);
+    this.director.setAllowance(this.allowed.density);
   }
 
   setArmies(armies: ArmyTintState): void {

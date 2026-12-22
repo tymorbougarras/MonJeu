@@ -159,6 +159,7 @@ async function expectParity(rec: RecordedGame, mapName: string) {
     return out;
   };
   const baseTerrain = liveTerrain();
+  builder.baseTerrain = baseTerrain;
   const terrain = new ReplayTerrain(baseTerrain);
   const seen = {
     trailTiles: 0,
