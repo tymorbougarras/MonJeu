@@ -10,15 +10,14 @@ precision highp usampler2D;
 // frames a second, like pixel art, and fades out when it is too small to see.
 
 uniform sampler2D uTerrain; // alpha = kind and height (ColorUtils.ts)
-uniform sampler2D uPaint;   // the world as painted, alpha = land, river, cold
+uniform sampler2D uPaint;   // the world as painted, alpha = land and its peaks, river
 uniform sampler2D uNoise;   // RGBA8, four soft noises that tile, 64 x 64
 uniform usampler2D uTiles;  // R16UI, owner in the low bits
 uniform float uTime;        // seconds
 uniform float uZoom;        // screen pixels per tile
 uniform float uLively;      // 0 when nothing on the sea may move
 uniform float uPlain;       // 1 for shades only
-// The first temperate row and the one after the last: past them the land is
-// frozen for good.
+// The first temperate row and the one after the last: no farm stands beyond.
 uniform vec2 uTemperateRows;
 
 #include_season
@@ -38,10 +37,15 @@ float hash(ivec2 p) {
 
 float luma(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
 
+// How high a peak has to be (paint.frag.glsl) to be white now.
+float peakLine(float north) { return mix(0.88, 0.52, winterAt(north)); }
+
 // `held`: under a country's colour the light and the shade are wanted, and only
-// a trace of what grows there. Snow is a veil that thickens slowly: a sharp
-// edge between light and dark would read as an army.
-vec3 landscape(vec3 c, float cold, float north, ivec2 t, float row, bool held) {
+// a trace of what grows there. Snow is a veil that thickens slowly behind its
+// ragged edge: a clean line between light and dark would read as an army. Where
+// it lies is where armies are slowed (`frost`); the white of the peaks (`peak`)
+// is for the eye only, and lets the rock show.
+vec3 landscape(vec3 c, float peak, float frost, float north, ivec2 t, float row, bool held) {
   float l = luma(c);
   // Autumn: broad leaves turn, one grove after another.
   float turning = turningAt(north);
@@ -51,21 +55,33 @@ vec3 landscape(vec3 c, float cold, float north, ivec2 t, float row, bool held) {
       c = l * (grove.g > 0.56 ? vec3(1.38, 0.82, 0.52) : vec3(1.34, 1.04, 0.54));
     }
   }
-  float line = snowLineAt(north);
+  float line = peakLine(north);
+  float depth = depthOf(uSnow, frost, row);
   if (held) {
     c = (mix(c, vec3(luma(c)), 0.74) * 1.2 - 0.165) * vec3(1.02, 1.0, 0.88);
     // The shade of the mountains is held back: what is dark on a country's
     // land is its army.
     c += max(0.0, 0.31 - luma(c)) * 0.65;
-    float veil = smoothstep(line - 0.02, line + 0.13, cold);
-    if (veil > 0.0) c = mix(c, vec3(0.62, 0.66, 0.74) + (l - 0.45) * 1.1, veil * 0.9);
-  } else if (cold > line) {
+    float veil = 0.7 * smoothstep(line - 0.02, line + 0.13, peak);
+    if (depth >= 0.0) veil = max(veil, 0.36 + 0.54 * smoothstep(0.0, 34.0, depth));
+    if (veil > 0.0) c = mix(c, vec3(0.62, 0.66, 0.74) + (l - 0.45) * 1.1, veil);
+    // Drifts, so that it is snow and not only a paler colour.
+    if (depth >= 0.0 && uZoom > 1.5) {
+      float drift = texture(uNoise, vec2(t) / 43.0).a;
+      if (hash(t + 5) < 0.05 + 0.42 * smoothstep(0.5, 0.72, drift)) {
+        c = mix(c, vec3(0.97, 0.98, 1.0), 0.62);
+      }
+    }
+  } else if (depth >= 0.0 || peak > line) {
     vec3 snow = vec3(0.83, 0.88, 0.95) + (l - 0.5) * vec3(0.62, 0.55, 0.42);
-    c = mix(c, min(snow, vec3(1.0)), cold > line + 0.035 ? 0.92 : 0.6);
+    float veil = depth >= 5.0 ? 0.92 : depth >= 0.0 ? 0.62 : peak > line + 0.035 ? 0.8 : 0.5;
+    c = mix(c, min(snow, vec3(1.0)), veil);
   }
   // Frozen for good: a cold glaze and frost in lines, so that the land that
   // armies avoid can be told at a glance.
-  if (uPolar > 0.5 && (row < uTemperateRows.x || row >= uTemperateRows.y)) {
+  if (uPolar > 0.5 && (uForever < 0.0
+      ? row < uTemperateRows.x || row >= uTemperateRows.y
+      : frost <= uForever)) {
     c = mix(c, vec3(0.84, 0.9, 1.0), 0.28);
     if ((t.x + t.y) % 9 == 0) c = mix(c, vec3(0.55, 0.7, 0.92), 0.26);
   }
@@ -74,7 +90,7 @@ vec3 landscape(vec3 c, float cold, float north, ivec2 t, float row, bool held) {
 
 // Broken ice: the colder, the closer the floes.
 vec3 ice(vec3 c, vec2 at, float much, float north) {
-  if (uZoom < 1.6) {
+  if (uZoom < 2.6) {
     // From afar a white veil, with leads of open water in it. Laid as on the
     // ball of the Earth, or the globe would show it in petals round the pole.
     float lon = at.x / float(textureSize(uTerrain, 0).x) * 6.28318;
@@ -108,14 +124,24 @@ vec3 ice(vec3 c, vec2 at, float much, float north) {
   return mix(c, vec3(0.86, 0.93, 0.98) * lit, 0.86);
 }
 
-vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float cold, float north, float detail) {
+// A river under the ice: pale and still, cracked here and there.
+vec3 frozen(vec3 c, ivec2 q) {
+  float crack = texture(uNoise, vec2(q) / 37.0).b;
+  bool line = abs(crack - 0.5) < 0.035;
+  return mix(c, line ? vec3(0.55, 0.7, 0.82) : vec3(0.78, 0.87, 0.94), 0.82);
+}
+
+vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float frost, float north, float detail) {
   // Six frames a second, and half a tile to a pixel up close.
   float ft = floor(uTime * 6.0) / 6.0;
   float fine = uZoom >= 4.0 ? 2.0 : 1.0;
   ivec2 q = ivec2(floor(pos * fine));
   float off = tag >= TAG_SHORE ? 0.0 : tag - TAG_DEEP + 1.0;
+  // Ice wherever it stops a ship; a few loose floes tell that it is near.
+  float depth = depthOf(uIce, frost, float(t.y));
 
   if (river) {
+    if (depth >= 0.0) return frozen(c, q);
     if (uLively < 0.5) return c;
     // It runs: glints follow one another down the stream.
     int lane = (q.x + 3 * q.y) & 7;
@@ -133,9 +159,11 @@ vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float cold, float n
     c *= 1.0 + (floor(wind * 5.0) / 5.0 - 0.45) * 0.11;
   }
 
-  float much = (cold - mix(0.86, 0.47, winterAt(north))) * 4.5;
-  if (much > 0.0) {
-    vec3 floes = ice(c, floor(pos * fine) / fine, min(much, 0.97), north);
+  if (depth > -9.0) {
+    float much = depth < 0.0
+      ? 0.22 * (1.0 + depth / 9.0)
+      : 0.82 + 0.165 * smoothstep(0.0, 14.0, depth);
+    vec3 floes = ice(c, floor(pos * fine) / fine, much, north);
     if (floes != c) return floes;
   }
 
@@ -201,12 +229,11 @@ void main() {
   if (data > 253.5) {
     // Neither land nor sea.
   } else if (data >= 128.0) {
+    float frost = frostAt(t);
     bool held = (texelFetch(uTiles, t, 0).r & uint(OWNER_MASK)) != 0u;
-    c = landscape(c, (data - 128.0) / 125.0, north, t, row, held);
+    c = landscape(c, (data - 128.0) / 125.0, frost, north, t, row, held);
   } else {
-    bool river = data >= 64.0;
-    float cold = (data - (river ? 64.0 : 0.0)) / 63.0;
-    c = water(c, pos, t, tag, river, cold, north, detail);
+    c = water(c, pos, t, tag, data >= 64.0, frostAt(t), north, detail);
   }
 
   if (uPlain > 0.5) c = mix(c, vec3(luma(c)), 0.8);
