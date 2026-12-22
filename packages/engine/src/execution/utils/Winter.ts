@@ -1,7 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { isIce, SEASON_STEP } from "@sovnation/engine-lib/game/Seasons";
-import { Game } from "../../game/Game";
+import { Game, Player } from "../../game/Game";
 import { waterClearOf } from "./Seamanship";
 
 /**
@@ -31,6 +31,15 @@ export function cutOffByIce(mg: Game, here: TileRef, there: TileRef): boolean {
   const sea = mg.getWaterComponent(here);
   if (sea !== null && mg.hasWaterComponent(there, sea)) return false;
   return mg.joinedInSummer(here, there);
+}
+
+/** Whether only the ice keeps a ship at `here` from a coast of `player`'s. */
+export function homeBehindIce(mg: Game, player: Player, here: TileRef): boolean {
+  if (!mg.config().seasons()) return false;
+  for (const tile of player.borderTiles()) {
+    if (mg.isShore(tile) && cutOffByIce(mg, here, tile)) return true;
+  }
+  return false;
 }
 
 /**

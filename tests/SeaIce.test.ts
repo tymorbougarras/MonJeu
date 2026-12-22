@@ -295,6 +295,45 @@ describe("landings", () => {
     expect(me.troops()).toBeGreaterThanOrEqual(before);
   });
 
+  test("a boat waits for the thaw off a frozen home, not for a lost one", () => {
+    // Its home is Helsinki, frozen in winter; the boat is off Newcastle.
+    const home = coast(...HELSINKI);
+    me.conquer(home);
+    const inland = tileNear(
+      game,
+      25.5,
+      61.5,
+      (t) => game.isLand(t) && !game.isShore(t),
+    );
+    me.conquer(inland);
+    them.conquer(coast(...NEWCASTLE));
+    me.addTroops(10_000);
+    game.addExecution(
+      new TransportShipExecution(me, coast(...NEWCASTLE), 1000, true),
+    );
+    until(() => {
+      const boat = me.units(UnitType.TransportShip)[0];
+      return boat !== undefined && game.x(boat.tile()) < game.x(water(8, 57));
+    }, 2000);
+    const [boat] = me.units(UnitType.TransportShip);
+    const exec = game
+      .executions()
+      .find((e) => e instanceof TransportShipExecution)!;
+    turnTo(game, DEEP_WINTER);
+    executeTicks(game, 2);
+    boat.updateTransportShipState({ isRetreating: true });
+    const here = boat.tile();
+    executeTicks(game, 60);
+    expect(boat.isActive()).toBe(true);
+    expect(boat.tile()).toBe(here);
+
+    // Helsinki falls: no coast of its own to wait for any more.
+    them.conquer(home);
+    executeTicks(game, 2);
+    expect(boat.isActive()).toBe(false);
+    expect(exec.isActive()).toBe(false);
+  });
+
   test("a frozen coast can't be landed on", () => {
     me.conquer(coast(18.5, 54.8));
     const beach = coast(...TALLINN);
