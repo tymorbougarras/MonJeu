@@ -53,6 +53,7 @@ export interface EffectsHost {
   flash: EffectOutput["flash"];
   scorch: EffectOutput["scorch"];
   wreck: EffectOutput["wreck"];
+  dayAt: EffectOutput["dayAt"];
   /** smallID of a tile's owner as the map shows it. */
   ownerAt(x: number, y: number): number;
 }
@@ -90,6 +91,7 @@ export class EffectsPass {
         flash: host.flash,
         scorch: host.scorch,
         wreck: host.wreck,
+        dayAt: host.dayAt,
         cancel: (tag) => this.blasts?.cancel(tag),
       },
       mapW,

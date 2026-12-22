@@ -137,6 +137,7 @@ import { frostTexture, type Seasons, seasonsAt } from "./utils/Season";
 import {
   type DayNightMode,
   isSunHeld,
+  lightAt,
   loadDayNightMode,
   sunFor,
 } from "./utils/SunPosition";
@@ -838,6 +839,7 @@ export class GPURenderer {
       scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
       wreck: (w) => this.unitPass.addWreck(w),
       courseOf: (id) => this.unitPass.courseOf(id),
+      dayAt: (x, y) => this.dayAt(x, y),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
     });
     this.barPass = new BarPass(gl, this.settings, config, (id) =>
@@ -2007,6 +2009,14 @@ export class GPURenderer {
         this.lightmapPass.draw(whole, w, h, this.frameTick),
     });
     toScreen(this.gl, scene.viewW, scene.viewH, () => globe.draw(scene));
+  }
+
+  /** 1 by day, 0 by night, for the tile at (x, y). */
+  private dayAt(x: number, y: number): number {
+    const light = this.nightCompositePass.daylight(
+      this.isLightCompositingActive(),
+    );
+    return lightAt(light, x / this.mapW, y / this.mapH);
   }
 
   private isLightCompositingActive(): boolean {

@@ -26,8 +26,10 @@ class Scene {
     me: () => this.me,
     colorOf: () => [0.8, 0.2, 0.2],
     sees: (x) => x < this.seen,
+    dayAt: () => this.day,
   });
   seen = W;
+  day = 1;
 
   constructor(
     over: Partial<InfluenceVisual>,
@@ -102,6 +104,34 @@ describe("a general mobilization", () => {
     const away = new Scene({});
     away.seen = 10;
     expect(away.play(10, 25)).toHaveLength(0);
+  });
+});
+
+describe("a column of soldiers", () => {
+  /** Share of them with a torch, and the light they say they are in. */
+  function column(day: number) {
+    const s = new Scene({});
+    s.day = day;
+    const seeds = soldiers(s.play(10, 25)).map((p) => p.seed!);
+    const torches = seeds.filter((x) => x >= 0.5);
+    return {
+      share: torches.length / seeds.length,
+      light: seeds.map((x) => (x >= 0.5 ? x - 0.5 : x) / 0.49),
+    };
+  }
+
+  it("carries more torches by night", () => {
+    const [night, noon] = [column(0), column(1)];
+    expect(noon.share).toBeGreaterThan(0.04);
+    expect(noon.share).toBeLessThan(0.17);
+    expect(night.share).toBeGreaterThan(noon.share + 0.03);
+    expect(night.share).toBeLessThan(0.28);
+  });
+
+  it("knows how light it is", () => {
+    for (const day of [0, 0.4, 1]) {
+      for (const light of column(day).light) expect(light).toBeCloseTo(day);
+    }
   });
 });
 

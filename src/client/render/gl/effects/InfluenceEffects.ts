@@ -76,6 +76,8 @@ interface Watch {
   me(): number;
   colorOf(country: number): Rgb;
   sees(x: number, y: number, margin?: number): boolean;
+  /** 1 by day, 0 by night. */
+  dayAt(x: number, y: number): number;
 }
 
 export class InfluenceEffects {
@@ -223,8 +225,9 @@ export class InfluenceEffects {
       const first = (own / PLATOON_EVERY) * CALLED_IN;
       if (called) callsToArms(k, p.x, p.y, color, first);
       if ((tick + own) % PLATOON_EVERY !== 0 || (goes && age < first)) continue;
+      const day = this.watch.dayAt(p.x, p.y);
       for (const way of this.waysOf(p, target)) {
-        platoon(k, p, way, color, rows, comes ? left : null);
+        platoon(k, p, way, { color, rows, day }, comes ? left : null);
       }
     }
   }
