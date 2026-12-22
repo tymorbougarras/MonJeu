@@ -1718,7 +1718,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (target.isPlayer()) {
       this.emojiBehavior.maybeSendAttackEmoji(target);
       this.stance.noteWar(target, troops, this.plannedTiles);
-      this.assault = { target, troops };
+      // Follow-ups of a landing come between two decisions: no one reads theirs.
+      if (this.boatRoutes !== null) this.assault = { target, troops };
     }
 
     // Only count troops that will actually be sent, post-cap.
