@@ -125,6 +125,8 @@ export class Chronicler {
   /** The moment of each named battle under way. */
   private readonly named = new Map<Battle, BattleMoment>();
   private readonly kept = new Map<Moment["k"], number>();
+  /** Whose each cell was that nobody has since this tick. */
+  private readonly burnt = new Map<number, number>();
   private readonly tally = new Map<Counted, number>();
   /** Whose each city is. */
   private readonly cityOf = new Map<number, number>();
@@ -187,6 +189,7 @@ export class Chronicler {
       return;
     }
     const { land } = this.chronicle;
+    this.burnt.clear();
     if (!this.started && !this.start(tick, updates)) return;
     this.chronicle.until = tick;
     this.blows(tick, updates);
@@ -195,6 +198,7 @@ export class Chronicler {
       if (cell < 0) continue;
       const to = game.ownerID(tile);
       const from = land.see(cell, to);
+      if (from > 0 && to === 0) this.burnt.set(cell, from);
       if (from > 0 && to > 0) {
         this.battles.took(tick, game.x(tile), game.y(tile), from, to);
       }
@@ -510,8 +514,8 @@ export class Chronicler {
         if (same !== undefined) {
           same.more ??= [];
           if (same.more.length < 120) same.more.push(x, y);
-          const under = game.ownerID(d.pos);
-          if (under > 0 && !same.on.includes(under)) same.on.push(under);
+          same.warheads = (same.warheads ?? 1) + 1;
+          this.hit(same, d.pos);
           continue;
         }
       }
@@ -524,6 +528,7 @@ export class Chronicler {
         by: d.ownerSmallID,
         on: [],
       };
+      if (kind === "mirv") this.hit(bomb, d.pos);
       this.add(bomb);
       fallen.push(bomb);
     }
@@ -538,6 +543,16 @@ export class Chronicler {
         if (!b.on.includes(u.playerID)) b.on.push(u.playerID);
       }
     }
+  }
+
+  /** The country under a warhead: its land is nobody's by now. */
+  private hit(bomb: BombMoment, tile: number): void {
+    const { game } = this;
+    const under =
+      game.ownerID(tile) ||
+      this.burnt.get(this.chronicle.land.cellNear(tile)) ||
+      0;
+    if (under > 0 && !bomb.on.includes(under)) bomb.on.push(under);
   }
 
   private mirvOf(by: number, tick: number): BombMoment | undefined {
