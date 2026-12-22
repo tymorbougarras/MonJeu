@@ -50,7 +50,7 @@ bool frozenAt(ivec2 t) {
   for (int i = 0; i < 5; i++) {
     ivec2 at = t + ivec2[5](ivec2(0), ivec2(9, 0), ivec2(-9, 0), ivec2(0, 9), ivec2(0, -9))[i];
     at = clamp(at, ivec2(0), ivec2(uMapSize) - 1);
-    if (depthOf(uIce, frostAt(at), float(t.y)) >= 0.0) return true;
+    if (iceAt(at, float(t.y)) >= 0.0) return true;
   }
   return false;
 }
