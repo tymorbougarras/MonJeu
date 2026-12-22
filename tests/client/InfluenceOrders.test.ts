@@ -283,6 +283,7 @@ describe("orders that would surprise", () => {
   test("a small country's whole land is the most there is to take", async () => {
     for (const tile of [...them.tiles()].slice(40)) tribe.conquer(tile);
     const said = await reading("bounty", tileOf(them));
+    if (said.refusal !== null) throw new Error(said.refusal.key);
     expect(said.detail?.params?.percent).toBeLessThanOrEqual(100);
   });
 });
