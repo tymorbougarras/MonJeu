@@ -61,6 +61,7 @@ import {
 import { GameView, PlayerView, UnitView } from "../../view";
 import { BarGlide } from "../BarGlide";
 import { unitTypeName } from "../BuildCategories";
+import { cardBadgeRow, influenceBadges } from "../InfluenceBadges";
 import {
   EMOJI_ICON_KIND,
   getFirstPlacePlayer,
@@ -1748,6 +1749,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
               </div>`
             : ""
         }
+        ${cardBadgeRow(influenceBadges(this.game, player))}
         <div class="sov-hc-stats" translate="no">
           <span class="sov-hc-stat is-troops">
             <of-icon name="troops" size="14"></of-icon>

@@ -6,11 +6,13 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import type { InfluenceOrder } from "@sovnation/engine-api/game/Influences";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { peaceInfo } from "@sovnation/engine/execution/nation/NationPeace";
 import { PeaceOfferExecution } from "@sovnation/engine/execution/peace/PeaceOfferExecution";
 import { PeaceReplyExecution } from "@sovnation/engine/execution/peace/PeaceReplyExecution";
 import type { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { aimInfluence } from "@sovnation/engine/game/influence/Influence";
 import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -32,6 +34,7 @@ import {
   SendBreakAllianceIntentEvent,
   SendDeleteUnitIntentEvent,
   SendDonateTroopsIntentEvent,
+  SendInfluenceIntentEvent,
   SendPeaceOfferIntentEvent,
   SendPeaceReplyIntentEvent,
   SendSpawnIntentEvent,
@@ -96,6 +99,10 @@ function playerView(p: Player): Player {
     peaceUntil: (o: Player) => game.wars().peaceUntil(p, back.get(o) ?? o),
     isFriendly: (o: Player) => p.isFriendly(back.get(o) ?? o),
     isAlliedWith: (o: Player) => p.isAlliedWith(back.get(o) ?? o),
+    isOnSameTeam: (o: Player) => p.isOnSameTeam(back.get(o) ?? o),
+    isMercenary: () => false,
+    influence: () => null,
+    bounty: () => 0,
   });
   back.set(view, p);
   return view;
@@ -114,6 +121,15 @@ const gameView = (): GameView =>
       types.flatMap((type) => game.units(type)).map(unitView),
     elapsedGameSeconds: () => elapsed,
     inSpawnPhase: () => spawning,
+    myPlayer: () => playerView(me),
+    playerBySmallID: (id: number) => {
+      const player = game.playerBySmallID(id);
+      return player.isPlayer() ? playerView(player as Player) : player;
+    },
+    worker: {
+      influenceAims: async (id: string, orders: InfluenceOrder[]) =>
+        orders.map((order) => aimInfluence(game, game.player(id), order)),
+    },
   }) as unknown as GameView;
 
 /** GameRunner.playerActions: what the engine tells the client of a spot. */
@@ -241,7 +257,14 @@ describe("on a country", () => {
     const w = wheel(tile);
     expect(w.head.tone).toBe("info");
     expect(w.centre.id).toBe("attack");
-    expect(ids(w)).toEqual(["peace", "bomb", "boat", "air", "info"]);
+    expect(ids(w)).toEqual([
+      "peace",
+      "bomb",
+      "boat",
+      "air",
+      "influence",
+      "info",
+    ]);
 
     w.centre.run!();
     expect(sent[0]).toEqual(
@@ -249,6 +272,38 @@ describe("on a country", () => {
     );
     pick(w, "info").run!();
     expect(panel.show).toHaveBeenCalledWith(expect.anything(), tile);
+  });
+
+  test("influence: a ring of what can be done to it, told by the engine", async () => {
+    const tile = of(foe, ALGERIA);
+    const influence = pick(wheel(tile), "influence");
+    influence.ring!();
+    await vi.waitFor(() =>
+      expect(pick(influence.ring!(), "influence_embargo").note).toBeDefined(),
+    );
+    const ring = influence.ring!();
+    // It lost no land there: no guerrilla to raise.
+    expect(ids(ring)).toEqual([
+      "influence_bounty",
+      "influence_mercenaries",
+      "influence_embargo",
+      "influence_cyberattack",
+    ]);
+    // Nothing to switch off there, and it says so.
+    expect(pick(ring, "influence_cyberattack").off).toBe(
+      "refusal.inf_nothing_to_stop",
+    );
+    pick(ring, "influence_embargo").run!();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual(
+      new SendInfluenceIntentEvent({
+        type: "influence",
+        kind: "embargo",
+        target: "foe_id",
+        tile: null,
+        gold: 0,
+      }),
+    );
   });
 
   test("peace needs a war, says what they think, then offers it", () => {
@@ -318,7 +373,7 @@ describe("on a country", () => {
     expect(w.centre.off).toBeDefined();
     expect(w.centre.left).toBeGreaterThan(0.95);
     // An alliance can follow, between people only.
-    expect(ids(w)).toEqual(["ally", "info"]);
+    expect(ids(w)).toEqual(["ally", "influence", "info"]);
     pick(w, "ally").run!();
     expect(sent[0]).toBeInstanceOf(SendAllianceRequestIntentEvent);
   });
@@ -574,7 +629,7 @@ describe("on a friend", () => {
     ally();
     const w = wheel(of(them, SICILY));
     expect(w.head.tone).toBe("peace");
-    expect(ids(w)).toEqual(["gold", "betray", "info"]);
+    expect(ids(w)).toEqual(["gold", "betray", "influence", "info"]);
     expect(w.centre.off).toBeUndefined();
     w.centre.run!();
     expect(sent[0]).toBeInstanceOf(SendDonateTroopsIntentEvent);

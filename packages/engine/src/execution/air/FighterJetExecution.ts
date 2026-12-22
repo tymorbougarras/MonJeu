@@ -19,6 +19,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -199,7 +200,11 @@ export class FighterJetExecution implements Execution {
   }
 
   private findTarget(ticks: number): Unit | null {
-    if (!isCarrierInService(this.base)) {
+    // SovNation: without fuel it only defends its base (Influence).
+    if (
+      !isCarrierInService(this.base) ||
+      isGrounded(this.mg, this.base.owner())
+    ) {
       return ticks >= this.armedAt ? this.findShip(true) : null;
     }
     return this.findPlane() ?? (ticks >= this.armedAt ? this.findShip() : null);

@@ -151,6 +151,7 @@ export function createRenderer(
   }
   ranking.game = game;
   ranking.eventBus = eventBus;
+  ranking.uiState = uiState;
 
   const eventsDisplay = document.querySelector(
     "events-display",

@@ -10,6 +10,7 @@ import {
 import { findClosestBy } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../game/Game";
+import { isCutOff } from "../game/influence/Embargo";
 import { WaterPathFinder } from "../pathfinding/PathFinder";
 import { PathStatus } from "../pathfinding/types";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
@@ -32,6 +33,8 @@ export class TradeShipExecution implements Execution {
   private mg: Game;
   private tradeShip: Unit | undefined;
   private wasCaptured = false;
+  /** SovNation: on its way home, an embargo closed the port it sailed to. */
+  private recalled = false;
   private pathFinder: WaterPathFinder;
   private tilesTraveled = 0;
   private motionPlanId = 1;
@@ -94,19 +97,28 @@ export class TradeShipExecution implements Execution {
 
     // If a player captures another player's port while trading we should delete
     // the ship.
-    if (dstPortOwner.id() === this.srcPort.owner().id()) {
+    if (!this.recalled && dstPortOwner.id() === this.srcPort.owner().id()) {
       this.tradeShip.delete(false);
       this.active = false;
       return;
     }
 
-    if (
+    if (this.recalled && !this.wasCaptured) {
+      if (!this.isHomePort(this._dstPort) && !this.turnBack()) return;
+    } else if (
       !this.wasCaptured &&
       (!this._dstPort.isActive() || !tradeShipOwner.canTrade(dstPortOwner))
     ) {
-      this.tradeShip.delete(false);
-      this.active = false;
-      return;
+      if (
+        this._dstPort.isActive() &&
+        (isCutOff(this.mg, tradeShipOwner) || isCutOff(this.mg, dstPortOwner))
+      ) {
+        if (!this.turnBack()) return;
+      } else {
+        this.tradeShip.delete(false);
+        this.active = false;
+        return;
+      }
     }
 
     const curTile = this.tradeShip.tile();
@@ -204,13 +216,55 @@ export class TradeShipExecution implements Execution {
     }
   }
 
+  /** Whether it can put in at `port`, one of its own. */
+  private isHomePort(port: Unit): boolean {
+    return (
+      port.isActive() &&
+      !port.isMarkedForDeletion() &&
+      port.owner() === this.origOwner
+    );
+  }
+
+  /**
+   * SovNation: nobody trades with one of the two any more. It turns round
+   * and sails home with its cargo, for nothing. False when it has no home
+   * left: it is gone.
+   */
+  private turnBack(): boolean {
+    const ship = this.tradeShip!;
+    const here = ship.tile();
+    const sea = this.mg.getWaterComponent(here);
+    const home = this.isHomePort(this.srcPort)
+      ? this.srcPort
+      : findClosestBy(
+          this.origOwner.units(UnitType.Port),
+          (port) => this.mg.manhattanDist(port.tile(), here),
+          (port) =>
+            this.isHomePort(port) &&
+            sea !== null &&
+            this.mg.hasWaterComponent(port.tile(), sea),
+        );
+    if (home === null) {
+      ship.delete(false);
+      this.active = false;
+      return false;
+    }
+    this.recalled = true;
+    this._dstPort = home;
+    ship.setTargetUnit(home);
+    // Plan-driven units don't emit per-tick unit updates.
+    ship.touch();
+    return true;
+  }
+
   /**
    * SovNation: the sea froze between the ship and its port: it sells its
    * cargo in the nearest one still open, or waits where it is.
    */
   private portIcedUp(ticks: number, here: TileRef): void {
     const ship = this.tradeShip!;
-    if (!this.wasCaptured && ticks % PORT_SEARCH_TICKS === 0) {
+    const mayLook = !this.wasCaptured && !this.recalled;
+    if (mayLook && ticks % PORT_SEARCH_TICKS === 0) {
       const sea = this.mg.getWaterComponent(here);
       const owner = ship.owner();
       const port =
@@ -255,6 +309,7 @@ export class TradeShipExecution implements Execution {
   private complete() {
     this.active = false;
     this.tradeShip!.delete(false);
+    if (this.recalled && !this.wasCaptured) return;
     const gold = this.mg
       .config()
       .tradeShipGold(this.tilesTraveled, this.tradeShip!.owner());
@@ -322,6 +377,7 @@ export class TradeShipExecution implements Execution {
       origOwner: w.player(this.origOwner),
       srcPort: w.unit(this.srcPort),
       dstPort: w.unit(this._dstPort),
+      recalled: this.recalled,
     });
   }
 
@@ -339,6 +395,7 @@ export class TradeShipExecution implements Execution {
     this.origOwner = r.player(s.origOwner);
     this.srcPort = r.unit(s.srcPort);
     this._dstPort = r.unit(s.dstPort);
+    this.recalled = s.recalled ?? false;
   }
 }
 
@@ -355,6 +412,8 @@ const TradeShipExecutionStateSchema = z.object({
   origOwner: zPlayerRef(),
   srcPort: zRef(),
   dstPort: zRef(),
+  /** Absent in saves from before Influence. */
+  recalled: z.boolean().optional(),
 });
 type TradeShipExecutionState = z.infer<typeof TradeShipExecutionStateSchema>;
 

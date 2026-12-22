@@ -109,6 +109,7 @@ const int BUILDING = 1;
 const int OUTAGE = 2;
 const int RELOADING = 3;
 const int DEMOLITION = 4;
+const int POWER_CUT = 5;
 
 // Signed distance to regular polygon edge.
 // R = circumradius (center-to-vertex), n = sides, rot = rotation in radians.
@@ -238,7 +239,7 @@ void main() {
   // buyers should see what they paid for. The border keeps the player color
   // so ownership stays readable. Skipped for alt view and construction gray.
   bool effectActive = false;
-  if (uAltView == 0 && ring != BUILDING && ring != OUTAGE) {
+  if (uAltView == 0 && ring != BUILDING && ring != OUTAGE && ring != POWER_CUT) {
     int effOwner = int(vOwnerID + 0.5);
     if ((effOwner == int(uHoverOwner + 0.5) ||
          effOwner == int(uLocalPlayerID)) && effOwner > 0) {
@@ -250,7 +251,7 @@ void main() {
     }
   }
 
-  bool off = ring == OUTAGE;
+  bool off = ring == OUTAGE || ring == POWER_CUT;
   if (ring != BUILDING) fillColor.rgb *= 1.0 - 0.42 * vPinned;
   if (off) {
     // Switched off: no colour left but a trace of its owner's.
@@ -327,7 +328,7 @@ void main() {
 
   // What it counts: a ring along its edge that fills or runs out, clockwise
   // from the top.
-  if (ring != 0) {
+  if (ring != 0 && ring != POWER_CUT) {
     vec3 color = ring == BUILDING ? vec3(1.0, 0.8, 0.26)
                : ring == OUTAGE ? vec3(0.62, 0.9, 1.0)
                : ring == RELOADING ? vec3(1.0, 0.56, 0.32) : vec3(1.0, 0.3, 0.28);

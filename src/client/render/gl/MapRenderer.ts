@@ -29,6 +29,7 @@ import type {
   FamousShip,
   MemorialVisual,
   WonderVisual,
+  InfluenceVisual,
   WorldEventVisual,
   BridgePlan,
   RegionMask,
@@ -176,6 +177,7 @@ export class MapRenderer {
     // A restored context gets a new renderer: give it the climate again.
     this.renderer.setPolarClimate(this.polar);
     this.renderer.setWonders(this.wonders);
+    this.renderer.setInfluences(this.influences);
     this.renderer.setMemorials(this.memorials);
     this.renderer.onLightning(this.thunder);
     this.renderer.setSeeAll(this.seeAll);
@@ -561,6 +563,14 @@ export class MapRenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.renderer?.setWorldEvents(events);
+  }
+
+  private influences: readonly InfluenceVisual[] = [];
+
+  /** SovNation: the influences under way, and those that have just ended. */
+  setInfluences(influences: readonly InfluenceVisual[]): void {
+    this.influences = influences;
+    this.renderer?.setInfluences(influences);
   }
 
   /** SovNation: the stones of the named battles, all of them. */

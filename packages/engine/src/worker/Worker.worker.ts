@@ -25,6 +25,7 @@ import {
   SnapshotResultMessage,
   TransportShipSpawnResultMessage,
   ArmyFrontResultMessage,
+  InfluenceAimsResultMessage,
   WorkerMessage,
 } from "@sovnation/engine-api/worker/WorkerMessages";
 import {
@@ -501,6 +502,23 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
         } as ArmyFrontResultMessage);
       } catch (error) {
         console.error("Failed to read the army front:", error);
+      }
+      break;
+    case "influence_aims":
+      if (!gameRunner) {
+        throw new Error("Game runner not initialized");
+      }
+      try {
+        sendMessage({
+          type: "influence_aims_result",
+          id: message.id,
+          aims: (await gameRunner).influenceAims(
+            message.playerID,
+            message.orders,
+          ),
+        } as InfluenceAimsResultMessage);
+      } catch (error) {
+        console.error("Failed to aim an influence:", error);
       }
       break;
     case "snapshot": {

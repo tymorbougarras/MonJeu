@@ -31,6 +31,7 @@ import {
 } from "./render/types";
 // Value import from the leaf module (not the ./render/gl barrel) so non-Vite
 // consumers don't pull in GPURenderer and its shaders — see note above.
+import { InfluenceFrames } from "./InfluenceFrames";
 import {
   EFFECT_PALETTE_BLOCKS,
   MAX_TRAIL_COLORS,
@@ -172,6 +173,7 @@ export class WebGLFrameBuilder {
   private wonderVisuals: WonderVisual[] | null = null;
   private wondersTold = false;
   private worldEventVisuals = new Map<number, WorldEventVisual>();
+  private readonly influences = new InfluenceFrames();
   /** Skin atlas allocated once on first syncPlayers — player set is locked at game start. */
   private skinsInitialized = false;
   // The renderer needs to know which player is "me" so affiliation tint,
@@ -297,6 +299,8 @@ export class WebGLFrameBuilder {
     this.syncNukeImpacts(gameView);
     this.syncWorldEvents(gameView);
     this.syncWonders(gameView);
+    const influences = this.influences.next(gameView);
+    if (influences !== null) this.view.setInfluences(influences);
     this.syncArmyField(gameView);
     this.syncCoastalBatteries(gameView);
     this.syncGunWaters(gameView);

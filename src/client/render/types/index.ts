@@ -14,6 +14,8 @@ export type {
   EliminationFx,
   EmojiData,
   GhostPreviewData,
+  InfluenceKind,
+  InfluenceVisual,
   NameEntry,
   NukeExplosionRenderParams,
   NukeTelegraphData,

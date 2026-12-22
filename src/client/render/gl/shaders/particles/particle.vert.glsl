@@ -18,6 +18,9 @@ flat out float vLife;  // 0 at birth, 1 at death
 flat out float vRamp;
 flat out vec3 vColor;
 flat out float vSeed;
+out vec2 vIn;          // 0..1 across it
+flat out float vFace;  // a coin: 1 seen in full, 0 edge on
+flat out float vCorner; // ... and what its corners lose to be round
 
 void main() {
   float age = uNow - aTime.x;
@@ -37,6 +40,17 @@ void main() {
   // Whole pixels only: position and size both sit on the pixel grid.
   float side = max(1.0, floor(aBody.x / uPixel + 0.5)) * uPixel;
   vec2 low = floor((at - side * 0.5) / uPixel + 0.5) * uPixel;
-  vec3 clip = uCamera * vec3(low + aCorner * side, 1.0);
+  vIn = aCorner;
+  vFace = 1.0;
+  vCorner = 0.0;
+  vec2 size = vec2(side);
+  if (aBody.w > 10.5) {
+    // A coin turns: it narrows to its edge and opens again.
+    vFace = abs(cos(3.14159 * (vSeed + age * 1.5)));
+    size.x = max(1.0, floor(side / uPixel * vFace + 0.5)) * uPixel;
+    if (size.x >= 3.0 * uPixel) vCorner = 1.0 / floor(side / uPixel + 0.5);
+    low.x += floor((side - size.x) * 0.5 / uPixel) * uPixel;
+  }
+  vec3 clip = uCamera * vec3(low + aCorner * size, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);
 }
