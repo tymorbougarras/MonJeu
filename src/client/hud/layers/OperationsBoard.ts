@@ -136,6 +136,11 @@ export class OperationsBoard extends LitElement implements Controller {
 
   init() {
     this.eventBus.on(BuildBarChangedEvent, () => this.requestUpdate());
+    // In a pause no tick redraws what the engine answers.
+    influenceDesk(this.game).listen(() => {
+      const armed = armedOrder(this.uiState);
+      if (armed !== null && isInfluence(armed)) this.requestUpdate();
+    });
     this.eventBus.on(ToggleOperationsEvent, () => this.toggle());
     foldForOthers(this.eventBus, "operations", () => {
       // An order being aimed is not a panel: it stays.
@@ -322,6 +327,22 @@ export class OperationsBoard extends LitElement implements Controller {
     document.documentElement.style.setProperty(
       "--sov-ops-h",
       float === null ? "0px" : `${float.offsetHeight + 10}px`,
+    );
+    this.clearAttacks(float !== null);
+  }
+
+  /**
+   * On a low window the board leaves the attacks under way no room but the
+   * top row's: they wait until it closes.
+   */
+  private clearAttacks(open: boolean) {
+    const rect = (s: string) =>
+      document.querySelector(s)?.getBoundingClientRect();
+    const attacks = open ? rect("attacks-display") : undefined;
+    const top = rect("sov-top-stats")?.bottom ?? 0;
+    document.body.classList.toggle(
+      "sov-ops-over-attacks",
+      attacks !== undefined && attacks.height > 0 && attacks.top < top,
     );
   }
 
@@ -531,10 +552,10 @@ export class OperationsBoard extends LitElement implements Controller {
         ? influenceRefusal(this.game, me, aim)
         : null;
     const price =
-      aim !== null && aim.price > 0
-        ? renderNumber(aim.price)
-        : kind === "bounty"
-          ? renderNumber(order.gold)
+      kind === "bounty"
+        ? renderNumber(order.gold)
+        : aim !== null && aim.price > 0
+          ? renderNumber(aim.price)
           : priceText(influenceStatus(this.game, me, kind));
     const line =
       refusal !== null

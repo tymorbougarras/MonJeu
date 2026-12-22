@@ -87,6 +87,7 @@ describe("PlayerInfoOverlay", () => {
     outgoingAttacks: () => [],
     troops: () => 100,
     gold: () => 0n,
+    shownGold: () => 0n,
     type: () => PlayerType.Human,
     team: () => null,
     displayName: () => "Bob",

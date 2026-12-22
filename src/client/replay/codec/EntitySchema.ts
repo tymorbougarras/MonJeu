@@ -346,6 +346,7 @@ const INFLUENCE = struct<PlayerInfluence>({
     }),
   ),
   uses: INFLUENCE_TICKS,
+  veil: F64,
 });
 
 /** A unit type, stored as its index in the file's unit type dictionary. */

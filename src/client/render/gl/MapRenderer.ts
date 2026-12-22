@@ -48,12 +48,15 @@ import type {
 import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
+import type { NatureSeen } from "./nature/NatureAt";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
 import type { GunLayer } from "./passes/GunWatersPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
+import type { Standing } from "./places/Plan";
+import { Ravages } from "./places/Ravages";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
 import type { SeaSeen } from "./sea/SeaAt";
@@ -123,6 +126,8 @@ export class MapRenderer {
   private lossCount = 0;
   private lostAt = 0;
   private rendererStartedAt = 0;
+  /** SovNation: what war has done to the houses, for the saves too. */
+  readonly ravages: Ravages;
   // Kept past a loss, when there is no renderer to ask.
   private lastGpu: GpuInfo | null = null;
 
@@ -142,6 +147,7 @@ export class MapRenderer {
     private raf?: typeof requestAnimationFrame,
     private caf?: typeof cancelAnimationFrame,
   ) {
+    this.ravages = new Ravages(header.mapWidth, header.mapHeight);
     this.initRenderer();
 
     this.resizeObs = new ResizeObserver((entries) => {
@@ -182,6 +188,7 @@ export class MapRenderer {
     this.renderer.setWonders(this.wonders);
     this.renderer.setInfluences(this.influences);
     this.renderer.setMemorials(this.memorials);
+    this.renderer.setRavages(this.ravages);
     this.renderer.onLightning(this.thunder);
     this.renderer.setSeeAll(this.seeAll);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
@@ -303,6 +310,18 @@ export class MapRenderer {
   /** The GPU in use, or the last one when the context is lost. */
   get gpu(): GpuInfo | null {
     return this.renderer?.gpu ?? this.lastGpu;
+  }
+
+  /** What stands at that point of the map (tiles, and parts of them), as it is
+   *  drawn now: a house and what war did to it, a building, a mill. */
+  standingAt(x: number, y: number): Standing | null {
+    return this.renderer?.standingAt(x, y) ?? null;
+  }
+
+  /** What grows at that point, and what war left of it: a tree, a bush, bare
+   *  ground (nature/NatureAt.ts). Null at sea, or on another map than Earth. */
+  natureAt(x: number, y: number): NatureSeen | null {
+    return this.renderer?.natureAt(x, y) ?? null;
   }
 
   /** What lives or lies at that point of the water, as it is drawn, and what

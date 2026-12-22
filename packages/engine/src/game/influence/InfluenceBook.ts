@@ -155,6 +155,11 @@ export type SealedBounty = z.infer<typeof SealedSchema>;
 
 const KIND_SPAN = 8;
 
+/** How often a veil wears thin, and by how much: half of it in 40 s. */
+const VEIL_TICKS = 10;
+const VEIL_SHARE = 60;
+const VEIL_LEAST = 1_000;
+
 /** One key for a country (small id) and a kind. */
 function slot(player: number, kind: InfluenceKind): number {
   return player * KIND_SPAN + INFLUENCE_KINDS.indexOf(kind);
@@ -177,6 +182,8 @@ export class InfluenceBook {
   private uses = new Map<number, Tick[]>();
   /** slot(target, kind) → until when it is left alone by it. */
   private safe = new Map<number, Tick>();
+  /** Person → gold spent here that the others' screens still show them. */
+  private veils = new Map<number, number>();
   readonly lostLand: LostLand;
 
   /** The running ones by the country they are on, for the busy questions. */
@@ -243,6 +250,7 @@ export class InfluenceBook {
       this.sealed.length === 0 &&
       this.uses.size === 0 &&
       this.safe.size === 0 &&
+      this.veils.size === 0 &&
       this.lostLand.isEmpty()
     );
   }
@@ -287,9 +295,28 @@ export class InfluenceBook {
     return out;
   }
 
+  /** `gold` left the purse of `author`, or came back to it (negative). */
+  veil(author: number, gold: number): void {
+    if (gold === 0) return;
+    this.veils.set(author, (this.veils.get(author) ?? 0) + gold);
+    this.shownMemo.delete(author);
+  }
+
+  /** The veils wear thin: a share of each, and never less than a little. */
+  private unveil(): void {
+    for (const [author, gold] of this.veils) {
+      const size = Math.abs(gold);
+      const left = size - Math.max(VEIL_LEAST, Math.ceil(size / VEIL_SHARE));
+      if (left <= 0) this.veils.delete(author);
+      else this.veils.set(author, gold < 0 ? -left : left);
+      this.shownMemo.delete(author);
+    }
+  }
+
   /** Forgets what is over. */
   tidy(now: Tick): void {
     this.lostLand.forget(now);
+    if (this.veils.size > 0 && now % VEIL_TICKS === 0) this.unveil();
     for (const [key, until] of this.safe) {
       if (until > now) continue;
       this.safe.delete(key);
@@ -325,8 +352,10 @@ export class InfluenceBook {
     const safe = this.safeties(player);
     const own = person ? this.ownOf(player) : [];
     const uses = person ? this.usesOf(player) : [];
-    const nothing = on.length + safe.length + own.length + uses.length === 0;
-    return nothing ? null : { on, safe, own, uses };
+    const veil = person ? (this.veils.get(player) ?? 0) : 0;
+    const nothing =
+      on.length + safe.length + own.length + uses.length === 0 && veil === 0;
+    return nothing ? null : { on, safe, own, uses, veil };
   }
 
   private ownOf(author: number): OwnInfluence[] {
@@ -375,6 +404,7 @@ export class InfluenceBook {
       sealed: this.sealed.map((s) => ({ ...s })),
       uses: [...this.uses].map(([key, ticks]) => ({ key, ticks: [...ticks] })),
       safe: [...this.safe].map(([key, until]) => ({ key, until })),
+      veils: [...this.veils].map(([author, gold]) => ({ author, gold })),
       lostLand: this.lostLand.snapshot(),
     };
   }
@@ -387,6 +417,7 @@ export class InfluenceBook {
     this.sealed = s.sealed;
     this.uses = new Map(s.uses.map(({ key, ticks }) => [key, ticks]));
     this.safe = new Map(s.safe.map(({ key, until }) => [key, until]));
+    this.veils = new Map(s.veils.map(({ author, gold }) => [author, gold]));
     this.lostLand.restoreSnapshot(s.lostLand);
     this.shownMemo.clear();
     this.reindex();
@@ -463,12 +494,17 @@ const InfluenceBookStateSchema = z.object({
   sealed: z.array(SealedSchema),
   uses: z.array(z.object({ key: zInt(), ticks: z.array(zInt()) })),
   safe: z.array(z.object({ key: zInt(), until: zInt() })),
+  veils: z.array(z.object({ author: zPlayerRef(), gold: zFinite() })),
   lostLand: LostLandStateSchema,
 });
 export type InfluenceBookState = z.infer<typeof InfluenceBookStateSchema>;
 
 export const InfluenceBookSnapshot = snapshotType({
   name: "InfluenceBook",
-  version: 1,
+  version: 2,
+  migrations: {
+    // Before the veils: every purse was shown as it is.
+    1: (state) => ({ ...(state as object), veils: [] }),
+  },
   schema: InfluenceBookStateSchema,
 });

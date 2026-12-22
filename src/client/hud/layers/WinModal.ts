@@ -366,6 +366,8 @@ export class WinModal extends LitElement implements Controller {
   @state()
   private stats: EndScreenStats | null = null;
   private statsAtDeath: EndScreenStats | null = null;
+  /** The clock when the game was won: it runs on behind the last scene. */
+  private secondsAtEnd: number | null = null;
 
   // SovNation, solo: a death that explains itself. What the player held
   // just before it, who took the last of it, and what to try next time.
@@ -1595,7 +1597,10 @@ export class WinModal extends LitElement implements Controller {
   private statsNow(): EndScreenStats | null {
     const now = endScreenStats(this.game);
     const death = this.statsAtDeath;
-    if (now === null || death === null) return now;
+    if (now === null) return now;
+    if (death === null) {
+      return { ...now, seconds: this.secondsAtEnd ?? now.seconds };
+    }
     return {
       ...now,
       seconds: death.seconds,
@@ -2065,7 +2070,10 @@ export class WinModal extends LitElement implements Controller {
       void this.showAfterFinale(() => this.deathLine());
     }
     const winUpdates = updates?.[GameUpdateType.Win] ?? [];
-    if (winUpdates.length > 0) this.gameOverSeen = true;
+    if (winUpdates.length > 0) {
+      this.gameOverSeen = true;
+      this.secondsAtEnd ??= Math.floor(this.game.elapsedGameSeconds());
+    }
     // Votes the result to the server. The result voted is what a figure from
     // the end is worked out from: a Win update this client doesn't vote
     // gives none.

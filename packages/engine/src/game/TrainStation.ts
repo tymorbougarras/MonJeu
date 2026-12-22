@@ -46,6 +46,8 @@ class TradeStationStopHandler implements TrainStopHandler {
       stationOwner.addTrainGold(gold);
       mg.stats().trainExternalTrade(stationOwner, gold);
     }
+    // Everybody called up: its trains bring nothing home either.
+    if (trainOwner.levied() !== null) return;
     trainOwner.addGold(gold, station.tile());
     trainOwner.addTrainGold(gold);
     mg.stats().trainSelfTrade(trainOwner, gold);
