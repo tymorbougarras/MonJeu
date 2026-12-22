@@ -617,8 +617,10 @@ export class EventsDisplay extends LitElement implements Controller {
 
     const myPlayer = this.game.myPlayer();
     if (!myPlayer || !myPlayer.isAlive()) {
+      if (myPlayer) this.watchTheWorld();
+      const news = myPlayer !== null && this.events.length > 0;
       if (this._isVisible) {
-        this._isVisible = false;
+        this._isVisible = news;
         // Not drawn any more, so their animations will not end.
         this.leaving = [];
         this.requestUpdate();
@@ -708,6 +710,19 @@ export class EventsDisplay extends LitElement implements Controller {
     this.leaving = this.leaving.filter((event) => event.createdAt <= now);
 
     this.requestUpdate();
+  }
+
+  /**
+   * Dead but still watching: the world's events go on being news. What was
+   * for my country goes with it.
+   */
+  private watchTheWorld() {
+    const updates = this.game.updatesSinceLastTick();
+    updates?.[GameUpdateType.WorldEvent]?.forEach((e) => this.onWorldEvent(e));
+    this.events = this.events.filter((event) => {
+      const age = this.game.ticks() - event.createdAt;
+      return event.type === MessageType.WORLD_EVENT && age >= 0 && age < 80;
+    });
   }
 
   // Rows on screen that go are folded away instead of cut. Only rows the
@@ -1425,7 +1440,7 @@ export class EventsDisplay extends LitElement implements Controller {
     if (info === undefined) return;
     if (update.phase === WorldEventPhase.Strike) return;
     // Only what touches me: an event over someone else's land or sea is
-    // not news. Its end shows only if its warning did.
+    // not news, unless I only watch. Its end shows only if its warning did.
     if (update.phase === WorldEventPhase.End) {
       if (!this.worldEventsShown.delete(update.id)) return;
     } else {
@@ -1467,7 +1482,9 @@ export class EventsDisplay extends LitElement implements Controller {
   private worldEventTouchesMe(update: WorldEventUpdate): boolean {
     if (update.radius <= 0) return true;
     const me = this.game.myPlayer();
-    if (me === null || !me.isAlive()) return false;
+    if (me === null) return false;
+    // Out of the game, I have land nowhere and look everywhere.
+    if (!me.isAlive()) return true;
     const r = update.radius + 6;
     const cx = this.game.x(update.tile);
     const cy = this.game.y(update.tile);
