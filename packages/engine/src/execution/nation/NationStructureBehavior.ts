@@ -937,6 +937,11 @@ export class NationStructureBehavior implements NukeFund {
     if (
       type === UnitType.Airport &&
       targetCount < MAJOR_NATION_AIRPORTS[difficulty] &&
+      !gameConfig.isEndgameLocked(
+        type,
+        this.player,
+        this.game.elapsedGameSeconds(),
+      ) &&
       isMajorNation(this.game, this.player)
     ) {
       targetCount = MAJOR_NATION_AIRPORTS[difficulty];
