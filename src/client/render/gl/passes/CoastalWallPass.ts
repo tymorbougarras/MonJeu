@@ -1,6 +1,7 @@
 /**
  * CoastalWallPass — SovNation coastal batteries: the rampart drawn along
- * the owner's shore inside each battery's zone, and the zone's dashed edge.
+ * the owner's shore inside each battery's zone, and the zone's edge, a line of
+ * buoys at sea.
  * The rampart is drawn on the squares of the zone that hold a shore, the edge
  * on a thin ring: a zone is mostly open sea and inland, and zones overlap.
  */
@@ -15,7 +16,7 @@ import ringVertSrc from "../shaders/coastal-wall/coastal-ring.vert.glsl?raw";
 import fragSrc from "../shaders/coastal-wall/coastal-wall.frag.glsl?raw";
 import vertSrc from "../shaders/coastal-wall/coastal-wall.vert.glsl?raw";
 
-const RING_DEFINES = { RING_SEGMENTS: 96, RING_HALF_WIDTH: 0.35 };
+const RING_DEFINES = { RING_SEGMENTS: 96, RING_HALF_WIDTH: 1.5 };
 
 /** The squares over a battery's zone: the first, and how many each way. */
 export function squaresOver(
@@ -96,7 +97,7 @@ export class CoastalWallPass {
       shaderSrc(ringFragSrc, RING_DEFINES),
       "CoastalWallPass.ring",
     );
-    for (const name of ["uCamera", "uBattery", "uColor"]) {
+    for (const name of ["uCamera", "uBattery", "uColor", "uTerrain"]) {
       this.ring[name] = gl.getUniformLocation(this.ringProgram, name);
     }
     this.vao = gl.createVertexArray()!;
@@ -133,6 +134,7 @@ export class CoastalWallPass {
     const now = performance.now();
     gl.useProgram(this.ringProgram);
     gl.uniformMatrix3fv(this.ring.uCamera, false, cameraMatrix);
+    gl.uniform1i(this.ring.uTerrain, 0);
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.u.uCamera, false, cameraMatrix);
     const textures = [
