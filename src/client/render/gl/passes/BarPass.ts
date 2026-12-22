@@ -4,7 +4,8 @@
  * and one instance buffer). What buildings count is on their tokens
  * (StructureRings.ts).
  *
- * Both are discreet: a few tiles wide, but always a few pixels thick.
+ * Both are discreet: a few tiles wide, but always a pixel or two thick, and
+ * from afar only those of the player's own ships.
  */
 
 import type { UnitType } from "@sovnation/engine-api/game/GameTypes";
@@ -13,6 +14,7 @@ import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import type { UnitState } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
 import type { Course } from "../units/Courses";
+import { displayDpr } from "../utils/Dpr";
 import { createProgram } from "../utils/GlUtils";
 
 import barFragSrc from "../shaders/bar/bar.frag.glsl?raw";
@@ -24,6 +26,9 @@ import barVertSrc from "../shaders/bar/bar.vert.glsl?raw";
 
 const FLOATS_PER_INSTANCE = 5; // x, y, progress; x, y a tick ago
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
+/** From this zoom on every ship has its line (CSS pixels a tile); from
+ *  farther, only mine. */
+const BARS_FROM = 1.4;
 
 /**
  * Share of its health a unit has left (1 = none lost). Each kind of ship has
@@ -70,6 +75,7 @@ export class BarPass {
 
   private healthData: Float32Array;
   private healthCount = 0;
+  private healthOfMine = 0;
   private veterancyData: Float32Array;
   private veterancyCount = 0;
 
@@ -136,12 +142,25 @@ export class BarPass {
     gl.bindVertexArray(null);
   }
 
+  private localPlayerID = 0;
+  setLocalPlayer(id: number): void {
+    this.localPlayerID = id;
+  }
+
   /** Rebuild bar instance data from current unit state. */
   updateBars(mobileUnits: Map<number, UnitState>): void {
     this.healthCount = 0;
     this.veterancyCount = 0;
+    // Mine first: from afar the others' are not drawn.
+    this.addBars(mobileUnits, true);
+    this.healthOfMine = this.healthCount;
+    this.addBars(mobileUnits, false);
+  }
+
+  private addBars(mobileUnits: Map<number, UnitState>, mine: boolean): void {
     // Only ships carry health among mobile units.
     for (const unit of mobileUnits.values()) {
+      if ((unit.ownerID === this.localPlayerID) !== mine) continue;
       if (unit.health === null || unit.health <= 0) continue;
       const left = healthLeft(unit, this.config);
       if (left >= 1 && unit.veterancy <= 0) continue;
@@ -161,7 +180,11 @@ export class BarPass {
 
   /** Render bars. Call once per frame after FX, before names. */
   draw(cameraMat: Float32Array, zoom: number, along: number): void {
-    if (this.healthCount === 0 && this.veterancyCount === 0) return;
+    const css = zoom / displayDpr();
+    const near = css >= BARS_FROM;
+    const health = near ? this.healthCount : this.healthOfMine;
+    const pips = near ? this.veterancyCount : 0;
+    if (health === 0 && pips === 0) return;
 
     const gl = this.gl;
     const b = this.settings.bar;
@@ -171,10 +194,10 @@ export class BarPass {
     gl.uniform1f(this.uAlong, along);
     gl.uniform1f(this.uSolid, 0); // health/progress bars use the colored path
     // Tiles, but never less than what can be seen.
-    const barW = Math.max(b.healthBarW, 22 / zoom);
-    const barH = Math.max(b.healthBarH, 4 / zoom);
-    const barY = b.healthBarOffsetY - 8 / zoom;
-    gl.uniform1f(this.uBorderWidth, Math.max(b.borderWidth, 1 / zoom));
+    const barW = Math.max(b.healthBarW, 11 / css);
+    const barH = Math.max(b.healthBarH, 2 / css);
+    const barY = b.healthBarOffsetY - 4 / css;
+    gl.uniform1f(this.uBorderWidth, Math.max(b.borderWidth, 0.75 / css));
     gl.uniform3f(this.uThresholds, b.threshold1, b.threshold2, b.threshold3);
     gl.uniform3f(this.uColorRed, b.colorRedR, b.colorRedG, b.colorRedB);
     gl.uniform3f(
@@ -193,23 +216,23 @@ export class BarPass {
     gl.bindVertexArray(this.vao);
 
     // Health bars
-    if (this.healthCount > 0) {
+    if (health > 0) {
       gl.uniform2f(this.uBarSize, barW, barH);
       gl.uniform2f(this.uBarOffset, -barW / 2, barY - barH);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuf);
       gl.bufferSubData(
         gl.ARRAY_BUFFER,
         0,
-        this.healthData.subarray(0, this.healthCount * FLOATS_PER_INSTANCE),
+        this.healthData.subarray(0, health * FLOATS_PER_INSTANCE),
       );
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.healthCount);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, health);
     }
 
     // Rank pips, in a row under the line
-    if (this.veterancyCount > 0) {
+    if (pips > 0) {
       gl.uniform1f(this.uSolid, 1);
       gl.uniform3f(this.uSolidColor, b.veterancyR, b.veterancyG, b.veterancyB);
-      const pip = Math.max(b.veterancyPipSize, 3 / zoom);
+      const pip = Math.max(b.veterancyPipSize, 2 / css);
       gl.uniform1f(this.uPipStride, pip * 1.6);
       gl.uniform2f(this.uBarSize, pip, pip);
       gl.uniform2f(this.uBarOffset, -barW / 2, barY + pip * 0.5);
@@ -217,12 +240,9 @@ export class BarPass {
       gl.bufferSubData(
         gl.ARRAY_BUFFER,
         0,
-        this.veterancyData.subarray(
-          0,
-          this.veterancyCount * FLOATS_PER_INSTANCE,
-        ),
+        this.veterancyData.subarray(0, pips * FLOATS_PER_INSTANCE),
       );
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.veterancyCount);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, pips);
     }
 
     gl.bindVertexArray(null);

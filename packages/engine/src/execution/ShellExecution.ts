@@ -79,7 +79,11 @@ export class ShellExecution implements Execution {
         this.active = false;
         const targetType = this.target.type();
         const targetWasActive = this.target.isActive();
-        this.target.modifyHealth(-this.effectOnTarget(), this._owner);
+        this.target.modifyHealth(
+          -this.effectOnTarget(),
+          this._owner,
+          this.ownerUnit,
+        );
         // Award veterancy to the firing warship when this shell lands the
         // killing blow on an enemy warship or transport ship.
         if (

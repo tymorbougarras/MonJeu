@@ -10,9 +10,9 @@
  * many posts exist — the same pattern UnitPass/StructurePass already use.
  *
  * BorderStampPass samples the resulting `coverageTex` (one texel per border
- * tile) instead of the old uniform loop. The texture marks every same-owner
- * in-range tile, interior included — so a future PR can darken the territory
- * fill by sampling the same texture in TerritoryPass.
+ * tile) instead of the old uniform loop. Only the borders show it: a round
+ * stain that stays on the land around every post would clutter the map, so the
+ * reach of a post is drawn when it is pointed at (ReachController).
  *
  * The result depends on tile ownership (the same-owner test), so coverage must
  * be re-stamped whenever posts OR territory change. Territory drips every frame

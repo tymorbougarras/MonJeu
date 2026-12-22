@@ -377,7 +377,7 @@ export class UnitImpl implements Unit {
     return this.mg.config().cheatApplies("invincible", this._owner);
   }
 
-  modifyHealth(change: number, attacker?: Player): void {
+  modifyHealth(change: number, attacker?: Player, by?: Unit): void {
     if (change < 0 && this.isUntouchable()) return;
     const delta = this.guardedHull(change);
     const previousHealth = this._health;
@@ -401,7 +401,7 @@ export class UnitImpl implements Unit {
     this._health = nextHealth;
     this.mg.addUpdate(this.toUpdate());
     if (this._health === 0n) {
-      this.delete(true, attacker);
+      this.delete(true, attacker, by);
     }
   }
 
@@ -429,7 +429,7 @@ export class UnitImpl implements Unit {
     return this._deletionAt !== null && this.mg.ticks() - this._deletionAt > 0;
   }
 
-  delete(displayMessage?: boolean, destroyer?: Player): void {
+  delete(displayMessage?: boolean, destroyer?: Player, by?: Unit): void {
     if (!this.isActive()) {
       throw new Error(`cannot delete ${this} not active`);
     }
@@ -469,6 +469,12 @@ export class UnitImpl implements Unit {
     }
 
     if (destroyer !== undefined) {
+      this.mg.addUpdate({
+        type: GameUpdateType.Kill,
+        unit: this._id,
+        by: destroyer.smallID(),
+        with: by?.id() ?? null,
+      });
       switch (this._type) {
         case UnitType.TransportShip:
           this.mg

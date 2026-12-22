@@ -24,9 +24,6 @@ uniform sampler2D uHeatTex;        // R8 — 1 where a bomb just fell, 0 once co
 uniform float uSeconds;
 uniform uint uHighlightOwner;      // 0 = no highlight; otherwise smallID of hovered owner
 uniform float uHighlightBrighten;  // hover contrast boost strength; 0 = disabled
-uniform sampler2D uDefenseCoverageTex; // R8 — 1.0 = tile defended by same-owner post
-uniform float uDefenseDarken;      // multiplier applied to fill on defended tiles
-uniform sampler2D uBorderTex;      // RGBA8 — border flags; R > 0.25 = border tile
 uniform float uSaturation;         // 1 = full color, 0 = grayscale
 uniform float uTerritoryAlpha;     // absolute fill opacity; 1 = fully opaque
 uniform sampler2D uAffiliation;    // RGBA8 — alt-view relation colors (row 0)
@@ -172,16 +169,6 @@ void main() {
   if (uHighlightOwner != 0u && owner == uHighlightOwner && uHighlightBrighten > 0.0) {
     float contrast = 1.0 + uHighlightBrighten;
     color.rgb = clamp((color.rgb - 0.5) * contrast + 0.5, 0.0, 1.0);
-  }
-
-  // Defense bonus: darken the fill on interior tiles defended by a same-owner
-  // post. Border tiles are skipped — they get the checkerboard overlay from
-  // BorderStampPass instead. Coverage is tested first so the (rarer) defended
-  // tiles are the only ones that pay for the extra border fetch (&& short-
-  // circuits in GLSL ES 3.00; texelFetch is derivative-free so this is safe).
-  if (texelFetch(uDefenseCoverageTex, tc, 0).r > 0.5 &&
-      texelFetch(uBorderTex, tc, 0).r <= 0.25) {
-    color.rgb *= uDefenseDarken;
   }
 
   // Adjust how saturated the fill is by blending toward its luminance.

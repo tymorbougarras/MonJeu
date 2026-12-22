@@ -18,6 +18,8 @@ import {
 } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
 import tokenSrc from "../shaders/structure/token.glsl?raw";
+import { displayDpr } from "../utils/Dpr";
+import { uniformsOf } from "../utils/GlUtils";
 
 /** Structure types in the order of the atlas columns. */
 export const STRUCTURE_ORDER = [
@@ -69,32 +71,40 @@ export function withToken(source: string): string {
   return source.replace("//#token", tokenSrc);
 }
 
+/** Who is looking at the tokens, and how. */
+export interface TokenView {
+  /** Screen pixels a tile. */
+  zoom: number;
+  /** Small ids: the player's, and of whose land the cursor is on (0: none). */
+  mine: number;
+  hovered: number;
+  /** Every building: one is being placed, or a kind picked out. */
+  every: boolean;
+}
+
 /** Sends the uniforms of token.glsl to the program in use. */
 export function tokenUniforms(
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
-): (settings: RenderSettings["structure"], zoom: number) => void {
-  const at = (name: string) => gl.getUniformLocation(program, name);
-  const uZoom = at("uZoom");
-  const uIconSize = at("uIconSize");
-  const uDotsThreshold = at("uDotsThreshold");
-  const uDotScale = at("uDotScale");
-  const uScaleFactor = at("uScaleFactor");
-  const uPinScale = at("uPinScale");
-  const uPinZooms = at("uPinZooms");
-  const uTokenScales = at("uTokenScales");
+): (settings: RenderSettings["structure"], view: TokenView) => void {
+  const at = uniformsOf(gl, program);
   const scales = new Float32Array(ATLAS_COLS);
-  return (ss, zoom) => {
+  return (ss, { zoom, mine, hovered, every }) => {
     STRUCTURE_ORDER.forEach((type, i) => {
       scales[i] = (ss.shapes[type] ?? ss.shapes.Resource).scale;
     });
-    gl.uniform1f(uZoom, zoom);
-    gl.uniform1f(uIconSize, ss.iconSize);
-    gl.uniform1f(uDotsThreshold, ss.dotsZoomThreshold);
-    gl.uniform1f(uDotScale, ss.dotScale);
-    gl.uniform1f(uScaleFactor, ss.iconScaleFactorZoomedOut);
-    gl.uniform1f(uPinScale, ss.pinScale);
-    gl.uniform2f(uPinZooms, ss.pinFromZoom, ss.pinAtZoom);
-    gl.uniform1fv(uTokenScales, scales);
+    gl.uniform1f(at("uZoom"), zoom);
+    gl.uniform1f(at("uDpr"), displayDpr());
+    gl.uniform1f(at("uIconSize"), ss.iconSize);
+    gl.uniform1f(at("uPipScale"), ss.pipScale);
+    gl.uniform1f(at("uPinScale"), ss.pinScale);
+    if (ss.crowdControl) {
+      gl.uniform2f(at("uPinZooms"), ss.pinFromZoom, ss.pinAtZoom);
+    } else gl.uniform2f(at("uPinZooms"), -2, -1);
+    gl.uniform1f(at("uQuiet"), ss.quiet);
+    gl.uniform1fv(at("uTokenScales"), scales);
+    gl.uniform1f(at("uLocalPlayerID"), mine);
+    gl.uniform1f(at("uHoverOwner"), hovered);
+    gl.uniform1f(at("uEvery"), every || !ss.crowdControl ? 1 : 0);
   };
 }

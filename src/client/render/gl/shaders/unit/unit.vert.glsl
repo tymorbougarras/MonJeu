@@ -47,7 +47,8 @@ void main() {
 
   float zoom = max(uZoom, 1e-4);
   float css = uDpr / zoom; // tiles per CSS pixel
-  // Seen from afar, what counts wears a medal of a constant size.
+  // Seen from afar, what fights wears a medal of a constant size, smaller
+  // still when the whole world is in view.
   bool wreck = vFlags > float(FLAG_SINKS) - 0.1;
   bool falls = abs(vFlags - float(FLAG_FALLS)) < 0.1;
   vGone = wreck ? aInstFlags.w / 255.0 : 0.0;
@@ -58,7 +59,7 @@ void main() {
   vAxis = vec2(cos(turn), sin(turn));
   bool medal = !wreck && look.w > 0.0 && uUnitSize < float(MEDAL_BELOW_PX) * css;
   float size = medal
-    ? look.w * max(uUnitSize, float(MEDAL_LEAST_PX) * css)
+    ? look.w * float(MEDAL_PX) * css * mix(0.65, 1.0, smoothstep(0.4, 0.9, 1.0 / css))
     : max(uUnitSize * look.x, look.y * css);
   if (falls) size *= 1.0 - 0.5 * vGone;
   // A great ship is lifted out of the water by what blows up under it.
