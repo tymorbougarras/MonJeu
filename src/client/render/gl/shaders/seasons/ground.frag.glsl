@@ -10,7 +10,6 @@ precision highp usampler2D;
 
 uniform usampler2D uTerrain;  // R8UI, the engine's bytes: 128 for land
 uniform usampler2D uTiles;    // R16UI, who holds each tile
-uniform float uAnyLaid;
 uniform vec2 uMud;            // land of that frost or less is mud: north, south
 uniform float uPixel;         // side of a drawn pixel, tiles
 uniform float uTime;          // seconds, stands still with the motions off
@@ -20,8 +19,11 @@ uniform float uTime;          // seconds, stands still with the motions off
 #include_sieve
 #include_laid
 
+uniform float uFine;  // 1 from near, where the cracks of dry earth show
+
 in vec2 vTile;
 flat in float vDay;
+flat in int vKinds;
 out vec4 fragColor;
 
 const uint LAND = 128u;
@@ -118,9 +120,12 @@ bool parts(ivec2 t) {
 }
 
 vec4 flood(ivec2 q, vec2 at) {
-  float much = smoothAt(at, FLOOD) + (cloud(at / 3.3) - 0.5) * 0.6 - 0.45;
-  if (much <= 0.0) return vec4(0.0);
   bool river = (groundAt(ivec2(at)) & LAND) == 0u;
+  // The water finds its own way: no edge of it runs straight, whatever the
+  // cells. Three cells at the most (Soil.ts, STRAYS).
+  vec2 to = river ? at : at + (vec2(cloud(at / 7.0 + 11.0), cloud(at / 7.0 + 71.0)) - 0.5) * 9.0;
+  float much = smoothAt(to, FLOOD) + (cloud(at / 3.3) - 0.5) * 0.6 - 0.45;
+  if (much <= 0.0) return vec4(0.0);
   if (!river && much < 0.09 && uPixel < 0.75) {
     // The silt along its edge, seen from near only, with gaps: it must never
     // be taken for a border, so there is none where the river is one.
@@ -157,9 +162,39 @@ vec4 flood(ivec2 q, vec2 at) {
   return vec4(c, 0.9);
 }
 
+// Earth that has cracked into plates: whether a crack runs there.
+bool cracked(vec2 at) {
+  if (uPixel > 1.5) return false;
+  vec2 p = at / 2.6;
+  ivec2 i = ivec2(floor(p));
+  float best = 9.0, next = 9.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      ivec2 n = i + ivec2(x, y);
+      vec2 o = vec2(n) + 0.15 + 0.7 * vec2(hash(n), hash(n + 97)) - p;
+      float far = dot(o, o);
+      if (far < best) { next = best; best = far; } else if (far < next) next = far;
+    }
+  }
+  return sqrt(next) - sqrt(best) < 0.16;
+}
+
+// Land that thirsts: a little straw on the banks of the dry rivers and by the
+// fields. The river tells it, the land only goes along.
+vec4 parched(ivec2 q, vec2 at) {
+  float much = smoothAt(at, DRY);
+  if (much <= 0.0) return vec4(0.0);
+  float patch_ = cloud(at / 6.5 + 70.0) * 0.6 + cloud(at / 3.0 + 15.0) * 0.4;
+  float bare = (patch_ - 0.98 + 0.5 * much) * 5.0;
+  float level = floor(min(bare, 1.0) * 3.0 + sieve(q)) / 3.0;
+  if (level <= 0.0 || parts(ivec2(at))) return vec4(0.0);
+  if (bare > 0.95 && uPixel < 0.75 && uFine > 0.5 && cracked(at)) return vec4(0.64, 0.55, 0.4, 0.3);
+  return vec4(mix(vec3(0.72, 0.625, 0.445), vec3(0.8, 0.72, 0.54), step(0.5, hash(q))), 0.3 * level);
+}
+
 vec4 dry(ivec2 q, vec2 at) {
   ivec2 t = ivec2(at);
-  if ((groundAt(t) & LAND) != 0u) return vec4(0.0);
+  if ((groundAt(t) & LAND) != 0u) return parched(q, at);
   float much = smoothAt(at, DRY) * 1.4 - 0.4 * cloud(at / 2.5);
   if (much <= 0.45) return vec4(0.0);
   // Water stays longest in the hollows: a river, still, and not a road.
@@ -172,21 +207,8 @@ vec4 dry(ivec2 q, vec2 at) {
       (groundAt(ivec2(at - vec2(uPixel, 0.0))) & LAND) != 0u;
     if (bank) return vec4(0.55, 0.46, 0.35, 0.95);
   }
-  // The bed has cracked into plates.
-  vec2 p = at / 2.6;
-  ivec2 i = ivec2(floor(p));
-  float best = 9.0, next = 9.0;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      ivec2 n = i + ivec2(x, y);
-      vec2 o = vec2(n) + 0.15 + 0.7 * vec2(hash(n), hash(n + 97)) - p;
-      float far = dot(o, o);
-      if (far < best) { next = best; best = far; } else if (far < next) next = far;
-    }
-  }
-  bool crack = uPixel < 1.5 && sqrt(next) - sqrt(best) < 0.16;
-  vec3 c = crack ? vec3(0.55, 0.455, 0.345)
-                 : mix(vec3(0.67, 0.57, 0.435), vec3(0.765, 0.665, 0.515), step(0.5, hash(q)));
+  vec3 c = cracked(at) ? vec3(0.55, 0.455, 0.345)
+                       : mix(vec3(0.67, 0.57, 0.435), vec3(0.765, 0.665, 0.515), step(0.5, hash(q)));
   return vec4(c, 0.95);
 }
 
@@ -246,34 +268,24 @@ vec4 fire(ivec2 q, vec2 at) {
     shines = true;
     return vec4(fireStep(0.52), 0.9);
   }
-  // Ashes: pale, for the army is what is dark. Grey where the wood was, with
-  // what is left of its trunks; thin on the grass.
+  // Ashes: pale, for the army is what is dark. Grey where the wood was, whose
+  // trunks others draw (NaturePass); thin on the grass.
   float grain = hash(q);
-  if (uPixel < 0.75 && fuel > 0.4 && left > 0.5) {
-    const ivec2 SIZE = ivec2(5, 6);
-    ivec2 cell = ivec2(floor(vec2(q) / vec2(SIZE)));
-    ivec2 d = q - cell * SIZE - ivec2(1 + int(hash(cell + 17) * 3.0), 3 + int(hash(cell + 23) * 2.0));
-    float h = hash(cell + 411);
-    if (h < 0.5 * fuel && d.x == 0 && d.y <= 0 && d.y > (h < 0.2 ? -3 : -2)) return vec4(0.42, 0.36, 0.345, 0.9);
-    if (h < 0.5 * fuel && d.y == 0 && d.x == 1) return vec4(0.5, 0.455, 0.435, 0.7);
-  }
   float ash = (0.35 + 0.65 * fuel) * (0.6 + 0.6 * cloud(at / 4.0) + 0.3 * fuel) * left;
   ash = floor(ash * 3.0 + sieve(q)) / 3.0;
   if (ash <= 0.0) return vec4(0.0);
   // The grass comes back through it; from afar it is a veil and no stain.
   float old = (1.0 - 0.45 * smoothstep(25.0, 90.0, since)) * (uPixel < 0.75 ? 1.0 : 0.72);
-  return vec4(grain < 0.5 ? vec3(0.62, 0.585, 0.56) : vec3(0.72, 0.69, 0.655), min(1.0, ash) * (0.45 + 0.4 * fuel) * old);
+  return vec4(grain < 0.5 ? vec3(0.62, 0.585, 0.56) : vec3(0.72, 0.69, 0.655), min(1.0, ash) * (0.42 + 0.24 * fuel) * old);
 }
 
 void main() {
   ivec2 q = ivec2(floor(vTile / uPixel));
   vec2 at = (vec2(q) + 0.5) * uPixel;
   vec4 c = vec4(0.0);
-  if (uAnyLaid > 0.5) {
-    c = flood(q, at);
-    if (c.a == 0.0) c = dry(q, at);
-    if (c.a == 0.0) c = fire(q, at);
-  }
+  if ((vKinds & (1 << FLOOD)) != 0) c = flood(q, at);
+  if (c.a == 0.0 && (vKinds & (1 << DRY)) != 0) c = dry(q, at);
+  if (c.a == 0.0 && (vKinds & (1 << FIRE)) != 0) c = fire(q, at);
   if (c.a == 0.0 && (groundAt(ivec2(at)) & LAND) != 0u) c = mud(q);
   if (c.a == 0.0) discard;
   if (!shines) c.rgb *= mix(vec3(0.5, 0.5, 0.58), vec3(1.0), vDay);

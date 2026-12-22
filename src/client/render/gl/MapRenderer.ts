@@ -60,6 +60,7 @@ import type { Standing } from "./places/Plan";
 import { Ravages } from "./places/Ravages";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
+import type { SeasonPicture } from "./seasons/Picture";
 import type { CalledSky } from "./sky/Called";
 import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
 import type { Trace } from "./traces/WarScars";
@@ -188,6 +189,9 @@ export class MapRenderer {
     this.renderer.setPolarClimate(this.polar);
     this.renderer.setWonders(this.wonders);
     this.renderer.setInfluences(this.influences);
+    if (this.seasonPicture !== null) {
+      this.renderer.setSeasonPicture(this.seasonPicture);
+    }
     this.renderer.setMemorials(this.memorials);
     this.renderer.setRavages(this.ravages);
     this.renderer.onLightning(this.thunder);
@@ -651,6 +655,14 @@ export class MapRenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.renderer?.setWorldEvents(events);
+  }
+
+  private seasonPicture: SeasonPicture | null = null;
+
+  /** SovNation: storms, floods, fires and the like, all of them. */
+  setSeasonPicture(picture: SeasonPicture): void {
+    this.seasonPicture = picture;
+    this.renderer?.setSeasonPicture(picture);
   }
 
   private influences: readonly InfluenceVisual[] = [];
