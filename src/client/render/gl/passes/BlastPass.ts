@@ -5,7 +5,7 @@
  */
 
 import { withRamps } from "../effects/ramp";
-import { effectPixel, farCell } from "../utils/EffectPixel";
+import { effectPixel } from "../utils/EffectPixel";
 import { createProgram } from "../utils/GlUtils";
 
 import fragSrc from "../shaders/blast/blast.frag.glsl?raw";
@@ -56,8 +56,7 @@ export interface Blast {
   /**
    * For a Nova, 1 leaves it hollow; for an Omen, 1 is its last instant; for
    * a Column, how much fire there is in it; for a Slick, the way the ship
-   * pointed; for a Beacon, the share of its size that stays clear; for a
-   * Canopy, the zoom from which there is room for it on screen.
+   * pointed; for a Beacon, the share of its size that stays clear.
    */
   angle?: number;
   /** For a Ground blast, the red is how brightly it lights the land around. */
@@ -81,8 +80,6 @@ export class BlastPass {
   private uNow: WebGLUniformLocation | null;
   private uPixel: WebGLUniformLocation | null;
   private uDetail: WebGLUniformLocation | null;
-  private uZoom: WebGLUniformLocation | null;
-  private uCell: WebGLUniformLocation | null;
   private vao: WebGLVertexArrayObject;
   private buf: WebGLBuffer;
   private quad: WebGLBuffer;
@@ -103,8 +100,6 @@ export class BlastPass {
     this.uNow = gl.getUniformLocation(this.program, "uNow");
     this.uPixel = gl.getUniformLocation(this.program, "uPixel");
     this.uDetail = gl.getUniformLocation(this.program, "uDetail");
-    this.uZoom = gl.getUniformLocation(this.program, "uZoom");
-    this.uCell = gl.getUniformLocation(this.program, "uCell");
     this.vao = gl.createVertexArray()!;
     gl.bindVertexArray(this.vao);
     this.quad = gl.createBuffer()!;
@@ -134,8 +129,12 @@ export class BlastPass {
 
   add(blast: Blast): void {
     if (this.limit === 0) return;
-    // Full: the oldest gives way.
-    if (this.live.length >= this.limit) this.live.shift();
+    // Full: the smallest gives way, never a mushroom cloud for a splash.
+    if (this.live.length >= this.limit) {
+      const least = this.live.reduce((a, b) => (b.size < a.size ? b : a));
+      if (least.size > blast.size) return;
+      this.live.splice(this.live.indexOf(least), 1);
+    }
     this.seeds = (this.seeds + 0.618034) % 1;
     this.live.push({
       ...blast,
@@ -193,8 +192,6 @@ export class BlastPass {
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
     gl.uniform1f(this.uNow, now);
     gl.uniform1f(this.uPixel, effectPixel(zoom));
-    gl.uniform1f(this.uZoom, zoom);
-    gl.uniform1f(this.uCell, farCell(zoom));
     gl.uniform1f(this.uDetail, detail ? 1 : 0);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.vao);
