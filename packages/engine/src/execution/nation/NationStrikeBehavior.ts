@@ -50,6 +50,11 @@ import { bountyLure } from "./NationInfluence";
 import { FLEET_UNITS, FleetUnit, wants } from "./NationNavalGoals";
 import type { NationSavings } from "./NationSavings";
 import { nationStance } from "./NationStance";
+import {
+  CARRIER_HUNTERS,
+  SUB_ON_IT_RANGE,
+  threateningCarrier,
+} from "./NationWarshipBehavior";
 
 /**
  * How nations use what comes late: bombers, submarines, carriers, planes full
@@ -444,6 +449,8 @@ export class NationStrikeBehavior {
   ): void {
     const sub = subs[0];
     if (sub === undefined) return;
+    // They are after an enemy carrier (answerCarriers): one prey at a time.
+    if (t.careful && this.huntsCarrier(sub)) return;
     const sea = this.game.getWaterComponent(sub.tile());
     if (sea === null) return;
     let best: TileRef | null = null;
@@ -478,6 +485,17 @@ export class NationStrikeBehavior {
         subs.map((s) => s.id()),
         best,
       ),
+    );
+  }
+
+  /** Whether its submarines have a carrier to sink: enough of them, or `sub` is on it already. */
+  private huntsCarrier(sub: Unit): boolean {
+    const prey = threateningCarrier(this.game, this.player);
+    return (
+      prey !== null &&
+      (this.player.unitCount(UnitType.Submarine) >= CARRIER_HUNTERS ||
+        this.game.euclideanDistSquared(sub.tile(), prey.tile()) <=
+          SUB_ON_IT_RANGE ** 2)
     );
   }
 

@@ -48,7 +48,7 @@ const MAX_PACK_FLEET = 13;
  */
 const PACK_BAND = 40;
 /** A submarine of ours this close to the carrier is already after it. */
-const SUB_ON_IT_RANGE = 90;
+export const SUB_ON_IT_RANGE = 90;
 /** 1 in N decisions it orders its first warship, once it has the port and the gold. */
 const FIRST_SHIP_ODDS = 50;
 /** The same for each of the others of its fleet. */

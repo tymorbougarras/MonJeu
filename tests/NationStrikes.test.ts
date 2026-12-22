@@ -9,6 +9,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import {
   FLEET_PLANS,
   navalGoals,
@@ -19,6 +20,7 @@ import {
   NationStrikeBehavior,
   STRIKE_TUNING,
 } from "@sovnation/engine/execution/nation/NationStrikeBehavior";
+import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { portBlockader } from "@sovnation/engine/execution/PortBlockade";
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
@@ -229,6 +231,36 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     expect(play(() => nation.units(UnitType.CruiseMissile).length > 0)).toBe(
       true,
     );
+  });
+
+  test("leave their submarines on an enemy carrier till it is sunk", () => {
+    // Easy leaves carriers alone.
+    if (game.config().gameConfig().difficulty === Difficulty.Easy) return;
+    nation.buildUnit(UnitType.Port, landOf(nation, 2040, 648, true), {});
+    const subs = [0, 1].map((i) => ship(UnitType.Submarine, 1960, 610 + i));
+    them.buildUnit(UnitType.City, landOf(them, 2086, 614), {});
+    // No execution: it stays put and launches no fighters.
+    const at = waterNear(1850, 580);
+    const carrier = them.buildUnit(UnitType.AircraftCarrier, at, {
+      patrolTile: at,
+    });
+    executeTicks(game, 2);
+    const keepFighting = war();
+    const random = new PseudoRandom(11);
+    const fleet = new NationWarshipBehavior(
+      random,
+      game,
+      nation,
+      new NationEmojiBehavior(random, game, nation),
+    );
+    const sunk = play(() => {
+      keepFighting();
+      // As NationExecution does: the carrier first, the strikes next.
+      fleet.answerCarriers();
+      return !carrier.isActive();
+    }, 300);
+    expect(sunk).toBe(true);
+    expect(subs.some((s) => s.isActive())).toBe(true);
   });
 
   test("land across the sea under their carrier", () => {
