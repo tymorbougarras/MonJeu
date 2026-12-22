@@ -118,6 +118,9 @@ export interface UnitState {
   /** SovNation: tick range of a captured structure's conversion, or null. */
   conversionStart?: number | null;
   conversionEnd?: number | null;
+  /** SovNation: tick range an EMP missile switches a structure off, or null. */
+  disabledStart?: number | null;
+  disabledEnd?: number | null;
   targetUnitId: number | null;
   targetTile: number | null;
   troops: number;
