@@ -6,6 +6,7 @@ import {
 import { EventBus } from "@sovnation/shared/EventBus";
 import {
   AlternateViewEvent,
+  ArmyHoldEvent,
   AttackRatioEvent,
   AutoUpgradeEvent,
   CloseViewEvent,
@@ -1229,6 +1230,69 @@ describe("InputHandler AutoUpgrade", () => {
       window.dispatchEvent(new KeyboardEvent("keyup", { code: "Escape" }));
       expect(inputHandler["uiState"].marchArmed).toBe(false);
       expect(inputHandler["uiState"].fleetArmed).toBe(false);
+    });
+
+    describe("G, and the armed move of the army", () => {
+      let holds: ArmyHoldEvent[];
+      const key = (type: string, code: string) =>
+        window.dispatchEvent(new KeyboardEvent(type, { code }));
+
+      beforeEach(() => {
+        holds = [];
+        eventBus.on(ArmyHoldEvent, (e) => holds.push(e));
+      });
+
+      test("held then let go", () => {
+        key("keydown", "KeyG");
+        key("keyup", "KeyG");
+        expect(holds.map((h) => [h.down, h.cancelled])).toEqual([
+          [true, false],
+          [false, false],
+        ]);
+      });
+
+      test("Escape calls it off, and closes nothing else", () => {
+        const closed = vi.fn();
+        eventBus.on(CloseViewEvent, closed);
+        key("keydown", "KeyG");
+        key("keydown", "Escape");
+        key("keyup", "KeyG");
+        expect(holds.map((h) => [h.down, h.cancelled])).toEqual([
+          [true, false],
+          [false, true],
+        ]);
+        expect(closed).not.toHaveBeenCalled();
+      });
+
+      test("armed: the press on the map holds, its release lets go", () => {
+        const ui = inputHandler["uiState"];
+        const attacks = vi.fn();
+        const moves: MouseMoveEvent[] = [];
+        const drags = vi.fn();
+        eventBus.on(MouseUpEvent, attacks);
+        eventBus.on(DragEvent, drags);
+        eventBus.on(MouseMoveEvent, (e) => moves.push(e));
+        ui.marchArmed = true;
+        const at = (type: string, x: number, y: number) =>
+          new PointerEvent(type, {
+            button: 0,
+            clientX: x,
+            clientY: y,
+            pointerId: 7,
+          });
+        inputHandler["onPointerDown"](at("pointerdown", 100, 120));
+        expect(ui.marchArmed).toBe(false);
+        inputHandler["onPointerMove"](at("pointermove", 220, 180));
+        inputHandler["onPointerUp"](at("pointerup", 220, 180));
+        expect(holds.map((h) => h.down)).toEqual([true, false]);
+        expect(moves.map((m) => [m.x, m.y])).toEqual([
+          [100, 120],
+          [220, 180],
+        ]);
+        // Neither an attack nor a map drag.
+        expect(attacks).not.toHaveBeenCalled();
+        expect(drags).not.toHaveBeenCalled();
+      });
     });
 
     test("sets the preview ghost when the player is dead", () => {

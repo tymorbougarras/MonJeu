@@ -71,7 +71,7 @@ describe("key G over another continent", () => {
     hold(me.spawnTile()!, "grab");
     run(30);
     hold(there, "aim");
-    const held = run(3).at(-1)!.held!;
+    const held = run(3)[2].held!;
     expect(held.barred).toBe(true);
     expect(held.boat).toBe(false);
     expect(held.strike).toBe(-1);
@@ -81,7 +81,7 @@ describe("key G over another continent", () => {
     expect(told.filter((u) => u.sent !== null).map((u) => u.sent)).toEqual([
       { tile: there, strike: -1, boat: false },
     ]);
-    expect(told.at(-1)!.done).toBe(true);
+    expect(told[told.length - 1].done).toBe(true);
     expect(boats()).toBe(0);
     // They wait on the coast, nobody is lost.
     expect(me.troops()).toBeGreaterThanOrEqual(troops);
@@ -96,7 +96,7 @@ describe("key G over another continent", () => {
     hold(me.spawnTile()!, "grab");
     run(30);
     hold(there, "aim");
-    const held = run(3).at(-1)!.held!;
+    const held = run(3)[2].held!;
     expect(held.barred).toBe(false);
     expect(held.boat).toBe(true);
     hold(there, "drop");

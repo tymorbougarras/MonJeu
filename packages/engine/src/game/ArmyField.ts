@@ -2463,7 +2463,8 @@ export class ArmyField {
                 pull: {
                   ...o.pull,
                   // Whether it looks at its way again at its next step.
-                  stale: o.distVersion !== f.cellVersion,
+                  // (Just restored, it still says so itself.)
+                  stale: o.pull.stale ?? o.distVersion !== f.cellVersion,
                 },
               }
             : {}),

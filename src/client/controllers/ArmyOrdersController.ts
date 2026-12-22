@@ -15,14 +15,15 @@ import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
+import { attackRefusal, showRefusal } from "../hud/Refusal";
 import {
   ArmyHoldEvent,
   MouseMoveEvent,
   SpreadArmyEvent,
 } from "../InputHandler";
-import { attackRefusal, showRefusal } from "../hud/Refusal";
 import { MapRenderer } from "../render/gl";
 import { chargeHum, landingThud } from "../sound/ChargeHum";
+import { SendArmyIntentEvent } from "../Transport";
 import { translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
 
@@ -35,6 +36,11 @@ const RING_R = 24;
 const RING_LENGTH = 2 * Math.PI * RING_R;
 /** Time constant (ms) of the ring and the numbers catching up. */
 const EASE_MS = 90;
+/**
+ * Troops still held this many ticks after G is up belong to a G from before
+ * a save or a reconnection: nobody will let them go, so they are called off.
+ */
+const ORPHAN_TICKS = 20;
 /** How long the gauge takes to leave (ms), as in hud-army.css. */
 const LEAVE_MS = 220;
 /**
@@ -67,6 +73,8 @@ export class ArmyOrdersController implements Controller {
   private lastFrame = 0;
   private leaving: ReturnType<typeof setTimeout> | null = null;
   private mine = 0;
+  /** Ticks the engine has held my troops with G not pressed here. */
+  private orphan = 0;
   private banner: HTMLDivElement | null = null;
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
   private glowTimer: ReturnType<typeof setTimeout> | null = null;
@@ -102,6 +110,11 @@ export class ArmyOrdersController implements Controller {
       if (u.landed.length > 0) landingThud(this.landedShare(u.landed));
       if (u.sent !== null) this.explain(u.sent);
       const h = u.held;
+      if (h === null || this.holding) this.orphan = 0;
+      else if (++this.orphan > ORPHAN_TICKS) {
+        this.orphan = 0;
+        this.eventBus.emit(new SendArmyIntentEvent(0, h.at, "cancel"));
+      }
       if (h === null || !this.holding) continue;
       this.toTroops = h.troops;
       this.toShare = h.total > 0 ? Math.min(1, h.troops / h.total) : 0;

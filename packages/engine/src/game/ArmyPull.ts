@@ -142,8 +142,8 @@ export class ArmyPull {
       ticks: 0,
       dropped: 0,
       strike: -1,
-      barred: false,
       front: -1,
+      barred: false,
     };
     if (!this.aimAt(p, f, o, tile)) return false;
     this.absorb(f, o);

@@ -4,6 +4,7 @@ import {
   type ArmyPullUpdate,
   GameUpdateType,
 } from "@sovnation/engine-api/game/GameUpdates";
+import type { ArmyHold } from "@sovnation/engine-api/Schemas";
 import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { BorderGarrisonExecution } from "@sovnation/engine/execution/BorderGarrisonExecution";
@@ -20,7 +21,9 @@ import {
   PullPhase,
 } from "@sovnation/engine/game/ArmyPull";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { snapshotGame } from "@sovnation/engine/snapshot/GameSnapshot";
 import { setup } from "./util/Setup";
+import { diffSnapshots, roundTrip } from "./util/Snapshot";
 import { UseRealAttackLogic } from "./util/TestConfig";
 
 /**
@@ -275,6 +278,38 @@ describe("key G: absorption", () => {
     expect(field.field(me).orders.some((o) => o.kind === OrderKind.Pull)).toBe(
       false,
     );
+  });
+
+  test("saved with G held or its troops on the run, the game goes on the same", async () => {
+    const same = async (then: (g: Game) => void) => {
+      const { restored, bytes, again } = await roundTrip(game, "big_plains");
+      expect(diffSnapshots(bytes, again)).toEqual([]);
+      for (const g of [game, restored]) {
+        then(g);
+        for (let i = 0; i < 40; i++) g.executeNextTick();
+      }
+      expect(Buffer.compare(snapshotGame(game), snapshotGame(restored))).toBe(
+        0,
+      );
+    };
+    const give = (x: number, y: number, hold: ArmyHold) => (g: Game) =>
+      g.addExecution(
+        new ArmyExecution(g.player("me_id"), g.ref(x, y), 0, hold),
+      );
+    order(70, 70, "grab");
+    run(33);
+    // Absorbing; then aimed at the enemy; then let go.
+    await same(give(140, 70, "aim"));
+    expect(held()!.pull!.strike).toBe(enemy.smallID());
+    await same(give(140, 70, "drop"));
+    expect(attacking()).toBeGreaterThan(0);
+    order(40, 40, "grab");
+    run(20);
+    order(100, 100, "drop");
+    run(3);
+    // On the run.
+    await same(() => {});
+    expect(held()).toBeNull();
   });
 
   test("the client is told every tick, and once when it is over", () => {
