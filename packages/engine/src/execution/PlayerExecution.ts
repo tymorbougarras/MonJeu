@@ -23,6 +23,7 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { bridgeheadStands, forgetBridgeheads } from "./Bridgehead";
 import { leftoverCaptor, LEFTOVER_MAX_TILES } from "./Leftovers";
+import { borderCluster } from "./utils/BorderCluster";
 import { territoryAreas } from "./utils/TerritoryAreas";
 
 const TICKS_PER_CLUSTER_CALC = 20;
@@ -40,7 +41,6 @@ export class PlayerExecution implements Execution {
   private active = true;
   // Reusable neighbor buffer to avoid closures/allocation in cluster checks.
   private nbuf: TileRef[] = [0, 0, 0, 0];
-  private nbuf8: TileRef[] = [0, 0, 0, 0, 0, 0, 0, 0];
   private clusterTerritoryIds: Int32Array | null = null;
   private nextTerritoryId = 1;
 
@@ -291,7 +291,6 @@ export class PlayerExecution implements Execution {
           this.bumpGeneration(),
           this.traversalState().visited,
           [cluster[j]],
-          false,
           (tile) => this.map.ownerID(tile) === this.player.smallID(),
         );
         const captor = leftoverCaptor(this.mg, this.player, piece);
@@ -868,7 +867,6 @@ export class PlayerExecution implements Execution {
         this.bumpGeneration(),
         this.traversalState().visited,
         [firstTile],
-        false,
         (tile) => this.mg.ownerID(tile) === this.player.smallID(),
       );
       if (this.isBridgehead(tiles, capturing)) return false;
@@ -919,7 +917,6 @@ export class PlayerExecution implements Execution {
         floodGen,
         visited,
         [t],
-        false,
         (tile) => this.mg.ownerID(tile) === this.player.smallID(),
       );
 
@@ -1134,7 +1131,6 @@ export class PlayerExecution implements Execution {
 
     // Set.forEach instead of for..of: iterating a large Set allocates an
     // iterator-result object per element, and border sets can be huge.
-    const includeFn = (tile: TileRef) => visited[tile] === borderGen;
     borderTiles.forEach((startTile) => {
       if (visited[startTile] === currentGen) return;
 
@@ -1144,12 +1140,13 @@ export class PlayerExecution implements Execution {
         boxes = newBoxes;
       }
 
-      const cluster = this.floodFillWithGen(
-        currentGen,
+      const cluster = borderCluster(
+        this.map,
+        startTile,
         visited,
-        [startTile],
-        true,
-        includeFn,
+        borderGen,
+        currentGen,
+        state.stack,
         boxes,
         clusterIdx * 4,
       );
@@ -1191,16 +1188,11 @@ export class PlayerExecution implements Execution {
     return last - first === count - 1 ? first : this.bumpGenerations(count);
   }
 
-  // Perf: Replaced `neighborFn` closure parameter with a native 1D loop via `GameMap.neighbors8/4`.
-  // Computes cluster boundary extremes natively inside `outBox` without requiring a secondary iterator pass.
   private floodFillWithGen(
     currentGen: number,
     visited: Uint32Array,
     startTiles: readonly TileRef[],
-    diag: boolean,
     includeFn: (tile: TileRef) => boolean,
-    outBox?: Int32Array,
-    outBoxOffset?: number,
   ): TileRef[] {
     // The visited generation array already deduplicates, so the result can be
     // a plain array (in mark order) — far cheaper than a Set of the same
@@ -1208,12 +1200,8 @@ export class PlayerExecution implements Execution {
     const result: TileRef[] = [];
     const stack = this.traversalState().stack;
     stack.length = 0;
-
-    let minX = 1e9,
-      minY = 1e9,
-      maxX = -1e9,
-      maxY = -1e9;
     const map = this.map;
+    const nbuf = this.nbuf;
 
     for (const start of startTiles) {
       if (visited[start] === currentGen) continue;
@@ -1221,23 +1209,11 @@ export class PlayerExecution implements Execution {
       visited[start] = currentGen;
       result.push(start);
       stack.push(start);
-      if (outBox !== undefined) {
-        const x = map.x(start);
-        const y = map.y(start);
-        if (x < minX) minX = x;
-        if (y < minY) minY = y;
-        if (x > maxX) maxX = x;
-        if (y > maxY) maxY = y;
-      }
     }
-
-    const nbuf = diag ? this.nbuf8 : this.nbuf;
 
     while (stack.length > 0) {
       const tile = stack.pop()!;
-      const numNeighbors = diag
-        ? map.neighbors8(tile, nbuf)
-        : map.neighbors4(tile, nbuf);
+      const numNeighbors = map.neighbors4(tile, nbuf);
 
       for (let i = 0; i < numNeighbors; i++) {
         const neighbor = nbuf[i];
@@ -1247,26 +1223,7 @@ export class PlayerExecution implements Execution {
         visited[neighbor] = currentGen;
         result.push(neighbor);
         stack.push(neighbor);
-
-        if (outBox !== undefined) {
-          const x = map.x(neighbor);
-          const y = map.y(neighbor);
-          if (x < minX) minX = x;
-          if (y < minY) minY = y;
-          if (x > maxX) maxX = x;
-          if (y > maxY) maxY = y;
-        }
       }
-    }
-
-    // Perf: Commit the cluster's boundary extremes directly into the pre-allocated flat Int32Array.
-    // The array stores consecutive [minX, minY, maxX, maxY] structs linearly via `outBoxOffset`.
-    // By passing outBox down to the DFS, we completely sidestep allocating and returning temporary `Box` or `Cell` objects.
-    if (outBox !== undefined && outBoxOffset !== undefined) {
-      outBox[outBoxOffset] = minX;
-      outBox[outBoxOffset + 1] = minY;
-      outBox[outBoxOffset + 2] = maxX;
-      outBox[outBoxOffset + 3] = maxY;
     }
 
     return result;
@@ -1313,7 +1270,6 @@ export class PlayerExecution implements Execution {
     this.lastCalc = s.lastCalc;
     // Scratch neighbor buffers: always written before they are read.
     this.nbuf = [0, 0, 0, 0];
-    this.nbuf8 = [0, 0, 0, 0, 0, 0, 0, 0];
     this.clusterTerritoryIds = null;
     this.nextTerritoryId = 1;
     this.player = r.player(s.player);
