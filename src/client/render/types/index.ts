@@ -28,9 +28,11 @@ export type {
   TerrainRect,
   UnitState,
   VictoryFx,
+  FamousShip,
   MemorialVisual,
   WonderVisual,
   WorldEventVisual,
+  BridgePlan,
   RegionMask,
   CoastalBatteryVisual,
 } from "./Renderer";

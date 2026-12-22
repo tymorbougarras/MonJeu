@@ -22,6 +22,8 @@ uniform sampler2D uTable;  // 2 texels a picture: x y w h / foot x y, frames, pl
 uniform int uSunMode;      // as in composite.frag.glsl
 uniform vec2 uSun;
 uniform float uNightAmbient;
+uniform sampler2D uLamps;     // R: by square of the map, then by country
+uniform ivec2 uLampsAt;       // squares across it, where the countries begin
 uniform float uAmbient;
 
 #include_season
@@ -38,9 +40,20 @@ flat out float vDay;       // 1 day, 0 night
 flat out float vRaise;     // rows of the picture still under the ground
 flat out float vSnow;      // 1 when snow lies there
 flat out float vTurned;    // 1 when its leaves have turned
+flat out float vLit;       // 1: as many windows lit as usual
 out float vRow;
 
 const float PI = 3.14159265;
+
+// Frozen, or as good as: the ice is drawn some tiles beyond where it is.
+bool frozenAt(ivec2 t) {
+  for (int i = 0; i < 5; i++) {
+    ivec2 at = t + ivec2[5](ivec2(0), ivec2(9, 0), ivec2(-9, 0), ivec2(0, 9), ivec2(0, -9))[i];
+    at = clamp(at, ivec2(0), ivec2(uMapSize) - 1);
+    if (depthOf(uIce, frostAt(at), float(t.y)) >= 0.0) return true;
+  }
+  return false;
+}
 
 void main() {
   int name = int(aPlace.z + 0.5);
@@ -50,6 +63,7 @@ void main() {
   int looks = int(aPlace.w + 0.5);
   bool wild = (looks & 256) != 0;
   bool rare = (looks & 8192) != 0;
+  bool boat = (looks & 16384) != 0;
 
   // Beasts and boats wander: round and round, now slower, now faster.
   vec2 away = vec2(0.0);
@@ -70,7 +84,8 @@ void main() {
   float age = uNow - aLife.z;
   float sunk = aLife.w > 0.0 ? clamp((uNow - aLife.w) / float(SINKS), 0.0, 1.0) : 0.0;
   vShow = smoothstep(aLife.y * 0.85, aLife.y * 1.15, uZoom);
-  if ((owner == 0u && !wild) || age < 0.0 || sunk >= 1.0 || vShow <= 0.0) {
+  if ((owner == 0u && !wild) || age < 0.0 || sunk >= 1.0 || vShow <= 0.0 ||
+      (boat && frozenAt(t))) {
     gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
     return;
   }
@@ -117,6 +132,14 @@ void main() {
     level = floor(clamp((cosZ + 0.32) / 0.24, 0.0, 1.0) * 5.0 + 0.5) / 5.0;
   }
   vDay = level;
+  // Towns behind a front black out, rich countries shine (Fortunes.ts).
+  vLit = 1.0;
+  if (uLampsAt.x > 0 && level < 0.55) {
+    int o = int(owner);
+    float here = texelFetch(uLamps, ivec2(foot) / CELL, 0).r;
+    float whole = texelFetch(uLamps, ivec2(o % uLampsAt.x, uLampsAt.y + o / uLampsAt.x), 0).r;
+    vLit = max(DIMMEST, here * whole * BRIGHTEST);
+  }
 
   vec2 world = (aPlace.xy + away + aPos * cell.zw + vec2(0.0, vRaise)) / float(PX);
   vec3 clip = uCamera * vec3(world, 1.0);

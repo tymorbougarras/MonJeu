@@ -19,6 +19,10 @@ uniform float uLively;      // 0 when nothing on the sea may move
 uniform float uPlain;       // 1 for shades only
 // The first temperate row and the one after the last: no farm stands beyond.
 uniform vec2 uTemperateRows;
+// The ice that was broken (BrokenIce.ts): R8, a texel to 2 x 2 tiles.
+uniform sampler2D uBroken;
+uniform float uCracked;             // 1 once some was: until then nothing is read
+uniform vec4 uOpenings[OPENINGS];   // holes that open: middle, how far, how far at last
 
 #include_season
 
@@ -40,6 +44,15 @@ float luma(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
 // How high a peak has to be (paint.frag.glsl) to be white now.
 float peakLine(float north) { return mix(0.88, 0.52, winterAt(north)); }
 
+// The edge of the snow wanders: the engine's can be a straight line across a
+// whole continent. Read from land only, water has a frost of its own.
+float snowFrostAt(ivec2 t) {
+  vec4 far = texture(uNoise, vec2(t) / 157.0), near = texture(uNoise, vec2(t) / 41.0);
+  ivec2 at = t + ivec2((far.ag - 0.5) * vec2(30.0, 44.0) + (near.ga - 0.5) * 14.0);
+  at = clamp(at, ivec2(0), textureSize(uPaint, 0) - 1);
+  return frostAt(texelFetch(uPaint, at, 0).a > 0.5 ? at : t);
+}
+
 // `held`: under a country's colour the light and the shade are wanted, and only
 // a trace of what grows there. Snow is a veil that thickens slowly behind its
 // ragged edge: a clean line between light and dark would read as an army. Where
@@ -56,7 +69,7 @@ vec3 landscape(vec3 c, float peak, float frost, float north, ivec2 t, float row,
     }
   }
   float line = peakLine(north);
-  float depth = depthOf(uSnow, frost, row);
+  float depth = depthOf(uSnow, snowFrostAt(t), row);
   if (held) {
     c = (mix(c, vec3(luma(c)), 0.74) * 1.2 - 0.165) * vec3(1.02, 1.0, 0.88);
     // The shade of the mountains is held back: what is dark on a country's
@@ -88,15 +101,86 @@ vec3 landscape(vec3 c, float peak, float frost, float north, ivec2 t, float row,
   return c;
 }
 
-// Broken ice: the colder, the closer the floes.
-vec3 ice(vec3 c, vec2 at, float much, float north) {
+// How open the ice is there, 0..1: its edge is where it passes RIM.
+const float RIM = 0.3;
+
+float openAt(vec2 at) {
+  if (uCracked < 0.5) return 0.0;
+  float open = texture(uBroken, at * 0.5 / vec2(textureSize(uBroken, 0))).r;
+  if (open <= 0.0) return 0.0;
+  for (int i = 0; i < OPENINGS; i++) {
+    vec4 hole = uOpenings[i];
+    float d = distance(at, hole.xy);
+    if (d < hole.w && d > hole.z) return 0.0;
+  }
+  return open;
+}
+
+// The middle of a cell's floe, in cells.
+vec2 floeOf(ivec2 n) { return vec2(n) + 0.15 + 0.7 * vec2(hash(n), hash(n + 97)); }
+
+// The sea in a hole: dark after all that white, with what is left of the ice
+// afloat, thick along the rim and rare in the middle, rocking on its own spot.
+vec3 brash(vec3 c, vec2 at) {
+  float round_ = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float side = i < 2 ? 5.0 : -5.0;
+    round_ += min(openAt(at + ((i & 1) == 0 ? vec2(side, 0.0) : vec2(0.0, side))) / RIM, 1.0);
+  }
+  // The current gathers it: whole stretches of open water, then a drift.
+  float drift = texture(uNoise, at / 73.0).g * 0.6 + texture(uNoise, at / 31.0).b * 0.4;
+  float thick = mix(0.8, 0.5 * smoothstep(0.5, 0.68, drift), round_ * 0.25);
+  c *= vec3(0.68, 0.76, 0.84);
+  float ft = floor(uTime * 6.0) / 6.0;
+  vec2 p = at / 4.0;
+  ivec2 i = ivec2(floor(p));
+  bool shade = false;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      ivec2 n = i + ivec2(x, y);
+      float r1 = hash(n + 211);
+      if (r1 > thick) continue;
+      float r2 = hash(n + 53);
+      float beat = ft * (0.35 + 0.3 * r2) + r1 * 40.0;
+      vec2 mid = vec2(n) + 0.5 + 0.24 * vec2(sin(beat), cos(beat * 0.8 + r2 * 9.0));
+      // A chip of ice: four or five uneven sides.
+      vec2 d = p - mid;
+      float turn = r2 * 6.28;
+      vec2 q = vec2(d.x * cos(turn) + d.y * sin(turn), d.y * cos(turn) - d.x * sin(turn));
+      q.x *= 0.7 + 0.5 * r2;
+      // Most are small, a few are slabs.
+      float r3 = hash(n + 7);
+      float wide = 0.12 + 0.32 * r3 * r3;
+      float far = max(max(abs(q.x), abs(q.y)), dot(abs(q), vec2(0.72)));
+      if (far < wide) {
+        bool low = d.x + d.y > wide * 0.75;
+        return vec3(0.86, 0.93, 0.98) * (low ? 0.78 : 0.95 + 0.05 * r2);
+      }
+      if (far < wide + 0.13 && d.x + d.y > 0.0) shade = true;
+    }
+  }
+  return shade ? c * 0.72 : c;
+}
+
+// Broken ice: the colder, the closer the floes. `open`: a bomb or a ship made
+// a hole there, the sea is seen.
+vec3 ice(vec3 c, vec2 at, float much, float north, out bool open) {
+  open = false;
   if (uZoom < 2.6) {
     // From afar a white veil, with leads of open water in it. Laid as on the
     // ball of the Earth, or the globe would show it in petals round the pole.
+    if (uCracked > 0.5) {
+      vec2 sway = texture(uNoise, at / 29.0).rg - 0.5;
+      if (openAt(at + sway * 5.0) > RIM) {
+        open = true;
+        bool chip = hash(ivec2(floor(at)) + 3) < 0.1;
+        return chip ? mix(c, vec3(0.74, 0.83, 0.9), 0.7) : c * vec3(0.72, 0.8, 0.87);
+      }
+    }
     float lon = at.x / float(textureSize(uTerrain, 0).x) * 6.28318;
     vec2 cap = vec2(cos(lon), sin(lon)) * (90.0 - abs(north)) * 11.4 + 700.0;
-    float open = texture(uNoise, cap / 131.0).g * 1.2 + texture(uNoise, cap / 67.0).b * 0.8;
-    float veil = smoothstep(0.5, 1.0, much * 1.5 + 0.3 - open * 0.55);
+    float lead = texture(uNoise, cap / 131.0).g * 1.2 + texture(uNoise, cap / 67.0).b * 0.8;
+    float veil = smoothstep(0.5, 1.0, much * 1.5 + 0.3 - lead * 0.55);
     return mix(c, vec3(0.74, 0.83, 0.9), floor(veil * 3.0 + 0.5) / 3.0 * 0.84);
   }
   vec2 p = at / 7.0;
@@ -107,17 +191,35 @@ vec3 ice(vec3 c, vec2 at, float much, float north) {
   for (int y = -1; y <= 1; y++) {
     for (int x = -1; x <= 1; x++) {
       ivec2 n = i + ivec2(x, y);
-      vec2 d = vec2(n) + 0.15 + 0.7 * vec2(hash(n), hash(n + 97)) - p;
+      vec2 d = floeOf(n) - p;
       float far = dot(d, d);
       if (far < best) { next = best; best = far; mine = n; to = d; }
       else if (far < next) next = far;
     }
   }
   float gap = sqrt(next) - sqrt(best);
+  bool cracked = false;
+  if (uCracked > 0.5) {
+    // The ice breaks along its floes: a floe whose middle is gone is gone
+    // whole. A ship too narrow for that cuts its way through them.
+    vec2 torn = texture(uNoise, at / 11.0).ba - 0.5;
+    if (max(openAt(floeOf(mine) * 7.0), openAt(at + torn * 2.2)) > RIM) {
+      open = true;
+      return brash(c, at);
+    }
+    // Cracks run into what still holds, along its folds.
+    if (gap < 0.075) {
+      for (int k = 0; k < 4 && !cracked; k++) {
+        float side = (k < 2 ? 1.0 : -1.0) * (3.0 + 9.0 * hash(mine + 61));
+        cracked = openAt(at + ((k & 1) == 0 ? vec2(side, 0.0) : vec2(0.0, side))) > 0.0;
+      }
+    }
+  }
   float here = hash(mine + 31);
   if (here > much) return c;
   // Loose floes have water between them, packed ones a fold of snow.
   bool packed = here < much * 1.6 - 0.75;
+  if (cracked) return c * vec3(0.72, 0.8, 0.88);
   if (gap < (packed ? 0.05 : 0.2)) return packed ? mix(c, vec3(0.74, 0.84, 0.92), 0.8) : c;
   bool shaded = to.x + to.y <= 0.0 && gap < (packed ? 0.12 : 0.3);
   float lit = shaded ? 0.84 : 0.97 + 0.05 * hash(mine + 7);
@@ -139,9 +241,24 @@ vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float frost, float 
   float off = tag >= TAG_SHORE ? 0.0 : tag - TAG_DEEP + 1.0;
   // Ice wherever it stops a ship; a few loose floes tell that it is near.
   float depth = depthOf(uIce, frost, float(t.y));
+  // The climate comes in squares: the ice reaches some tiles beyond them, here
+  // more, there less, so that its edge wanders. Never less than the engine's,
+  // or a ship would be stopped by open water.
+  if (depth < 0.0 && depth > -40.0 && !river) {
+    float reach = 3.0 + 9.0 * texture(uNoise, vec2(t) / 61.0).b +
+      5.0 * texture(uNoise, vec2(t) / 19.0).r;
+    for (int i = 0; i < 8 && depth < 0.0; i++) {
+      float a = float(i) * 0.7854;
+      ivec2 at = t + ivec2(round(reach * vec2(cos(a), sin(a))));
+      at = clamp(at, ivec2(0), textureSize(uPaint, 0) - 1);
+      if (texelFetch(uPaint, at, 0).a < 0.25) {
+        depth = max(depth, depthOf(uIce, frostAt(at), float(t.y)));
+      }
+    }
+  }
 
   if (river) {
-    if (depth >= 0.0) return frozen(c, q);
+    if (depth >= 0.0) return openAt(pos) > RIM ? brash(c, floor(pos * fine) / fine) : frozen(c, q);
     if (uLively < 0.5) return c;
     // It runs: glints follow one another down the stream.
     int lane = (q.x + 3 * q.y) & 7;
@@ -163,8 +280,9 @@ vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float frost, float 
     float much = depth < 0.0
       ? 0.22 * (1.0 + depth / 9.0)
       : 0.82 + 0.165 * smoothstep(0.0, 14.0, depth);
-    vec3 floes = ice(c, floor(pos * fine) / fine, much, north);
-    if (floes != c) return floes;
+    bool open;
+    vec3 floes = ice(c, floor(pos * fine) / fine, much, north, open);
+    if (open || floes != c) return floes;
   }
 
   if (off < 4.0) {
@@ -238,9 +356,10 @@ void main() {
 
   if (uPlain > 0.5) c = mix(c, vec3(luma(c)), 0.8);
 
-  // The polar circles: a dotted ice-blue line across land and sea.
+  // The polar circles: a dotted ice-blue line across land and sea. With the
+  // seasons, the cold draws its own edge.
   if (
-    uPolar > 0.5 &&
+    uPolar > 0.5 && uForever < 0.0 &&
     (abs(row - (uTemperateRows.x - 1.0)) < 1.5 ||
       abs(row - uTemperateRows.y) < 1.5) &&
     t.x % 8 < 5

@@ -1200,7 +1200,10 @@ export class UnitDisplay extends LitElement implements Controller {
                 </div>
                 <p class="sov-fly-hint">
                   ${translateText(
-                    HINTS[category?.key ?? ""] ?? "sovnation.hud.build_hint",
+                    this.uiState?.ghostStructure === UnitType.MilitaryBridge
+                      ? "sovnation.hud.build_hint_bridge"
+                      : (HINTS[category?.key ?? ""] ??
+                          "sovnation.hud.build_hint"),
                   )}
                 </p>
               </section>`

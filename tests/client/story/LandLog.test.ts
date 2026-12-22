@@ -23,6 +23,11 @@ function replay(log: LandLog, until = Infinity): Uint16Array {
   return land;
 }
 
+/** toEqual looks at the cells one by one: seconds for a whole map. */
+function same(a: Uint16Array, b: Uint16Array): boolean {
+  return a.length === b.length && a.every((owner, cell) => owner === b[cell]);
+}
+
 function written(log: LandLog): Uint8Array {
   const w = new BinaryWriter(1024);
   log.write(w);
@@ -61,7 +66,7 @@ describe("LandLog", () => {
     log.step(150);
     expect([...replay(log, 50).slice(9, 13)]).toEqual([0, 3, 3, 0]);
     expect(replay(log)[500]).toBe(4000);
-    expect(replay(log)).toEqual(log.now);
+    expect(same(replay(log), log.now)).toBe(true);
   });
 
   it("keeps a long game in no more steps than that, and its end exact", () => {
@@ -75,7 +80,7 @@ describe("LandLog", () => {
       log.step(t);
     }
     expect(log.steps.length).toBeLessThanOrEqual(MOST_STEPS + 1);
-    expect(replay(log)).toEqual(log.now);
+    expect(same(replay(log), log.now)).toBe(true);
     const ticks = log.steps.map((s) => s.tick);
     expect(ticks).toEqual([...ticks].sort((a, b) => a - b));
   });

@@ -149,7 +149,7 @@ export class StrikeAimController implements Controller {
     const spread = this.spread(order);
     if (tile !== null && spread > 0) {
       const good = reading !== null && reading.refusal === null;
-      const at = (good && reading.at) || tile;
+      const at = good ? (reading.at ?? tile) : tile;
       zones.push({
         circles: [this.circle(at, spread)],
         color: good ? GOOD : BAD,

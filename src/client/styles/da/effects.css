@@ -1,0 +1,536 @@
+/* The small effects of the interface (sovnation/fx/UiFx.ts). Each is a box laid
+ * over what it belongs to, as large and as rounded, with two layers to paint:
+ * <i> and <b>, or a <span> when it says a sum. --ms is how long it lasts
+ * (UiFxTimes.ts), --x and --y where it starts, --w and --h its size.
+ *
+ *  atlas    light on glass: a drop of it under the finger, a gleam that runs
+ *           across, a little colour at its edges as a prism gives.
+ *  dossier  ink on paper: a blot, a frame that dries, stamps.
+ *  crise    a screen: brackets that lock, scan lines, a radar.
+ *
+ * Only opacity and transform move. Nothing loops, nothing stays. */
+
+#sov-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.sov-fx {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  contain: layout style;
+}
+.sov-fx > :is(i, b) {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+}
+
+/* ----------------------------------------------------------------- atlas */
+
+:root[data-da="atlas"] {
+  /* The gleam: blue on one side of the white, warm on the other. */
+  --sov-gleam: linear-gradient(
+    105deg,
+    transparent 22%,
+    rgb(40 130 255 / 0.1) 34%,
+    rgb(40 130 255 / 0.2) 42%,
+    rgb(255 255 255 / 0.82) 49%,
+    rgb(255 255 255 / 0.82) 52%,
+    rgb(255 176 96 / 0.2) 59%,
+    rgb(255 176 96 / 0.08) 66%,
+    transparent 78%
+  );
+}
+:root[data-da="atlas"] .sov-fx[data-kind="press"] > i {
+  --r: max(var(--w), 44px);
+  inset: auto;
+  left: calc(var(--x) - var(--r));
+  top: calc(var(--y) - var(--r));
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(255 255 255 / 0.5),
+    rgb(255 255 255 / 0.12) 58%,
+    rgb(255 255 255 / 0.95) 80%,
+    rgb(10 132 255 / 0.34) 90%,
+    transparent
+  );
+  animation: sov-fx-drop var(--ms) cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+:root[data-da="atlas"]
+  .sov-fx:is(
+    [data-kind="glint"],
+    [data-kind="open"],
+    [data-kind="bought"],
+    [data-kind="end"],
+    [data-kind="alert"]
+  )
+  > i {
+  inset: 0 auto 0 0;
+  width: max(38%, 54px);
+  border-radius: 0;
+  background: var(--sov-gleam);
+  animation: sov-fx-gleam var(--ms) cubic-bezier(0.45, 0.1, 0.35, 1) both;
+}
+:root[data-da="atlas"] .sov-fx[data-kind="glint"] {
+  --most: 0.6;
+}
+/* The rim of the glass catches the light after the gleam. */
+:root[data-da="atlas"]
+  .sov-fx:is(
+    [data-kind="open"],
+    [data-kind="bought"],
+    [data-kind="end"],
+    [data-kind="alert"]
+  )
+  > b {
+  --rim: rgb(255 255 255 / 0.95);
+  box-shadow:
+    inset 0 0 0 1.5px var(--rim),
+    inset 0 0 14px color-mix(in srgb, var(--rim) 45%, transparent);
+  animation: sov-fx-glow var(--ms) ease-out both;
+}
+:root[data-da="atlas"] .sov-fx[data-kind="bought"] > b {
+  --rim: rgb(255 186 40 / 0.95);
+}
+:root[data-da="atlas"] .sov-fx[data-kind="alert"] > b {
+  --rim: rgb(255 59 48 / 0.9);
+  animation-name: sov-fx-glow-twice;
+}
+
+/* --------------------------------------------------------------- dossier */
+
+:root[data-da="dossier"] .sov-fx[data-kind="press"] > i {
+  --r: 21px;
+  inset: auto;
+  left: calc(var(--x) - var(--r));
+  top: calc(var(--y) - var(--r));
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cfilter id='w' x='-10%25' y='-10%25' width='120%25' height='120%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.06' numOctaves='2' seed='4' result='a'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='a' scale='9' result='s'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -6 4.9' result='h'/%3E%3CfeComposite in='s' in2='h' operator='in'/%3E%3C/filter%3E%3Cg filter='url(%23w)' fill='%235a1420'%3E%3Cpath d='M47 20c9-3 17 1 21 8 3 5 9 7 9 14 0 6-4 8-4 14 0 9-9 15-17 14-6 0-9 5-16 3-8-2-10-9-14-14-4-6-8-9-6-17 2-7 7-8 11-13 4-4 9-7 16-9z'/%3E%3Ccircle cx='80' cy='26' r='3'/%3E%3Ccircle cx='18' cy='66' r='2.6'/%3E%3Ccircle cx='71' cy='78' r='2'/%3E%3Ccircle cx='30' cy='18' r='1.8'/%3E%3C/g%3E%3C/svg%3E")
+    center / contain no-repeat;
+  animation: sov-fx-blot var(--ms) ease-out both;
+}
+/* The frame just printed, still wet, then dry. */
+:root[data-da="dossier"]
+  .sov-fx:is([data-kind="press"], [data-kind="open"], [data-kind="end"])
+  > b {
+  box-shadow: inset 0 0 0 1.5px rgb(90 20 32 / 0.75);
+  animation: sov-fx-dry var(--ms) ease-in both;
+}
+:root[data-da="dossier"] .sov-fx:is([data-kind="open"], [data-kind="end"]) > b {
+  inset: 5px;
+  border-radius: 2px;
+  box-shadow: none;
+  border: 4px double rgb(90 20 32 / 0.7);
+}
+/* The roller of the press goes down the sheet. */
+:root[data-da="dossier"] .sov-fx:is([data-kind="open"], [data-kind="end"]) > i {
+  height: max(38%, 40px);
+  border-radius: 0;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgb(72 34 12 / 0.1) 55%,
+    rgb(72 34 12 / 0.26) 93%,
+    rgb(255 246 220 / 0.5) 96%,
+    transparent
+  );
+  animation: sov-fx-roll var(--ms) cubic-bezier(0.4, 0.1, 0.5, 1) both;
+}
+:root[data-da="dossier"] .sov-fx:is([data-kind="bought"], [data-kind="alert"]) {
+  overflow: visible;
+}
+:root[data-da="dossier"] .sov-fx[data-kind="bought"] > i {
+  --r: clamp(18px, calc(var(--h) * 0.42), 30px);
+  --tilt: -14deg;
+  inset: auto;
+  /* On the price, or in the middle of a drawer. */
+  left: calc(max(var(--w) / 2, var(--w) - 46px) - var(--r));
+  top: calc(var(--h) / 2 - var(--r));
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cfilter id='w' x='-10%25' y='-10%25' width='120%25' height='120%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.06' numOctaves='2' seed='4' result='a'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='a' scale='3' result='s'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -7 5.6' result='h'/%3E%3CfeComposite in='s' in2='h' operator='in'/%3E%3C/filter%3E%3Cg filter='url(%23w)' fill='none' stroke='%237a1c2c' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='48' cy='48' r='39' stroke-width='5'/%3E%3Ccircle cx='48' cy='48' r='31' stroke-width='2'/%3E%3Cpath d='M33 49l11 11 20-23' stroke-width='8'/%3E%3C/g%3E%3C/svg%3E")
+    center / contain no-repeat;
+  animation: sov-fx-stamp var(--ms) linear both;
+}
+:root[data-da="dossier"] .sov-fx[data-kind="bought"][data-dark] > i {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cfilter id='w' x='-10%25' y='-10%25' width='120%25' height='120%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.06' numOctaves='2' seed='4' result='a'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='a' scale='3' result='s'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -7 5.6' result='h'/%3E%3CfeComposite in='s' in2='h' operator='in'/%3E%3C/filter%3E%3Cg filter='url(%23w)' fill='none' stroke='%23ffe6cf' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='48' cy='48' r='39' stroke-width='5'/%3E%3Ccircle cx='48' cy='48' r='31' stroke-width='2'/%3E%3Cpath d='M33 49l11 11 20-23' stroke-width='8'/%3E%3C/g%3E%3C/svg%3E");
+}
+:root[data-da="dossier"] .sov-fx[data-kind="alert"] > i {
+  /* On the corner, clear of the words and of the button. */
+  --r: clamp(18px, calc(var(--h) * 0.5), 28px);
+  --tilt: -13deg;
+  inset: auto;
+  left: calc(var(--r) * -1.15);
+  top: calc(var(--h) - var(--r) * 1.5);
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cfilter id='w' x='-10%25' y='-10%25' width='120%25' height='120%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.06' numOctaves='2' seed='4' result='a'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='a' scale='3' result='s'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -7 5.6' result='h'/%3E%3CfeComposite in='s' in2='h' operator='in'/%3E%3C/filter%3E%3Cg filter='url(%23w)' fill='none' stroke='%23a3161f' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M48 10l40 70H8z' stroke-width='6'/%3E%3Cpath d='M48 36v20' stroke-width='9'/%3E%3Cpath d='M48 69v.5' stroke-width='10'/%3E%3C/g%3E%3C/svg%3E")
+    center / contain no-repeat;
+  animation: sov-fx-stamp var(--ms) linear both;
+}
+
+/* ----------------------------------------------------------------- crise */
+
+:root[data-da="crise"] .sov-fx {
+  --lit: var(--da-acc);
+}
+:root[data-da="crise"] .sov-fx[data-kind="alert"] {
+  --lit: var(--da-bad);
+}
+:root[data-da="crise"] .sov-fx[data-kind="bought"] {
+  --lit: var(--da-good);
+}
+/* Four brackets that lock on. */
+:root[data-da="crise"]
+  .sov-fx:is([data-kind="press"], [data-kind="bought"])
+  > b {
+  --c: linear-gradient(var(--lit), var(--lit)) no-repeat;
+  inset: 1px;
+  border-radius: 0;
+  background:
+    var(--c) 0 0 / 9px 2px,
+    var(--c) 0 0 / 2px 9px,
+    var(--c) 100% 0 / 9px 2px,
+    var(--c) 100% 0 / 2px 9px,
+    var(--c) 0 100% / 9px 2px,
+    var(--c) 0 100% / 2px 9px,
+    var(--c) 100% 100% / 9px 2px,
+    var(--c) 100% 100% / 2px 9px;
+  animation: sov-fx-lock var(--ms) steps(6) both;
+}
+/* One bright line goes down the screen, its trail behind it. */
+:root[data-da="crise"]
+  .sov-fx:is(
+    [data-kind="press"],
+    [data-kind="bought"],
+    [data-kind="open"],
+    [data-kind="end"]
+  )
+  > i {
+  height: clamp(14px, 34%, 90px);
+  border-radius: 0;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--lit) 18%, transparent) calc(100% - 2px),
+    var(--lit) calc(100% - 2px)
+  );
+  animation: sov-fx-scan var(--ms) steps(18) both;
+}
+/* The lines of the tube, seen while the picture settles. */
+:root[data-da="crise"]
+  .sov-fx:is([data-kind="open"], [data-kind="end"], [data-kind="alert"])
+  > b {
+  background: repeating-linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--lit) 20%, transparent) 0 1px,
+    transparent 1px 4px
+  );
+  animation: sov-fx-tube var(--ms) steps(12) both;
+}
+/* The radar turns once around the icon of the news. */
+:root[data-da="crise"] .sov-fx[data-kind="alert"] > i {
+  inset: auto;
+  left: calc(24px - var(--w));
+  top: calc(var(--h) / 2 - var(--w));
+  width: calc(var(--w) * 2);
+  height: calc(var(--w) * 2);
+  border-radius: 50%;
+  background: conic-gradient(
+    transparent 0 74%,
+    color-mix(in srgb, var(--lit) 12%, transparent) 84%,
+    color-mix(in srgb, var(--lit) 62%, transparent) 99.6%,
+    transparent
+  );
+  animation: sov-fx-radar var(--ms) linear both;
+}
+
+/* ------------------------------------------------------- the player's gold */
+
+.sov-fx:is([data-kind="gain"], [data-kind="spend"]) {
+  overflow: visible;
+}
+.sov-fx > span {
+  position: absolute;
+  top: calc(100% + 13px);
+  left: 50%;
+  padding: 2px 9px;
+  font: 700 13px / 1.35 var(--da-font-num);
+  white-space: nowrap;
+  color: var(--da-gold-ink);
+  background: var(--da-surface-solid);
+  background-size: var(--da-surface-size);
+  border-radius: var(--da-radius-ctl);
+  opacity: 0;
+}
+.sov-fx[data-kind="gain"] > span {
+  animation: sov-fx-gain var(--ms) both;
+}
+.sov-fx[data-kind="spend"] > span {
+  color: var(--da-bad);
+  animation: sov-fx-spend var(--ms) both;
+}
+:root[data-da="atlas"] .sov-fx > span {
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 4px 12px rgb(0 25 70 / 0.2);
+}
+:root[data-da="dossier"] .sov-fx > span {
+  border-radius: 1px;
+  box-shadow:
+    inset 0 0 0 1px rgb(90 60 20 / 0.4),
+    0 2px 5px rgb(40 22 4 / 0.35);
+  --tilt: -2.5deg;
+}
+:root[data-da="crise"] .sov-fx > span {
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+/* ------------------------------------------------------------- movements */
+
+@keyframes sov-fx-drop {
+  from {
+    opacity: 1;
+    transform: scale(0.08);
+  }
+  45% {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes sov-fx-gleam {
+  from {
+    opacity: var(--most, 0.85);
+    transform: translateX(-100%);
+  }
+  80% {
+    opacity: var(--most, 0.85);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--w) + 10%));
+  }
+}
+@keyframes sov-fx-glow {
+  0%,
+  25% {
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sov-fx-glow-twice {
+  0%,
+  46%,
+  to {
+    opacity: 0;
+  }
+  20%,
+  66% {
+    opacity: 1;
+  }
+}
+@keyframes sov-fx-blot {
+  from {
+    opacity: 0.75;
+    transform: scale(0.3) rotate(-20deg);
+  }
+  30% {
+    opacity: 0.62;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}
+@keyframes sov-fx-dry {
+  0%,
+  20% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sov-fx-roll {
+  from {
+    opacity: 1;
+    transform: translateY(-100%);
+  }
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--h));
+  }
+}
+@keyframes sov-fx-stamp {
+  from {
+    opacity: 0;
+    transform: scale(2.1) rotate(calc(var(--tilt) - 9deg));
+  }
+  14% {
+    opacity: 1;
+    transform: scale(0.93) rotate(var(--tilt));
+  }
+  20%,
+  62% {
+    opacity: 0.92;
+    transform: rotate(var(--tilt));
+  }
+  to {
+    opacity: 0;
+    transform: rotate(var(--tilt));
+  }
+}
+@keyframes sov-fx-lock {
+  from {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+  35%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sov-fx-scan {
+  from {
+    opacity: 0.9;
+    transform: translateY(-100%);
+  }
+  80% {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--h));
+  }
+}
+@keyframes sov-fx-tube {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sov-fx-radar {
+  from {
+    opacity: 0;
+    transform: rotate(0);
+  }
+  8%,
+  80% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: rotate(405deg);
+  }
+}
+@keyframes sov-fx-gain {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px) rotate(var(--tilt, 0deg));
+  }
+  14%,
+  68% {
+    opacity: 1;
+    transform: translate(-50%, 0) rotate(var(--tilt, 0deg));
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -20px) rotate(var(--tilt, 0deg)) scale(0.8);
+  }
+}
+@keyframes sov-fx-spend {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -18px) rotate(var(--tilt, 0deg)) scale(0.85);
+  }
+  18%,
+  60% {
+    opacity: 1;
+    transform: translate(-50%, 0) rotate(var(--tilt, 0deg));
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, 16px) rotate(var(--tilt, 0deg));
+  }
+}
+
+/* ------------------------------------------------------- the end screen */
+
+/* Dossier: the file is closed, and the seal stays on it. */
+:root[data-da="dossier"] body.in-game win-modal [role="dialog"] {
+  position: relative;
+}
+:root[data-da="dossier"] body.in-game win-modal [role="dialog"]::after {
+  --tilt: 13deg;
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  width: 104px;
+  height: 104px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'%3E%3Cfilter id='w' x='-10%25' y='-10%25' width='120%25' height='120%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.06' numOctaves='2' seed='4' result='a'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='a' scale='4' result='s'/%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -7 5.7' result='h'/%3E%3CfeComposite in='s' in2='h' operator='in'/%3E%3C/filter%3E%3Cg filter='url(%23w)' fill='none' stroke='%237a1c2c'%3E%3Ccircle cx='100' cy='100' r='92' stroke-width='6'/%3E%3Ccircle cx='100' cy='100' r='70' stroke-width='2.5'/%3E%3Cg stroke-width='3'%3E%3Cpath d='M177.0 100.0L184.0 100.0'/%3E%3Cpath d='M175.8 113.4L182.7 114.6'/%3E%3Cpath d='M172.4 126.3L178.9 128.7'/%3E%3Cpath d='M166.7 138.5L172.7 142.0'/%3E%3Cpath d='M159.0 149.5L164.3 154.0'/%3E%3Cpath d='M149.5 159.0L154.0 164.3'/%3E%3Cpath d='M138.5 166.7L142.0 172.7'/%3E%3Cpath d='M126.3 172.4L128.7 178.9'/%3E%3Cpath d='M113.4 175.8L114.6 182.7'/%3E%3Cpath d='M100.0 177.0L100.0 184.0'/%3E%3Cpath d='M86.6 175.8L85.4 182.7'/%3E%3Cpath d='M73.7 172.4L71.3 178.9'/%3E%3Cpath d='M61.5 166.7L58.0 172.7'/%3E%3Cpath d='M50.5 159.0L46.0 164.3'/%3E%3Cpath d='M41.0 149.5L35.7 154.0'/%3E%3Cpath d='M33.3 138.5L27.3 142.0'/%3E%3Cpath d='M27.6 126.3L21.1 128.7'/%3E%3Cpath d='M24.2 113.4L17.3 114.6'/%3E%3Cpath d='M23.0 100.0L16.0 100.0'/%3E%3Cpath d='M24.2 86.6L17.3 85.4'/%3E%3Cpath d='M27.6 73.7L21.1 71.3'/%3E%3Cpath d='M33.3 61.5L27.3 58.0'/%3E%3Cpath d='M41.0 50.5L35.7 46.0'/%3E%3Cpath d='M50.5 41.0L46.0 35.7'/%3E%3Cpath d='M61.5 33.3L58.0 27.3'/%3E%3Cpath d='M73.7 27.6L71.3 21.1'/%3E%3Cpath d='M86.6 24.2L85.4 17.3'/%3E%3Cpath d='M100.0 23.0L100.0 16.0'/%3E%3Cpath d='M113.4 24.2L114.6 17.3'/%3E%3Cpath d='M126.3 27.6L128.7 21.1'/%3E%3Cpath d='M138.5 33.3L142.0 27.3'/%3E%3Cpath d='M149.5 41.0L154.0 35.7'/%3E%3Cpath d='M159.0 50.5L164.3 46.0'/%3E%3Cpath d='M166.7 61.5L172.7 58.0'/%3E%3Cpath d='M172.4 73.7L178.9 71.3'/%3E%3Cpath d='M175.8 86.6L182.7 85.4'/%3E%3C/g%3E%3Cg fill='%237a1c2c' stroke='none'%3E%3Cpolygon points='100.0,66.0 108.2,88.7 132.3,89.5 113.3,104.3 120.0,127.5 100.0,114.0 80.0,127.5 86.7,104.3 67.7,89.5 91.8,88.7'/%3E%3Cellipse cx='149.4' cy='73.7' rx='4' ry='9' transform='rotate(124 149.4 73.7)'/%3E%3Cellipse cx='155.0' cy='89.3' rx='4' ry='9' transform='rotate(141 155.0 89.3)'/%3E%3Cellipse cx='155.7' cy='105.9' rx='4' ry='9' transform='rotate(158 155.7 105.9)'/%3E%3Cellipse cx='151.5' cy='121.9' rx='4' ry='9' transform='rotate(175 151.5 121.9)'/%3E%3Cellipse cx='142.9' cy='136.0' rx='4' ry='9' transform='rotate(192 142.9 136.0)'/%3E%3Cellipse cx='130.5' cy='147.0' rx='4' ry='9' transform='rotate(209 130.5 147.0)'/%3E%3Cellipse cx='115.4' cy='153.8' rx='4' ry='9' transform='rotate(226 115.4 153.8)'/%3E%3Cellipse cx='50.6' cy='73.7' rx='4' ry='9' transform='rotate(-124 50.6 73.7)'/%3E%3Cellipse cx='45.0' cy='89.3' rx='4' ry='9' transform='rotate(-141 45.0 89.3)'/%3E%3Cellipse cx='44.3' cy='105.9' rx='4' ry='9' transform='rotate(-158 44.3 105.9)'/%3E%3Cellipse cx='48.5' cy='121.9' rx='4' ry='9' transform='rotate(-175 48.5 121.9)'/%3E%3Cellipse cx='57.1' cy='136.0' rx='4' ry='9' transform='rotate(-192 57.1 136.0)'/%3E%3Cellipse cx='69.5' cy='147.0' rx='4' ry='9' transform='rotate(-209 69.5 147.0)'/%3E%3Cellipse cx='84.6' cy='153.8' rx='4' ry='9' transform='rotate(-226 84.6 153.8)'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")
+    center / contain no-repeat;
+  opacity: 0.8;
+  pointer-events: none;
+  transform: rotate(var(--tilt));
+}
+:root[data-da="dossier"]:not(.reduce-motion)
+  body.in-game
+  win-modal
+  [role="dialog"]::after {
+  animation: sov-fx-seal 0.34s 0.72s cubic-bezier(0.5, 0, 0.8, 0.6) backwards;
+}
+@keyframes sov-fx-seal {
+  from {
+    opacity: 0;
+    transform: scale(2.4) rotate(calc(var(--tilt) - 12deg));
+  }
+}
+/* Salle de crise: the radar turns once behind the last report. */
+:root[data-da="crise"] .sov-fx[data-kind="end"] > b {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 72%,
+    rgb(var(--da-acc-rgb) / 0.05) 80%,
+    rgb(var(--da-acc-rgb) / 0.3) 99.7%,
+    transparent
+  );
+  inset: auto;
+  left: calc(var(--w) / 2 - var(--r));
+  top: calc(var(--h) * 0.36 - var(--r));
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  --r: calc(var(--w) * 0.95);
+  border-radius: 50%;
+  animation: sov-fx-radar var(--ms) linear both;
+}

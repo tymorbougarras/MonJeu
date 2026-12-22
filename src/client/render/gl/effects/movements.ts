@@ -158,7 +158,7 @@ export function shipBurns(
         vx: between(k, 0.2, 0.9),
         drag: 0.8,
         life: between(k, 0.35, 0.9),
-        size: k.random() < 0.4 ? 1.5 : 1,
+        size: k.random() < 0.4 ? 1 : 0.6,
         ramp: Ramp.Fire,
       });
     }

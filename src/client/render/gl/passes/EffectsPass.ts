@@ -19,6 +19,8 @@ import {
 } from "../effects/EffectsDirector";
 import { FrontKnowledge } from "../effects/FrontKnowledge";
 import type { Stretch } from "../effects/FrontLines";
+import type { Kitchen } from "../effects/recipes";
+import type { Concern } from "../effects/warHeat";
 import type { Shown } from "../influence/InfluenceBoard";
 import { effectPixel } from "../utils/EffectPixel";
 import { GLContextLostError } from "../utils/GlUtils";
@@ -125,6 +127,16 @@ export class EffectsPass {
     this.known.setPlayer(smallID);
   }
 
+  /** Who attacks whom, as of the last tick. */
+  get knowledge(): FrontKnowledge {
+    return this.known;
+  }
+
+  /** What to draw with at (x, y), null when it wouldn't be seen. */
+  brush(x: number, y: number, concern: Concern): Kitchen | null {
+    return this.director.brush(x, y, concern);
+  }
+
   /** One tile changed hands. */
   tileTaken(x: number, y: number, from: number, to: number): void {
     this.director.tileTaken(x, y, from, to);
@@ -137,6 +149,11 @@ export class EffectsPass {
 
   applyDeadUnits(dead: readonly DeadUnitFx[]): void {
     this.director.deaths(dead);
+  }
+
+  /** The ice was broken there, `reach` tiles around (`by`: a unit's type). */
+  iceBroken(by: string, tile: number, reach: number): void {
+    this.director.iceBroken(by, tile, reach);
   }
 
   applyGold(events: readonly BonusEvent[]): void {
