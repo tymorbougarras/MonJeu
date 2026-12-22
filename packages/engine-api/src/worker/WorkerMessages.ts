@@ -105,6 +105,11 @@ export interface TurnMessage extends BaseWorkerMessage {
 export interface RunTurnsMessage extends BaseWorkerMessage {
   type: "run_turns";
   turns: Turn[];
+  /**
+   * Throw the ticks' updates away (the answer has none): for whoever only
+   * wants the snapshot at the end.
+   */
+  quiet?: boolean;
 }
 
 // Messages from worker to main thread

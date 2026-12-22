@@ -354,6 +354,11 @@ export class ReplaySpeedChangeEvent implements GameEvent {
 
 export class TogglePauseIntentEvent implements GameEvent {}
 
+/** The solo test panel: a paused game goes on by this many ticks, no more. */
+export class StepTurnsEvent implements GameEvent {
+  constructor(public readonly turns: number) {}
+}
+
 export class GameSpeedUpIntentEvent implements GameEvent {}
 
 export class GameSpeedDownIntentEvent implements GameEvent {}

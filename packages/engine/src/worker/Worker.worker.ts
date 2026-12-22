@@ -272,8 +272,9 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
       const gameUpdates: GameUpdateViewData[] = [];
       let error: ErrorUpdate | undefined;
       tickUpdateSink = (gu) => {
-        if ("updates" in gu) gameUpdates.push(gu);
-        else if ("errMsg" in gu) error = gu;
+        if ("updates" in gu) {
+          if (message.quiet !== true) gameUpdates.push(gu);
+        } else if ("errMsg" in gu) error = gu;
       };
       try {
         for (const turn of message.turns) gr.addTurn(turn);

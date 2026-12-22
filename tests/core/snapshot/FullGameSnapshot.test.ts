@@ -230,6 +230,10 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
         "Landing",
         "AirAssault",
         "Saturation",
+        // The solo test panel's orders: CheatOrders.test.ts covers them.
+        "CheatOrder",
+        "CheatDirector",
+        "CheatStrike",
         // Answers to peace act in init; BasicExecutions.test.ts covers them.
         "PeaceOffer",
         "PeaceReply",

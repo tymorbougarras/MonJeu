@@ -23,6 +23,7 @@ import {
   EditorCommandMessage,
   InitMessage,
   ReadSnapshotHeaderMessage,
+  RunTurnsMessage,
   WorkerMessage,
 } from "@sovnation/engine-api/worker/WorkerMessages";
 import {
@@ -222,6 +223,31 @@ export class WorkerClient {
     this.worker!.postMessage({
       type: "turn",
       turn,
+    });
+  }
+
+  /**
+   * Runs `turns` as fast as the engine goes, telling nobody what happens:
+   * the game a jump in time prepares (cheats/TimeJump.ts).
+   */
+  runQuietly(turns: Turn[]): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (!this.isInitialized) {
+        reject(new Error("Worker not initialized"));
+        return;
+      }
+      const messageId = generateID();
+      this.messageHandlers.set(messageId, (message) => {
+        if (message.type !== "run_turns_result") return;
+        if (message.error === undefined) resolve();
+        else reject(new Error(message.error.errMsg));
+      });
+      this.worker!.postMessage({
+        type: "run_turns",
+        id: messageId,
+        turns,
+        quiet: true,
+      } satisfies RunTurnsMessage);
     });
   }
 
