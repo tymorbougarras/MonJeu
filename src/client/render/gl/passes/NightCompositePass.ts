@@ -10,7 +10,7 @@
  */
 
 import type { RenderSettings } from "../RenderSettings";
-import { isFullDay, type SunState } from "../utils/SunPosition";
+import { type Daylight, isFullDay, type SunState } from "../utils/SunPosition";
 
 /** How dark full night is: dark enough for city lights, light enough to play. */
 const NIGHT_AMBIENT = 0.42;
@@ -76,6 +76,15 @@ export class NightCompositePass {
   getAmbient(): number {
     if (this.sun.mode === "night") return NIGHT_AMBIENT;
     return this.settings.lighting.ambient;
+  }
+
+  /** The light for what is drawn over the composite. */
+  daylight(composited: boolean): Daylight {
+    return {
+      sun: this.sun,
+      ambient: composited ? this.getAmbient() : 1,
+      night: NIGHT_AMBIENT,
+    };
   }
 
   /** The sun to light the map with this frame (SovNation day/night). */
