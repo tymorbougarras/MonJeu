@@ -322,6 +322,9 @@ describe("under the pointer", () => {
     expect(await move(25, 28)).toEqual([43, 46]);
     figures.length = 0;
     expect(await move(25, 33)).toEqual([43, 51]);
+    // One right under the cursor: past it.
+    figures.push({ x: 60, y: 33, ...line, ...color });
+    expect(await move(25, 28)).toEqual([43, 86]);
   });
 
   test("an answer that comes too late is not shown", async () => {

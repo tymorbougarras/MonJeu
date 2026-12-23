@@ -315,9 +315,9 @@ export class FrontHoverController implements Controller {
       const [cx, cy] = [at.x + dx, at.y + dy];
       return { x0: cx - halfW, x1: cx + halfW, y0: cy - em, y1: cy + 2 * em };
     });
-    const boxes = SPOTS.map(([right, below]) => ({
+    const boxes = SPOTS.map(([right, below, off]) => ({
       left: Math.round(right ? x + ASIDE_PX : x - ASIDE_PX - w),
-      top: Math.round(below ? y + ASIDE_PX : y - ASIDE_PX / 4 - h),
+      top: Math.round(below ? y + ASIDE_PX + off : y - ASIDE_PX / 4 - h - off),
     }));
     const inside = ({ left, top }: { left: number; top: number }) =>
       left >= 8 &&
@@ -348,12 +348,15 @@ export class FrontHoverController implements Controller {
   }
 }
 
-/** Where the sentence goes from the cursor, the best first. */
-const SPOTS: readonly [right: boolean, below: boolean][] = [
-  [true, false],
-  [false, false],
-  [true, true],
-  [false, true],
+/** Where the sentence goes from the cursor, the best first; `off`: so much
+ *  further up or down, over a figure that runs under the cursor (CSS px). */
+const SPOTS: readonly [right: boolean, below: boolean, off: number][] = [
+  [true, false, 0],
+  [false, false, 0],
+  [true, true, 0],
+  [false, true, 0],
+  [true, false, 30],
+  [true, true, 40],
 ];
 /** ...and how far from it. */
 const ASIDE_PX = 18;
