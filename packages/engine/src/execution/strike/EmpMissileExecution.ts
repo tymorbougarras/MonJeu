@@ -58,7 +58,7 @@ export class EmpMissileExecution implements Execution {
   constructor(
     private player: Player,
     private dst: TileRef,
-    /** No launch once this many are in the air at whoever it is aimed at (null: no limit). */
+    /** No launch once this many buildings of the same country are aimed at, its own volley aside (null: no limit). */
     private atMost: number | null = null,
   ) {}
 
@@ -90,7 +90,8 @@ export class EmpMissileExecution implements Execution {
     const { launcher, target } = shot;
     if (
       this.atMost !== null &&
-      empsInFlightAt(mg, target.owner()) >= this.atMost
+      empsInFlightAt(mg, target.owner(), { at: target, by: player }) >=
+        this.atMost
     ) {
       this.active = false;
       return;
@@ -225,7 +226,8 @@ export class EmpMissileExecution implements Execution {
     if (waiting) return;
     this.active = false;
     if (!victim.isAlive()) return;
-    const room = this.mg.config().maxTroops(victim) - victim.troops();
+    // Its other cities may be dark for now: they still house everyone.
+    const room = this.mg.config().housedTroops(victim) - victim.troops();
     victim.addTroops(
       Math.max(0, Math.min(this.stranded * EMP_CITY_RETURN_SHARE, room)),
     );

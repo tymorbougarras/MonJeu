@@ -378,6 +378,9 @@ export class PlayerView implements PlayerLike {
   }
 
   units(...types: UnitType[]): UnitView[] {
+    if (types.length === 1) {
+      return [...this.game.unitsOwnedOfType(this.smallID(), types[0])];
+    }
     const owned = this.game.unitsOwnedBy(this.smallID());
     if (types.length === 0) {
       return [...owned];
@@ -480,6 +483,17 @@ export class PlayerView implements PlayerLike {
     // Engine Gold is bigint; renderer state stores number. Convert back at the
     // accessor for game-code that still expects bigint semantics.
     return BigInt(this.state.gold);
+  }
+
+  /**
+   * SovNation: its gold as the player of this screen may see it. What another
+   * one pays for an Influence leaves their purse little by little here, or it
+   * would tell who ordered it. Their own is shown as it is.
+   */
+  shownGold(): Gold {
+    const veil = this.state.influence?.veil ?? 0;
+    if (veil === 0 || this.game.myPlayer() === this) return this.gold();
+    return BigInt(Math.max(0, this.state.gold + veil));
   }
 
   /** Cumulative ship-trade revenue (for gold-rate columns). */

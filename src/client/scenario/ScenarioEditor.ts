@@ -24,7 +24,6 @@ import {
 } from "@sovnation/engine-api/EditorCommands";
 import type { GameMap } from "@sovnation/engine-api/game/GameMap";
 import {
-  Cell,
   Difficulty,
   Structures,
   UnitType,
@@ -60,8 +59,11 @@ import {
   showGLGate,
 } from "../render/gl";
 import { ALL_UNIT_TYPES } from "../render/types";
-import { CameraGestures, ReplayCamera } from "../replay/ReplayCamera";
-import type { TransformHandler } from "../TransformHandler";
+import {
+  CameraGestures,
+  cameraTransform,
+  ReplayCamera,
+} from "../replay/ReplayCamera";
 import type { UsernameInput } from "../UsernameInput";
 import { UserSettings } from "../UserSettings";
 import {
@@ -1099,7 +1101,7 @@ export class ScenarioEditor extends LitElement {
     if (overlay !== null && gameView !== null) {
       overlay.game = gameView;
       overlay.eventBus = this.hudBus;
-      overlay.transform = this.transform(session.canvas!);
+      overlay.transform = cameraTransform(session.canvas!, this.camera!);
       overlay.init();
     }
   }
@@ -1185,22 +1187,6 @@ export class ScenarioEditor extends LitElement {
     };
     session.rafId = requestAnimationFrame(loop);
     return builder;
-  }
-
-  /** The hover card's TransformHandler: the camera stands in for it. */
-  private transform(canvas: HTMLCanvasElement): TransformHandler {
-    return {
-      screenToWorldCoordinates: (sx: number, sy: number) => {
-        const rect = canvas.getBoundingClientRect();
-        const w = this.camera!.worldAt(
-          sx - rect.left,
-          sy - rect.top,
-          rect.width,
-          rect.height,
-        );
-        return new Cell(Math.floor(w.x), Math.floor(w.y));
-      },
-    } as unknown as TransformHandler;
   }
 
   private endSession(): void {

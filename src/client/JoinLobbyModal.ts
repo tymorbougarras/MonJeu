@@ -1,3 +1,4 @@
+import "./components/OfIcon";
 import {
   CustomGameMap,
   GameMode,
@@ -528,15 +529,7 @@ export class JoinLobbyModal extends BaseModal {
                         class="flex items-center gap-2 text-white/80 text-xs font-bold uppercase tracking-widest"
                       >
                         <span>${playerCount}/${maxPlayers}</span>
-                        <svg
-                          class="w-4 h-4 text-white"
-                          fill="currentColor"
-                          viewBox="0 0 20 20"
-                        >
-                          <path
-                            d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v3h8v-3zM6 8a2 2 0 11-4 0 2 2 0 014 0zM16 18v-3a5.972 5.972 0 00-.75-2.906A3.005 3.005 0 0119 15v3h-3zM4.75 12.094A5.973 5.972 0 004 15v3H1v-3a3 3 0 013.75-2.906z"
-                          ></path>
-                        </svg>
+                        <of-icon name="team" class="w-4 h-4"></of-icon>
                       </div>
                     `
                   : html``
@@ -764,11 +757,7 @@ export class JoinLobbyModal extends BaseModal {
         <div class="flex flex-col items-end gap-1 shrink-0">
           <div class="flex items-center gap-1 text-white/80 text-xs font-bold">
             ${lobby.numClients}${c?.maxPlayers ? `/${c.maxPlayers}` : ""}
-            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-              <path
-                d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v3h8v-3zM6 8a2 2 0 11-4 0 2 2 0 014 0zM16 18v-3a5.972 5.972 0 00-.75-2.906A3.005 3.005 0 0119 15v3h-3zM4.75 12.094A5.973 5.972 0 004 15v3H1v-3a3 3 0 013.75-2.906z"
-              ></path>
-            </svg>
+            <of-icon name="team" class="w-4 h-4"></of-icon>
           </div>
           ${
             secondsToStart === undefined

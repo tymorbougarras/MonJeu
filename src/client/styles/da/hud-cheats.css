@@ -755,9 +755,9 @@ cheat-panel {
   gap: 7px;
   min-height: 32px;
   padding: 4px 13px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 16px; /* even, and not 12.5px: see lines.css */
   color: var(--da-ctl-ink);
   background: var(--da-ctl-bg);
   box-shadow: var(--da-ctl-shadow);
@@ -767,6 +767,9 @@ cheat-panel {
     background var(--da-t-fast) var(--da-ease),
     filter var(--da-t-fast) var(--da-ease),
     box-shadow var(--da-t-fast) var(--da-ease);
+}
+:root[data-da="crise"] .ct-btn {
+  font-size: 12.5px;
 }
 .ct-btn:hover:not(:disabled) {
   background: var(--da-ctl-hover-bg);
@@ -1080,6 +1083,7 @@ cheat-panel {
   overflow: hidden;
   font-size: 13.5px;
   font-weight: 700;
+  line-height: 20px;
   text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1087,8 +1091,12 @@ cheat-panel {
 .ct :is(.ct-country-now, .ct-country-rows button) span {
   font-family: var(--da-font-num);
   font-size: 11.5px;
+  line-height: 16px;
   font-variant-numeric: tabular-nums;
   color: var(--da-sub);
+}
+:root[data-da="crise"] .ct :is(.ct-country-now, .ct-country-rows button) b {
+  line-height: 21px;
 }
 .ct-flag {
   display: inline-block;
@@ -1219,6 +1227,7 @@ cheat-panel {
   gap: 5px;
   font-family: var(--da-font-num);
   font-size: 12px;
+  line-height: 16px;
   font-weight: var(--da-num-weight);
   font-variant-numeric: tabular-nums;
 }
@@ -1522,8 +1531,14 @@ cheat-panel {
   }
 }
 
-/* The right column makes room for the panel against the edge. */
+/* The right column makes room for the panel against the edge. The ranking
+   stands above the bar then, however wide the window: moved beside the panel,
+   it lay over the bar's last buttons. */
 @media (min-width: 64rem) {
+  :root body.in-game.sov-cheats-docked {
+    --sov-bar-right: 14px;
+    --sov-rank-bottom: calc(122px + var(--sov-hint-h, 0px));
+  }
   body.in-game.sov-cheats-docked
     :is(#sov-feed, fronts-panel, sov-ranking, replay-panel) {
     right: calc(14px + var(--sov-cheats-w, 0px) + env(safe-area-inset-right));

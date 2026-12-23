@@ -1,6 +1,9 @@
 import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
-import type { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
+import type {
+  PlayerLike,
+  ReadonlyTileSet,
+} from "@sovnation/engine-api/game/ReadViews";
 import { isCarrierInService } from "./Airlift";
 import { CARRIER_AIR_ZONE } from "./Balance";
 
@@ -372,6 +375,51 @@ export function shoresUnder(
     bits |= shoresOf(map, tile);
   });
   return bits;
+}
+
+/**
+ * What `shoresUnder` answers for tiles that come and go all the time, without
+ * reading them all again: one tile that shows each bit is remembered.
+ */
+export class ShoresKept {
+  private bits = 0;
+  /** By bit: one of the tiles it was read from. */
+  private readonly shown = new Uint32Array(CONTINENTS.length + SEAS.length);
+
+  /** @param tiles each new one must be told to `gained` */
+  constructor(
+    private readonly map: Pick<GameMap, "x" | "y" | "width" | "height">,
+    private readonly tiles: ReadonlyTileSet,
+  ) {
+    for (const tile of tiles) this.gained(tile);
+  }
+
+  gained(tile: TileRef): void {
+    const fresh = shoresOf(this.map, tile) & ~this.bits;
+    if (fresh === 0) return;
+    this.bits |= fresh;
+    for (let i = 0; i < this.shown.length; i++) {
+      if ((fresh & (1 << i)) !== 0) this.shown[i] = tile;
+    }
+  }
+
+  read(): number {
+    let lost = 0;
+    for (let i = 0; i < this.shown.length; i++) {
+      const bit = 1 << i;
+      if ((this.bits & bit) !== 0 && !this.tiles.has(this.shown[i])) {
+        lost |= bit;
+      }
+    }
+    if (lost === 0) return this.bits;
+    // Another tile may show them just as well.
+    this.bits &= ~lost;
+    for (const tile of this.tiles) {
+      this.gained(tile);
+      if ((lost & ~this.bits) === 0) break;
+    }
+    return this.bits;
+  }
 }
 
 /** Whether a carrier of `player` covers `tile` with its air zone. */

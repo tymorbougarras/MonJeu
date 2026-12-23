@@ -33,6 +33,7 @@ import { GameStartingModal } from "../GameStartingModal";
 import { migrateLegacyGraphicsSettings } from "../GraphicsPresets";
 import { MapRenderer } from "../render/gl";
 import { Ear } from "../sound/Ear";
+import type { TickStep } from "../TickSteps";
 import { TransformHandler } from "../TransformHandler";
 import { UIState } from "../UIState";
 // The homepage loads it on demand, but the in-game instance (#game-settings)
@@ -240,6 +241,8 @@ export function createRenderer(
   playerInfo.eventBus = eventBus;
   playerInfo.transform = transformHandler;
   playerInfo.game = game;
+  playerInfo.view = view;
+  playerInfo.uiState = uiState;
 
   const winModal = document.querySelector("win-modal") as WinModal;
   if (!(winModal instanceof WinModal)) {
@@ -546,6 +549,9 @@ export function createRenderer(
   );
 }
 
+/** A tick of the interface is spread over as many frames. */
+const TICK_PARTS = 3;
+
 export class GameRenderer {
   private layerTickState = new Map<Controller, { lastTickAtMs: number }>();
   private layerDisposers = new Map<Controller, () => void>();
@@ -606,12 +612,33 @@ export class GameRenderer {
   }
 
   tick() {
+    for (const [, run] of this.tickSteps()) run();
+  }
+
+  /** The same in several parts, in order (TickSteps.ts). */
+  tickSteps(): TickStep[] {
+    const { layers } = this;
+    const took: Record<string, number> = {};
+    const size = Math.ceil(layers.length / TICK_PARTS);
+    return Array.from({ length: TICK_PARTS }, (_, i) => [
+      `panels ${i}`,
+      () => {
+        this.tickLayers(layers.slice(i * size, (i + 1) * size), took);
+        if (i === TICK_PARTS - 1 && FrameProfiler.isEnabled()) {
+          this.performanceOverlay.updateTickLayerMetrics(took);
+        }
+      },
+    ]);
+  }
+
+  private tickLayers(
+    layers: readonly Controller[],
+    tickLayerDurations: Record<string, number>,
+  ) {
     const nowMs = performance.now();
     const shouldProfileTick = FrameProfiler.isEnabled();
 
-    const tickLayerDurations: Record<string, number> = {};
-
-    for (const layer of this.layers) {
+    for (const layer of layers) {
       if (!layer.tick) {
         continue;
       }
@@ -636,10 +663,6 @@ export class GameRenderer {
         const label = layer.constructor?.name ?? "UnknownLayer";
         tickLayerDurations[label] = (tickLayerDurations[label] ?? 0) + duration;
       }
-    }
-
-    if (shouldProfileTick) {
-      this.performanceOverlay.updateTickLayerMetrics(tickLayerDurations);
     }
   }
 }

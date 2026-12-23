@@ -37,7 +37,7 @@ import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
 import { PEACE_OFFER_TICKS } from "@sovnation/engine-lib/game/Balance";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
-import { ALL_SHORES, shoresUnder } from "@sovnation/engine-lib/game/Continents";
+import { ALL_SHORES, ShoresKept } from "@sovnation/engine-lib/game/Continents";
 import { EMP_PRICE_TICKS } from "@sovnation/engine-lib/game/EmpRules";
 import { andFN, manhattanDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
 import {
@@ -100,7 +100,7 @@ import {
 import { GameImpl } from "./GameImpl";
 import { diffPlayerUpdate, packAttackTroopDeltas } from "./GameUpdateUtils";
 import { isCutOff } from "./influence/Embargo";
-import { levyUnderArms } from "./influence/Mobilization";
+import { levyGaveAway, levyUnderArms } from "./influence/Mobilization";
 import {
   bumpTraversalGeneration,
   tileTraversalScratch,
@@ -272,7 +272,8 @@ export class PlayerImpl implements Player {
 
   largestClusterBoundingBox: { min: Cell; max: Cell } | null;
   bridgeheads: Bridgehead[] = [];
-  private continentsMemo: { version: number; bits: number } | null = null;
+  /** Its continents(), kept up to date by GameImpl. Not saved. */
+  public shoresKept: ShoresKept | null = null;
   /** Set by its LandingExecution, which restores it from a snapshot. */
   landing: LandingStatus | null = null;
 
@@ -522,13 +523,8 @@ export class PlayerImpl implements Player {
   continents(): number {
     const config = this.mg.config();
     if (!config.continents() || config.isLawless(this)) return ALL_SHORES;
-    if (this.continentsMemo?.version !== this._tileChangeVersion) {
-      this.continentsMemo = {
-        version: this._tileChangeVersion,
-        bits: shoresUnder(this.mg, this._borderTiles),
-      };
-    }
-    return this.continentsMemo.bits;
+    this.shoresKept ??= new ShoresKept(this.mg, this._borderTiles);
+    return this.shoresKept.read();
   }
 
   name(): string {
@@ -1344,6 +1340,7 @@ export class PlayerImpl implements Player {
     const removed = this.removeTroops(troops);
     if (removed === 0) return false;
     recipient.addTroops(removed);
+    levyGaveAway(this.mg, this, removed);
 
     this.sentDonations.push(new Donation(recipient, this.mg.ticks()));
     this.mg.addUpdate({
@@ -2478,7 +2475,7 @@ export class PlayerImpl implements Player {
     this.numUnitsConstructed = Object.fromEntries(s.numUnitsConstructed);
     this.nearbyMemo = null;
     this.touching = null;
-    this.continentsMemo = null;
+    this.shoresKept = null;
   }
 }
 

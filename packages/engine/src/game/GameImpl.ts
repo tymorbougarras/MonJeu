@@ -1265,6 +1265,7 @@ export class GameImpl implements Game {
     const owner = this.owner(t) as PlayerImpl;
     if (this._map.isBorder(t)) {
       owner._borderTiles.add(t);
+      owner.shoresKept?.gained(t);
     } else {
       owner._borderTiles.delete(t);
     }
@@ -1957,6 +1958,9 @@ export class GameImpl implements Game {
   }
   isSolidIce(tile: TileRef): boolean {
     return this._waterManager.isSolidIce(tile);
+  }
+  isDryBed(tile: TileRef): boolean {
+    return this._waterManager.isDryBed(tile);
   }
   isBrokenIce(tile: TileRef): boolean {
     return this._waterManager.isBrokenIce(tile);

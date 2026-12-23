@@ -24,6 +24,7 @@ import { UserSettings } from "../../UserSettings";
 import { formatKeyForDisplay, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { HUD_LABEL, hudModalHeader } from "../HudModal";
+import { showRefusal } from "../Refusal";
 import { ghostLeave } from "./lib/ghostLeave";
 
 /** Opens the emoji table aimed at a specific player. */
@@ -91,6 +92,7 @@ export class EmojiTable extends LitElement {
       targetPlayer !== this.game.myPlayer() &&
       targetPlayer.type() !== PlayerType.Human
     ) {
+      showRefusal({ key: "ai_no_messages" });
       return;
     }
     this.showTable((emoji) => {

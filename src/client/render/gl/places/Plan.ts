@@ -8,6 +8,7 @@
  * Lengths are atlas pixels, PX to a tile, unless they say tiles.
  */
 
+import type { KindName } from "./Decks";
 import { PX, type Picture } from "./PlaceAtlas";
 import type { Lay } from "./Styles";
 
@@ -51,6 +52,16 @@ export const enum State {
   Refused = 3,
 }
 
+/** What war has done to a house (Ravages.ts). */
+export const enum Harm {
+  None = 0,
+  /** Tiles gone from its roof, soot over its windows. */
+  Hurt = 1,
+  Ruin = 2,
+  /** Being put up again, behind scaffolding. */
+  Site = 3,
+}
+
 /** One picture standing on the map. */
 export interface Thing {
   picture: Picture;
@@ -78,6 +89,11 @@ export interface Thing {
   /** Drawn as if it stood this much further back: what is on it shows. */
   behind?: number;
   spare?: Spare;
+  /** A house war has touched: what it is when it is whole, how it is now,
+   *  and the dust it lies in. */
+  whole?: Picture;
+  harm?: Harm;
+  dust?: Patch;
 }
 
 /** What the map does without on a PC that can't keep up. */
@@ -86,6 +102,27 @@ export const enum Spare {
   Late = 1,
   /** Left out at the middle one already. */
   Early = 2,
+}
+
+/** What the player may be told of something that stands on the map. */
+export interface Standing {
+  what: "house" | "wild" | "building" | "memorial" | "wonder";
+  /** The picture's name, of a house what it is when it is whole. */
+  picture: string;
+  /** The building of the game it belongs to, -1 none. */
+  site: number;
+  /** Its region (Styles.ts). */
+  style: number;
+  /** What scene of the wild it is part of. */
+  kind?: KindName;
+  harm: "none" | "damaged" | "ruined" | "rebuilding";
+  /** The second of the game when war was last there. */
+  since?: number;
+  /** Seconds of peace until it is whole again; null when it is, or when nobody
+   *  will put it up again. */
+  back: number | null;
+  /** What it waits for: the front to go, the peace to last, or the works. */
+  why?: "front" | "fresh" | "works";
 }
 
 /** Ground laid under them. The numbers are ground.frag.glsl's. */
@@ -100,11 +137,10 @@ export const enum Ground {
   /** Runways go from corner to corner, like streets. */
   Runway = 4,
   Pier = 5,
-  /** Fields: a patchwork, one crop, rows of bushes; the crowns of a wood. */
+  /** Fields: a patchwork, one crop, rows of bushes. */
   Fields = 6,
   Wheat = 7,
   Rows = 8,
-  Forest = 9,
   Rubble = 10,
   RunwayUp = 11,
   /** A pond with a rim of sand. */
@@ -124,12 +160,14 @@ export const enum Dress {
   Ruts = 3,
 }
 
-/** How far a wood goes. */
-export const enum Wood {
-  /** As far as its patch. */
-  Alone = 0,
-  /** Over its whole glade, up to the woods of the next ones. */
-  Joined = 1,
+/** How flowers grow. */
+export const enum Bed {
+  /** One crop, cut and ploughed after it. */
+  Sown = 0,
+  /** In bands of every colour. */
+  Bands = 1,
+  /** Among the grass: nobody ploughs there. */
+  Meadow = 2,
 }
 
 export interface Patch extends Rect {
@@ -137,8 +175,8 @@ export interface Patch extends Rect {
   material: number;
   /** Pixels across, for streets. */
   wide: number;
-  /** For fields, how they are cut (Lay), for woods how far they go. */
-  dress: Dress | Lay | Wood;
+  /** For fields, how they are cut (Lay), for flowers how they grow. */
+  dress: Dress | Lay | Bed;
   /** The only country it shows on, 0 all of them. */
   only: number;
   seed: number;
@@ -213,6 +251,9 @@ export interface Bundle {
   spans: Span[];
   claims: Claim[];
   standing: boolean;
+  /** A house of it is not whole, and when that was last looked at. */
+  harmed: boolean;
+  looked: number;
 }
 
 export const enum Held {
@@ -247,12 +288,15 @@ const ROW = 4096;
 /** Who holds which ground. */
 export class Claims {
   private readonly buckets = new Map<number, Claim[]>();
+  /** Told of every piece of ground taken or given back (nature/Flora.ts). */
+  onChange: ((ground: Rect) => void) | null = null;
 
   get empty(): boolean {
     return this.buckets.size === 0;
   }
 
   add(claim: Claim): void {
+    this.onChange?.(claim);
     this.each(claim, (key) => {
       const list = this.buckets.get(key);
       if (list === undefined) this.buckets.set(key, [claim]);
@@ -261,6 +305,7 @@ export class Claims {
   }
 
   remove(claim: Claim): void {
+    this.onChange?.(claim);
     this.each(claim, (key) => {
       const list = this.buckets.get(key);
       const at = list?.indexOf(claim) ?? -1;
@@ -313,6 +358,12 @@ export interface Stage {
   /** Puts a bundle up, `delay` seconds after what caused it. */
   raise(bundle: Bundle, delay: number): void;
   raze(bundle: Bundle, delay: number): void;
+  /** War went over that point too lately for anybody to build there again;
+   *  `luck`: some come back sooner than others. */
+  unsafe(x: number, y: number, luck: number): boolean;
+  /** Of a town laid out anew, after a save: a bomb had taken that house, and
+   *  it was not back yet. */
+  lost(bundle: Bundle, luck: number): boolean;
 }
 
 /** What a building of the game has made of its surroundings. */
@@ -321,6 +372,8 @@ export interface Place {
   tend(site: Site, rank: Rank, now: number): void;
   /** Everything of it that stands. */
   bundles(): Bundle[];
+  /** ...and those of them that war may break: the houses of a town. */
+  homes(): Iterable<Bundle>;
   /** Something it wants had no room: worth another look later. */
   readonly wanting: boolean;
 }
@@ -344,6 +397,8 @@ export function bundleOf(site: number, main = false): Bundle {
     spans: [],
     claims: [],
     standing: false,
+    harmed: false,
+    looked: -Infinity,
   };
 }
 

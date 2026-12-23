@@ -44,6 +44,10 @@ const DYNAMIC_KEY_PATTERNS: RegExp[] = [
   /^events_display\.(bounty|embargo|cyberattack|mobilization|guerrilla|mercenaries|influence_refused)_.+$/,
   // Strikes.lineText: the reading of an order, by the name it gives each line.
   /^strikes\.(aim|sent|status)\.[^.]+$/,
+  // NatureAt (client): what grows under the cursor, and what became of it.
+  /^nature\.(plant|land|wood|state|sight)\.[^.]+$/,
+  // SeaAt (client): what lives, grows or lies there in the sea.
+  /^sea\.[a-z_.]+$/,
   /^news_box\.(tournament|tutorial|news|warning|firefox_warning)$/,
   // Built-in graphics preset names/descriptions are referenced from
   // src/client/render/gl/graphics-presets.json, not translateText literals.

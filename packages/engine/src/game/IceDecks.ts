@@ -10,6 +10,11 @@ const ON_THE_ICE = 0.5;
 /** Fewer troops lost than this (share of the army) is not worth a word. */
 const WORD_SHARE = 0.01;
 
+/** Both banks in one number: a map has fewer than 2^26 tiles. */
+function keyOf(near: TileRef, far: TileRef): number {
+  return near * 0x4000000 + far;
+}
+
 /** A way over the ice whose two banks one country holds. */
 interface IceDeck {
   near: TileRef;
@@ -26,12 +31,14 @@ interface IceDeck {
  * SeasonExecution, and when the ice breaks.
  */
 export class IceDecks {
-  /** By number of the way (FootWays). */
+  /** By the two banks (keyOf): the numbers of the ways change each time land
+   *  is blown away, and the decks stay where they are. */
   private readonly decks = new Map<number, IceDeck>();
-  /** The ways these numbers are about: they change when land is blown away. */
+  /** The ways last looked at. */
   private ways: FootWays | null = null;
-  /** Ways with army cells under them that touch neither bank. */
-  private wide: readonly number[] = [];
+  /** Of those, the ways with army cells under them that touch neither bank:
+   *  their number, by their banks. */
+  private wide: ReadonlyMap<number, number> = new Map();
 
   constructor(private readonly mg: Game) {}
 
@@ -44,11 +51,13 @@ export class IceDecks {
     const ways = this.mg.footWays();
     if (ways === null || armyField(this.mg) === null) return;
     this.know(ways);
-    for (const [way, deck] of [...this.decks]) {
-      if (this.holderOf(ways, way) !== deck.holder) this.drop(way);
+    for (const [key, deck] of [...this.decks]) {
+      if (this.holderOf(ways, this.wide.get(key)!) !== deck.holder) {
+        this.drop(key);
+      }
     }
-    for (const way of this.wide) {
-      if (this.decks.has(way)) continue;
+    for (const [key, way] of this.wide) {
+      if (this.decks.has(key)) continue;
       const holder = this.holderOf(ways, way);
       if (holder !== 0) this.lay(ways, way, holder);
     }
@@ -59,30 +68,35 @@ export class IceDecks {
     const ways = this.mg.footWays();
     if (ways === null || held.length === 0) return;
     this.know(ways);
-    const holders = new Map(held.map((d) => [`${d.near},${d.far}`, d.holder]));
-    for (const way of this.wide) {
-      const holder = holders.get(ways.banks(way).join());
-      if (holder !== undefined) this.lay(ways, way, holder);
+    for (const { near, far, holder } of held) {
+      const way = this.wide.get(keyOf(near, far));
+      if (way !== undefined) this.lay(ways, way, holder);
     }
   }
 
-  /** The deck over that way is gone, and what stood on it with it. */
-  sink(way: number): { holder: number; cells: readonly number[] } | null {
-    const deck = this.decks.get(way);
+  /** The deck between these banks is gone, and what stood on it with it. */
+  sink(
+    near: TileRef,
+    far: TileRef,
+  ): { holder: number; cells: readonly number[] } | null {
+    const key = keyOf(near, far);
+    const deck = this.decks.get(key);
     if (deck === undefined) return null;
-    this.drop(way);
+    this.drop(key);
     return deck;
   }
 
   private know(ways: FootWays): void {
     if (this.ways === ways) return;
-    for (const way of [...this.decks.keys()]) this.drop(way);
     this.ways = ways;
-    const wide: number[] = [];
+    const wide = new Map<number, number>();
     for (let way = 0; way < ways.size; way++) {
-      if (this.isWide(ways, way)) wide.push(way);
+      if (this.isWide(ways, way)) wide.set(keyOf(...ways.banks(way)), way);
     }
     this.wide = wide;
+    for (const key of [...this.decks.keys()]) {
+      if (!wide.has(key)) this.drop(key);
+    }
   }
 
   private isWide(ways: FootWays, way: number): boolean {
@@ -105,13 +119,13 @@ export class IceDecks {
     ways.eachTile(way, (tile) => cells.add(field.cellOf(tile)));
     const [near, far] = ways.banks(way);
     const deck = { near, far, holder, cells: [...cells] };
-    this.decks.set(way, deck);
+    this.decks.set(keyOf(near, far), deck);
     field.changeDeck(deck.cells, 0, holder);
   }
 
-  private drop(way: number): void {
-    const deck = this.decks.get(way)!;
-    this.decks.delete(way);
+  private drop(key: number): void {
+    const deck = this.decks.get(key)!;
+    this.decks.delete(key);
     armyField(this.mg)!.changeDeck(deck.cells, deck.holder, 0);
   }
 }
@@ -143,7 +157,7 @@ export function iceGaveWay(
   };
   const sunk = new Map<number, Set<number>>();
   for (const way of broken) {
-    const deck = iceDecks(mg).sink(way);
+    const deck = iceDecks(mg).sink(...ways.banks(way));
     if (deck === null) continue;
     const cells = sunk.get(deck.holder) ?? new Set<number>();
     for (const cell of deck.cells) cells.add(cell);

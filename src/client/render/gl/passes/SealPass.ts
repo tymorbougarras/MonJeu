@@ -4,6 +4,7 @@
  * drawn.
  */
 
+import { unitsOfType } from "../../frame/UnitStates";
 import type { UnitState } from "../../types";
 import { UT_PORT } from "../../types";
 import { AreaQuad, meets } from "../influence/AreaQuad";
@@ -77,9 +78,8 @@ export class SealPass {
     if (tick >= this.listedAt && tick < this.listedAt + LISTED_EVERY) return;
     this.listedAt = tick;
     this.ports = new Map(under.map((s) => [s.visual.target, []]));
-    for (const u of units.values()) {
-      if (u.unitType !== UT_PORT || !u.isActive || u.underConstruction)
-        continue;
+    for (const u of unitsOfType(units, UT_PORT)) {
+      if (!u.isActive || u.underConstruction) continue;
       const ports = this.ports.get(u.ownerID);
       if (ports === undefined) continue;
       const x = (u.pos % this.mapW) + 0.5;

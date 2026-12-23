@@ -52,6 +52,9 @@ import { tutorialCollapse } from "./nation/TutorialCollapse";
 import { tutorialSilo, tutorialWarship } from "./nation/TutorialSilo";
 import { SpawnExecution } from "./SpawnExecution";
 
+/** An embargo an Impossible nation declared lasts this long at least (10 min). */
+const GRUDGE_EMBARGO_TICKS = 6000;
+
 export class NationExecution implements Execution {
   private active = true;
   private random: PseudoRandom;
@@ -314,6 +317,7 @@ export class NationExecution implements Execution {
     if (assault !== null) emp.openAttack(assault);
     influence.act(assault);
     this.warshipBehavior.counterWarshipInfestation();
+    this.warshipBehavior.breakBlockade();
     this.warshipBehavior.answerCarriers();
     this.nukeBehavior.maybeSendNuke(emp, influence);
     new NationModernBehavior(
@@ -477,6 +481,12 @@ export class NationExecution implements Execution {
         return;
       }
 
+      // A peace ends the quarrel, whatever the difficulty.
+      if (this.mg.wars().atPeace(player, other)) {
+        if (player.hasEmbargoAgainst(other)) player.stopEmbargo(other);
+        return;
+      }
+
       /* When player is hostile starts embargo. Do not stop until neutral again */
       if (
         player.relation(other) <= Relation.Hostile &&
@@ -487,8 +497,7 @@ export class NationExecution implements Execution {
       } else if (
         player.relation(other) >= Relation.Neutral &&
         player.hasEmbargoAgainst(other) &&
-        difficulty !== Difficulty.Hard &&
-        difficulty !== Difficulty.Impossible
+        (!isHigherDifficulty || this.forgives(player, other))
       ) {
         player.stopEmbargo(other);
       } else if (
@@ -499,6 +508,21 @@ export class NationExecution implements Execution {
         player.stopEmbargo(other);
       }
     });
+  }
+
+  /**
+   * Hard and Impossible nations let an embargo that an attack brought run its
+   * time, and one they declared last until they are calm again: at once on
+   * Hard, GRUDGE_EMBARGO_TICKS after they declared it on Impossible.
+   */
+  private forgives(player: Player, other: Player): boolean {
+    const embargo = player.getEmbargoes().find((e) => e.target === other);
+    if (embargo === undefined || embargo.isTemporary) return false;
+    const { difficulty } = this.mg.config().gameConfig();
+    return (
+      difficulty === Difficulty.Hard ||
+      this.mg.ticks() - embargo.createdAt >= GRUDGE_EMBARGO_TICKS
+    );
   }
 
   isActive(): boolean {

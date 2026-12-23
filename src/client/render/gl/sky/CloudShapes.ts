@@ -68,6 +68,32 @@ export function framesOf(shapes: Uint8Array): number[][] {
   });
 }
 
+/** How thick a cloud is over a tile, 0..1: what the shaders see (cloud.glsl,
+ *  thickAt()), to the nearest texel. */
+export function thicknessAt(
+  outlines: Uint8Array,
+  cloud: {
+    x: number;
+    y: number;
+    wide: number;
+    tall: number;
+    shape: number;
+    mirrored: boolean;
+    strength: number;
+  },
+  x: number,
+  y: number,
+): number {
+  let u = (x - cloud.x) / cloud.wide / 2 + 0.5;
+  const v = (y - cloud.y) / cloud.tall / 2 + 0.5;
+  if (u < 0 || v < 0 || u >= 1 || v >= 1) return 0;
+  if (cloud.mirrored) u = 1 - u;
+  const col = Math.min(SHAPE_W - 1, Math.floor(u * SHAPE_W));
+  const row = cloud.shape * SHAPE_H + Math.floor(v * SHAPE_H);
+  const thick = outlines[row * SHAPE_W + col] / 255;
+  return Math.max(0, thick - (1 - cloud.strength) * 0.75);
+}
+
 function puffsOf(n: number): { x: number; y: number; r: number }[] {
   const d = new Dice(n, 940);
   const puffs: { x: number; y: number; r: number }[] = [];

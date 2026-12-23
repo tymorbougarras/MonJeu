@@ -37,13 +37,23 @@ import { AttackExecution, INSTANT_CONQUEST_TILES } from "../AttackExecution";
 import { DonateTroopsExecution } from "../DonateTroopExecution";
 import { RetreatExecution } from "../RetreatExecution";
 import { TransportShipExecution } from "../TransportShipExecution";
-import { AiAttackBehavior, BoatRoute } from "../utils/AiAttackBehavior";
+import {
+  AiAttackBehavior,
+  type BoatCrossing,
+  type BoatRoute,
+} from "../utils/AiAttackBehavior";
 import { planBotAttacks, walledInBots } from "./BotAnnexation";
 import { isGreatPower } from "./GreatPowers";
 import type { NationBridges } from "./NationBridges";
 import { NationEmojiBehavior } from "./NationEmojiBehavior";
 import type { Assault } from "./NationEmp";
 import { bountyLure, hiredAgainstOther } from "./NationInfluence";
+import {
+  groundSlowness,
+  isBadCrossing,
+  isFrontOpen,
+  openTheIce,
+} from "./NationSeasons";
 import { NationStance, preyBoldness, sailsAt } from "./NationStance";
 import {
   borderBoundingBox,
@@ -52,6 +62,7 @@ import {
   startsInTeamSpawnArea,
 } from "./NationUtils";
 import type { NationWarshipBehavior } from "./NationWarshipBehavior";
+import { wonderPull } from "./NationWonders";
 
 // Reusable neighbor buffer for hot loops; the simulation is single-threaded.
 const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
@@ -75,6 +86,19 @@ const IDLE_SPAWN_GRACE_SECONDS: Partial<Record<Difficulty, number>> = {
 
 /** Seconds after spawn until which we watch for such enemies */
 const IDLE_SPAWN_WATCH_SECONDS = 30;
+
+/**
+ * Share of the troops it would send that a nation sends at a person, keyed by
+ * difficulty. Since nations' boats carry a real army and each war counts once
+ * in their weariness, a person took almost twice the troops on Hard and
+ * Impossible. One who idles (isPrey) gets them all.
+ */
+const TROOPS_AT_PERSON: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 1,
+  [Difficulty.Medium]: 1,
+  [Difficulty.Hard]: 0.8,
+  [Difficulty.Impossible]: 0.8,
+};
 
 /** Players already pressing a target that keep us from joining a crown, victim or rich-target attack on it */
 const MAX_PILE_ON_ATTACKERS = 2;
@@ -463,7 +487,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
           contact.ours.push(from);
         }
         contact.length++;
-      } else if (!this.game.hasFallout(t)) {
+      } else if (
+        !this.game.hasFallout(t) &&
+        // Under water or on fire, it is for later.
+        this.game.closedGround(t) === null
+      ) {
         freeLand = true;
       }
     };
@@ -514,9 +542,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
       }
     }
     const { tile: dst, launch } = found;
-    if (this.sail(launch, dst).blocker !== null) return;
-
     const owner = this.game.owner(dst);
+    if (owner.isPlayer() && this.bridgesTo(owner)) return;
+    const crossing = this.sail(launch, dst);
+    if (crossing.blocker !== null || crossing.bad === true) return;
+
     if (this.landsBeachheads()) {
       if (owner.isPlayer() && owner.type() !== PlayerType.Bot) {
         this.sendInvasion(owner, dst);
@@ -701,7 +731,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
    * take, as a share of ours, times what makes it worth more: a grudge,
    * the feared conqueror, a neighbour in trouble. A war needs enough troops
    * against what the neighbour holds on that border (minOdds) and enough
-   * land (appetite), both set by the temperament and the difficulty.
+   * land (appetite), both set by the temperament and the difficulty. Of
+   * those worth it, one with a wonder comes before its like (NationWonders).
    */
   private weighNeighbours(borderingEnemies: Player[]): boolean {
     const stance = this.stance;
@@ -741,7 +772,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       );
       const lure = bountyLure(this.game, this.player, target, tiles);
       let score =
-        (tiles / ourTiles) *
+        (tiles / ourTiles / groundSlowness(this.game, this.halfWay(target))) *
         (this.bordersByLand(target) ? 1 : OVERSEAS_GAIN_SHARE) *
         (1 +
           traits.revenge * grudge +
@@ -787,16 +818,19 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (
         odds < minOdds ||
         score < appetite ||
-        !this.mayStartWar(target, grudge, fear, lure)
+        !this.mayStartWar(target, grudge, fear, lure) ||
+        this.isFrontShut(target)
       ) {
         continue;
       }
+      score *= wonderPull(this.game, this.player, target);
       scored.push({ target, score, troops, tiles });
     }
     stance.eye(eyed);
 
     scored.sort((a, b) => b.score - a.score);
     let waits = false;
+    let iced: Player | null = null;
     let tries = MAX_WAR_TRIES;
     for (const { target, troops, tiles } of scored) {
       if (tries === 0) break;
@@ -809,7 +843,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (waits && target.type() === PlayerType.Human) continue;
       if (!this.bordersByLand(target)) {
         // No way there at all (another continent, a shore no boat leaves): it costs no try
-        if (this.boatRoute(target) === null) continue;
+        if (this.boatRoute(target) === null) {
+          iced ??= target;
+          continue;
+        }
         if (difficulty !== Difficulty.Easy && !this.canReach(target)) {
           tries--;
           continue;
@@ -818,7 +855,22 @@ export class NationAttackBehavior extends AiAttackBehavior {
       tries--;
       if (this.startWar(target, troops, tiles)) return true;
     }
+    // Only the ice in the way, maybe: a ship opens it, the boats follow
+    if (iced !== null) openTheIce(this.game, this.player, iced, this.random);
     return false;
+  }
+
+  // Whether the season closes our whole border with target: under water, in a storm, or ice about to break
+  private isFrontShut(target: Player): boolean {
+    const contact = this.sharedBorders().get(target);
+    return (
+      contact !== undefined &&
+      !contact.ours.some((t, i) => this.isOpen(contact, i))
+    );
+  }
+
+  private isOpen(contact: Contact, i: number): boolean {
+    return isFrontOpen(this.game, contact.ours[i], contact.samples[i]);
   }
 
   // Whether we may start (or keep up) a war on target: lessons, grace, packs, pile-ons
@@ -1498,7 +1550,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
         if (
           this.game.isLand(neighbor) &&
           !this.game.hasOwner(neighbor) &&
-          this.game.hasFallout(neighbor)
+          this.game.hasFallout(neighbor) &&
+          this.game.closedGround(neighbor) === null
         ) {
           return true;
         }
@@ -1903,6 +1956,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
         ? this.troopSendCap(opponent)
         : this.expansionTroopCap(),
     );
+    if (
+      target.isPlayer() &&
+      target.type() === PlayerType.Human &&
+      preyBoldness(this.game, target) === 1
+    ) {
+      troops *= TROOPS_AT_PERSON[this.game.config().gameConfig().difficulty];
+    }
 
     if (troops < 1) {
       return null;
@@ -1942,15 +2002,20 @@ export class NationAttackBehavior extends AiAttackBehavior {
     return this.planned.tiles * Math.min(1, troops / this.planned.troops);
   }
 
+  // Over a narrow water, a bridge now and then: the attack follows once it is open
+  private bridgesTo(target: Player): boolean {
+    return (
+      this.bridges?.throwTo(target, () => ({
+        ours: this.shoreTiles(this.player),
+        theirs: this.shoreTiles(target),
+      })) ?? false
+    );
+  }
+
   // A beachhead boat is cheap enough to risk past a warship, one at a time; one that carries
   // a share of the army is not
   protected override sendBoatAttack(target: Player): boolean {
-    // Over a narrow water, a bridge now and then: the attack follows once it is open
-    const bridged = this.bridges?.throwTo(target, () => ({
-      ours: this.shoreTiles(this.player),
-      theirs: this.shoreTiles(target),
-    }));
-    if (bridged === true) return true;
+    if (this.bridgesTo(target)) return true;
     if (!this.landsBeachheads()) return super.sendBoatAttack(target);
     const route = this.boatRoute(target);
     if (route === null) return false;
@@ -2140,7 +2205,9 @@ export class NationAttackBehavior extends AiAttackBehavior {
   ): { tile: TileRef; troops: number } | null {
     const front = this.frontOnFoot(target);
     if (front === null || !target.isPlayer()) return null;
-    const { contact, stretches, troops } = front;
+    const { contact, troops } = front;
+    const open = front.stretches.filter((i) => this.isOpen(contact, i));
+    const stretches = open.length > 0 ? open : front.stretches;
     const cost = (i: number) => {
       if (near !== undefined) {
         return this.game.euclideanDistSquared(contact.ours[i], near);
@@ -2152,7 +2219,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
           LOCAL_RADIUS,
         ) / Math.max(1, stack);
       return (
-        this.tileLoss(target, stack, contact.samples[i]) /
+        (this.tileLoss(target, stack, contact.samples[i]) *
+          groundSlowness(this.game, contact.samples[i])) /
         (1 + Math.min(1, ready))
       );
     };
@@ -2185,6 +2253,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     opponent?: Player,
     near?: TileRef,
   ): boolean {
+    if (target.isPlayer() && this.isFrontShut(target)) return false;
     const muster = this.musterPoint(
       target,
       Math.max(1, sendTroops(this.reserveTroops(target))),
@@ -2219,7 +2288,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     launch: TileRef,
     target: TileRef,
     warships: Unit[] = this.hostileWarships(),
-  ): { length: number; blocker: Unit | null } {
+  ): BoatCrossing {
     const landing =
       targetTransportTile(this.game, this.player, target) ?? target;
     const direct = this.game.manhattanDist(launch, landing);
@@ -2235,6 +2304,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const length = path?.length ?? direct;
     return {
       length,
+      bad: isBadCrossing(this.game, path ?? [launch, landing]),
       blocker: this.blockerOn(
         path ?? [launch, landing],
         length,

@@ -68,8 +68,88 @@ describe("LocalServer replay speed", () => {
   let server: LocalServer;
 
   afterEach(() => {
-    clearInterval((server as any).turnCheckInterval);
+    server.endGame();
     vi.useRealTimers();
+  });
+
+  it("sleeps until the next turn, and only then looks for a late one", () => {
+    vi.useFakeTimers();
+    server = new LocalServer(
+      {
+        gameID: "gameID12",
+        playerName: "TestUser",
+        playerClanTag: null,
+        gameStartInfo: makeGameStartInfo(),
+      } as any,
+      false,
+      new EventBus(),
+    );
+    let turns = 0;
+    let quick = true;
+    server.updateCallback(
+      () => {},
+      (msg: ServerMessage) => {
+        if (msg.type !== "turn") return;
+        turns++;
+        if (quick) server.turnComplete();
+      },
+    );
+    server.start();
+    const looks = vi.spyOn(globalThis, "setTimeout");
+    vi.advanceTimersByTime(1000);
+    expect(turns).toBeGreaterThanOrEqual(9);
+    expect(looks.mock.calls.length).toBeLessThanOrEqual(turns * 2);
+    // The last turn is still being worked out: no other begins meanwhile.
+    quick = false;
+    vi.advanceTimersByTime(300);
+    const before = turns;
+    vi.advanceTimersByTime(300);
+    expect(turns).toBe(before);
+    server.turnComplete();
+    vi.advanceTimersByTime(10);
+    expect(turns).toBe(before + 1);
+    server.endGame();
+    vi.advanceTimersByTime(1000);
+    expect(vi.getTimerCount()).toBe(0);
+    looks.mockRestore();
+  });
+
+  it("keeps the pace of the game when timers go off late", () => {
+    vi.useFakeTimers();
+    server = new LocalServer(
+      {
+        gameID: "gameID12",
+        playerName: "TestUser",
+        playerClanTag: null,
+        gameStartInfo: makeGameStartInfo(),
+      } as any,
+      false,
+      new EventBus(),
+    );
+    let turns = 0;
+    server.updateCallback(
+      () => {},
+      (msg: ServerMessage) => {
+        if (msg.type !== "turn") return;
+        turns++;
+        server.turnComplete();
+      },
+    );
+    const real = globalThis.setTimeout;
+    const late = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation(((go: () => void, ms: number) =>
+        real(go, ms + 25)) as any);
+    server.start();
+    vi.advanceTimersByTime(5000);
+    expect(turns).toBeGreaterThanOrEqual(49);
+    expect(turns).toBeLessThanOrEqual(51);
+    // Nor does it catch up on a long stop.
+    vi.setSystemTime(Date.now() + 3000);
+    turns = 0;
+    vi.advanceTimersByTime(1000);
+    expect(turns).toBeLessThanOrEqual(11);
+    late.mockRestore();
   });
 
   it("emitting ReplaySpeedChangeEvent stretches the turn interval", () => {

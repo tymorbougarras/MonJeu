@@ -17,7 +17,8 @@ import { getCachedCosmetics } from "./CosmeticsCache";
 import { GUNS_EVERY, GunZones } from "./GunZones";
 import { GunWaters } from "./render/frame/derive/GunWaters";
 import { buildTerrainRowSpans } from "./render/frame/derive/TerrainRowSpans";
-import { uploadFrameData } from "./render/frame/Upload";
+import { uploadSteps } from "./render/frame/Upload";
+import type { TickStep } from "./TickSteps";
 // Type-only: a value import would pull GPURenderer and its `.glsl?raw` shader
 // imports into any non-Vite consumer (e.g. the Node perf harness).
 import type { MapRenderer, PlayerStatic, SpawnCenter } from "./render/gl";
@@ -51,6 +52,7 @@ import {
   UT_HYDROGEN_BOMB,
   UT_MIRV_WARHEAD,
 } from "./render/types/UnitType";
+import { SeasonPictures } from "./SeasonPictures";
 import type { GameView, PlayerView } from "./view";
 import { MERCENARY_GREY, MERCENARY_IRON, writeGreyArmy } from "./view/GreyArmy";
 
@@ -235,6 +237,7 @@ export class WebGLFrameBuilder {
     // Structures, railroads and relations normally skip GPU upload unless
     // marked dirty, now force
     view.updateStructures(frameData.units as Map<number, UnitState>);
+    view.updatePlaces(frameData.units as Map<number, UnitState>);
     view.uploadRailroadState(frameData.railroadState);
     view.updateRelations(frameData.relationMatrix, frameData.relationSize);
 
@@ -293,6 +296,20 @@ export class WebGLFrameBuilder {
   private glowRescanTick = 0;
 
   update(gameView: GameView): void {
+    for (const [, run] of this.steps(gameView)) run();
+  }
+
+  /** The same, in parts that may each wait for a frame (TickSteps.ts). */
+  steps(gameView: GameView): TickStep[] {
+    return [
+      ["countries", () => this.syncCountries(gameView)],
+      ["seasons", () => this.syncSeasons(gameView)],
+      ["waters", () => this.syncWaters(gameView)],
+      ...uploadSteps(this.view, gameView.frameData()),
+    ];
+  }
+
+  private syncCountries(gameView: GameView): void {
     this.syncPlayers(gameView);
     this.syncPlayerEffects(gameView);
     this.syncPlayerSpawns(gameView);
@@ -306,12 +323,14 @@ export class WebGLFrameBuilder {
     const influences = this.influences.next(gameView);
     if (influences !== null) this.view.setInfluences(influences);
     this.syncArmyField(gameView);
+    this.resolveDeadUnitExplosions(gameView);
+  }
+
+  private syncWaters(gameView: GameView): void {
     this.syncCoastalBatteries(gameView);
     this.syncGunWaters(gameView);
     this.syncBrokenIce(gameView);
     this.syncIceCrossings(gameView);
-    this.resolveDeadUnitExplosions(gameView);
-    uploadFrameData(this.view, gameView.frameData());
   }
 
   /**
@@ -441,6 +460,23 @@ export class WebGLFrameBuilder {
         };
       }),
     );
+  }
+
+  private seasonPictures: SeasonPictures | null = null;
+
+  /** SovNation: storms, floods, dry rivers and fires, as the engine says. */
+  private syncSeasons(gameView: GameView): void {
+    this.seasonPictures ??= new SeasonPictures(gameView);
+    const ticks = gameView.ticks();
+    const picture = this.seasonPictures.next({
+      ticks,
+      season: gameView.config().seasonAt(ticks),
+      events: gameView.worldEvents.all(),
+      dry: gameView.seaIce.dryCells(),
+      dryVersion: gameView.seaIce.closedVersion(),
+      farms: () => gameView.units(UnitType.Farm).map((u) => u.tile()),
+    });
+    if (picture !== null) this.view.setSeasonPicture(picture);
   }
 
   /** What was drawn of SeaIce's changes. */

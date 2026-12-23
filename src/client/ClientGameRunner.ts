@@ -68,7 +68,12 @@ import { GameHealthIndicators } from "./hud/layers/GameHealthIndicators";
 import { goldRateTracker } from "./hud/layers/lib/GoldRateTracker";
 import { OnboardingOverlay } from "./hud/layers/OnboardingOverlay";
 import { UnitDisplay } from "./hud/layers/UnitDisplay";
-import { OrderContext, placeOrder, refusalAction } from "./hud/MapOrders";
+import {
+  isInfluence,
+  OrderContext,
+  placeOrder,
+  refusalAction,
+} from "./hud/MapOrders";
 import {
   attackRefusal,
   boatsOutRefusal,
@@ -130,9 +135,9 @@ import {
   ReturnPoint,
 } from "./sovnation/ReturnPoint";
 import { SoloGuard } from "./sovnation/SoloGuard";
-import { chronicleIn } from "./story/ChronicleBytes";
+import { chronicleIn, ravagesIn } from "./story/ChronicleBytes";
 import { Chronicler } from "./story/Chronicler";
-import { chroniclerOf, keepChronicler } from "./story/Recorder";
+import { chroniclerOf, keepChronicler, keepRavages } from "./story/Recorder";
 import { tabAttention } from "./TabAttention";
 import { reportGameError } from "./Telemetry";
 import {
@@ -140,7 +145,7 @@ import {
   terrainMapFileLoader,
 } from "./TerrainMapFileLoader";
 import { themeProvider } from "./theme/ThemeProvider";
-import { TickSteps } from "./TickSteps";
+import { type TickStep, TickSteps } from "./TickSteps";
 import { GoToPlayerEvent } from "./TransformHandler";
 import {
   counterAttackTroops,
@@ -167,6 +172,7 @@ import {
   USER_SETTINGS_CHANGED_EVENT,
   UserSettings,
 } from "./UserSettings";
+import { type ClickAt, isDouble } from "./utilities/DoubleClick";
 import { createCanvas, formatKeyForDisplay } from "./Utils";
 import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
@@ -1075,6 +1081,12 @@ async function createClientGame(
       config,
       resolveRenderSettings(),
     );
+    // What war had done to the houses when the game was saved.
+    const begun = copy ?? lobbyConfig.snapshot;
+    const ravages = begun ? ravagesIn(begun) : null;
+    if (ravages !== null) view.ravages.read(ravages);
+    keepRavages(gameView, view.ravages);
+
     const graphicsMonitor = new GraphicsMonitor(view, {
       gameID: lobbyConfig.gameID,
       map: String(lobbyConfig.gameStartInfo.config.gameMap),
@@ -1315,6 +1327,8 @@ async function createClientGame(
 
 export class ClientGameRunner {
   private myPlayer: PlayerView | null = null;
+  /** The last click that gave an Influence. */
+  private influenceClick: ClickAt | null = null;
   private isActive = false;
   private hasStarted = false;
   private isStopped = false;
@@ -1532,15 +1546,13 @@ export class ClientGameRunner {
         this.healthPaused = pauseUpdates[pauseUpdates.length - 1].paused;
       }
       this.updateHealth();
-      const show = [
-        () => {
-          this.webglBuilder?.update(this.gameView);
-          this.story?.tell();
-        },
-        () => this.renderer.tick(),
+      const show: TickStep[] = [
+        ...(this.webglBuilder?.steps(this.gameView) ?? []),
+        ["story", () => this.story?.tell()],
+        ...this.renderer.tickSteps(),
       ];
-      if (this.tickSteps === null) show.forEach((step) => step());
-      else this.tickSteps.plan(...show);
+      if (this.tickSteps === null) for (const [, run] of show) run();
+      else this.tickSteps.plan(show);
       this.soloGuard?.update();
       this.returnPoint?.update();
       this.updateTabAttention();
@@ -1822,9 +1834,16 @@ export class ClientGameRunner {
       if (myPlayer === null) return;
       this.myPlayer = myPlayer;
     }
+    // SovNation: the second click of a double click that gave an Influence:
+    // with nothing in hand any more, it would attack.
+    const at = { time: performance.now(), x: event.x, y: event.y };
+    if (this.influenceClick !== null && isDouble(this.influenceClick, at)) {
+      return;
+    }
     // SovNation: an order of the Operations board waits for its spot.
     const order = armedOrder(this.renderer.uiState);
     if (order !== null && order !== "march") {
+      this.influenceClick = isInfluence(order) ? at : null;
       placeOrder(this.orderContext(this.myPlayer), order, tile);
       return;
     }
@@ -2378,7 +2397,8 @@ export class ClientGameRunner {
   /** Says why the click on `tile` attacks nobody, and what would help. */
   private refuseAttack(tile: TileRef, otherwise?: Refusal): void {
     const me = this.myPlayer;
-    if (me === null) return;
+    // Watching after my fall, I order nothing: a click asks for nothing.
+    if (me === null || !me.isAlive()) return;
     const refusal = attackRefusal(this.gameView, me, tile);
     const shown =
       otherwise !== undefined &&

@@ -1,3 +1,4 @@
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   ConnectedComponents,
   LAND_MARKER,
@@ -360,6 +361,60 @@ describe("ConnectedComponents", () => {
         expect(freshToInc.get(f)).toBe(i);
         expect(incToFresh.get(i)).toBe(f);
         expect(wc.getComponentSize(i)).toBe(fresh.getComponentSize(f));
+      }
+    });
+  });
+
+  describe("the numbers of the components", () => {
+    /** Each tile's component, numbered in the order of its first tile. */
+    function byHand(width: number, height: number, grid: string[]) {
+      const ids = new Array<number>(grid.length).fill(0);
+      const sizes = [0];
+      grid.forEach((_, start) => {
+        if (grid[start] !== W || ids[start] !== 0) return;
+        const id = sizes.push(0) - 1;
+        const queue = [start];
+        ids[start] = id;
+        for (const tile of queue) {
+          sizes[id]++;
+          const x = tile % width;
+          for (const next of [
+            tile - width,
+            tile + width,
+            ...(x > 0 ? [tile - 1] : []),
+            ...(x < width - 1 ? [tile + 1] : []),
+          ]) {
+            if (grid[next] !== W || ids[next] !== 0) continue;
+            ids[next] = id;
+            queue.push(next);
+          }
+        }
+      });
+      return { ids, sizes };
+    }
+
+    it.each([
+      // Land is one tile in...
+      ["large seas and islands", 3],
+      ["winding rivers", 2.2],
+      ["hundreds of ponds", 1.6],
+    ])("follow the first tile of each: %s", (_, share) => {
+      const [width, height] = [97, 61];
+      const random = new PseudoRandom(7);
+      const grid = Array.from({ length: width * height }, () =>
+        random.next() < 1 / share ? L : W,
+      );
+      const { ids, sizes } = byHand(width, height, grid);
+      if (share < 2) expect(sizes.length).toBeGreaterThan(300);
+      const map = createGameMap({ width, height, grid });
+      for (const direct of [true, false]) {
+        const wc = new ConnectedComponents(map, direct);
+        wc.initialize();
+        const land = sizes.length > 253 ? 0xffff : LAND_MARKER;
+        grid.forEach((kind, tile) => {
+          expect(wc.getComponentId(tile)).toBe(kind === W ? ids[tile] : land);
+        });
+        sizes.forEach((size, id) => expect(wc.getComponentSize(id)).toBe(size));
       }
     });
   });

@@ -237,6 +237,11 @@ class ReplayPlayerView {
   gold(): bigint {
     return BigInt(Math.round(this.state?.gold ?? 0));
   }
+
+  /** The game is over: who paid for what is no secret any more. */
+  shownGold(): bigint {
+    return this.gold();
+  }
   goldEarned(): number {
     return this.state?.goldEarned ?? 0;
   }

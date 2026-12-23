@@ -8,6 +8,7 @@
 
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { BRIDGE_BUILD_TICKS } from "@sovnation/engine-lib/game/BridgeRules";
+import { unitsOfType } from "../../frame/UnitStates";
 import type { BridgePlan, UnitState } from "../../types";
 import {
   backSnaps,
@@ -161,8 +162,7 @@ export class BridgePass {
   update(units: ReadonlyMap<number, UnitState>, tick: number): void {
     this.tick = tick;
     const now = performance.now() / 1000;
-    for (const u of units.values()) {
-      if (u.unitType !== UnitType.MilitaryBridge) continue;
+    for (const u of unitsOfType(units, UnitType.MilitaryBridge)) {
       if (!u.isActive || u.targetTile === null) continue;
       const b = this.bridges.get(u.id) ?? this.meet(u, u.targetTile);
       b.unit = u;

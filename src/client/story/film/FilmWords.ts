@@ -163,7 +163,10 @@ function starWords(
         m.by !== me && m.on.includes(me)
           ? me
           : (m.on.find((id) => id !== m.by) ?? 0);
-      const by = translateText("film.bomb_by", { who: the(m.by) });
+      const by = translateText("film.bomb_by", {
+        who: the(m.by),
+        kind: m.kind,
+      });
       const title = bombTitle(m.kind, on === 0 ? null : the(on));
       return {
         title:

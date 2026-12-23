@@ -8,6 +8,7 @@
  */
 
 import { VICTORY } from "../../../sovnation/FinaleTimes";
+import { buildingsOf, moversOf, unitsOfType } from "../../frame/UnitStates";
 import type { BonusEvent, DeadUnitFx, UnitState } from "../../types";
 import {
   NUKE_MAGNITUDES,
@@ -219,10 +220,7 @@ const WATCHED = 0.7;
 /** Room (Stretch.room) from which a front shows all it has. */
 const SHOWY_ROOM = 2.4;
 /** What fires back at a siege, and how far it can be from the line, tiles. */
-const FORTS: ReadonlySet<string> = new Set([
-  UT_DEFENSE_POST,
-  UT_COASTAL_BATTERY,
-]);
+const FORTS: readonly string[] = [UT_DEFENSE_POST, UT_COASTAL_BATTERY];
 const FORT_RANGE = 16;
 const FORTS_EVERY = 20;
 /** A war's hottest place is at least this wide on screen, pixels. */
@@ -287,6 +285,9 @@ interface Show {
   left: number;
 }
 
+/** The air slows a drop: how far it gets, for its speed and its life. */
+const SPLASH_REACH = 0.75;
+
 export interface EffectOutput {
   /** Where and which way a unit is drawn, or was just before it was gone. */
   courseOf(unitID: number): Course | undefined;
@@ -294,6 +295,7 @@ export interface EffectOutput {
   dayAt(x: number, y: number): number;
   /** Hired soldiers and tribes: no gold for the land they take. */
   isUnpaid(smallID: number): boolean;
+  isLand(x: number, y: number): boolean;
   emit(p: Particle): void;
   add(b: Blast): void;
   flash(
@@ -592,10 +594,9 @@ export class EffectsDirector {
 
   private findForts(units: ReadonlyMap<number, UnitState>): void {
     this.forts.clear();
-    for (const u of units.values()) {
-      if (!FORTS.has(u.unitType) || !u.isActive || u.underConstruction) {
-        continue;
-      }
+    const forts = FORTS.flatMap((type) => [...unitsOfType(units, type)]);
+    for (const u of forts) {
+      if (!u.isActive || u.underConstruction) continue;
       const x = (u.pos % this.mapW) + 0.5;
       const y = Math.floor(u.pos / this.mapW) + 0.5;
       const key = ((y / FORT_RANGE) | 0) * 8192 + ((x / FORT_RANGE) | 0);
@@ -852,21 +853,20 @@ export class EffectsDirector {
     this.influences.tick(this.kitchen, units, gameTick);
     this.playShows();
     const close = this.close;
-    for (const u of units.values()) {
+    for (const u of buildingsOf(units)) {
       if (!u.isActive) continue;
-      if (STRUCTURE_TYPES.has(u.unitType)) {
-        const busy =
-          u.underConstruction ||
-          typeof u.conversionStart === "number" ||
-          (u.disabledEnd ?? 0) > gameTick;
-        // The others only change once in a while.
-        if (busy || (u.id + this.ticks) % LOOKS_EVERY === 0) {
-          this.structure(u, close);
-        }
-      } else if ((u.trainType ?? 0) === 0) {
-        // Behind the engine, carriages do nothing of their own.
-        this.mover(u, close);
+      const busy =
+        u.underConstruction ||
+        typeof u.conversionStart === "number" ||
+        (u.disabledEnd ?? 0) > gameTick;
+      // The others only change once in a while.
+      if (busy || (u.id + this.ticks) % LOOKS_EVERY === 0) {
+        this.structure(u, close);
       }
+    }
+    for (const u of moversOf(units)) {
+      // Behind the engine, carriages do nothing of their own.
+      if (u.isActive && (u.trainType ?? 0) === 0) this.mover(u, close);
     }
     // Fallen or shot down: nothing is coming any more.
     for (const id of this.coming) {
@@ -1135,6 +1135,21 @@ export class EffectsDirector {
     shipBurns(this.kitchen, x, y, heading, length, width, 1 - left / 0.6, u.id);
   }
 
+  /** What splashes: nothing of it on the banks of a river. */
+  private onWater(): Kitchen {
+    const dry = (x: number, y: number) =>
+      this.out.isLand(Math.floor(x), Math.floor(y));
+    return {
+      ...this.kitchen,
+      particle: (p) => {
+        const falls = p.life * SPLASH_REACH;
+        const x = p.x + (p.vx ?? 0) * falls;
+        const y = p.y + (p.vy ?? 0) * falls;
+        if (!dry(p.x, p.y) && !dry(x, y)) this.out.emit(p);
+      },
+    };
+  }
+
   private trail(
     u: UnitState,
     x: number,
@@ -1156,7 +1171,7 @@ export class EffectsDirector {
     if (type === UT_CRUISE_MISSILE) {
       // Skims the waves: fire behind it, spray to both sides.
       this.flame(type, way, length);
-      spray(k, way, width);
+      spray(this.onWater(), way, width);
       return;
     }
     if (type === UT_EMP_MISSILE) {
@@ -1180,7 +1195,8 @@ export class EffectsDirector {
         return;
       }
       if ((this.ticks + u.id) % spell === 0) {
-        bowSpray(k, way, length, width, type === UT_TRADE_SHIP ? 0.5 : 1);
+        const rich = type === UT_TRADE_SHIP ? 0.5 : 1;
+        bowSpray(this.onWater(), way, length, width, rich);
       }
       return;
     }
@@ -1292,8 +1308,8 @@ export class EffectsDirector {
 
   /** Whether the EMP missile that has just landed there switches it off. */
   private goesDark(pos: number): boolean {
-    for (const u of this.units.values()) {
-      if (u.pos !== pos || !STRUCTURE_TYPES.has(u.unitType)) continue;
+    for (const u of buildingsOf(this.units)) {
+      if (u.pos !== pos) continue;
       return Math.abs((u.disabledStart ?? -100) - this.gameTick) <= 3;
     }
     return false;

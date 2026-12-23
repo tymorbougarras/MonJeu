@@ -1,6 +1,5 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { DebugSpan } from "../../utilities/DebugSpan";
-import { BFSGrid } from "./BFS.Grid";
 import { ConnectedComponents } from "./ConnectedComponents";
 
 export interface AbstractNode {
@@ -192,13 +191,23 @@ export class AbstractGraph {
 
   // Renumbers edges by (nodeA, nodeB) so partial and full builds of the same water match
   _sortEdges(): void {
-    this._edges.sort((a, b) => a.nodeA - b.nodeA || a.nodeB - b.nodeB);
-    for (const edgeIds of this._nodeEdgeIds) edgeIds.length = 0;
-    for (let i = 0; i < this._edges.length; i++) {
-      const edge = this._edges[i];
-      edge.id = i;
-      this._nodeEdgeIds[edge.nodeA].push(i);
-      this._nodeEdgeIds[edge.nodeB].push(i);
+    const edges = this._edges;
+    // Node by node: each has only a few.
+    const byNode = this._nodeEdgeIds.map((ids, node) => {
+      const own: AbstractEdge[] = [];
+      for (const id of ids) if (edges[id].nodeA === node) own.push(edges[id]);
+      ids.length = 0;
+      return own.sort((a, b) => a.nodeB - b.nodeB);
+    });
+    let id = 0;
+    for (const own of byNode) {
+      for (const edge of own) {
+        edge.id = id;
+        edges[id] = edge;
+        this._nodeEdgeIds[edge.nodeA].push(id);
+        this._nodeEdgeIds[edge.nodeB].push(id);
+        id++;
+      }
     }
   }
 
@@ -216,6 +225,9 @@ export class AbstractGraph {
   }
 }
 
+/** Bit 7 of a terrain byte: land. */
+const LAND_BIT = 0x80;
+
 export class AbstractGraphBuilder {
   static readonly CLUSTER_SIZE = 32;
 
@@ -224,7 +236,8 @@ export class AbstractGraphBuilder {
   private readonly height: number;
   private readonly clustersX: number;
   private readonly clustersY: number;
-  private readonly tileBFS: BFSGrid;
+  // Direct terrain access, same precedent as ConnectedComponents
+  private readonly terrain: Uint8Array | undefined;
   private waterComponents: ConnectedComponents;
 
   // Build state
@@ -232,39 +245,73 @@ export class AbstractGraphBuilder {
   private tileToNode = new Map<TileRef, AbstractNode>();
   private nextNodeId = 0;
   private nextEdgeId = 0;
-  private edgeBetween = new Map<number, Map<number, AbstractEdge>>();
+  /** The next cluster to connect the nodes of. */
+  private nextCluster = 0;
 
-  // Partial rebuild state
-  private cleanClusters: Set<number> | null = null;
-  private oldEdgeCosts: Map<
-    number,
-    Map<number, { cost: number; clusterX: number; clusterY: number }>
-  > | null = null;
+  // Partial rebuild state: the clusters where the water changed, or null
+  private dirtyClusters: Uint8Array | null = null;
+
+  // A cluster and the tiles around it, for the searches inside it
+  private readonly across: number;
+  private readonly open: Uint8Array;
+  private readonly targets: Int16Array;
+  private readonly seen: Uint32Array;
+  private readonly dist: Uint16Array;
+  private readonly queue: Uint16Array;
+  private stamp = 0;
 
   constructor(
     private readonly map: GameMap,
     private readonly clusterSize: number = AbstractGraphBuilder.CLUSTER_SIZE,
     private readonly oldGraph?: AbstractGraph,
-    private readonly dirtyMiniTiles?: Set<TileRef>,
+    private readonly dirtyMiniTiles?: ReadonlySet<TileRef>,
     // An already-initialized ConnectedComponents kept up to date by the
     // caller (see WaterManager). Skips the full-map flood fill per build.
     private readonly sharedWaterComponents?: ConnectedComponents,
-    // Reusable map-sized BFS scratch (stateless between searches).  Avoids
-    // reallocating ~20MB of typed arrays on every water-graph rebuild.
-    sharedTileBFS?: BFSGrid,
   ) {
     this.width = map.width();
     this.height = map.height();
     this.clustersX = Math.ceil(this.width / clusterSize);
     this.clustersY = Math.ceil(this.height / clusterSize);
-    this.tileBFS = sharedTileBFS ?? new BFSGrid(this.width * this.height);
+    this.terrain = (map as unknown as { terrain?: Uint8Array }).terrain;
     this.waterComponents =
       sharedWaterComponents ?? new ConnectedComponents(map);
+    this.across = clusterSize + 2;
+    const cells = this.across * this.across;
+    this.open = new Uint8Array(cells);
+    this.targets = new Int16Array(cells);
+    this.seen = new Uint32Array(cells);
+    this.dist = new Uint16Array(cells);
+    this.queue = new Uint16Array(cells);
   }
 
   build(): AbstractGraph {
     DebugSpan.start("AbstractGraphBuilder:build");
 
+    // Find nodes (gateways) at cluster boundaries
+    DebugSpan.start("nodes");
+    this.findNodes();
+    DebugSpan.end();
+
+    // Build edges between nodes in same cluster
+    DebugSpan.start("edges");
+    this.connect();
+    const graph = this.finish();
+    DebugSpan.end();
+
+    DebugSpan.set("nodes", () => graph.getAllNodes());
+    DebugSpan.set("edges", () => graph.getAllEdges());
+    DebugSpan.set("nodesCount", () => graph.nodeCount);
+    DebugSpan.set("edgesCount", () => graph.edgeCount);
+    DebugSpan.set("clustersCount", () => this.clustersX * this.clustersY);
+
+    DebugSpan.end(); // AbstractGraphBuilder:build
+
+    return graph;
+  }
+
+  /** build() in several times: its first part. */
+  findNodes(): void {
     this.graph = new AbstractGraph(
       this.clusterSize,
       this.clustersX,
@@ -278,7 +325,7 @@ export class AbstractGraphBuilder {
 
     // Compute partial rebuild info (which clusters can skip BFS)
     if (this.oldGraph && this.dirtyMiniTiles && this.dirtyMiniTiles.size > 0) {
-      this.computePartialRebuildInfo();
+      this.markDirtyClusters(this.dirtyMiniTiles);
     }
 
     // Pre-create all clusters
@@ -288,43 +335,47 @@ export class AbstractGraphBuilder {
         this.graph._setCluster(key, { x: cx, y: cy, nodeIds: [] });
       }
     }
-
-    // Find nodes (gateways) at cluster boundaries
-    DebugSpan.start("nodes");
     for (let cy = 0; cy < this.clustersY; cy++) {
       for (let cx = 0; cx < this.clustersX; cx++) {
         this.processCluster(cx, cy);
       }
     }
-    DebugSpan.end();
+  }
 
-    // Build edges between nodes in same cluster
-    DebugSpan.start("edges");
-    for (let cy = 0; cy < this.clustersY; cy++) {
-      for (let cx = 0; cx < this.clustersX; cx++) {
-        const cluster = this.graph.getCluster(cx, cy);
-        if (!cluster || cluster.nodeIds.length === 0) continue;
-        this.buildClusterConnections(cx, cy);
-      }
+  /**
+   * Its second part, `share` of it at a time, 1 for all that is left. Whether
+   * it is over.
+   */
+  connect(share = 1): boolean {
+    const { clustersX } = this;
+    const all = clustersX * this.clustersY;
+    const end = Math.min(all, this.nextCluster + Math.ceil(all * share));
+    for (; this.nextCluster < end; this.nextCluster++) {
+      const cx = this.nextCluster % clustersX;
+      const cy = (this.nextCluster - cx) / clustersX;
+      const cluster = this.graph.getCluster(cx, cy);
+      if (!cluster || cluster.nodeIds.length === 0) continue;
+      if (!this.keepConnections(cx, cy)) this.buildClusterConnections(cx, cy);
     }
-    this.graph._sortEdges();
-    DebugSpan.end();
+    return end === all;
+  }
 
-    DebugSpan.set("nodes", () => this.graph.getAllNodes());
-    DebugSpan.set("edges", () => this.graph.getAllEdges());
-    DebugSpan.set("nodesCount", () => this.graph.nodeCount);
-    DebugSpan.set("edgesCount", () => this.graph.edgeCount);
-    DebugSpan.set("clustersCount", () => this.clustersX * this.clustersY);
+  /** Its last part. */
+  finish(): AbstractGraph {
+    this.graph._sortEdges();
 
     // Initialize path cache after all edges are built
     this.graph._initPathCache();
 
     // Store water components for componentId lookups
     this.graph.setWaterComponents(this.waterComponents);
-
-    DebugSpan.end(); // AbstractGraphBuilder:build
-
     return this.graph;
+  }
+
+  private isWater(tile: TileRef): boolean {
+    return this.terrain !== undefined
+      ? (this.terrain[tile] & LAND_BIT) === 0
+      : this.map.isWater(tile);
   }
 
   private getOrCreateNode(x: number, y: number): AbstractNode {
@@ -407,10 +458,9 @@ export class AbstractGraphBuilder {
     };
 
     for (let y = baseY; y < maxY; y++) {
-      const tile = this.map.ref(x, y);
-      const nextTile = x + 1 < this.map.width() ? this.map.ref(x + 1, y) : -1;
+      const tile = y * this.width + x;
       const isEntrance =
-        this.map.isWater(tile) && nextTile !== -1 && this.map.isWater(nextTile);
+        x + 1 < this.width && this.isWater(tile) && this.isWater(tile + 1);
 
       if (isEntrance) {
         if (spanStart === -1) {
@@ -443,10 +493,11 @@ export class AbstractGraphBuilder {
     };
 
     for (let x = baseX; x < maxX; x++) {
-      const tile = this.map.ref(x, y);
-      const nextTile = y + 1 < this.map.height() ? this.map.ref(x, y + 1) : -1;
+      const tile = y * this.width + x;
       const isEntrance =
-        this.map.isWater(tile) && nextTile !== -1 && this.map.isWater(nextTile);
+        y + 1 < this.height &&
+        this.isWater(tile) &&
+        this.isWater(tile + this.width);
 
       if (isEntrance) {
         if (spanStart === -1) {
@@ -461,62 +512,69 @@ export class AbstractGraphBuilder {
     return nodes;
   }
 
+  /**
+   * Links the nodes of a cluster by the ways between them inside it: a search
+   * from each, over the tiles of the cluster alone. Nodes on the edge of the
+   * cluster to its left or above lie one tile outside.
+   */
   private buildClusterConnections(cx: number, cy: number): void {
-    const clusterKey = cy * this.clustersX + cx;
-
-    // For clean clusters, copy edge costs from old graph instead of BFS
-    if (this.cleanClusters?.has(clusterKey)) {
-      this.buildClusterConnectionsFromCache(cx, cy);
-      return;
+    const nodes = this.graph.getClusterNodes(cx, cy);
+    if (nodes.length < 2) return;
+    const { across, open, targets, seen, dist, queue, clusterSize } = this;
+    const minX = cx * clusterSize;
+    const minY = cy * clusterSize;
+    const maxX = Math.min(this.width - 1, minX + clusterSize - 1);
+    const maxY = Math.min(this.height - 1, minY + clusterSize - 1);
+    const sides = [-across, across, -1, 1];
+    open.fill(0);
+    for (let y = minY; y <= maxY; y++) {
+      let cell = (y - minY + 1) * across + 1;
+      const row = y * this.width;
+      for (let x = minX; x <= maxX; x++, cell++) {
+        if (this.isWater(row + x)) open[cell] = 1;
+      }
     }
-
-    const cluster = this.graph.getCluster(cx, cy);
-    if (!cluster) return;
-
-    const nodeIds = cluster.nodeIds;
-    const nodes = nodeIds.map((id) => this.graph.getNode(id)!);
-
-    // Calculate cluster bounds
-    const clusterMinX = cx * this.clusterSize;
-    const clusterMinY = cy * this.clusterSize;
-    const clusterMaxX = Math.min(
-      this.width - 1,
-      clusterMinX + this.clusterSize - 1,
+    targets.fill(-1);
+    const cells = nodes.map(
+      ({ x, y }) => (y - minY + 1) * across + (x - minX + 1),
     );
-    const clusterMaxY = Math.min(
-      this.height - 1,
-      clusterMinY + this.clusterSize - 1,
-    );
+    cells.forEach((cell, i) => {
+      open[cell] = 1;
+      targets[cell] = i;
+    });
 
     for (let i = 0; i < nodes.length; i++) {
-      const fromNode = nodes[i];
-
-      // Build list of target nodes (only those we haven't processed with this node)
-      const targetNodes: AbstractNode[] = [];
+      // Those after it only: ways go both ways.
+      let left = 0;
       for (let j = i + 1; j < nodes.length; j++) {
-        // Skip if nodes are in different water components
-        if (nodes[i].componentId !== nodes[j].componentId) {
-          continue;
+        if (nodes[i].componentId === nodes[j].componentId) left++;
+      }
+      const from = cells[i];
+      const stamp = ++this.stamp;
+      const component = nodes[i].componentId;
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = from;
+      seen[from] = stamp;
+      dist[from] = 0;
+      while (left > 0 && head < tail) {
+        const at = queue[head++];
+        const steps = dist[at] + 1;
+        for (let side = 0; side < 4; side++) {
+          const cell = at + sides[side];
+          // Above the first row, there is no cell at all.
+          if (open[cell] !== 1 || seen[cell] === stamp) continue;
+          seen[cell] = stamp;
+          dist[cell] = steps;
+          queue[tail++] = cell;
+          const j = targets[cell];
+          if (j <= i || nodes[j].componentId !== component) continue;
+          this.addOrUpdateEdge(nodes[i].id, nodes[j].id, steps, cx, cy);
+          left--;
         }
-        targetNodes.push(nodes[j]);
       }
-
-      if (targetNodes.length === 0) continue;
-
-      // Single BFS to find all reachable target nodes
-      const reachable = this.findAllReachableNodesInBounds(
-        fromNode.tile,
-        targetNodes,
-        clusterMinX,
-        clusterMaxX,
-        clusterMinY,
-        clusterMaxY,
-      );
-
-      // Create edges for all reachable nodes
-      for (const [targetId, cost] of reachable.entries()) {
-        this.addOrUpdateEdge(fromNode.id, targetId, cost, cx, cy);
-      }
+      // Out of the cluster, only a node to reach is open.
+      if (nodes[i].x < minX || nodes[i].y < minY) open[from] = 0;
     }
   }
 
@@ -532,19 +590,8 @@ export class AbstractGraphBuilder {
     clusterX: number,
     clusterY: number,
   ): void {
-    // Canonical order: lower ID first
-    const [lo, hi] =
-      nodeIdA < nodeIdB ? [nodeIdA, nodeIdB] : [nodeIdB, nodeIdA];
-
-    // Check for existing edge
-    let nodeMap = this.edgeBetween.get(lo);
-    if (!nodeMap) {
-      nodeMap = new Map();
-      this.edgeBetween.set(lo, nodeMap);
-    }
-
-    const existingEdge = nodeMap.get(hi);
-
+    // A node has a few edges only: no index of them.
+    const existingEdge = this.graph.getEdgeBetween(nodeIdA, nodeIdB);
     if (existingEdge) {
       // Update if new cost is cheaper
       if (cost < existingEdge.cost) {
@@ -555,182 +602,75 @@ export class AbstractGraphBuilder {
       return;
     }
 
-    // Create new edge
-    const edge: AbstractEdge = {
+    this.graph._addEdge({
       id: this.nextEdgeId++,
-      nodeA: lo,
-      nodeB: hi,
+      // Canonical order: lower ID first
+      nodeA: Math.min(nodeIdA, nodeIdB),
+      nodeB: Math.max(nodeIdA, nodeIdB),
       cost,
       clusterX,
       clusterY,
-    };
-
-    nodeMap.set(hi, edge);
-    this.graph._addEdge(edge);
-  }
-
-  private findAllReachableNodesInBounds(
-    from: TileRef,
-    targetNodes: AbstractNode[],
-    minX: number,
-    maxX: number,
-    minY: number,
-    maxY: number,
-  ): Map<number, number> {
-    const tileToNodeId = new Map<TileRef, number>();
-    for (const node of targetNodes) {
-      tileToNodeId.set(node.tile, node.id);
-    }
-
-    // The bounds check limits the search; a river can wind far inside a cluster
-    const maxDistance = this.clusterSize * this.clusterSize;
-    const reachable = new Map<number, number>();
-    let foundCount = 0;
-
-    this.tileBFS.search(
-      this.map.width(),
-      this.map.height(),
-      from,
-      maxDistance,
-      (tile: number) => this.map.isWater(tile),
-      (tile: number, dist: number) => {
-        const x = this.map.x(tile);
-        const y = this.map.y(tile);
-
-        // Reject if outside of bounding box (except start/target)
-        const isStartOrTarget = tile === from || tileToNodeId.has(tile);
-        if (
-          !isStartOrTarget &&
-          (x < minX || x > maxX || y < minY || y > maxY)
-        ) {
-          return null;
-        }
-
-        // Check if this tile is one of our target nodes
-        const nodeId = tileToNodeId.get(tile);
-
-        if (nodeId !== undefined) {
-          reachable.set(nodeId, dist);
-          foundCount++;
-
-          // Early exit if we've found all target nodes
-          if (foundCount === targetNodes.length) {
-            return dist; // Return to stop BFS
-          }
-        }
-      },
-    );
-
-    return reachable;
+    });
   }
 
   /**
-   * Compute which clusters are "clean" (unaffected by water changes) and
-   * build a lookup of old edge costs by tile-pair for fast edge recreation.
+   * The clusters that a change of the water at these tiles touches. Its nodes
+   * and the ways between them depend on its own tiles and on those right
+   * beside it.
    */
-  private computePartialRebuildInfo(): void {
-    const dirtyMiniTiles = this.dirtyMiniTiles!;
-    const oldGraph = this.oldGraph!;
-
-    // Map dirty minimap tiles to their cluster indices
-    const primaryDirty = new Set<number>();
-    for (const tile of dirtyMiniTiles) {
-      const x = this.map.x(tile);
-      const y = this.map.y(tile);
-      const cx = Math.floor(x / this.clusterSize);
-      const cy = Math.floor(y / this.clusterSize);
-      primaryDirty.add(cy * this.clustersX + cx);
-    }
-
-    // Expand by 1-ring neighbors (gateway nodes sit on cluster boundaries
-    // and belong to both adjacent clusters)
-    const expandedDirty = new Set<number>();
-    for (const key of primaryDirty) {
-      const cy = Math.floor(key / this.clustersX);
-      const cx = key - cy * this.clustersX;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = cx + dx;
-          const ny = cy + dy;
-          if (
-            nx >= 0 &&
-            nx < this.clustersX &&
-            ny >= 0 &&
-            ny < this.clustersY
-          ) {
-            expandedDirty.add(ny * this.clustersX + nx);
-          }
-        }
+  private markDirtyClusters(tiles: ReadonlySet<TileRef>): void {
+    const { clusterSize, clustersX, width, height } = this;
+    const dirty = new Uint8Array(clustersX * this.clustersY);
+    for (const tile of tiles) {
+      const x = tile % width;
+      const y = (tile - x) / width;
+      const x0 = Math.floor(Math.max(0, x - 1) / clusterSize);
+      const x1 = Math.floor(Math.min(width - 1, x + 1) / clusterSize);
+      const y1 = Math.floor(Math.min(height - 1, y + 1) / clusterSize);
+      let cy = Math.floor(Math.max(0, y - 1) / clusterSize);
+      for (; cy <= y1; cy++) {
+        for (let cx = x0; cx <= x1; cx++) dirty[cy * clustersX + cx] = 1;
       }
     }
-
-    // Everything not in the expanded dirty set is clean
-    this.cleanClusters = new Set();
-    const totalClusters = this.clustersX * this.clustersY;
-    for (let k = 0; k < totalClusters; k++) {
-      if (!expandedDirty.has(k)) this.cleanClusters.add(k);
-    }
-
-    // Build old edge cost lookup: (minTile, maxTile) → cost
-    this.oldEdgeCosts = new Map();
-    for (const edge of oldGraph.getAllEdges()) {
-      const nodeA = oldGraph.getNode(edge.nodeA);
-      const nodeB = oldGraph.getNode(edge.nodeB);
-      if (!nodeA || !nodeB) continue;
-
-      const tileMin = Math.min(nodeA.tile, nodeB.tile);
-      const tileMax = Math.max(nodeA.tile, nodeB.tile);
-      let inner = this.oldEdgeCosts.get(tileMin);
-      if (!inner) {
-        inner = new Map();
-        this.oldEdgeCosts.set(tileMin, inner);
-      }
-      const existing = inner.get(tileMax);
-      if (existing === undefined || edge.cost < existing.cost) {
-        inner.set(tileMax, {
-          cost: edge.cost,
-          clusterX: edge.clusterX,
-          clusterY: edge.clusterY,
-        });
-      }
-    }
+    this.dirtyClusters = dirty;
   }
 
   /**
-   * For clean clusters: recreate edges by looking up costs from the old graph
-   * instead of running expensive BFS. The gateway nodes are at the same positions
-   * and the intra-cluster water topology hasn't changed.
+   * Links the nodes of a cluster where no water changed as they were in the
+   * old graph, instead of searching: they are the same, in the same order.
+   * False when it can't, and nothing is done.
    */
-  private buildClusterConnectionsFromCache(cx: number, cy: number): void {
-    const cluster = this.graph.getCluster(cx, cy);
-    if (!cluster) return;
-
-    const nodeIds = cluster.nodeIds;
-    const nodes = nodeIds.map((id) => this.graph.getNode(id)!);
-    const oldEdgeCosts = this.oldEdgeCosts!;
-
-    for (let i = 0; i < nodes.length; i++) {
-      for (let j = i + 1; j < nodes.length; j++) {
-        // Skip nodes in different water components
-        if (nodes[i].componentId !== nodes[j].componentId) continue;
-
-        const tileMin = Math.min(nodes[i].tile, nodes[j].tile);
-        const tileMax = Math.max(nodes[i].tile, nodes[j].tile);
-        const entry = oldEdgeCosts.get(tileMin)?.get(tileMax);
-        if (entry !== undefined) {
-          // Preserve the ORIGINAL (clusterX, clusterY) from the old graph.
-          // The path for a boundary edge between two clusters lives in whichever
-          // cluster's BFS originally found it; attributing it to `cx,cy` here
-          // would break query-time single-cluster bounded A*.
-          this.addOrUpdateEdge(
-            nodes[i].id,
-            nodes[j].id,
-            entry.cost,
-            entry.clusterX,
-            entry.clusterY,
-          );
+  private keepConnections(cx: number, cy: number): boolean {
+    const dirty = this.dirtyClusters;
+    const old = this.oldGraph;
+    if (dirty === null || old === undefined) return false;
+    if (dirty[cy * this.clustersX + cx] !== 0) return false;
+    const now = this.graph.getClusterNodes(cx, cy);
+    const before = old.getClusterNodes(cx, cy);
+    if (
+      before.length !== now.length ||
+      before.some((node, i) => node.tile !== now[i].tile)
+    ) {
+      return false;
+    }
+    const kept: [number, number, AbstractEdge][] = [];
+    for (let i = 0; i < now.length; i++) {
+      for (let j = i + 1; j < now.length; j++) {
+        if (now[i].componentId !== now[j].componentId) continue;
+        const edge = old.getEdgeBetween(before[i].id, before[j].id);
+        if (edge === undefined) continue;
+        // Two nodes may be linked through either of the clusters they share,
+        // the shorter way. That one changed: the way through here isn't known.
+        if (dirty[edge.clusterY * this.clustersX + edge.clusterX] !== 0) {
+          return false;
         }
+        kept.push([now[i].id, now[j].id, edge]);
       }
     }
+    for (const [a, b, edge] of kept) {
+      // Keep the cluster the way was found in: it is searched there again.
+      this.addOrUpdateEdge(a, b, edge.cost, edge.clusterX, edge.clusterY);
+    }
+    return true;
   }
 }

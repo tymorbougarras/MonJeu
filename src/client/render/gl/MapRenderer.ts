@@ -48,16 +48,23 @@ import type {
 import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
+import type { NatureSeen } from "./nature/NatureAt";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
 import type { GunLayer } from "./passes/GunWatersPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
+import type { Sighting } from "./places/Beasts";
+import type { Standing } from "./places/Plan";
+import { Ravages } from "./places/Ravages";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
+import type { SeaSeen } from "./sea/SeaAt";
+import type { SeasonPicture } from "./seasons/Picture";
 import type { CalledSky } from "./sky/Called";
-import type { SkyInView, Strike } from "./sky/Weather";
+import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
+import type { Trace } from "./traces/WarScars";
 import { setRenderScale } from "./utils/Dpr";
 
 /** A context loss and what came of it, for telemetry. */
@@ -122,6 +129,8 @@ export class MapRenderer {
   private lossCount = 0;
   private lostAt = 0;
   private rendererStartedAt = 0;
+  /** SovNation: what war has done to the houses, for the saves too. */
+  readonly ravages: Ravages;
   // Kept past a loss, when there is no renderer to ask.
   private lastGpu: GpuInfo | null = null;
 
@@ -141,6 +150,7 @@ export class MapRenderer {
     private raf?: typeof requestAnimationFrame,
     private caf?: typeof cancelAnimationFrame,
   ) {
+    this.ravages = new Ravages(header.mapWidth, header.mapHeight);
     this.initRenderer();
 
     this.resizeObs = new ResizeObserver((entries) => {
@@ -180,7 +190,11 @@ export class MapRenderer {
     this.renderer.setPolarClimate(this.polar);
     this.renderer.setWonders(this.wonders);
     this.renderer.setInfluences(this.influences);
+    if (this.seasonPicture !== null) {
+      this.renderer.setSeasonPicture(this.seasonPicture);
+    }
     this.renderer.setMemorials(this.memorials);
+    this.renderer.setRavages(this.ravages);
     this.renderer.onLightning(this.thunder);
     this.renderer.setSeeAll(this.seeAll);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
@@ -304,6 +318,44 @@ export class MapRenderer {
     return this.renderer?.gpu ?? this.lastGpu;
   }
 
+  /** What stands at that point of the map (tiles, and parts of them), as it is
+   *  drawn now: a house and what war did to it, a building, a mill. */
+  standingAt(x: number, y: number): Standing | null {
+    return this.renderer?.standingAt(x, y) ?? null;
+  }
+
+  /** The building whose token or picture is there, by its id. */
+  buildingAt(x: number, y: number): number | null {
+    return this.renderer?.buildingAt(x, y) ?? null;
+  }
+
+  /** The animal drawn there, or at most `within` tiles away. */
+  beastAt(x: number, y: number, within: number): Sighting | null {
+    return this.renderer?.beastAt(x, y, within) ?? null;
+  }
+
+  /** What the sky does over a tile, as it is drawn. */
+  skyAt(x: number, y: number): SkyAt | null {
+    return this.renderer?.skyAt(x, y) ?? null;
+  }
+
+  /** What a war has left on a tile. */
+  traceAt(x: number, y: number): Trace | null {
+    return this.renderer?.traceAt(x, y) ?? null;
+  }
+
+  /** What grows at that point, and what war left of it: a tree, a bush, bare
+   *  ground (nature/NatureAt.ts). Null at sea, or on another map than Earth. */
+  natureAt(x: number, y: number): NatureSeen | null {
+    return this.renderer?.natureAt(x, y) ?? null;
+  }
+
+  /** What lives or lies at that point of the water, as it is drawn, and what
+   *  the war left of it: a turtle, a reef, a wreck (sea/SeaAt.ts). */
+  seaAt(x: number, y: number): SeaSeen | null {
+    return this.renderer?.seaAt(x, y) ?? null;
+  }
+
   get contextLossCount(): number {
     return this.lossCount;
   }
@@ -416,6 +468,12 @@ export class MapRenderer {
   updateUnits(units: Map<number, UnitState>, gameTick: number): void {
     this.renderer?.updateUnits(units, gameTick);
   }
+  playEffects(units: Map<number, UnitState>, gameTick: number): void {
+    this.renderer?.playEffects(units, gameTick);
+  }
+  followUnits(units: Map<number, UnitState>, gameTick: number): void {
+    this.renderer?.followUnits(units, gameTick);
+  }
   updateNames(
     names: Map<string, NameEntry>,
     players: Map<number, PlayerState>,
@@ -432,6 +490,9 @@ export class MapRenderer {
   }
   updateStructures(units: Map<number, UnitState>): void {
     this.renderer?.updateStructures(units);
+  }
+  updatePlaces(units: Map<number, UnitState>): void {
+    this.renderer?.updatePlaces(units);
   }
   applyDeadUnits(deadUnits: DeadUnitFx[]): void {
     this.renderer?.applyDeadUnits(deadUnits);
@@ -601,6 +662,14 @@ export class MapRenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.renderer?.setWorldEvents(events);
+  }
+
+  private seasonPicture: SeasonPicture | null = null;
+
+  /** SovNation: storms, floods, fires and the like, all of them. */
+  setSeasonPicture(picture: SeasonPicture): void {
+    this.seasonPicture = picture;
+    this.renderer?.setSeasonPicture(picture);
   }
 
   private influences: readonly InfluenceVisual[] = [];

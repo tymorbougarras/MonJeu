@@ -5,6 +5,7 @@
  * No WebGL: the ticks and the clock are passed in.
  */
 
+import { moversOf } from "../../frame/UnitStates";
 import type { UnitState } from "../../types";
 import {
   UT_ATOM_BOMB,
@@ -53,7 +54,7 @@ export class GlobeFlights {
 
   /** Once a tick. `now`: seconds. */
   tick(units: ReadonlyMap<number, UnitState>, now: number): void {
-    for (const u of units.values()) {
+    for (const u of moversOf(units)) {
       if (u.targetTile === null || !u.isActive) continue;
       const weight = WEIGHT[u.unitType];
       if (weight === undefined) continue;

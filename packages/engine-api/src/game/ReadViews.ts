@@ -92,6 +92,8 @@ export interface ReadonlyTileSet {
   ): void;
   values(): IterableIterator<TileRef>;
   [Symbol.iterator](): IterableIterator<TileRef>;
+  /** A copy, in the same order: the fastest way through all of them. */
+  toArray(): Uint32Array;
 }
 
 export type UnitPredicate = (value: {
