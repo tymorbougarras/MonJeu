@@ -1655,7 +1655,7 @@
     "advances": "You advance",
     "against": "against {troops}",
     "against_post": "against {troops} (fort: they count double)",
-    "falls_back": "You fall back",
+    "falls_back": "You will be pushed back",
     "holds": "It holds",
     "joined": "With this click: {troops}",
     "joined_in": "With this click: {troops} (all there in {seconds} s)",

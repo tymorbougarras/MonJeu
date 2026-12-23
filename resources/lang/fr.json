@@ -1235,7 +1235,7 @@
     "advances": "Vous avancez",
     "against": "contre {troops}",
     "against_post": "contre {troops} (fort : ils comptent double)",
-    "falls_back": "Vous reculez",
+    "falls_back": "Vous serez repoussé",
     "holds": "Ça tient",
     "joined": "Avec ce clic : {troops}",
     "joined_in": "Avec ce clic : {troops} (tous là en {seconds} s)",
