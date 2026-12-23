@@ -19,10 +19,13 @@ flat out vec4 vWhose;
 
 void main() {
   float head = aWhat.x * 0.5 + 4.0;
-  // Room on the right for a number, on the left for a sign, below for the
-  // point.
-  vec2 from = vec2(-head - 4.0);
-  vec2 to = vec2(head + (aWhose.w > 1.5 ? 42.0 : 28.0), head + aWhat.x * PIN_POINT);
+  // Room on the left for a sign, on the right for a number, below for the
+  // point: no more than it takes, there are hundreds of them.
+  float digits = aWhat.w < 1.5 ? 0.0 : aWhat.w < 9.5 ? 1.0 : aWhat.w < 99.5 ? 2.0 : 3.0;
+  bool signed_ = aWhose.w < 0.5 && aWhose.y >= 1.0;
+  float right = aWhose.w > 0.5 ? (aWhose.w > 1.5 ? 42.0 : 28.0) : digits * 8.0;
+  vec2 from = vec2(-head - (signed_ || digits > 0.0 ? 4.0 : 0.0));
+  vec2 to = vec2(head + right, head + aWhat.x * PIN_POINT);
   vAt = mix(from, to, aPos);
   vWhat = aWhat;
   vWhose = aWhose;

@@ -4,13 +4,6 @@
  * each country that counts all it owns. One instanced draw.
  */
 
-import {
-  UT_AIRPORT,
-  UT_CITY,
-  UT_MISSILE_SILO,
-  UT_PORT,
-  UT_SAM_LAUNCHER,
-} from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import type { Plate } from "../passes/name-pass";
 import { Ring } from "../passes/StructureRings";
@@ -26,11 +19,12 @@ import markVertSrc from "../shaders/study/mark.vert.glsl?raw";
 import { displayDpr } from "../utils/Dpr";
 import { createProgram, shaderSrc, uniformsOf } from "../utils/GlUtils";
 import { type Box, type Building, layPins, type Pin } from "./PinLayout";
+import { STUDY_ORDER } from "./StudyOrder";
 import { type Count, countsOf, fitLines, type Line, reachOf } from "./Tally";
 
 const FLOATS = 12;
 /** Seconds between two looks at who has built what. */
-const EVERY = 0.4;
+const EVERY = 1;
 /** Pins come from that zoom on, CSS pixels a tile, and are all there. */
 const PINS_FROM = 1.05;
 const PINS_AT = 1.35;
@@ -40,15 +34,11 @@ const HEAD_IN_LINE = 17;
 const LINE_TALL = 19;
 /** The first column of the resource sites in the icon atlas. */
 const SITES = STRUCTURE_ORDER.length - 9;
-/** The columns in the order a line tells them: what an attack has to reckon
- *  with, then the rest by weight. */
-const FIRST = [
-  ...[UT_MISSILE_SILO, UT_SAM_LAUNCHER, UT_PORT, UT_CITY, UT_AIRPORT],
-];
+/** The columns in the order a line tells them; of the sites, the heaviest. */
 const ORDER = [
-  ...FIRST.map((type) => STRUCTURE_ORDER.indexOf(type)),
+  ...STUDY_ORDER.map((type) => STRUCTURE_ORDER.indexOf(type)),
   ...STRUCTURE_ORDER.map((_, col) => col)
-    .filter((col) => !(FIRST as string[]).includes(STRUCTURE_ORDER[col]))
+    .slice(SITES)
     .sort((a, b) => WEIGHTS[b] - WEIGHTS[a]),
 ];
 /** Between a line and another one or a name, and round a line in the sea. */

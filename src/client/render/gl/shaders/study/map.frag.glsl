@@ -28,11 +28,24 @@ out vec4 fragColor;
 
 const uint SEA = 0xffffu;
 
-// Who has the land there: 0 nobody, SEA for water.
+uint terrain(ivec2 t) {
+  return texelFetch(uTerrain, t, 0).r;
+}
+
+ivec2 tileAt(vec2 at) {
+  return clamp(ivec2(floor(at)), ivec2(0), uMapSize - 1);
+}
+
+// Who has the land there: 0 nobody, SEA for water, which nobody ever has.
 uint holder(vec2 at) {
-  ivec2 t = clamp(ivec2(floor(at)), ivec2(0), uMapSize - 1);
-  if ((texelFetch(uTerrain, t, 0).r & 128u) == 0u) return SEA;
-  return texelFetch(uTiles, t, 0).r & uint(OWNER_MASK);
+  ivec2 t = tileAt(at);
+  uint owner = texelFetch(uTiles, t, 0).r & uint(OWNER_MASK);
+  if (owner != 0u) return owner;
+  return (terrain(t) & 128u) == 0u ? SEA : 0u;
+}
+
+bool land(vec2 at) {
+  return (terrain(tileAt(at)) & 128u) != 0u;
 }
 
 const vec2 WAYS[8] = vec2[8](
@@ -57,8 +70,8 @@ bool river() {
     bool a = false;
     bool b = false;
     for (float far = 1.0; far < 3.5; far += 1.0) {
-      a = a || holder(vWorldPos + WAYS[i] * far) != SEA;
-      b = b || holder(vWorldPos - WAYS[i] * far) != SEA;
+      a = a || land(vWorldPos + WAYS[i] * far);
+      b = b || land(vWorldPos - WAYS[i] * far);
     }
     if (a && b) return true;
   }
@@ -70,17 +83,17 @@ void main() {
   if (here == SEA) {
     bool coast = false;
     for (int i = 0; i < 8 && !coast; i++) {
-      coast = holder(vWorldPos + WAYS[i] * 5.0 * uPx) != SEA;
+      coast = land(vWorldPos + WAYS[i] * 5.0 * uPx);
     }
     fragColor = vec4(coast && !river() ? uShallows : uSea, 1.0);
     return;
   }
 
   vec3 c = uLand;
-  uint high = texelFetch(uTerrain, clamp(ivec2(floor(vWorldPos)), ivec2(0), uMapSize - 1), 0).r & 31u;
-  if (high == 31u) c = uRock;
   vec4 tie = vec4(0.0);
-  if (here != 0u) {
+  if (here == 0u) {
+    if ((terrain(tileAt(vWorldPos)) & 31u) == 31u) c = uRock;
+  } else {
     c = texelFetch(uPalette, ivec2(int(here), 0), 0).rgb;
     c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uColour) * uLight;
     tie = texelFetch(uTies, ivec2(int(here), 0), 0);

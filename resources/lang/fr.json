@@ -2020,7 +2020,7 @@
     "random_spawn_spectator": "Apparition aléatoire activée",
     "singleplayer_game_paused": "Partie en pause. Les ordres donnés maintenant partiront à la reprise.",
     "catching_up": "Rattrapage...",
-    "study_view": "Vue des pays : tout ce que chacun possède. {key} pour revenir.",
+    "study_view": "Vue des pays. {key} pour revenir.",
     "truce_over": "La trêve est finie : les pays peuvent maintenant s'attaquer."
   },
   "help_modal": {
@@ -5635,5 +5635,50 @@
     },
     "beast_dead": "Victime de la guerre",
     "beast_war": "La guerre les fait fuir, la paix les ramène"
+  },
+  "owned": {
+    "airport": {
+      "1": "{n, plural, one {aéroport} other {aéroports}}",
+      "2": "{n, plural, one {grand aéroport} other {grands aéroports}}",
+      "3": "{n, plural, one {aéroport international} other {aéroports internationaux}}"
+    },
+    "city": {
+      "1": "{n, plural, one {ville} other {villes}}",
+      "2": "{n, plural, one {grande ville} other {grandes villes}}",
+      "3": "{n, plural, one {métropole} other {métropoles}}"
+    },
+    "coastal_battery": {
+      "1": "{n, plural, one {canon côtier} other {canons côtiers}}",
+      "2": "{n, plural, one {batterie côtière} other {batteries côtières}}",
+      "3": "{n, plural, one {forteresse côtière} other {forteresses côtières}}"
+    },
+    "defense_post": {
+      "1": "{n, plural, one {fort} other {forts}}"
+    },
+    "factory": {
+      "1": "{n, plural, one {gare} other {gares}}",
+      "2": "{n, plural, one {grande gare} other {grandes gares}}",
+      "3": "{n, plural, one {gare centrale} other {gares centrales}}"
+    },
+    "farm": {
+      "1": "{n, plural, one {ferme} other {fermes}}",
+      "2": "{n, plural, one {grande ferme} other {grandes fermes}}",
+      "3": "{n, plural, one {domaine agricole} other {domaines agricoles}}"
+    },
+    "missile_silo": {
+      "1": "{n, plural, one {silo} other {silos}}",
+      "2": "{n, plural, one {base de missiles} other {bases de missiles}}",
+      "3": "{n, plural, one {base stratégique} other {bases stratégiques}}"
+    },
+    "port": {
+      "1": "{n, plural, one {port} other {ports}}",
+      "2": "{n, plural, one {grand port} other {grands ports}}",
+      "3": "{n, plural, one {port international} other {ports internationaux}}"
+    },
+    "sam_launcher": {
+      "1": "{n, plural, one {batterie antimissile} other {batteries antimissiles}}",
+      "2": "{n, plural, one {site antimissile} other {sites antimissiles}}",
+      "3": "{n, plural, one {bouclier antimissile} other {boucliers antimissiles}}"
+    }
   }
 }

@@ -1876,6 +1876,7 @@ export class GPURenderer {
   /** The map to study the countries on, in the place of the game's own. */
   setAltView(active: boolean): void {
     this.altView = active;
+    this.studyMap.forget();
   }
 
   setGridView(active: boolean): void {
@@ -2217,9 +2218,8 @@ export class GPURenderer {
     this.naturePass?.hide();
     this.beastsPass.hide();
     this.skyPass.hide();
-    toScreen(gl, this.canvas.width, this.canvas.height, () =>
-      this.studyMap.draw(cam, zoom / displayDpr()),
-    );
+    this.resizeSceneTargetIfNeeded(this.canvas.width, this.canvas.height);
+    this.studyMap.show(cam, zoom / displayDpr(), this.sceneTarget);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     this.spawnOverlayPass.draw(cam);

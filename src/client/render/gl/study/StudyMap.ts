@@ -11,6 +11,7 @@ import {
   createMapQuad,
   createProgram,
   createTexture2D,
+  type RenderTarget,
   shaderSrc,
   uniformsOf,
 } from "../utils/GlUtils";
@@ -20,6 +21,8 @@ import { STUDY_LOOKS, TIES } from "./Looks";
 const FRIENDLY = 1;
 /** Seconds the others take to fade most of the way, or to come back. */
 const FADE = 0.07;
+/** Seconds the same picture is shown for, when nothing but the land changes. */
+const REST = 0.25;
 
 export class StudyMap {
   private readonly program: WebGLProgram;
@@ -138,11 +141,65 @@ export class StudyMap {
     );
   }
 
-  /** `zoom`: CSS pixels a tile. */
+  /** What the frame before showed, and what is kept aside since when. */
+  private last = "";
+  private kept = "";
+  private keptAt = 0;
+
+  /**
+   * On screen, all of it. As soon as the camera rests it is painted `aside`,
+   * a picture as large as the screen, that does for a while: the land changes
+   * hands ten times a second at most.
+   */
+  show(camera: Float32Array, zoom: number, aside: RenderTarget): void {
+    const { gl } = this;
+    const { w, h, fbo } = aside;
+    this.fade();
+    const now = performance.now() / 1000;
+    const sight = [
+      ...[...camera, w, h, currentDa(), this.looked, this.looking],
+    ].join();
+    const rests = sight === this.last && !this.tiesStale;
+    this.last = sight;
+    if (!rests) {
+      this.kept = "";
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, w, h);
+      this.paint(camera, zoom);
+      return;
+    }
+    if (this.kept !== sight || now - this.keptAt > REST) {
+      this.kept = sight;
+      this.keptAt = now;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, w, h);
+      this.paint(camera, zoom);
+    }
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(
+      ...([0, 0, w, h] as const),
+      ...([0, 0, w, h] as const),
+      ...([gl.COLOR_BUFFER_BIT, gl.NEAREST] as const),
+    );
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+  }
+
+  /** The view closes: others paint on what it had aside. */
+  forget(): void {
+    this.last = "";
+  }
+
+  /** On what is bound. `zoom`: CSS pixels a tile. */
   draw(camera: Float32Array, zoom: number): void {
+    this.fade();
+    this.paint(camera, zoom);
+  }
+
+  private paint(camera: Float32Array, zoom: number): void {
     const terrain = this.terrainTex();
     if (terrain === null) return;
-    this.fade();
     if (this.tiesStale) this.tell();
     const { gl, at } = this;
     const look = STUDY_LOOKS[currentDa()];

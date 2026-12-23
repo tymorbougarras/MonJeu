@@ -55,8 +55,12 @@ export function layPins(
   taken: readonly Box[] = [],
 ): Pin[] {
   const pins: Pin[] = [];
+  // No two pins are nearer than `wide`: a square of that side holds only one.
+  const squares = new Map<number, Pin>();
+  /** Those that count the same kind for the same country. */
+  const kin = new Map<number, Pin[]>();
+  const kinOf = (b: Building) => b.owner * 256 + b.kind;
   const side = wide * FAR;
-  const squares = new Map<number, Pin[]>();
   const boxes = new Map<number, Box[]>();
   const square = (x: number, y: number) => (y + 8) * 0x10000 + x + 8;
   for (const box of taken) {
@@ -78,8 +82,7 @@ export function layPins(
   const mate = (b: Building, reach: number): Pin | null => {
     let best: Pin | null = null;
     let least = reach * reach;
-    for (const pin of around(squares, square, b.x / side, b.y / side)) {
-      if (pin.owner !== b.owner || pin.kind !== b.kind) continue;
+    for (const pin of kin.get(kinOf(b)) ?? []) {
       const far = (pin.x - b.x) ** 2 + (pin.y - b.y) ** 2;
       if (far > least) continue;
       least = far;
@@ -88,9 +91,14 @@ export function layPins(
     return best;
   };
   const free = (x: number, y: number): boolean => {
-    for (const pin of around(squares, square, x / side, y / side)) {
-      if (Math.max(Math.abs(pin.x - x), Math.abs(pin.y - y)) < wide) {
-        return false;
+    const [cx, cy] = [Math.floor(x / wide), Math.floor(y / wide)];
+    for (let sy = cy - 1; sy <= cy + 1; sy++) {
+      for (let sx = cx - 1; sx <= cx + 1; sx++) {
+        const pin = squares.get(square(sx, sy));
+        if (pin === undefined) continue;
+        if (Math.max(Math.abs(pin.x - x), Math.abs(pin.y - y)) < wide) {
+          return false;
+        }
       }
     }
     const here = boxes.get(square(Math.floor(x / side), Math.floor(y / side)));
@@ -119,9 +127,9 @@ export function layPins(
       ...{ x: b.x + at[0] * wide, y: b.y + at[1] * wide, count: 1 },
     };
     pins.push(pin);
-    push(
-      squares,
-      square(Math.floor(pin.x / side), Math.floor(pin.y / side)),
+    push(kin, kinOf(pin), pin);
+    squares.set(
+      square(Math.floor(pin.x / wide), Math.floor(pin.y / wide)),
       pin,
     );
   }
@@ -139,18 +147,4 @@ function push<T>(into: Map<number, T[]>, key: number, item: T): void {
   const there = into.get(key);
   if (there === undefined) into.set(key, [item]);
   else there.push(item);
-}
-
-function* around(
-  squares: ReadonlyMap<number, Pin[]>,
-  square: (x: number, y: number) => number,
-  x: number,
-  y: number,
-): Generator<Pin> {
-  const [cx, cy] = [Math.floor(x), Math.floor(y)];
-  for (let sy = cy - 1; sy <= cy + 1; sy++) {
-    for (let sx = cx - 1; sx <= cx + 1; sx++) {
-      yield* squares.get(square(sx, sy)) ?? [];
-    }
-  }
 }
