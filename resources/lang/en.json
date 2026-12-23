@@ -4065,9 +4065,16 @@
   },
   "multi_tab": {
     "detected": "Multiple open game tabs detected.",
+    "device_fingerprint": "Device Fingerprint:",
     "explanation": "To ensure fair play, only one active game tab is permitted at a time.",
+    "ip": "IP:",
     "please_wait": "Please wait",
+    "recording": "Recording",
+    "repeat": "Repeated violations may result in permanent account suspension.",
+    "reported": "Reported:",
     "seconds": "seconds",
+    "value_false": "FALSE",
+    "value_true": "TRUE",
     "warning": "Vigilant Mode Warning"
   },
   "my_card": {

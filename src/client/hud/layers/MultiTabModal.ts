@@ -7,6 +7,7 @@ import { Controller } from "../../Controller";
 import { MultiTabDetector } from "../../MultiTabDetector";
 import { translateText } from "../../Utils";
 import { GameView } from "../../view";
+import { ghostLeave, veilLeave } from "./lib/ghostLeave";
 
 @customElement("multi-tab-modal")
 export class MultiTabModal extends LitElement implements Controller {
@@ -74,6 +75,8 @@ export class MultiTabModal extends LitElement implements Controller {
     this.countdown = Math.ceil(duration / 1000);
     this.isVisible = true;
 
+    // Shown again while it counts: one countdown at a time.
+    window.clearInterval(this.intervalId);
     // Start countdown timer
     this.intervalId = window.setInterval(() => {
       this.countdown--;
@@ -88,6 +91,8 @@ export class MultiTabModal extends LitElement implements Controller {
 
   // Hide the modal
   public hide(): void {
+    ghostLeave(this.querySelector(".tab-card"));
+    veilLeave(this.querySelector(".tab-veil"));
     this.isVisible = false;
 
     if (this.intervalId) {
@@ -119,76 +124,66 @@ export class MultiTabModal extends LitElement implements Controller {
     }
 
     return html`
-      <div
-        class="fixed inset-0 z-50 overflow-auto bg-red-500/20 flex items-center justify-center"
-      >
+      <div class="tab-veil">
         <div
-          class="relative p-6 bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-md w-full m-4 transition-all transform"
+          class="tab-card da-panel"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="tab-title"
+          aria-describedby="tab-why"
         >
-          <div class="flex items-center justify-between mb-4">
-            <h2 class="text-2xl font-bold text-red-600 dark:text-red-400">
+          <div class="tab-head">
+            <h2 id="tab-title" class="tab-title da-title">
               ${translateText("multi_tab.warning")}
             </h2>
-            <div
-              class="px-2 py-1 bg-red-600 text-white text-xs font-bold rounded-full animate-pulse"
-            >
-              RECORDING
-            </div>
+            <div class="tab-rec">${translateText("multi_tab.recording")}</div>
           </div>
 
-          <p class="mb-4 text-gray-800 dark:text-gray-200">
-            ${translateText("multi_tab.detected")}
-          </p>
+          <p id="tab-why">${translateText("multi_tab.detected")}</p>
 
-          <div
-            class="mb-4 p-3 bg-gray-100 dark:bg-gray-900 rounded-md text-sm font-mono"
-          >
-            <div class="flex justify-between mb-1">
-              <span class="text-gray-500 dark:text-gray-400">IP:</span>
-              <span class="text-red-600 dark:text-red-400">${this.fakeIp}</span>
-            </div>
-            <div class="flex justify-between mb-1">
-              <span class="text-gray-500 dark:text-gray-400"
-                >Device Fingerprint:</span
-              >
-              <span class="text-red-600 dark:text-red-400"
-                >${this.deviceFingerprint}</span
-              >
-            </div>
-            <div class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">Reported:</span>
-              <span class="text-red-600 dark:text-red-400"
-                >${this.reported ? "TRUE" : "FALSE"}</span
-              >
-            </div>
-          </div>
+          <dl class="tab-data">
+            ${this.renderFact("multi_tab.ip", this.fakeIp)}
+            ${this.renderFact(
+              "multi_tab.device_fingerprint",
+              this.deviceFingerprint,
+            )}
+            ${this.renderFact(
+              "multi_tab.reported",
+              translateText(
+                this.reported
+                  ? "multi_tab.value_true"
+                  : "multi_tab.value_false",
+              ),
+            )}
+          </dl>
 
-          <p class="mb-4 text-gray-800 dark:text-gray-200">
+          <p>
             ${translateText("multi_tab.please_wait")}
-            <span class="font-bold text-xl">${this.countdown}</span>
+            <span class="tab-count da-num">${this.countdown}</span>
             ${translateText("multi_tab.seconds")}
           </p>
 
-          <div
-            class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5 mb-4"
-          >
-            <div
-              class="bg-red-600 dark:bg-red-500 h-2.5 rounded-full transition-all duration-1000 ease-linear w-(--width)"
-              style="--width: ${
-                (this.countdown / (this.duration / 1000)) * 100
-              }%"
-            ></div>
+          <div class="tab-bar" aria-hidden="true">
+            <i
+              style="transform: scaleX(${
+                this.countdown / (this.duration / 1000)
+              })"
+            ></i>
           </div>
 
-          <p class="text-sm text-gray-600 dark:text-gray-400">
-            ${translateText("multi_tab.explanation")}
-          </p>
-
-          <p class="mt-3 text-xs text-red-500 font-semibold">
-            Repeated violations may result in permanent account suspension.
+          <p class="tab-small">${translateText("multi_tab.explanation")}</p>
+          <p class="tab-small tab-threat">
+            ${translateText("multi_tab.repeat")}
           </p>
         </div>
       </div>
     `;
+  }
+
+  private renderFact(label: string, value: string) {
+    return html`<div>
+      <dt>${translateText(label)}</dt>
+      <dd>${value}</dd>
+    </div>`;
   }
 }
