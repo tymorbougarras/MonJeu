@@ -3269,6 +3269,7 @@
       "name_not_shareable": "Ce nom ne peut pas être montré sur une partie partagée. Commencez par renommer.",
       "not_found": "Cette partie sauvegardée n'existe plus.",
       "not_singleplayer": "Seules les parties solo peuvent être chargées.",
+      "paste_failed": "Le presse-papiers ne peut pas être lu ici. Collez vous-même dans le champ.",
       "request_failed": "Une erreur est survenue. Réessayez.",
       "shared_not_found": "Cette partie partagée n'est pas accessible. Elle a peut-être été supprimée ou rendue privée.",
       "unreadable": "Cette partie sauvegardée ne peut pas être chargée par cette version du jeu."

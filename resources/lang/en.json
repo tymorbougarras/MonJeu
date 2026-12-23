@@ -5122,6 +5122,7 @@
       "name_not_shareable": "That name can't be shown on a shared game. Rename it first.",
       "not_found": "That saved game no longer exists.",
       "not_singleplayer": "Only singleplayer games can be loaded.",
+      "paste_failed": "The clipboard can't be read here. Paste into the field yourself.",
       "request_failed": "Something went wrong. Try again.",
       "shared_not_found": "This shared game isn't available. It may have been deleted or made private.",
       "unreadable": "This saved game can't be loaded by this version of the game."
