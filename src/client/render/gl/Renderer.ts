@@ -567,6 +567,7 @@ export class GPURenderer {
       this.res.tileTex,
       this.terrainPass.texture(),
       (x, y) => this.isLand(x, y),
+      (y, into) => this.territoryPass.ownersAlong(y, 1, into),
       this.settings,
     );
     this.res.borderTex = this.borderPass.getBorderTex();
@@ -1991,7 +1992,8 @@ export class GPURenderer {
   draw(): void {
     if (this.isResting) return;
     this.uploadTextures();
-    this.computeTextures();
+    // The globe shows all of the map, whatever the camera under it does.
+    this.computeTextures(this.globePose === null ? this.inView() : null);
     this.renderFrame();
     // The browser clears the canvas once this frame is on screen: a picture
     // of it can only be taken now.
@@ -2020,7 +2022,7 @@ export class GPURenderer {
     // What changed since the last frame goes to the graphics card first: sent
     // on the way (TerritoryPass.draw), it left the rest to be drawn on screen.
     this.uploadTextures();
-    this.computeTextures();
+    this.computeTextures(null);
     this.terrainPass.prepare();
     // North is up in a picture, and first in its rows.
     const cam = new Float32Array([
@@ -2083,8 +2085,9 @@ export class GPURenderer {
     this.heatManager.updateHeat();
   }
 
-  private computeTextures(): void {
-    if (this.settings.passEnabled.borderCompute) this.borderPass.draw();
+  /** `view`: the part of the map to be drawn, tiles; null for all of it. */
+  private computeTextures(view: Area | null): void {
+    if (this.settings.passEnabled.borderCompute) this.borderPass.draw(view);
     // Re-stamp defense coverage if posts/territory changed (dirty-gated).
     // Leaves the default framebuffer bound; renderFrame resets the viewport.
     this.defenseCoveragePass.draw();

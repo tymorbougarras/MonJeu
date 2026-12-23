@@ -5,6 +5,7 @@
  */
 
 import type { TerrainRect } from "../../types";
+import { SquareGrid } from "./SquareGrid";
 
 /** Side of a square, tiles. */
 export const HOT_SQUARE = 64;
@@ -15,8 +16,7 @@ const COLD = -2;
 const TOUCHED = -1;
 
 export class HotGround {
-  private readonly wide: number;
-  private readonly tall: number;
+  private readonly squares: SquareGrid;
   /** How much each square has cooled since a tile of it last changed. */
   private readonly cooled: Float32Array;
   private hot: TerrainRect[] | null = [];
@@ -25,15 +25,13 @@ export class HotGround {
     readonly mapW: number,
     readonly mapH: number,
   ) {
-    this.wide = Math.ceil(mapW / HOT_SQUARE);
-    this.tall = Math.ceil(mapH / HOT_SQUARE);
-    this.cooled = new Float32Array(this.wide * this.tall).fill(COLD);
+    this.squares = new SquareGrid(mapW, mapH, HOT_SQUARE);
+    this.cooled = new Float32Array(this.squares.count).fill(COLD);
   }
 
   /** The bomb's mark came or went on that tile. */
   touch(x: number, y: number): void {
-    const at =
-      Math.floor(y / HOT_SQUARE) * this.wide + Math.floor(x / HOT_SQUARE);
+    const at = this.squares.at(x, y);
     if (this.cooled[at] === COLD) this.hot = null;
     this.cooled[at] = TOUCHED;
   }
@@ -66,35 +64,7 @@ export class HotGround {
 
   /** The squares put together, tiles; none covers another. */
   rects(): readonly TerrainRect[] {
-    return (this.hot ??= this.gathered());
-  }
-
-  private gathered(): TerrainRect[] {
-    const { wide, tall, cooled, mapW, mapH } = this;
-    const out: TerrainRect[] = [];
-    /** Those that end on the row above, by where they begin. */
-    let above = new Map<number, TerrainRect>();
-    for (let y = 0; y < tall; y++) {
-      const here = new Map<number, TerrainRect>();
-      for (let x = 0; x < wide; x++) {
-        if (cooled[y * wide + x] === COLD) continue;
-        const from = x;
-        while (x < wide && cooled[y * wide + x] !== COLD) x++;
-        const w = Math.min(mapW, x * HOT_SQUARE) - from * HOT_SQUARE;
-        const h = Math.min(mapH, (y + 1) * HOT_SQUARE) - y * HOT_SQUARE;
-        const over = above.get(from);
-        if (over?.w === w) {
-          over.h += h;
-          here.set(from, over);
-          continue;
-        }
-        const r = { x: from * HOT_SQUARE, y: y * HOT_SQUARE, w, h };
-        out.push(r);
-        here.set(from, r);
-      }
-      above = here;
-    }
-    return out;
+    return (this.hot ??= this.squares.together((i) => this.cooled[i] !== COLD));
   }
 }
 
