@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import atlas from "../../../../resources/atlases/place-atlas.json";
 import {
   brokenOf,
   picture,
@@ -46,6 +47,11 @@ describe("what an enlarged building looks like", () => {
       expect(b.rise).toBeGreaterThan(a.rise);
       expect(c.rise).toBeGreaterThan(b.rise);
     }
+  });
+
+  it("no picture hides another of the same name", () => {
+    const names = atlas.pictures.map((p) => p.name);
+    expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
   });
 
   it("only a metropolis has a skyline, and war can break it", () => {
