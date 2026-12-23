@@ -802,18 +802,24 @@ export class GameMapImpl implements GameMap {
     for (let i = 0; i < editTiles.length; i++) {
       editCurrent[i] = this.terrain[editTiles[i]];
     }
-    const fallout: TileRef[] = [];
-    const defense: TileRef[] = [];
     const falloutMask = 1 << GameMapImpl.FALLOUT_BIT;
     const defenseMask = 1 << GameMapImpl.DEFENSE_BONUS_BIT;
-    const state = this.state;
-    const anyMask = falloutMask | defenseMask;
-    for (let i = 0; i < state.length; i++) {
-      const v = state[i];
-      // Most of the map has neither: one test per tile there.
-      if ((v & anyMask) === 0) continue;
-      if (v & falloutMask) fallout.push(i);
-      if (v & defenseMask) defense.push(i);
+    const fallout: TileRef[] = [];
+    const defense: TileRef[] = [];
+    // Most of the map has neither.
+    const either: TileRef[] = [];
+    for (let row = 0; row < this.state.length; row += this.width_) {
+      tilesWith(
+        this.state,
+        row,
+        row + this.width_,
+        falloutMask | defenseMask,
+        either,
+      );
+    }
+    for (const tile of either) {
+      if (this.state[tile] & falloutMask) fallout.push(tile);
+      if (this.state[tile] & defenseMask) defense.push(tile);
     }
     return {
       width: this.width_,
@@ -930,6 +936,41 @@ function hashOfRow(terrain: Uint8Array, from: TileRef, to: TileRef): number {
   let h = 0;
   for (let i = from; i < to; i++) h = (h + mix(i, terrain[i])) | 0;
   return h;
+}
+
+/**
+ * Adds to `out` the tiles from `from` to `to` whose state has a bit of
+ * `bits`: eight at a time as long as none has. A row at a time, since V8
+ * keeps throwing away the fast code of one loop over the whole map.
+ */
+function tilesWith(
+  state: Uint16Array,
+  from: number,
+  to: number,
+  bits: number,
+  out: TileRef[],
+): void {
+  let tile = from;
+  while (tile < to) {
+    if (
+      tile + 8 <= to &&
+      ((state[tile] |
+        state[tile + 1] |
+        state[tile + 2] |
+        state[tile + 3] |
+        state[tile + 4] |
+        state[tile + 5] |
+        state[tile + 6] |
+        state[tile + 7]) &
+        bits) ===
+        0
+    ) {
+      tile += 8;
+      continue;
+    }
+    const end = Math.min(tile + 8, to);
+    for (; tile < end; tile++) if ((state[tile] & bits) !== 0) out.push(tile);
+  }
 }
 
 function isRowEmpty(state: Uint16Array, from: TileRef, to: TileRef): boolean {
