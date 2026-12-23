@@ -97,7 +97,9 @@ export class HelpModal extends BaseModal {
 
   /** A key with its modifier ("Shift+KeyR"). */
   private renderCombo(code: string) {
-    return (code ?? "").split("+").map((part) => this.renderKey(part));
+    return (code ?? "")
+      .split("+")
+      .map((part) => this.renderKey(part === "Shift" ? "ShiftLeft" : part));
   }
 
   protected renderHeaderSlot() {
