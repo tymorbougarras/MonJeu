@@ -16,7 +16,6 @@ uniform sampler2D uShares;
 uniform sampler2D uCensus;
 uniform sampler2D uGround;
 uniform sampler2D uCrowd;
-uniform sampler2D uFront;
 uniform vec4 uWindow;  // tiles
 uniform float uCell;
 uniform float uTicks;  // how long this step is
@@ -120,19 +119,6 @@ Around around(vec2 p, uint owner) {
   vec2 py = mix(m01 - m00, m11 - m10, f.x);
   vec2 full = max(r.c.due, vec2(4.0));
   r.pull = vec4(px.x / full.x, py.x / full.x, px.y / full.y, py.y / full.y);
-  return r;
-}
-
-Fight fightAt(vec2 p, uint owner) {
-  Fight r = Fight(vec2(0.0), 0.0, 0.0);
-  ivec2 size = textureSize(uClashes, 0);
-  vec4 f = texelFetch(uClashes, clamp(ivec2(p / uCell), ivec2(0), size - 1), 0);
-  if (f.b < 0.02) return r;
-  r = Fight(f.rg * 2.0 - 1.0, f.b, f.a * 2.0 - 1.0);
-  if (ownerAt(p + r.toward * 6.0) == owner && ownerAt(p - r.toward * 6.0) != owner) {
-    r.toward = -r.toward;
-    r.edge = -r.edge;
-  }
   return r;
 }
 
@@ -287,7 +273,7 @@ void main() {
     }
   }
 
-  Fight fight = Fight(vec2(0.0), 0.0, 0.0);
+  Fight fight = Fight(vec2(0.0), 0.0, 0.0, 0.0);
   if (!s.walks) fight = fightAt(s.at, s.owner);
 
   // The way of the army, or to where soldiers are missing; then what it sees

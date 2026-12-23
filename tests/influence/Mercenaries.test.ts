@@ -146,7 +146,7 @@ test("two companies at once on a country, no more", () => {
   w.order(other, "mercenaries", { on: prey, tile: at(42, 160) });
   expect(
     w.aim(author, "mercenaries", { on: prey, tile: at(136, 100) }).block,
-  ).toBe("too_many");
+  ).toBe("crowded");
   w.run(MERCENARY_NOTICE_TICKS + 20);
   const armies = w.game.players().filter((p) => isMercenary(p.id()));
   expect(armies).toHaveLength(2);

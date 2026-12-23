@@ -19,6 +19,7 @@ import {
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { MIRV_BASE_COST } from "../../configuration/EngineConfig";
+import { contactsOf } from "../../game/Contacts";
 import { Attack, Game, Player, Unit } from "../../game/Game";
 import type {
   SnapshotReader,
@@ -185,6 +186,9 @@ const SAM_UPGRADE_WHEN_COVERED_CHANCE: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 100,
 };
 
+/** Levels a nation gives its launchers on average: each one costs more than the last. */
+const SAM_LEVELS_EACH = 2;
+
 /** Spare gold beyond the save-up target from which Hard & Impossible also cover land without structures with SAMs */
 const SAM_LAND_COVER_SPARE_GOLD = 30_000_000n;
 
@@ -319,9 +323,6 @@ const PROACTIVE_DEFENSE_POST_HOSTILE_TROOP_RATIO: Partial<
 
 /** Random tiles tried when looking for a defense post spot */
 const DEFENSE_POST_SAMPLE_ATTEMPTS = 150;
-
-// Reusable neighbor buffer for hot loops; the simulation is single-threaded.
-const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
 
 export class NationStructureBehavior implements NukeFund {
   private placement: NationStructurePlacement;
@@ -594,25 +595,23 @@ export class NationStructureBehavior implements NukeFund {
     return frontTiles;
   }
 
-  /** Our border tiles adjacent to land owned by any of `players`. */
+  /**
+   * Our border tiles adjacent to land owned by any of `players`, on foot: over
+   * a bridge, the ice or a dry river too.
+   */
   private borderTilesFacing(players: ReadonlySet<Player>): TileRef[] {
     const game = this.game;
     const frontTiles: TileRef[] = [];
     if (players.size === 0) return frontTiles;
-    // Set.forEach + a reused neighbor buffer: border sets are huge, and
-    // for..of over a Set allocates an iterator-result object per element.
-    // "Any neighbor is one of them" is order-insensitive.
-    const nbuf = NEIGHBOR_SCRATCH;
-    this.player.borderTiles().forEach((borderTile) => {
-      const n = game.neighbors4(borderTile, nbuf);
-      for (let i = 0; i < n; i++) {
-        const owner = game.owner(nbuf[i]);
-        if (players.has(owner as Player)) {
-          frontTiles.push(borderTile);
-          return;
-        }
-      }
-    });
+    const ids = new Set<number>();
+    for (const p of players) ids.add(p.smallID());
+    const { count, ours, theirs } = contactsOf(game, this.player);
+    for (let i = 0; i < count; i++) {
+      // Beside it, or over a bridge, the ice, a dry river.
+      const t = ours[i];
+      if (frontTiles[frontTiles.length - 1] === t) continue;
+      if (ids.has(game.ownerID(theirs[i]))) frontTiles.push(t);
+    }
     return frontTiles;
   }
 
@@ -970,7 +969,14 @@ export class NationStructureBehavior implements NukeFund {
 
     const owned = this.player.unitsOwned(type);
     let targetCount: number;
-    if (type === UnitType.MissileSilo) {
+    if (type === UnitType.SAMLauncher) {
+      const { player } = this;
+      const allowed = player.units(type).length + player.samsLeft();
+      targetCount = Math.min(
+        Math.floor(cityCount * ratio),
+        allowed * SAM_LEVELS_EACH,
+      );
+    } else if (type === UnitType.MissileSilo) {
       // First missile silo uses a higher ratio so nations can start nuking earlier
       if (owned === 0) {
         ratio = FIRST_MISSILE_SILO_RATIO;
@@ -1024,7 +1030,11 @@ export class NationStructureBehavior implements NukeFund {
         return true;
       }
       if (this.levelRooms(structures).includes(0)) {
-        return this.buildCoveringSam();
+        if (this.player.samsLeft() > 0) return this.buildCoveringSam();
+        // All its launchers are up: the rest of the land grows without one
+        return this.upgradeStructure(
+          this.findBestStructureToUpgrade(structures),
+        );
       }
       // Density too high but couldn't upgrade (e.g. all under construction) — don't build new, wait for construction (most relevant for SAMs)
       if (structures.length > 0) {
@@ -1395,6 +1405,7 @@ export class NationStructureBehavior implements NukeFund {
   private buildCoveringSam(): boolean {
     if (
       !this.usesSams() ||
+      this.player.samsLeft() === 0 ||
       this.spendableGold() < this.getPerceivedCost(UnitType.SAMLauncher)
     ) {
       return false;
@@ -1500,6 +1511,7 @@ export class NationStructureBehavior implements NukeFund {
     const { difficulty } = this.game.config().gameConfig();
     const chance = SAM_UPGRADE_WHEN_COVERED_CHANCE[difficulty];
     const sams = this.player.units(UnitType.SAMLauncher);
+    if (sams.length > 0 && this.player.samsLeft() === 0) return true;
     if (chance === 0 || sams.length === 0) {
       return false;
     }

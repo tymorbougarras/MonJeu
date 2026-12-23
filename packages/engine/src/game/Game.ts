@@ -54,6 +54,7 @@ import type { Bridgehead } from "../execution/Bridgehead";
 import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
+import type { Column } from "./ArmyColumns";
 import type { ConquestLedger } from "./ConquestLedger";
 import type { InfluenceBook } from "./influence/InfluenceBook";
 import { RailNetwork } from "./RailNetwork";
@@ -215,9 +216,15 @@ export interface Attack {
   executeRetreat(): void;
   target(): Player | TerraNullius;
   attacker(): Player;
+  /** Its soldiers, those on the way there and those who fight. */
   troops(): number;
+  /** Those who fight. */
+  atFront(): number;
+  /** Where they stand (null: a game without an army field). */
+  column(): Column | null;
   setTroops(troops: number): void;
   isActive(): boolean;
+  /** It is over; whoever it still had is lost. */
   delete(): void;
   // The tile the attack originated from, mostly used for boat attacks.
   sourceTile(): TileRef | null;
@@ -464,6 +471,8 @@ export interface Player extends PlayerLike {
   tileChangeVersion(): number;
   /** Whether its structures may have lost their land since this was asked. */
   takeUnsettled(): boolean;
+  /** Whether some that did stayed its own: they are looked over again. */
+  structuresLeftBehind(some: boolean): void;
 
   isDisconnected(): boolean;
   markDisconnected(
@@ -552,6 +561,8 @@ export interface Player extends PlayerLike {
   findUnitToUpgrade(type: UnitType, targetTile: TileRef): Unit | false;
   canUpgradeUnit(unit: Unit): boolean;
   upgradeUnit(unit: Unit): void;
+  /** How many more SAM launchers it may own, by its size (samLimit). */
+  samsLeft(): number;
   captureUnit(unit: Unit): void;
 
   // Relations & Diplomacy
@@ -653,6 +664,8 @@ export interface Game extends GameLike {
   height(): number;
   map(): GameMap;
   miniMap(): GameMap;
+  /** Bumped when a tile changes hands, or its fallout or its terrain does. */
+  territoryVersion(): number;
   forEachTile(fn: (tile: TileRef) => void): void;
   // Zero-allocation neighbor iteration (cardinal only), in the same N, S, W, E
   // order as neighbors().
@@ -765,6 +778,14 @@ export interface Game extends GameLike {
   addExecution(...exec: Execution[]): void;
   executions(): Execution[];
   removeExecution(exec: Execution): void;
+  /**
+   * SovNation: said by an execution at the end of its tick: until that tick
+   * the only thing left for it to do is to end with its building. It isn't
+   * ticked again before, unless a building or a nuke comes, goes, changes
+   * hands or changes in any way: then all are, once (wakeExecutions).
+   */
+  rest(exec: Execution, until: Tick): void;
+  wakeExecutions(): void;
   takeoverPlayer(
     player: Player | PlayerID,
     localClientID: ClientID,

@@ -48,6 +48,57 @@ export const PEACE_OFFER_TICKS = 300;
 /** After a no, how long before the same country may be asked again. */
 export const PEACE_RETRY_TICKS = 300;
 
+// ---- Soldiers -------------------------------------------------------------
+// The law of the front (Contact.ts): at each place the more numerous wins.
+// Amounts are engine troops: ten times the figure on screen.
+
+/** Tiles a second at the very most: 2 to 1 takes 7 of them in 10 s. The dial
+ *  for the pace of the world. */
+export const FRONT_SPEED = 1.6;
+/** From this many against one, the line moves; below, it holds. */
+export const EDGE = 1.25;
+/** Share of those facing them that both sides lose each second. The dial for
+ *  the dead. */
+export const KILL = 0.025;
+/** Nobody loses more than KILL times this many times their own number. */
+export const LOSS_CAP = 2;
+/** What the inhabitants of a tile are worth to defend it: never empty, never
+ *  enough to hide the soldiers put there or taken away. */
+export const MILITIA = 5;
+/** Soldiers a tile just taken keeps: as many times what the country has on
+ *  each of its own, on average. The land won is held, and a column wears out
+ *  as it goes. */
+export const GARRISON = 4;
+/** The ground never makes a defender worth more than this many. */
+export const GROUND_MOST = 3;
+/** A defence post: its country's soldiers around count double. */
+export const POST_WEIGHT = 2;
+/** The front of an attack, in cells, for the size of the country. */
+export const FRONT_CELLS_PER_ROOT = 1 / 32;
+export const FRONT_CELLS_LEAST = 4;
+export const FRONT_CELLS_MOST = 24;
+/** Tiles a second of any soldier on the way, on a plain: a click's, G's, H's,
+ *  the guard's, everybody's. */
+export const MARCH_SPEED = 30;
+/** The guard helps by itself, slowly: every so many seconds, no more than this
+ *  share of its free soldiers sets off. A hand (key G) does far better. */
+export const GUARD_SECONDS = 3;
+export const GUARD_SHARE = 0.05;
+/** A click first takes this share of each place, the nearest first: the
+ *  border next to it thins, it isn't left empty. */
+export const TAKE_FIRST = 0.8;
+/** Columns a country may have on the way to others, or at grips with them. */
+export const FRONTS_MOST = 6;
+/** Cells from a running front within which a click strengthens it. */
+export const JOIN_REACH = 5;
+/** Cells within which a column finds the border again once it has moved. */
+export const FRONT_REACH = 12;
+/** Seconds without a tile nor a newcomer after which an attack stops. */
+export const STALL_SECONDS = 15;
+/** Seconds after an attack during which the land it took can still be taken
+ *  back. */
+export const PUSH_BACK_SECONDS = 20;
+
 // ---- Combat --------------------------------------------------------------
 
 /**
@@ -156,12 +207,34 @@ export function doublingThenSteps(
  */
 export const ATOM_BLAST = { inner: 20, outer: 36 };
 export const HYDROGEN_BLAST = { inner: 52, outer: 74 };
-/** Prices (1.5M and 8M before). */
+/**
+ * Prices (1.5M and 8M before). One launcher stops either: at 6M the H-bomb did
+ * no more than four A-bombs. At 4M the nations razed a third more land.
+ */
 export const ATOM_PRICE = 1_000_000;
-export const HYDROGEN_PRICE = 6_000_000;
+export const HYDROGEN_PRICE = 5_000_000;
 /** Troops lost per tile of the blast, over the average each tile holds. */
 export const ATOM_DEATHS = 3;
 export const HYDROGEN_DEATHS = 1.5;
+
+/**
+ * A SAM launcher is for ONE place, where a country puts all it has. At a
+ * million each, half the countries owned one by minute 40 and hardly any
+ * bomb got through: the n-th (0-based, levels count) costs BASE + n x STEP,
+ * without a ceiling, and size alone gives the right to a second, then to a
+ * third. Never more: the rest of the land takes its chances.
+ */
+export const SAM_PRICE_BASE = 2_000_000;
+export const SAM_PRICE_STEP = 3_000_000;
+/** Share of the world's land from which one may have two launchers, three. */
+export const SAM_LAND_SHARES: readonly number[] = [0.03, 0.08];
+
+/** How many SAM launchers a country of `tiles` may have, of `world` in all. */
+export function samLimit(tiles: number, world: number): number {
+  let limit = 1;
+  for (const share of SAM_LAND_SHARES) if (tiles >= share * world) limit++;
+  return limit;
+}
 
 /** Seconds a missile silo needs between two launches per level (OpenFront: 9). */
 export const SILO_RELOAD_SECONDS = 30;
@@ -313,3 +386,7 @@ export function endgameOpensAtSeconds(
 
 /** Most transport boats a country has at sea at once. */
 export const MAX_BOATS = 3;
+/** Boats bound for small islands it may have on top of those (see Islets). */
+export const ISLET_BOATS = 5;
+/** Most land of a small island, in tiles: Sicily is one, Ireland isn't. */
+export const ISLET_TILES = 400;

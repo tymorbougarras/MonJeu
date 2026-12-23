@@ -19,7 +19,6 @@ import {
   ArmedOrder,
   armOrder,
   DEFAULT_FLEET_ORDER,
-  DEFAULT_STRIKE_OPTIONS,
   StrikeKind,
   UIState,
 } from "../UIState";
@@ -42,7 +41,7 @@ import {
   aimDefence,
   AimReading,
   aimStrike,
-  bombsReady,
+  bombsAt,
   carrierTrip,
   defenceShips,
   defenceTroops,
@@ -216,7 +215,6 @@ function placeInfluence(ctx: OrderContext, kind: InfluenceKind, tile: TileRef) {
 
 function launchStrike(ctx: OrderContext, kind: StrikeKind, tile: TileRef) {
   const { game, me, ui, eventBus } = ctx;
-  const options = ui.strikeOptions ?? DEFAULT_STRIKE_OPTIONS;
   const support = supportFor(game, me, ui);
   const troops = shareOfTroops(me, ui);
   switch (kind) {
@@ -233,7 +231,7 @@ function launchStrike(ctx: OrderContext, kind: StrikeKind, tile: TileRef) {
         new SendStrikeIntentEvent({
           type: "saturation",
           tile,
-          amount: bombsReady(me, options.bombs, ui.bombPrice ?? null),
+          amount: bombsAt(game, me, ui, tile).sent,
         }),
       );
       break;

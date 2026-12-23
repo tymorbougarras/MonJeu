@@ -350,12 +350,12 @@ describe("NationStructureBehavior.tryBuildDefensePost", () => {
     const game = makeMinimalGame(Difficulty.Hard);
     const player = {
       ...makeMinimalPlayer(1000, [makeLandAttack(1000)]),
-      borderTiles: () => [],
       canBuild: () => false,
     };
     const random = new PseudoRandom(0);
     const chanceSpy = vi.spyOn(random, "chance");
     const behavior = makeBehavior(game, player, random);
+    vi.spyOn(behavior as any, "getAttackFrontTiles").mockReturnValue([]);
     (behavior as any).placementsCount = 1;
     (behavior as any).tryBuildDefensePost();
     expect(chanceSpy).not.toHaveBeenCalledWith(2);
@@ -780,29 +780,22 @@ describe("NationStructureBehavior.findDefensePostTile", () => {
 // ── getAttackFrontTiles ──────────────────────────────────────────────────────
 
 describe("NationStructureBehavior.getAttackFrontTiles", () => {
-  function makeGame(
-    neighborsFn: (tile: number) => number[],
-    ownerFn: (tile: number) => any,
-  ): any {
-    return {
-      config: () => ({ nukeMagnitudes: () => ({ outer: 50 }) }),
-      neighbors: neighborsFn,
-      neighbors4: (tile: number, out: number[]) => {
-        const ns = neighborsFn(tile);
-        for (let i = 0; i < ns.length; i++) {
-          out[i] = ns[i];
-        }
-        return ns.length;
-      },
-      owner: ownerFn,
-    };
-  }
-
-  function makePlayer(borderTilesList: number[]): any {
-    return {
-      units: () => [],
-      borderTiles: () => borderTilesList,
-    };
+  // `me` holds the middle of a plain, columns 10 to 19; `west` and `east` may
+  // hold land on either side of it.
+  function makeFront() {
+    const width = 30;
+    const height = 10;
+    const grid: string[] = new Array(width * height).fill(L);
+    const game = createGame({ width, height, grid });
+    const add = (id: string) =>
+      game.addPlayer(new PlayerInfo(id, PlayerType.Nation, null, `${id}_id`));
+    const [me, west, east] = [add("me"), add("west"), add("east")];
+    for (let y = 0; y < height; y++) {
+      for (let x = 10; x < 20; x++) me.conquer(game.ref(x, y));
+    }
+    const front = (attacks: any[]): number[] =>
+      (makeBehavior(game, me) as any).getAttackFrontTiles(attacks);
+    return { game, me, west, east, front };
   }
 
   function makeAttack(attacker: any): any {
@@ -818,110 +811,79 @@ describe("NationStructureBehavior.getAttackFrontTiles", () => {
   }
 
   it("returns empty array for empty attack list", () => {
-    const game = makeGame(
-      () => [],
-      () => null,
-    );
-    const player = makePlayer([1, 2]);
-    const behavior = makeBehavior(game, player);
-    expect((behavior as any).getAttackFrontTiles([])).toEqual([]);
+    const { game, west, front } = makeFront();
+    west.conquer(game.ref(9, 3));
+    expect(front([])).toEqual([]);
   });
 
-  it("includes border tile whose neighbor is owned by an attacker", () => {
-    const attacker = { id: () => "atk" };
-    const game = makeGame(
-      (tile) => (tile === 10 ? [100] : []),
-      (tile) => (tile === 100 ? attacker : null),
-    );
-    const player = makePlayer([10, 20]);
-    const behavior = makeBehavior(game, player);
-    expect(
-      (behavior as any).getAttackFrontTiles([makeAttack(attacker)]),
-    ).toEqual([10]);
-  });
-
-  it("excludes border tiles not adjacent to any attacker", () => {
-    const attacker = { id: () => "atk" };
-    const game = makeGame(
-      (tile) => (tile === 10 ? [100] : [200]),
-      (tile) => (tile === 100 ? attacker : null),
-    );
-    const player = makePlayer([10, 20]);
-    const behavior = makeBehavior(game, player);
-    const result = (behavior as any).getAttackFrontTiles([
-      makeAttack(attacker),
-    ]);
-    expect(result).toContain(10);
-    expect(result).not.toContain(20);
+  it("includes only the border tiles beside an attacker", () => {
+    const { game, west, east, front } = makeFront();
+    west.conquer(game.ref(9, 3));
+    east.conquer(game.ref(20, 6));
+    expect(front([makeAttack(west)])).toEqual([game.ref(10, 3)]);
   });
 
   it("handles multiple attackers from separate attacks", () => {
-    const atk1 = { id: () => "a1" };
-    const atk2 = { id: () => "a2" };
-    const game = makeGame(
-      (tile) => (tile === 10 ? [100] : tile === 20 ? [200] : []),
-      (tile) => (tile === 100 ? atk1 : tile === 200 ? atk2 : null),
-    );
-    const player = makePlayer([10, 20, 30]);
-    const behavior = makeBehavior(game, player);
-    const result = (behavior as any).getAttackFrontTiles([
-      makeAttack(atk1),
-      makeAttack(atk2),
-    ]);
-    expect(result).toContain(10);
-    expect(result).toContain(20);
-    expect(result).not.toContain(30);
+    const { game, west, east, front } = makeFront();
+    west.conquer(game.ref(9, 3));
+    east.conquer(game.ref(20, 6));
+    const result = front([makeAttack(west), makeAttack(east)]);
+    expect(result).toHaveLength(2);
+    expect(result).toContain(game.ref(10, 3));
+    expect(result).toContain(game.ref(19, 6));
   });
 
   it("does not duplicate a border tile that has multiple attacker-owned neighbors", () => {
-    const attacker = { id: () => "atk" };
-    const game = makeGame(
-      (tile) => (tile === 10 ? [100, 101] : []),
-      (tile) => (tile === 100 || tile === 101 ? attacker : null),
+    const { game, me, west, front } = makeFront();
+    west.conquer(game.ref(9, 3));
+    me.conquer(game.ref(9, 4));
+    west.conquer(game.ref(8, 4));
+    west.conquer(game.ref(9, 5));
+    const result = front([makeAttack(west)]);
+    expect(result.filter((t) => t === game.ref(9, 4))).toHaveLength(1);
+    expect(new Set(result)).toEqual(
+      new Set([game.ref(9, 4), game.ref(10, 3), game.ref(10, 5)]),
     );
-    const player = makePlayer([10]);
-    const behavior = makeBehavior(game, player);
-    const result = (behavior as any).getAttackFrontTiles([
-      makeAttack(attacker),
-    ]);
-    expect(result).toEqual([10]);
   });
 
-  // Our border: 10 touches the attacker's land (100), 20 touches its beachhead (200).
-  function makeBoatScenario(attacker: any) {
-    const player = makePlayer([10, 20]);
-    const game = makeGame(
-      (tile) => (tile === 10 ? [100] : tile === 20 ? [200] : []),
-      (tile) =>
-        tile === 100 || tile === 200
-          ? attacker
-          : tile === 10 || tile === 20
-            ? player
-            : null,
+  it("counts an attacker that is only over a bridge", () => {
+    const { game, west, front } = makeFront();
+    const here = game.ref(10, 3);
+    const there = game.ref(5, 3);
+    west.conquer(there);
+    game.map().setCrossings(
+      new Map([
+        [here, [there]],
+        [there, [here]],
+      ]),
     );
-    return makeBehavior(game, player);
+    expect(front([makeAttack(west)])).toEqual([100]);
+  });
+
+  // Our border: 10,2 touches the attacker's land, 10,7 its beachhead.
+  function makeBoatScenario() {
+    const field = makeFront();
+    field.west.conquer(field.game.ref(9, 2));
+    field.west.conquer(field.game.ref(9, 7));
+    return field;
   }
 
   it("uses only the landing frontier when the boat attacker isn't attacking by land", () => {
-    const attacker = { id: () => "atk" };
-    const behavior = makeBoatScenario(attacker);
-    // 30 is no longer ours, so it is dropped.
-    expect(
-      (behavior as any).getAttackFrontTiles([
-        makeBoatAttack(attacker, [20, 30]),
-      ]),
-    ).toEqual([20]);
+    const { game, west, front } = makeBoatScenario();
+    // The second is no longer ours, so it is dropped.
+    const border = [game.ref(10, 7), game.ref(9, 7)];
+    expect(front([makeBoatAttack(west, border)])).toEqual([game.ref(10, 7)]);
   });
 
   it("does not add a landing twice when its attacker also attacks by land", () => {
-    const attacker = { id: () => "atk" };
-    const behavior = makeBoatScenario(attacker);
-    expect(
-      (behavior as any).getAttackFrontTiles([
-        makeAttack(attacker),
-        makeBoatAttack(attacker, [20]),
-      ]),
-    ).toEqual([10, 20]);
+    const { game, west, front } = makeBoatScenario();
+    const result = front([
+      makeAttack(west),
+      makeBoatAttack(west, [game.ref(10, 7)]),
+    ]);
+    expect(result).toHaveLength(2);
+    expect(result).toContain(game.ref(10, 2));
+    expect(result).toContain(game.ref(10, 7));
   });
 });
 
@@ -1008,6 +970,7 @@ describe("NationStructureBehavior.doHandleStructures — crowded-map exception",
       unitsOwned: () => 0, // never owns a city
       units: () => [],
       numTilesOwned: () => 100_000,
+      samsLeft: () => 1,
       info: () => ({}),
     };
   }

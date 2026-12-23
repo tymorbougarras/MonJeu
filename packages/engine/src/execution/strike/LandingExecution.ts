@@ -10,6 +10,7 @@ import {
   isCarrierInService,
 } from "@sovnation/engine-lib/game/Airlift";
 import { CARRIER_AIR_ZONE } from "@sovnation/engine-lib/game/Balance";
+import { mostBoats } from "@sovnation/engine-lib/game/Islets";
 import {
   LANDING_BOATS,
   LANDING_CARRIER_DISTANCE,
@@ -33,6 +34,7 @@ import { Execution, Game, Player, Unit } from "../../game/Game";
 import { isGrounded } from "../../game/influence/Embargo";
 import {
   bestShoreDeploymentSource,
+  boatsLeftFor,
   targetTransportTile,
 } from "../../game/TransportShipUtils";
 import { WaterPathFinder } from "../../pathfinding/PathFinder";
@@ -131,9 +133,9 @@ export class LandingExecution implements Execution {
     }
     const coast = targetTransportTile(mg, attacker, this.dst);
     if (coast === null) return this.refuse("events_display.landing_no_coast");
-    if (this.freeBoats() < 1) {
+    if (boatsLeftFor(mg, attacker, coast) < 1) {
       return this.refuse("events_display.no_boats_available", {
-        max: mg.config().boatMaxNumber(),
+        max: mostBoats(mg, coast, mg.config().boatMaxNumber()),
       });
     }
     const found = this.findCarrier(coast);
@@ -194,13 +196,6 @@ export class LandingExecution implements Execution {
     this.active = false;
   }
 
-  private freeBoats(): number {
-    return (
-      this.mg.config().boatMaxNumber() -
-      this.attacker.unitCount(UnitType.TransportShip)
-    );
-  }
-
   /** The nearest free carrier in service on that sea, and where it goes. */
   private findCarrier(
     coast: TileRef,
@@ -246,7 +241,10 @@ export class LandingExecution implements Execution {
   private chooseBeaches(coast: TileRef): TileRef[] {
     const mg = this.mg;
     const target = mg.owner(coast);
-    const wanted = Math.min(LANDING_BOATS, this.freeBoats());
+    const wanted = Math.min(
+      LANDING_BOATS,
+      boatsLeftFor(mg, this.attacker, coast),
+    );
     const reach = LANDING_SPACING * 2;
     const x0 = mg.x(coast);
     const y0 = mg.y(coast);
@@ -353,7 +351,8 @@ export class LandingExecution implements Execution {
   }
 
   private launchBoats(ticks: number): void {
-    const boats = this.beaches.slice(0, Math.max(0, this.freeBoats()));
+    const free = boatsLeftFor(this.mg, this.attacker, this.beaches[0]);
+    const boats = this.beaches.slice(0, Math.max(0, free));
     const each = Math.floor(
       Math.min(this.troops, this.attacker.troops()) / Math.max(1, boats.length),
     );

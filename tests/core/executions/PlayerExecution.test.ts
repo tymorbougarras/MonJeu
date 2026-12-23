@@ -5,6 +5,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
 import { setup } from "../../util/Setup";
 import { expectSnapshotRoundTrip } from "../../util/Snapshot";
 import { executeTicks } from "../../util/utils";
@@ -146,5 +147,65 @@ describe("PlayerExecution", () => {
     const restored = await expectSnapshotRoundTrip(game, "big_plains");
     executeTicks(restored, 2);
     expect(restored.unit(city.id())?.owner().id()).toBe(otherPlayer.id());
+  });
+
+  test("a post nothing could destroy falls once something can", () => {
+    const tile = game.ref(50, 50);
+    for (let x = 40; x < 60; x++) player.conquer(game.ref(x, 50));
+    otherPlayer.conquer(game.ref(60, 60));
+    const post = player.buildUnit(UnitType.DefensePost, tile, {});
+    game.config().setCheats({ invincible: "all" });
+    otherPlayer.conquer(tile);
+    executeTicks(game, 5);
+    expect(post.isActive()).toBe(true);
+
+    game.config().setCheats({});
+    executeTicks(game, 5);
+    // Any land lost has it looked at again, not only its own.
+    otherPlayer.conquer(game.ref(59, 50));
+    executeTicks(game, 2);
+    expect(post.isActive()).toBe(false);
+  });
+
+  test("the lists by type follow every unit that comes, goes or changes hands", () => {
+    const types = [UnitType.City, UnitType.DefensePost, UnitType.Warship];
+    const me = player as PlayerImpl;
+    const both = [me, otherPlayer as PlayerImpl];
+    const check = () => {
+      for (const p of both) {
+        for (const type of types) {
+          expect(p.unitsOfType(type)).toEqual(
+            [...p.units()].filter((u) => u.type() === type),
+          );
+        }
+      }
+    };
+    for (let x = 40; x < 60; x++) player.conquer(game.ref(x, 50));
+    check();
+    const cities = [42, 46, 50, 54].map((x) =>
+      player.buildUnit(UnitType.City, game.ref(x, 50), {}),
+    );
+    check();
+    const listed = me.unitsOfType(UnitType.City);
+    const post = player.buildUnit(UnitType.DefensePost, game.ref(58, 50), {});
+    check();
+    // A post more makes no new list of cities.
+    expect(me.unitsOfType(UnitType.City)).toBe(listed);
+
+    otherPlayer.captureUnit(cities[1]);
+    check();
+    cities[2].delete(false);
+    check();
+    post.delete(false);
+    otherPlayer.buildUnit(UnitType.City, game.ref(41, 50), {});
+    player.captureUnit(cities[1]);
+    check();
+    expect(me.unitsOfType(UnitType.City)).toEqual([
+      cities[0],
+      cities[3],
+      cities[1],
+    ]);
+    // A list once given is never changed after.
+    expect(listed).toEqual(cities);
   });
 });

@@ -673,6 +673,12 @@ export class PlayerView implements PlayerLike {
     return this.state.influence?.on.find((i) => i.kind === kind) ?? null;
   }
 
+  troopsSent(): number {
+    let n = 0;
+    for (const attack of this.state.outgoingAttacks) n += attack.troops;
+    return n;
+  }
+
   levied(): number | null {
     return this.influenceOf("mobilization")?.troops ?? null;
   }

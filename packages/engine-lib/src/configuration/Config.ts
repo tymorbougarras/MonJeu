@@ -602,14 +602,6 @@ export class Config {
       ? Ground.Polar
       : Ground.Firm;
   }
-  /** groundAt() for many tiles of the same moment. */
-  groundOn(map: GameMap, ticks: Tick): (tile: TileRef) => Ground {
-    const season = this.seasonAt(ticks);
-    if (season !== null) return (tile) => groundAt(map, tile, season);
-    const polar = this.polarClimate();
-    return (tile) =>
-      isFrozenTile(map, tile, polar) ? Ground.Polar : Ground.Firm;
-  }
   /** SovNation: world events, on the Earth map unless the host turned them off. */
   worldEvents(): boolean {
     return (
@@ -710,7 +702,12 @@ export class Config {
 
   /** maxTroops without what cities add */
   maxTroopsWithoutCities(player: PlayerLike): number {
-    return this.troopCap(player, 0);
+    return this.maxTroopsWith(player, 0);
+  }
+
+  /** maxTroops with cities of `cityLevels` in all, no levy and no cheat. */
+  maxTroopsWith(player: PlayerLike, cityLevels: number): number {
+    return this.troopCap(player, cityLevels);
   }
 
   /** Levels of its built cities, with or without those out of service. */
@@ -761,12 +758,11 @@ export class Config {
   }
 
   /**
-   * SovNation: every troop a player holds at home. With the living army the
-   * mass at rest and on the march is the pool itself (see the engine's
-   * ArmyField), so this is the pool.
+   * SovNation: every soldier a player has to feed, on guard or sent to
+   * attack. Else a country that keeps its army out would raise a second one.
    */
   heldTroops(player: PlayerLike): number {
-    return player.troops();
+    return player.troops() + player.troopsSent();
   }
 
   troopIncreaseRate(player: PlayerLike): number {

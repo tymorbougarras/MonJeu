@@ -13,6 +13,7 @@
 
 import {
   ARMY_FIELD_CELL,
+  type ArmyFieldUpdate,
   type ArmyPullUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
@@ -807,89 +808,30 @@ export class MapRenderer {
     this.armyTint?.setFocus(mine, on, performance.now());
   }
 
-  /** SovNation living army: a field step (engine ArmyFieldUpdate). */
-  applyArmyField(
-    tick: number,
-    stepTicks: number,
-    owners: readonly number[],
-    cells: readonly number[],
-    values: readonly number[],
-  ): void {
-    const army = this.army();
-    army.applyStep(tick, stepTicks, owners, cells, values);
-    army.places?.step(tick, stepTicks, { owners, cells, values });
+  /** SovNation living army: a step of the armies. */
+  applyArmyField(u: ArmyFieldUpdate): void {
+    const { places } = this.army();
+    places.step(u.tick, u.stepTicks, u, u.walkers);
+    places.fight(u.fights);
   }
 
-  /** SovNation key G: a tick of the troops it moves (ArmyPullUpdate). */
-  applyArmyPull(
-    u: ArmyPullUpdate,
-    ownerAt: (tile: number) => number,
-    landOf: (owner: number) => number,
-  ): void {
-    const army = this.army();
-    const now = performance.now();
-    army.applyPull(
-      u.tick,
-      u.owner,
-      u.cells,
-      u.values,
-      u.flow,
-      u.done,
-      now,
-      u.left,
-    );
+  /** SovNation key G: a tick of the troops it moves; dust where they land. */
+  applyArmyPull(u: ArmyPullUpdate): void {
     const w = this.header.mapWidth;
-    const x = (t: number) => (t % w) + 0.5;
-    const y = (t: number) => Math.floor(t / w) + 0.5;
-    if (u.owner === this.armyFocus.mine) {
-      const h = u.held;
-      if (h !== null) {
-        army.gather({
-          x: x(h.muster),
-          y: y(h.muster),
-          over:
-            h.strike >= 0 && !h.boat
-              ? {
-                  x: x(h.at),
-                  y: y(h.at),
-                  theirs: (a, b) =>
-                    h.strike > 0 && this.ownedBy(h.strike, a, b, ownerAt),
-                }
-              : null,
-          share: h.troops / Math.max(1, h.total),
-          land: landOf(u.owner),
-          called: u.called,
-          mine: (a, b) => this.ownedBy(u.owner, a, b, ownerAt),
-        });
-      } else if (u.done || u.landed.length > 0) {
-        // Until then those let go keep on as they were told last.
-        army.gather(null);
-      }
-    }
     for (let i = 0; i + 1 < u.landed.length; i += 2) {
-      army.addImpact(x(u.landed[i]), y(u.landed[i]), u.landed[i + 1], now);
+      const t = u.landed[i];
+      this.army().addImpact(
+        (t % w) + 0.5,
+        Math.floor(t / w) + 0.5,
+        u.landed[i + 1],
+        performance.now(),
+      );
     }
-  }
-
-  private ownedBy(
-    owner: number,
-    x: number,
-    y: number,
-    ownerAt: (tile: number) => number,
-  ): boolean {
-    const w = this.header.mapWidth;
-    if (x < 0 || y < 0 || x >= w || y >= this.header.mapHeight) return false;
-    return ownerAt(Math.floor(y) * w + Math.floor(x)) === owner;
   }
 
   private army(): ArmyTintState {
     if (this.armyTint === null) {
       this.armyTint = new ArmyTintState(
-        this.header.mapWidth,
-        this.header.mapHeight,
-        ARMY_FIELD_CELL,
-      );
-      this.armyTint.places = new ArmyPlaces(
         this.header.mapWidth,
         this.header.mapHeight,
         ARMY_FIELD_CELL,
@@ -914,9 +856,7 @@ export class MapRenderer {
 
   /** SovNation living army: a game tick arrived (the tint's clock). */
   armyTick(tick: number): void {
-    const now = performance.now();
-    this.armyTint?.onTick(tick, now);
-    this.armyTint?.places?.onTick(tick, now);
+    this.armyTint?.places.onTick(tick, performance.now());
   }
 
   /** The ship under the pointer: its health and its rank show. */

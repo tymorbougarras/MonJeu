@@ -118,7 +118,7 @@ export function nearestTileDistCapped(
 }
 
 // Above this many tiles a counting sort beats the comparison sort
-const COUNTING_SORT_MIN = 1024;
+const COUNTING_SORT_MIN = 96;
 
 /** Tiles in column order, ties in input order; exported for tests. */
 export function sortByColumn(tiles: Iterable<TileRef>, w: number): TileRef[] {

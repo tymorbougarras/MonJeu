@@ -7,7 +7,7 @@ import {
   MERCENARY_AIM_RADIUS,
   MERCENARY_MAX_COMPANIES,
   MERCENARY_NOTICE_TICKS,
-  MERCENARY_PAY_PER_1000,
+  mercenaryPay,
   mercenariesAgainst,
 } from "@sovnation/engine-lib/game/InfluenceRules";
 import { AttackExecution } from "../../execution/AttackExecution";
@@ -71,10 +71,11 @@ export const mercenariesKind: InfluenceRules<"mercenaries"> = {
       price: influencePrice("mercenaries", target, factor),
       tile: spot,
       size: mercenariesAgainst(target),
+      perSecond: mercenaryPay(target, factor),
     };
   },
 
-  begin({ mg, author, target, free }, { tile, size }, paid) {
+  begin({ mg, author, target, free }, { tile, size, perSecond = 0 }, paid) {
     if (tile === null) return;
     const now = mg.ticks();
     const company: InfluenceOf<"mercenaries"> = {
@@ -89,7 +90,7 @@ export const mercenariesKind: InfluenceRules<"mercenaries"> = {
       army: 0,
       soldiers: size,
       left: size,
-      perSecond: free ? 0 : Math.floor((size / 1000) * MERCENARY_PAY_PER_1000),
+      perSecond: free ? 0 : perSecond,
       idle: 0,
     };
     mg.influences().add(company);

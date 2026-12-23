@@ -14,6 +14,7 @@ uniform bool uBody;   // the body too, not only those who walk
 //#window
 //#body
 //#ink
+//#dust
 
 in vec2 vTile;
 out vec4 fragColor;
@@ -26,6 +27,10 @@ void main() {
   if (t.x < 0 || t.y < 0 || t.x >= size.x || t.y >= size.y) discard;
   uint owner = texelFetch(uTiles, t, 0).r & OWNER;
   if (owner == 0u) discard;
+  if (uBody && dusty(floor(vTile / uBlock) * uBlock)) {
+    fragColor = vec4(DUST_LIT, 0.4);
+    return;
+  }
   ivec2 b = blockOf(vTile);
   vec4 g = texelFetch(uGround, b, 0);
   if (uint(g.a * 255.0 + 0.5) != (owner & 255u)) discard;

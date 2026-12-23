@@ -1,12 +1,12 @@
-// The shade of a country's army at rest, for the army-tint shaders: put in
-// place of their //#shade line (ArmyTintPass).
+// How dark a country's army makes its land, for army-tint.frag.
 uniform usampler2D uTiles; // R16UI, owner in the low bits
-uniform usampler2D uField; // RGBA16UI: ownerA, prevA<<8|nextA, ownerB, prevB<<8|nextB
-uniform float uAlpha;
+uniform usampler2D uWalking;
+uniform bool uWalkers; // those on the way too, not only those who stand
+uniform float uWalkersFull; // soldiers a tile, at the most that is told of them
 uniform float uCell;
 uniform uint uMine;   // my smallID (0: none)
 uniform float uFocus; // 0..1: after H, my army lights up
-uniform float uMineAlpha; // uAlpha for my own cells (G moves them faster)
+//#standing
 
 const uint OWNER = uint(OWNER_MASK);
 
@@ -21,7 +21,7 @@ bool ownsCell(ivec2 c, uint owner) {
 // The armies of cell `c`; nobody's beyond the map.
 uvec4 armiesIn(ivec2 c, ivec2 size) {
   if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return uvec4(0u);
-  return texelFetch(uField, c, 0);
+  return texelFetch(uStanding, c, 0);
 }
 
 bool has(uvec4 armies, uint owner) {
@@ -35,10 +35,16 @@ float cellValue(uvec4 armies, ivec2 c, ivec2 size, uint owner) {
     if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return -1.0;
     return ownsCell(c, owner) ? 0.0 : -1.0;
   }
-  uint pn = armies.r == owner ? armies.g : armies.a;
-  float prev = float(pn >> 8u) / 255.0;
-  float next = float(pn & 255u) / 255.0;
-  return mix(prev, next, owner == uMine ? uMineAlpha : uAlpha);
+  bool a = armies.r == owner;
+  float stand = amount(a ? armies.g : armies.a);
+  if (!uWalkers) return stand;
+  uvec4 wk = texelFetch(uWalking, c, 0);
+  float walk = amount(a ? wk.r : wk.b);
+  if (walk <= 0.0) return stand;
+  // Soldiers a tile, and the shade of them all (ArmyShade).
+  float men = stand > 0.0 ? float(SHADE_FROM) * exp2(stand * float(SHADE_DOUBLINGS)) : 0.0;
+  men += walk * uWalkersFull;
+  return clamp(log2(max(1.0, men / float(SHADE_FROM))) / float(SHADE_DOUBLINGS), 0.0, 1.0);
 }
 
 // How dark (0..1) `owner`'s troops make its tile `t`.
@@ -49,7 +55,7 @@ float shadeAt(ivec2 t, uint owner) {
   vec2 p = (vec2(t) + 0.5) / uCell - 0.5;
   ivec2 c0 = ivec2(floor(p));
   vec2 f = fract(p);
-  ivec2 size = textureSize(uField, 0);
+  ivec2 size = textureSize(uStanding, 0);
   ivec2 c1 = c0 + 1;
   uvec4 a00 = armiesIn(c0, size);
   uvec4 a10 = armiesIn(ivec2(c1.x, c0.y), size);

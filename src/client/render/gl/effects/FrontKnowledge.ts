@@ -77,7 +77,7 @@ export class FrontKnowledge implements FrontSense {
     if (p === undefined || p.tilesOwned === 0) return 0;
     const spread = p.troops / p.tilesOwned;
     if (this.armies === null) return spread;
-    return soldiersOf(this.armies.darknessAround(owner, x, y));
+    return soldiersOf(this.armies.places.darknessAround(owner, x, y));
   }
 
   attack(a: number, b: number): number {

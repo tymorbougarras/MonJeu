@@ -1,8 +1,8 @@
 /**
  * ArmyOrdersController — SovNation living army: what key G is doing.
  *
- * The army itself shows where it goes: its dark mass flows to the cursor and
- * its pixels run (ArmyTintPass). This adds, only while G is held:
+ * The army itself shows where it goes: its soldiers walk to the cursor
+ * (ArmySwarm). This adds, only while G is held:
  * - a ring around the cursor that fills with the share of the army absorbed;
  * - beside it, what letting go will do, that share and the troops it makes,
  *   and over a country the troops facing them, in green or red.
@@ -137,7 +137,7 @@ export class ArmyOrdersController implements Controller {
           this.ear.at(u.landed[0], ARMY),
         );
       } else if (u.done) this.march.stop();
-      else if (!this.holding && u.flow.length > 0) {
+      else if (!this.holding && u.walking) {
         // Let go, they are heard where they go, for as long as it is in view.
         const near = this.ear.at(this.goal, ARMY)?.gain ?? 0;
         this.march.walk(this.toShare, true, near);
@@ -152,7 +152,7 @@ export class ArmyOrdersController implements Controller {
       this.toTroops = h.troops;
       this.toShare = h.total > 0 ? Math.min(1, h.troops / h.total) : 0;
       this.say(h);
-      this.march.walk(this.toShare, u.flow.length > 0);
+      this.march.walk(this.toShare, u.walking);
     }
   }
 

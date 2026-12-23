@@ -2,6 +2,7 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   INFLUENCE_TICKS,
   influencePrice,
+  isPeopled,
   LEVY_HOME_TICKS,
   LEVY_POUR_TICKS,
   LEVY_SHARE,
@@ -82,9 +83,14 @@ export const mobilizationKind: InfluenceRules<"mobilization"> = {
 
 /** Soldiers the towns of `player` would send. */
 function levyOf(mg: Game, player: Player): number {
-  if (townLevels(player) === 0) return 0;
+  const levels = townLevels(player);
+  if (levels === 0) return 0;
   const config = mg.config();
-  const fed = config.maxTroops(player) - config.maxTroopsWithoutCities(player);
+  const land = config.maxTroopsWithoutCities(player);
+  // Towns without power feed nobody new, but their people are there.
+  const fed =
+    Math.max(config.maxTroops(player), config.maxTroopsWith(player, levels)) -
+    land;
   return Math.floor(fed * LEVY_SHARE);
 }
 
@@ -133,9 +139,7 @@ function pour(
   share: number,
 ): void {
   const due = Math.floor(levy.levy * share) - levy.raised;
-  const towns = player
-    .units(UnitType.City)
-    .filter((city) => !city.isUnderConstruction());
+  const towns = player.units(UnitType.City).filter(isPeopled);
   const levels = townLevels(player);
   if (due < 1 || levels === 0) return;
   for (const city of towns) {

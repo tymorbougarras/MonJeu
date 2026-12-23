@@ -7,40 +7,16 @@ precision highp usampler2D;
 // together as they are up close (lay.frag). It goes from one step of the
 // troops to the next with the game's ticks, so a paused game stands still.
 //
-// The troops key G moves are drawn over it as soldiers (army-march); dust
-// rises where they land (uRings).
+// Dust rises where troops land.
 
 //#shade
 //#body
 //#ink
 
-uniform float uBlock; // side of a pixel of dust, in tiles
-uniform vec4 uRings[RINGS]; // x, y, radius (tiles), strength
-uniform int uRingCount;
+//#dust
 
 in vec2 vTile;
 out vec4 fragColor;
-
-// The dust running out over pixel `t` (0..1).
-float dustAt(vec2 t) {
-  float light = 0.0;
-  for (int i = 0; i < uRingCount; i++) {
-    vec4 r = uRings[i];
-    float d = abs(distance(t, r.xy) - r.z);
-    float w = max(1.5 * uBlock, r.z * 0.16);
-    light = max(light, r.w * (1.0 - smoothstep(0.0, w, d)));
-  }
-  return light;
-}
-
-float bayer4(ivec2 p) {
-  int x = p.x & 3;
-  int y = p.y & 3;
-  int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-  return (float(m[y * 4 + x]) + 0.5) / 16.0;
-}
-
-const vec3 DUST = vec3(0.86, 0.8, 0.68);
 
 void main() {
   ivec2 t = ivec2(floor(vTile));
@@ -49,13 +25,9 @@ void main() {
   uint owner = texelFetch(uTiles, t, 0).r & OWNER;
   if (owner == 0u) discard;
 
-  if (uRingCount > 0) {
-    vec2 block = floor(vec2(t) / uBlock);
-    float dust = 0.7 * dustAt((block + 0.5) * uBlock);
-    if (dust > bayer4(ivec2(block))) {
-      fragColor = vec4(DUST, 0.4);
-      return;
-    }
+  if (dusty(floor(vTile))) {
+    fragColor = vec4(DUST_LIT, 0.4);
+    return;
   }
 
   float dark = shadeAt(t, owner);

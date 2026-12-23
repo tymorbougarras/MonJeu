@@ -8,6 +8,7 @@ import {
   FIELD_STEP,
   FieldDelta,
 } from "../game/ArmyField";
+import { armyNews } from "../game/ArmyNews";
 import { Execution, Game, Player } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
@@ -49,12 +50,21 @@ export class ArmyFieldExecution implements Execution {
       targetSmallID: number,
       front: TileRef,
       troops: number,
+      crowd: number,
     ) => {
       const target = mg.playerBySmallID(targetSmallID);
       if (target.isPlayer() && !p.canAttackPlayer(target as Player)) return;
-      // The troops that arrived open the attack; no new reinforcements.
       mg.addExecution(
-        new AttackExecution(troops, p, target.id(), null, true, front, false),
+        new AttackExecution(
+          troops,
+          p,
+          target.id(),
+          null,
+          true,
+          front,
+          null,
+          crowd,
+        ),
       );
     };
     // G beyond the sea: the army gathered on the coast sails on.
@@ -77,10 +87,9 @@ export class ArmyFieldExecution implements Execution {
     // FIELD_STEP ticks.
     const phase = ticks % FIELD_STEP;
     this.field.stepPhase(phase);
-    // The troops a G moves walk every tick, and are told every tick.
-    const pulls = this.field.stepPulls();
-    this.tellPulls(ticks, pulls);
-    const part = this.field.delta(phase, pulls);
+    // The troops a G moves walk every tick.
+    this.tellPulls(ticks, this.field.stepPulls());
+    const part = this.field.delta(phase);
     const d = this.gathered;
     for (let i = 0; i < part.cells.length; i++) {
       d.owners.push(part.owners[i]);
@@ -91,13 +100,14 @@ export class ArmyFieldExecution implements Execution {
     this.gathered = { owners: [], cells: [], values: [] };
     const marching: number[] = [];
     for (const f of this.field.allFields()) {
-      const m = f.marching();
+      let m = f.marching();
+      for (const col of f.columns) m += col.coming();
       if (m >= 1) marching.push(f.smallID, Math.round(m));
     }
-    if (d.cells.length === 0 && marching.length === 0 && !this.hadMarching) {
-      return;
-    }
-    this.hadMarching = marching.length > 0;
+    const news = armyNews(this.mg, this.field);
+    const moving = marching.length > 0 || news.columns.length > 0;
+    if (d.cells.length === 0 && !moving && !this.hadMarching) return;
+    this.hadMarching = moving;
     this.mg.addUpdate({
       type: GameUpdateType.ArmyField,
       tick: ticks,
@@ -106,6 +116,7 @@ export class ArmyFieldExecution implements Execution {
       cells: d.cells,
       values: d.values,
       marching,
+      ...news,
     });
   }
 
@@ -119,19 +130,12 @@ export class ArmyFieldExecution implements Execution {
       const p = mg.playerBySmallID(id);
       const f = field.fieldBySmallID(id);
       if (!p.isPlayer() || f === undefined) continue;
-      const d: FieldDelta = { owners: [], cells: [], values: [] };
-      const left: number[] = [];
-      field.deltaOf(p as Player, d, left);
       const held = field.pull.held(f);
       mg.addUpdate({
         type: GameUpdateType.ArmyPull,
         tick,
         owner: id,
-        cells: d.cells,
-        values: d.values,
-        flow: field.pull.flowOf(p as Player, f),
-        left,
-        called: field.pull.takeCalled(id),
+        walking: field.pull.walking(f),
         held: held === null ? null : field.pull.heldState(p as Player, held),
         sent: field.pull.takeSent(id),
         landed: field.pull.takeLanded(id),
@@ -183,9 +187,6 @@ const OrderSchema = z.object({
   id: zInt(),
   kind: zInt(),
   target: zInt(),
-  targetSmallID: zInt(),
-  launch: z.boolean(),
-  speed: z.number(),
   goals: z.array(zInt()),
   spreadGoals: z.boolean(),
   cells: z.array(zInt()),
@@ -206,6 +207,23 @@ const OrderSchema = z.object({
     .optional(),
 });
 
+const ColumnSchema = z.object({
+  id: zInt(),
+  target: zInt(),
+  front: zInt(),
+  attack: z.string(),
+  stretch: z.array(zInt()),
+  looks: zInt(),
+  gone: z.boolean(),
+  cut: z.number(),
+  trapped: z.number(),
+  cells: z.array(zInt()),
+  mass: z.array(z.number()),
+  prog: z.array(z.number()),
+  frontCells: z.array(zInt()),
+  frontMass: z.array(z.number()),
+});
+
 const ArmyFieldExecStateSchema = z.object({
   initialized: z.boolean(),
   state: z.object({
@@ -223,6 +241,8 @@ const ArmyFieldExecStateSchema = z.object({
         postureEnemy: z.array(zInt()).optional(),
         postureBank: z.array(zInt()).optional(),
         orders: z.array(OrderSchema),
+        columns: z.array(ColumnSchema).optional(),
+        owed: z.number().optional(),
       }),
     ),
   }),

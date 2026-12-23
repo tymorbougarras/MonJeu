@@ -69,9 +69,14 @@ export class PortExecution implements Execution {
     }
 
     // Only check every 10 ticks for performance.
-    if ((this.mg.ticks() + this.checkOffset) % 10 !== 0) {
-      return;
+    const since = (this.mg.ticks() + this.checkOffset) % 10;
+    if (
+      this.port.hasTrainStation() ||
+      this.noFactoryAt === this.mg.structureVersion()
+    ) {
+      this.mg.rest(this, this.mg.ticks() + 10 - since);
     }
+    if (since !== 0) return;
 
     // A strike or sea ice keeps the port's ships at the quay.
     if (

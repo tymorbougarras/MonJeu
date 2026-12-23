@@ -352,21 +352,7 @@ describe("key G: absorption", () => {
     expect(last.owner).toBe(me.smallID());
     expect(last.held!.phase).toBe(0);
     expect(last.held!.troops / last.held!.total).toBeGreaterThan(0.15);
-    expect(last.flow.length % 4).toBe(0);
-    expect(last.flow.length).toBeGreaterThan(0);
-    expect(last.cells.length).toBeGreaterThan(0);
-    // Which ones left their place, and how dark those who stay are there.
-    const called = seen.flatMap((u) => u.called.filter((_, i) => i % 2 === 1));
-    const sum = called.reduce((x, y) => x + y, 0);
-    expect(sum / last.held!.troops).toBeCloseTo(1, 1);
-    const left = new Map<number, number>();
-    for (let i = 0; i < last.left.length; i += 2) {
-      left.set(last.left[i], last.left[i + 1]);
-    }
-    for (const c of held()!.carried.keys()) expect(left.has(c)).toBe(true);
-    const shade = new Map<number, number>();
-    for (const u of seen) u.cells.forEach((c, i) => shade.set(c, u.values[i]));
-    expect(left.get(cellAt(70, 70))).toBeLessThan(shade.get(cellAt(70, 70))!);
+    expect(last.walking).toBe(true);
     // Over the enemy: who it would attack, and what stands there.
     order(140, 70, "aim");
     tick();
@@ -383,7 +369,7 @@ describe("key G: absorption", () => {
     expect(landed[1]).toBeGreaterThan(0);
     expect(seen.filter((u) => u.done)).toHaveLength(1);
     expect(seen[seen.length - 1].done).toBe(true);
-    expect(seen[seen.length - 1].flow).toHaveLength(0);
+    expect(seen[seen.length - 1].walking).toBe(false);
   });
 
   test("the arrived troops make a pool that grows with them", () => {

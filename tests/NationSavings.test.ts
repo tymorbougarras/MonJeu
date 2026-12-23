@@ -186,7 +186,7 @@ describe("What nations save up for", () => {
       nation.buildUnit(UnitType.City, game.ref(10, 5 + 11 * i), {});
     }
     nation.buildUnit(UnitType.MissileSilo, game.ref(30, 20), {});
-    vi.spyOn(nation, "goldEarned").mockReturnValue(20_000_000n);
+    vi.spyOn(nation, "goldEarned").mockReturnValue(60_000_000n);
     const ticks = vi.spyOn(game, "ticks");
     let now = 0;
     const seen = () => {

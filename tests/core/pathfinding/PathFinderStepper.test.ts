@@ -15,6 +15,39 @@ describe("PathFinderStepper", () => {
     };
   }
 
+  describe("turnRound", () => {
+    const pathMap = new Map<string, number[]>([
+      ["1->5", [1, 2, 3, 4, 5]],
+      ["3->1", [3, 30, 1]],
+      ["3->9", [3, 9]],
+    ]);
+
+    function atThree() {
+      const stepper = new PathFinderStepper(createMockFinder(pathMap));
+      stepper.next(1, 5);
+      stepper.next(2, 5);
+      return stepper;
+    }
+
+    it("goes back over the same nodes", () => {
+      const stepper = atThree();
+      expect(stepper.turnRound(3, 1)).toBe(true);
+      expect([...stepper.pathAfterNext()!]).toEqual([3, 2, 1]);
+      expect(stepper.next(3, 1)).toEqual({ status: PathStatus.NEXT, node: 2 });
+      expect(stepper.next(2, 1)).toEqual({ status: PathStatus.NEXT, node: 1 });
+      expect(stepper.next(1, 1).status).toBe(PathStatus.COMPLETE);
+    });
+
+    it("only to where it left from, and from where it is", () => {
+      const stepper = atThree();
+      expect(stepper.turnRound(3, 9)).toBe(false);
+      expect(stepper.turnRound(4, 1)).toBe(false);
+      expect(stepper.next(3, 5)).toEqual({ status: PathStatus.NEXT, node: 4 });
+      const fresh = new PathFinderStepper(createMockFinder(pathMap));
+      expect(fresh.turnRound(3, 1)).toBe(false);
+    });
+  });
+
   describe("next", () => {
     it("returns COMPLETE when at destination", () => {
       const pathMap = new Map<string, number[]>();

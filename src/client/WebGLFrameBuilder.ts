@@ -546,28 +546,12 @@ export class WebGLFrameBuilder {
 
   /** SovNation living army: field steps and the tint's tick clock. */
   private syncArmyField(gameView: GameView): void {
-    for (const u of gameView.updatesSinceLastTick()?.[
-      GameUpdateType.ArmyField
-    ] ?? []) {
-      this.view.applyArmyField(
-        u.tick,
-        u.stepTicks,
-        u.owners,
-        u.cells,
-        u.values,
-      );
+    const updates = gameView.updatesSinceLastTick();
+    for (const u of updates?.[GameUpdateType.ArmyField] ?? []) {
+      this.view.applyArmyField(u);
     }
-    for (const u of gameView.updatesSinceLastTick()?.[
-      GameUpdateType.ArmyPull
-    ] ?? []) {
-      this.view.applyArmyPull(
-        u,
-        (t) => gameView.ownerID(t),
-        (id) => {
-          const p = gameView.playerBySmallID(id);
-          return p.isPlayer() ? p.numTilesOwned() : 0;
-        },
-      );
+    for (const u of updates?.[GameUpdateType.ArmyPull] ?? []) {
+      this.view.applyArmyPull(u);
     }
     this.view.armyTick(gameView.ticks());
   }

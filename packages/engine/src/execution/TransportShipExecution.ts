@@ -9,6 +9,7 @@ import { renderTroops } from "@sovnation/engine-lib/Format";
 import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import { COASTAL_WALL_LANDING_LOSS } from "@sovnation/engine-lib/game/CoastalBattery";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
+import { mostBoats } from "@sovnation/engine-lib/game/Islets";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import { LANDING_RADIUS } from "@sovnation/engine-lib/game/StrikeRules";
 import { WORLD_EVENTS } from "@sovnation/engine-lib/game/WorldEvents";
@@ -24,6 +25,7 @@ import { armyField, returnTroopsAt } from "../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import {
   bestShoreDeploymentSource,
+  boatsLeftFor,
   launchShore,
   targetTransportTile,
 } from "../game/TransportShipUtils";
@@ -117,16 +119,15 @@ export class TransportShipExecution implements Execution {
     const stagger = mg.nextShipStagger("transportShip");
     this.pathFinder = new WaterPathFinder(mg, stagger);
 
-    if (
-      this.attacker.unitCount(UnitType.TransportShip) >=
-      mg.config().boatMaxNumber()
-    ) {
+    this.dst = targetTransportTile(this.mg, this.attacker, this.ref);
+    const landing = this.dst ?? this.ref;
+    if (boatsLeftFor(mg, this.attacker, landing) < 1) {
       mg.displayMessage(
         "events_display.no_boats_available",
         MessageType.ATTACK_FAILED,
         this.attacker.id(),
         undefined,
-        { max: mg.config().boatMaxNumber() },
+        { max: mostBoats(mg, landing, mg.config().boatMaxNumber()) },
       );
       this.active = false;
       return;
@@ -185,8 +186,6 @@ export class TransportShipExecution implements Execution {
       this.active = false;
       return;
     }
-
-    this.dst = targetTransportTile(this.mg, this.attacker, this.ref);
 
     if (this.dst === null) {
       console.warn(

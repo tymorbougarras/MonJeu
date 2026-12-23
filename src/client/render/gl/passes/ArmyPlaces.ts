@@ -9,6 +9,11 @@
  * by, so a paused game stands still.
  */
 
+import {
+  FIGHT_FIELDS,
+  WALKER_FIELDS,
+} from "@sovnation/engine-api/game/GameUpdates";
+
 /** Soldiers a dot is worth for each half tile of its side, squared. */
 export const SOLDIERS_A_DOT = 500;
 /** Side of the smallest dot, in tiles. */
@@ -18,20 +23,14 @@ export const FASTEST = 4;
 /** The most that is told of those who walk through a cell. */
 const MOST = 255;
 
-/** Numbers a group takes in the engine's list (ArmyFieldUpdate.walkers). */
-const GROUP = 7;
-
 /** A place where two armies fight, for the drawing. */
 export interface Clash {
-  /** Where the line is, tiles. */
-  x: number;
-  y: number;
-  /** The way from one army to the other (any length). */
-  dx: number;
-  dy: number;
+  cell: number;
+  attacker: number;
+  defender: number;
   /** 0..1: how hard they fight. */
   heat: number;
-  /** -1..1: whom it goes well for: 1 for the army behind (dx, dy). */
+  /** -1..1: how well it goes for the attacker. */
   edge: number;
 }
 
@@ -81,7 +80,7 @@ export class ArmyPlaces {
 
   /**
    * A step of the armies, over the next `stepTicks` ticks: what changed among
-   * those who stand, and all those who walk, GROUP numbers each: [owner,
+   * those who stand, and all those who walk, WALKER_FIELDS numbers each: [owner,
    * column, cell, next cell, way into it (0..1), soldiers, tiles a tick].
    */
   step(
@@ -136,10 +135,10 @@ export class ArmyPlaces {
   private gather(walkers: readonly number[]): void {
     const { cw, walks } = this;
     walks.clear();
-    for (let i = 0; i + GROUP <= walkers.length; i += GROUP) {
+    for (let i = 0; i + WALKER_FIELDS <= walkers.length; i += WALKER_FIELDS) {
       const [owner, , cell, next, into, soldiers, pace] = walkers.slice(
         i,
-        i + GROUP,
+        i + WALKER_FIELDS,
       );
       const dx = (next % cw) - (cell % cw);
       const dy = Math.floor(next / cw) - Math.floor(cell / cw);
@@ -161,9 +160,54 @@ export class ArmyPlaces {
     }
   }
 
-  setClashes(clashes: readonly Clash[]): void {
-    this.clashes = clashes;
+  /** Where they fight now: FIGHT_FIELDS numbers each (ArmyFieldUpdate). */
+  fight(fights: readonly number[]): void {
+    if (fights.length === 0 && this.clashes.length === 0) return;
+    const clashes: Clash[] = [];
+    for (let i = 0; i + FIGHT_FIELDS <= fights.length; i += FIGHT_FIELDS) {
+      const [cell, attacker, defender, ratio] = fights.slice(i, i + 4);
+      const edge = Math.log2(Math.max(0.01, ratio)) / EDGE_DOUBLINGS;
+      clashes.push({
+        cell,
+        attacker,
+        defender,
+        // The hardest where they are as many.
+        heat: defender === 0 ? 0.3 : 1 - 0.4 * Math.min(1, Math.abs(edge)),
+        edge: Math.min(1, Math.max(-1, edge)),
+      });
+    }
+    this.clashes = clashes.sort((a, b) => a.heat - b.heat);
     this.clashVersion++;
+  }
+
+  /** How dark (0..1) those who stand make that tile; about. */
+  denseAt(x: number, y: number): number {
+    const c = this.cellAt(x, y);
+    if (c < 0) return 0;
+    const { standing: st } = this;
+    return Math.max(st[c * 4 + 1] & 255, st[c * 4 + 3] & 255) / 255;
+  }
+
+  /** How dark (0..255) `owner`'s army is around a tile: the darkest of its
+   *  cell and the four next to it. */
+  darknessAround(owner: number, x: number, y: number): number {
+    const { standing: st } = this;
+    let most = 0;
+    for (const [dx, dy] of AROUND) {
+      const c = this.cellAt(x + dx * this.cell, y + dy * this.cell);
+      if (c < 0) continue;
+      for (const k of [c * 4, c * 4 + 2]) {
+        if (st[k] === owner) most = Math.max(most, st[k + 1] & 255);
+      }
+    }
+    return most;
+  }
+
+  private cellAt(x: number, y: number): number {
+    const i = Math.floor(x / this.cell);
+    const j = Math.floor(y / this.cell);
+    if (i < 0 || j < 0 || i >= this.cw || j >= this.ch) return -1;
+    return j * this.cw + i;
   }
 
   /** Where that army goes in its cell: its own place, a free one, or that of
@@ -240,6 +284,17 @@ const COVERED = Uint8Array.from(
   { length: 256 },
   (_, v) => COVER * (v / 255) ** COVER_BEND * 255,
 );
+
+/** A cell and the four next to it. */
+const AROUND = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+/** So many times twice the other's soldiers is as well as it can go. */
+const EDGE_DOUBLINGS = 1.5;
 
 interface Walk {
   cell: number;

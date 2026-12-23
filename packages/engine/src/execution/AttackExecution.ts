@@ -9,8 +9,8 @@ import {
   TerraNullius,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
-import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import { FRONTS_MOST, STALL_SECONDS } from "@sovnation/engine-lib/game/Balance";
 import {
   frontSegment,
   nearestSharedBorderTile,
@@ -29,15 +29,19 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
+import type { Column, Plan } from "../game/ArmyColumns";
 import {
+  ArmyField,
   armyField,
-  DEFENSE_RADIUS,
-  ATTACK_FOLLOW_RADIUS,
-  LOCAL_RADIUS,
+  type FieldOrder,
   returnTroopsAt,
-  takeTroopsNear,
 } from "../game/ArmyField";
 import { attackLogicInput } from "../game/AttackInput";
+import {
+  type BattleSave,
+  FrontBattle,
+  PUSH_BACK_TICKS,
+} from "../game/FrontBattle";
 import { Attack, Execution, Game, Player } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
@@ -45,14 +49,8 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { ArmyFieldExecution } from "./ArmyFieldExecution";
 import { FlatBinaryHeap } from "./utils/FlatBinaryHeap"; // adjust path if needed
-
-const malusForRetreat = 25;
-/**
- * An AI strikes a country at once only with this share of the troops it
- * wants already near that front; otherwise it gathers them first.
- */
-export const STRIKE_READY = 0.6;
 
 /** A player under this many tiles falls whole to the first tile an attack takes from it */
 export const INSTANT_CONQUEST_TILES = 100;
@@ -69,6 +67,13 @@ const CLOSED_KEYS: Readonly<Record<ClosedBy, string>> = {
   [ClosedBy.Sandstorm]: "events_display.attack_closed_sandstorm",
   [ClosedBy.Fire]: "events_display.attack_closed_fire",
 };
+
+/** An attack whose line has not moved for so long, with nobody on the way. */
+const STALL_TICKS = STALL_SECONDS * 10;
+/** Cut off on the way: told from this share of the attack on. */
+const CUT_OFF_SHARE = 0.05;
+/** Fewer than this share of an attack on the way: they are all there. */
+const STRAGGLERS = 0.05;
 
 /** How often the troops of an attack that crosses the ice are told (2 s). */
 const CROSSING_NEWS_TICKS = 20;
@@ -95,6 +100,12 @@ export class AttackExecution implements Execution {
   private nbuf2: TileRef[] = [0, 0, 0, 0];
   /** The last tile taken: survivors stand there when the attack ends. */
   private lastTile: TileRef | null = null;
+  /** Against a country or a tribe: the places where it is fought. */
+  private battle: FrontBattle | null = null;
+  /** The same in a restored game, until its first tick. */
+  private battleSaved: BattleSave | null = null;
+  /** Over: until this tick what it took can still be taken back (0: no). */
+  private afterUntil = 0;
   /** The banks it goes over the ice between, for the screens to show. */
   private crossing: readonly [from: TileRef, to: TileRef] | null = null;
 
@@ -105,13 +116,13 @@ export class AttackExecution implements Execution {
     private sourceTile: TileRef | null = null,
     private removeTroops: boolean = true,
     private frontTile: TileRef | null = null,
-    /** SovNation: what the local mass lacks comes as reinforcements. */
-    private pullReinforcements: boolean = true,
     /**
-     * An AI's attack along the whole border: where its army gathers. Its
+     * An AI's attack along the whole border: where its army strikes. Its
      * border may also touch a beach overseas, where no army walks.
      */
     private musterTile: TileRef | null = null,
+    /** Let go by G: the order of the crowd that attacks (ArmyPull). */
+    private crowd: number | null = null,
   ) {}
 
   public targetID(): PlayerID | null {
@@ -192,250 +203,103 @@ export class AttackExecution implements Execution {
             this.frontTile,
           )
         : null;
-    if (this.removeTroops) {
-      const pool = this._owner.troops();
-      const wanted = Math.min(pool, this.startTroops);
-      const field = armyField(this.mg);
-      // The troops leave from our side of the border, where it was clicked.
-      const front =
-        this.sourceTile !== null
-          ? null
-          : (sharedStart ?? this.musterPoint() ?? this.nearestOwnBorderTile());
-      if (field !== null && front !== null) {
-        const targetPlayer = this.target.isPlayer()
-          ? (this.target as Player)
-          : null;
-        const versusCountry =
-          targetPlayer !== null && targetPlayer.type() !== PlayerType.Bot;
-        if (versusCountry && this._owner.type() === PlayerType.Human) {
-          // SovNation living army: a player's attack on a country leaves
-          // with the troops standing on that front, and only them. Bring
-          // the army there first (G) for a strong blow.
-          this.startTroops = takeTroopsNear(
-            this.mg,
-            this._owner,
-            front,
-            wanted,
-            LOCAL_RADIUS,
-          );
-          this.lastTile = front;
-          // The rest of the group G brought to this front follows the
-          // attack and feeds it (no need to send it again).
-          // Troops let go over the enemy (G) attack as they are, no more.
-          const following = this.pullReinforcements
-            ? field.followAttack(
-                this._owner,
-                front,
-                this.targetSmallID,
-                ATTACK_FOLLOW_RADIUS,
-                this.startTroops < 1,
-              )
-            : 0;
-          // What the click asked for and this front lacks marches in from
-          // the nearest troops and joins the attack (the first to arrive
-          // open it when nobody stood here): one click commits the share
-          // shown by the slider, wherever the army stands.
-          const lacking = wanted - this.startTroops - following;
-          const coming =
-            lacking >= 1 && this.pullReinforcements
-              ? field.reinforce(
-                  this._owner,
-                  front,
-                  this.targetSmallID,
-                  lacking,
-                  this.startTroops < 1 && following < 1,
-                  true,
-                )
-              : 0;
-          if (this.startTroops < 1) {
-            if (this.startTroops > 0) {
-              returnTroopsAt(this.mg, this._owner, front, this.startTroops);
-            }
-            if (following < 1 && coming < 1) {
-              this.mg.displayMessage(
-                "events_display.attack_no_troops_here",
-                MessageType.ATTACK_FAILED,
-                this._owner.id(),
-              );
-            } else if (coming >= 1) {
-              this.mg.displayMessage(
-                "events_display.attack_troops_marching",
-                MessageType.ATTACK_REQUEST,
-                this._owner.id(),
-                undefined,
-                { troops: renderTroops(coming) },
-              );
-            }
-            this.active = false;
-            return;
-          }
-          if (coming >= 1 && this.startTroops < wanted * 0.9) {
-            this.mg.displayMessage(
-              "events_display.attack_reinforcements_coming",
-              MessageType.ATTACK_REQUEST,
-              this._owner.id(),
-              undefined,
-              {
-                troops: renderTroops(this.startTroops),
-                coming: renderTroops(coming),
-              },
-            );
-          }
-        } else if (versusCountry && this.pullReinforcements) {
-          // An AI's attack on a country. Not massed on that front yet: the
-          // nearest troops gather there in forced march and strike in one
-          // blow once most have arrived (see ArmyField.handOver); sending
-          // the few at hand first only nibbled and died. Massed: the mass
-          // near the front leaves at once, what it lacks runs in and joins.
-          if (
-            field.restNear(this._owner, front, LOCAL_RADIUS) <
-            wanted * STRIKE_READY
-          ) {
-            if (!field.gathering(this._owner, this.targetSmallID)) {
-              const massing = field.reinforce(
-                this._owner,
-                front,
-                this.targetSmallID,
-                wanted,
-                true,
-              );
-              if (massing >= 1 && targetPlayer.type() === PlayerType.Human) {
-                // The player sees the blow coming, and where: time to
-                // bring troops there, or to strike first.
-                this.mg.displayMessage(
-                  "events_display.army_massing",
-                  MessageType.UNDER_ATTACK,
-                  targetPlayer.id(),
-                  undefined,
-                  { name: this._owner.displayName() },
-                  undefined,
-                  this._owner.id(),
-                  front,
-                );
-              }
-            }
-            this.active = false;
-            return;
-          }
-          this.startTroops = takeTroopsNear(
-            this.mg,
-            this._owner,
-            front,
-            wanted,
-            LOCAL_RADIUS,
-          );
-          this.lastTile = front;
-          const missing = wanted - this.startTroops;
-          if (missing >= 1) {
-            field.reinforce(
-              this._owner,
-              front,
-              this.targetSmallID,
-              missing,
-              this.startTroops < 1,
-            );
-          }
-          if (this.startTroops < 1) {
-            // Nothing here yet: the reinforcements open the attack.
-            if (this.startTroops > 0) {
-              returnTroopsAt(this.mg, this._owner, front, this.startTroops);
-            }
-            this.active = false;
-            return;
-          }
-        } else {
-          // Free land, tribes (and reinforcements that arrived): the
-          // nearest troops leave at once, without a column.
-          this.startTroops = takeTroopsNear(
-            this.mg,
-            this._owner,
-            front,
-            wanted,
-            Infinity,
-          );
-          this.lastTile = front;
-          if (this.startTroops < 1) {
-            if (this.startTroops > 0) {
-              returnTroopsAt(this.mg, this._owner, front, this.startTroops);
-            }
-            this.active = false;
-            return;
-          }
-        }
-      } else {
-        // Take the amount that was actually deducted, not the amount asked
-        // for. removeTroops() floors, so a fractional request leaves the
-        // attack holding troops the owner never paid for — and retreat
-        // refunds the combined total, turning the leftover fractions into
-        // free troops.
-        this.startTroops = this._owner.removeTroops(wanted);
-      }
+    const foe = this.target.isPlayer() ? (this.target as Player) : null;
+    let field = armyField(this.mg);
+    if (field === null) {
+      field = new ArmyField(this.mg);
+      this.mg.addExecution(new ArmyFieldExecution());
     }
-    this.attack = this._owner.createAttack(
-      this.target,
-      this.startTroops,
-      this.sourceTile,
-      new Set<TileRef>(),
-      this.sourceTile === null ? this.frontTile : null,
-    );
-
-    if (this.sourceTile !== null) {
-      this.addNeighbors(this.sourceTile);
-    } else if (this.frontTile !== null) {
-      this.seedFront(sharedStart);
-    } else {
-      this.refreshToConquer();
+    const { columns } = field;
+    const front =
+      this.sourceTile ??
+      sharedStart ??
+      this.musterPoint() ??
+      this.nearestOwnBorderTile();
+    if (front === null) {
+      this.tellClosedGround();
+      this.giveUp();
+      return;
+    }
+    this.lastTile = front;
+    // From our side of the border, where it was clicked: those of the guard
+    // nearest there who can walk to it.
+    const plan =
+      this.removeTroops && this.sourceTile === null
+        ? this.reserve(field, front, foe)
+        : null;
+    if (plan !== null) {
+      this.startTroops = plan.total;
+      if (plan.joins !== null) {
+        // The same front: they strengthen the attack that runs there.
+        columns.send(this._owner, plan, plan.joins.attack);
+        this.active = false;
+      }
+    } else if (this.removeTroops) {
+      if (this.sourceTile === null) {
+        this.active = false;
+        return;
+      }
+      // Take the amount that was actually deducted, not the amount asked for:
+      // removeTroops() floors.
+      this.startTroops = this._owner.removeTroops(
+        Math.min(this._owner.troops(), this.startTroops),
+      );
+    }
+    if (this.active) {
+      this.attack = this._owner.createAttack(
+        this.target,
+        this.startTroops,
+        this.sourceTile,
+        new Set<TileRef>(),
+        this.sourceTile === null ? this.frontTile : null,
+      );
+      const column =
+        plan !== null
+          ? columns.send(this._owner, plan, this.attack.id())
+          : columns.land(
+              this._owner,
+              this.targetSmallID,
+              front,
+              this.startTroops,
+              this.attack.id(),
+            );
+      if (column === null) {
+        this.tellClosedGround();
+        this.retreat();
+        return;
+      }
+      if (foe !== null) {
+        this.battle = this.newBattle(field);
+        this.battle.moved = ticks;
+        if (plan !== null) this.warn(foe, front);
+      } else {
+        if (this.sourceTile !== null) this.addNeighbors(this.sourceTile);
+        else if (this.frontTile !== null) this.seedFront(sharedStart);
+        else this.refreshToConquer();
+        this.mergeOnFreeLand(column);
+        // Nothing next to the owner to conquer: the attack doesn't happen.
+        // Held until the next tick, the troops would sit out the regen step
+        // and come back free, so one such attack per tick kept regen at its
+        // peak rate and refunded past maxTroops.
+        if (this.toConquer.size() === 0) {
+          this.tellClosedGround();
+          this.retreat();
+          return;
+        }
+      }
     }
 
     // Record stats
     this.mg.stats().attack(this._owner, this.target, this.startTroops);
-
-    for (const incoming of this._owner.incomingAttacks()) {
-      if (incoming.attacker() === this.target && this.clashesWith(incoming)) {
-        // Target has opposing attack, cancel them out
-        const fallen = Math.min(incoming.troops(), this.attack.troops());
-        this.reportLosses(fallen, fallen);
-        if (incoming.troops() > this.attack.troops()) {
-          incoming.setTroops(incoming.troops() - this.attack.troops());
-          this.attack.delete();
-          this.active = false;
-          return;
-        } else {
-          this.attack.setTroops(this.attack.troops() - incoming.troops());
-          incoming.delete();
-        }
-      }
-    }
-    for (const outgoing of this._owner.outgoingAttacks()) {
-      if (
-        outgoing !== this.attack &&
-        outgoing.target() === this.attack.target() &&
-        // Boat attacks (sourceTile is not null) are not combined with other attacks
-        this.attack.sourceTile() === null &&
-        this.sameFront(outgoing)
-      ) {
-        this.attack.setTroops(this.attack.troops() + outgoing.troops());
-        outgoing.delete();
-      }
-    }
-
-    // Nothing next to the owner to conquer (no wilderness around them, or a
-    // target they don't border): the attack doesn't happen. Held until the
-    // next tick, the troops would sit out the regen step and come back free,
-    // so one such attack per tick kept regen at its peak rate and refunded
-    // past maxTroops.
-    if (this.toConquer.size() === 0) {
-      this.tellClosedGround();
-      this.retreat();
-      return;
-    }
 
     // Only now is it known how large the attack the defender actually faces
     // is: a big assault is built by clicking repeatedly, and each click's
     // execution absorbs the earlier ones above. Recorded before the loops it
     // would measure one click, and would count an attack that cancelled out
     // and never landed.
-    this.mg.stats().attackMaxIncoming(this.target, this.attack.troops());
+    const all =
+      this.attack?.troops() ?? plan?.joins?.total() ?? this.startTroops;
+    this.mg.stats().attackMaxIncoming(this.target, all);
 
     if (!this.target.isPlayer()) return;
     const difficulty = this.mg.config().gameConfig().difficulty;
@@ -466,24 +330,117 @@ export class AttackExecution implements Execution {
     this.target.updateRelation(this._owner, relationChange);
   }
 
-  /**
-   * Whether an attack the target is making on us meets this one, so the two
-   * cancel out. A landing from the sea meets nothing, and two fronts far
-   * apart on the border don't meet either: each goes its own way.
-   * Mercenaries have no country behind them: whoever strikes meets them all.
-   */
-  private clashesWith(other: Attack): boolean {
-    if (isMercenary(this._owner.id()) || isMercenary(other.attacker().id())) {
-      return true;
+  /** Whom this attack takes with it, and to which front. Null: nobody. */
+  private reserve(
+    field: ArmyField,
+    front: TileRef,
+    foe: Player | null,
+  ): Plan | null {
+    const p = this._owner;
+    const f = field.field(p);
+    field.settle(p, f);
+    let crowd: FieldOrder | null = null;
+    if (this.crowd !== null) {
+      crowd = f.orders.find((o) => o.id === this.crowd) ?? null;
+      if (crowd === null) return null;
     }
-    if (this.attack?.sourceTile() !== null || other.sourceTile() !== null) {
-      return false;
+    const plan = field.columns.plan(
+      p,
+      this.targetSmallID,
+      front,
+      Math.min(p.troops(), this.startTroops!),
+      foe === null,
+      crowd,
+    );
+    const say = (key: string, params?: Record<string, number>) => {
+      const type = MessageType.ATTACK_FAILED;
+      if (p.type() !== PlayerType.Human) return;
+      this.mg.displayMessage(key, type, p.id(), undefined, params);
+    };
+    if (plan === null || plan.total < 1) {
+      if (foe !== null) say("events_display.attack_no_troops_here");
+      return null;
     }
-    const mine = this.attack?.frontTile() ?? null;
-    const theirs = other.frontTile();
-    // An attack along the whole border meets every other one.
-    if (mine === null || theirs === null) return true;
-    return this.sameFront(other);
+    if (
+      foe !== null &&
+      foe.type() !== PlayerType.Bot &&
+      plan.joins === null &&
+      field.columns.full(p)
+    ) {
+      say("events_display.attack_too_many_fronts", { fronts: FRONTS_MOST });
+      return null;
+    }
+    return plan;
+  }
+
+  /** The player sees the blow coming, and where. */
+  private warn(foe: Player, front: TileRef): void {
+    if (
+      foe.type() !== PlayerType.Human ||
+      this._owner.type() !== PlayerType.Nation
+    ) {
+      return;
+    }
+    this.mg.displayMessage(
+      "events_display.army_massing",
+      MessageType.UNDER_ATTACK,
+      foe.id(),
+      undefined,
+      { name: this._owner.displayName() },
+      undefined,
+      this._owner.id(),
+      front,
+    );
+  }
+
+  private newBattle(field: ArmyField): FrontBattle {
+    return new FrontBattle(
+      this.mg,
+      field,
+      this._owner,
+      this.target as Player,
+      this.random,
+      {
+        isShut: (tile) => this.isShut(tile),
+        took: (tile, over) => {
+          if (over !== undefined) this.showCrossing(over, tile);
+          this.lastTile = tile;
+          this.handleDeadDefender();
+        },
+      },
+    );
+  }
+
+  /** On free land, attacks on the same front are one. */
+  private mergeOnFreeLand(column: Column): void {
+    const field = armyField(this.mg)!;
+    for (const outgoing of [...this._owner.outgoingAttacks()]) {
+      if (
+        outgoing === this.attack ||
+        outgoing.target() !== this.target ||
+        outgoing.retreating() ||
+        // Boat attacks (sourceTile is not null) are not combined.
+        this.sourceTile !== null ||
+        !this.sameFront(outgoing)
+      ) {
+        continue;
+      }
+      const other = outgoing.column();
+      if (other !== null) field.columns.merge(this._owner, other, column);
+      outgoing.delete();
+    }
+  }
+
+  /** It never started: whoever came for it (a landing) stays there. */
+  private giveUp(): void {
+    this.active = false;
+    if (this.removeTroops || this.sourceTile === null) return;
+    returnTroopsAt(
+      this.mg,
+      this._owner,
+      this.sourceTile,
+      this.startTroops ?? 0,
+    );
   }
 
   /**
@@ -577,51 +534,56 @@ export class AttackExecution implements Execution {
     this._owner.borderTiles().forEach((tile) => this.addNeighbors(tile));
   }
 
-  private retreat(malusPercent = 0) {
+  /** It is over: those left stay where they stand, as guards. */
+  private retreat() {
     if (this.attack === null) {
       throw new Error("Attack not initialized");
     }
-
-    const deaths = this.attack.troops() * (malusPercent / 100);
-    if (deaths) {
-      this.reportLosses(deaths, 0);
-      this.mg.displayMessage(
-        "events_display.attack_cancelled_retreat",
-        MessageType.ATTACK_CANCELLED,
-        this._owner.id(),
-        undefined,
-        { troops: renderTroops(deaths) },
-      );
-    }
+    const { attack } = this;
+    const column = attack.column();
+    let survivors = attack.troops();
     if (this.removeTroops === false && this.sourceTile === null) {
-      // startTroops are always added to attack troops at init but not always removed from owner troops
-      // subtract startTroops from attack troops so we don't give back startTroops to owner that were never removed
-      // boat attacks (sourceTile !== null) are the exception: troops were removed at departure and must be returned after attack still
-      this.attack.setTroops(this.attack.troops() - (this.startTroops ?? 0));
+      // Those it was given at the start were never the owner's.
+      survivors = Math.max(0, survivors - (this.startTroops ?? 0));
+      attack.setTroops(survivors);
     }
-
-    const survivors = this.attack.troops() - deaths;
-    // Survivors stand where the attack ended (the beachhead for a landing).
-    returnTroopsAt(
-      this.mg,
-      this._owner,
-      this.lastTile ?? this.sourceTile ?? this.frontTile,
-      survivors,
-    );
-    this.attack.delete();
-    this.active = false;
-
+    if (column !== null) armyField(this.mg)!.columns.stop(this._owner, column);
+    else {
+      const at = this.lastTile ?? this.sourceTile ?? this.frontTile;
+      returnTroopsAt(this.mg, this._owner, at, survivors);
+    }
     // Not all retreats are canceled attacks
-    if (this.attack.retreated()) {
-      // Called off: the reinforcements on their way stop too.
-      armyField(this.mg)?.cancelReinforcements(this._owner, this.targetSmallID);
-      // Record stats
+    if (attack.retreated()) {
       this.mg.stats().attackCancel(this._owner, this.target, survivors);
+    }
+    this.end();
+  }
+
+  /** The attack is no more. What it took can be taken back for a while. */
+  private end(): void {
+    this.attack!.delete();
+    if (this.battle === null || this.battle.won.size === 0) {
+      this.active = false;
+    } else {
+      this.afterUntil = this.mg.ticks() + PUSH_BACK_TICKS;
     }
   }
 
   tick(ticks: number) {
-    this.fight();
+    if (this.attack === null) throw new Error("Attack not initialized");
+    if (this.battleSaved !== null) {
+      this.battle = this.newBattle(armyField(this.mg)!);
+      this.battle.fromState(this.battleSaved);
+      this.battleSaved = null;
+    }
+    if (this.afterUntil > 0) {
+      this.pushBack(ticks);
+      return;
+    }
+    if (this.goesOn()) {
+      if (this.target.isPlayer()) this.fight(ticks);
+      else this.expand();
+    }
     if (this.crossing !== null) this.followCrossing(ticks);
   }
 
@@ -668,74 +630,153 @@ export class AttackExecution implements Execution {
     });
   }
 
-  private fight() {
-    if (this.attack === null) {
-      throw new Error("Attack not initialized");
-    }
-    let troopCount = this.attack.troops(); // cache troop count
-    const targetIsPlayer = this.target.isPlayer(); // cache target type
-    const targetPlayer = targetIsPlayer ? (this.target as Player) : null; // cache target player
-
-    // Must come before the retreat refund: another attack's init can absorb or
-    // cancel this one on the tick its retreat completes, and refunding troops
-    // that were already handed over duplicates them.
-    if (!this.attack.isActive()) {
+  /** False when it is over, called off, or waits. */
+  private goesOn(): boolean {
+    const attack = this.attack!;
+    // Must come first: another attack's init can absorb this one on the tick
+    // its retreat completes, and refunding troops that were already handed
+    // over duplicates them.
+    if (!attack.isActive()) {
       this.active = false;
+      return false;
+    }
+    const foe = this.target.isPlayer() ? (this.target as Player) : null;
+    if (
+      attack.retreated() ||
+      // An alliance or a peace was made after the attack started.
+      (foe !== null && this._owner.isPeacefulWith(foe))
+    ) {
+      this.retreat();
+      return false;
+    }
+    if (attack.retreating()) return false;
+    if (attack.column() === null && !this.adopt()) {
+      this.retreat();
+      return false;
+    }
+    return true;
+  }
+
+  /** An attack of an older save gets its column, there where it fights. */
+  private adopt(): boolean {
+    const attack = this.attack!;
+    let field = armyField(this.mg);
+    if (field === null) {
+      field = new ArmyField(this.mg);
+      this.mg.addExecution(new ArmyFieldExecution());
+    }
+    let front = attack.frontTile() ?? this.lastTile ?? this.sourceTile;
+    for (const t of attack.borderTiles()) {
+      front = t;
+      break;
+    }
+    front ??= this.nearestOwnBorderTile();
+    if (front === null) return false;
+    const column = field.columns.land(
+      this._owner,
+      this.targetSmallID,
+      front,
+      attack.troops(),
+      attack.id(),
+    );
+    return column !== null;
+  }
+
+  // ---- against a country or a tribe: the law of the front ----------------
+
+  private fight(ticks: number): void {
+    const attack = this.attack!;
+    const column = attack.column()!;
+    if (this.battle === null) {
+      this.battle = this.newBattle(armyField(this.mg)!);
+      this.battle.moved = ticks;
+    }
+    const { battle } = this;
+    battle.dead += column.trapped;
+    battle.lost += column.trapped;
+    column.trapped = 0;
+    this.tellCutOff(column);
+    if (battle.counts(ticks)) {
+      battle.count(attack, column, ticks);
+      this.reportLosses(battle.lost, battle.killed);
+      battle.lost = battle.killed = 0;
+      if (column.coming() > STRAGGLERS * column.total()) battle.moved = ticks;
+    }
+    if (column.total() < 1) {
+      this.end();
       return;
     }
-
-    if (this.attack.retreated()) {
-      if (targetIsPlayer) {
-        this.retreat(malusForRetreat);
-      } else {
-        this.retreat();
-      }
-      this.active = false;
-      return;
-    }
-
-    if (this.attack.retreating()) {
-      return;
-    }
-
-    if (targetPlayer && this._owner.isPeacefulWith(targetPlayer)) {
-      // A new alliance or a peace was made AFTER the attack started.
+    if (column.gone) {
+      this.tellClosedGround();
+      this.tellEnd("events_display.attack_front_gone", column.total());
       this.retreat();
       return;
     }
+    battle.advance(attack);
+    if (ticks - battle.moved < STALL_TICKS) return;
+    this.tellEnd("events_display.attack_stopped", column.total(), battle.dead);
+    this.retreat();
+  }
 
-    const borderSize = this.attack.borderSize() + this.random.nextInt(0, 5);
+  /** The attack is over; the defender may still take his land back. */
+  private pushBack(ticks: number): void {
+    const battle = this.battle!;
+    if (
+      ticks >= this.afterUntil ||
+      battle.won.size === 0 ||
+      !this.target.isPlayer() ||
+      !(this.target as Player).isAlive() ||
+      !this._owner.isAlive() ||
+      this._owner.isPeacefulWith(this.target as Player)
+    ) {
+      this.active = false;
+      return;
+    }
+    if (battle.counts(ticks)) battle.count(this.attack!, null, ticks);
+    battle.advance(this.attack!);
+  }
+
+  /** Tells the player how their attack ended. */
+  private tellEnd(key: string, troops: number, dead = 0): void {
+    if (this._owner.type() !== PlayerType.Human || troops < 1) return;
+    this.mg.displayMessage(
+      key,
+      MessageType.ATTACK_CANCELLED,
+      this._owner.id(),
+      undefined,
+      { troops: renderTroops(troops), dead: renderTroops(dead) },
+      undefined,
+      undefined,
+      this.lastTile ?? undefined,
+    );
+  }
+
+  private tellCutOff(column: Column): void {
+    if (column.cut < Math.max(1, CUT_OFF_SHARE * column.total())) return;
+    this.tellEnd("events_display.attack_cut_off", column.cut);
+    column.cut = 0;
+  }
+
+  // ---- on free land: as in OpenFront -------------------------------------
+
+  private expand(): void {
+    const attack = this.attack!;
+    const column = attack.column()!;
+    const sent = column.atFront();
+    if (sent < 1) {
+      // Nobody there yet, or nobody left.
+      if (column.total() < 1) this.end();
+      else if (column.gone) this.retreat();
+      return;
+    }
+    let troopCount = sent;
+    const borderSize = attack.borderSize() + this.random.nextInt(0, 5);
     // Each tile consumes a fraction of the tick; conquer until it is spent.
     let tickBudget = 1;
-    // Losses of the defender no troops stood near enough to take: the
-    // militia that held the tile is levied from the whole country.
-    let levied = 0;
-    // What this tick costs both sides, for the story of the game.
-    const sent = troopCount;
-    let killed = 0;
-    const payLevy = () => {
-      if (targetPlayer === null || levied <= 0) return;
-      const whole = Math.floor(levied);
-      // The fraction is paid by lot, so thin militias are not free.
-      const extra = this.random.next() < levied - whole ? 1 : 0;
-      if (whole + extra >= 1) {
-        killed += targetPlayer.removeTroops(whole + extra);
-      }
-      levied = 0;
-    };
-
     while (tickBudget > 0) {
-      if (troopCount < 1) {
-        payLevy();
-        this.reportLosses(sent - troopCount, killed);
-        this.attack.delete();
-        this.active = false;
-        return;
-      }
-
+      if (troopCount < 1) break;
       if (this.toConquer.size() === 0) {
-        payLevy();
-        this.reportLosses(sent - troopCount, killed);
+        column.lose(sent - troopCount);
         this.tellClosedGround();
         this.refreshToConquer();
         this.retreat();
@@ -743,7 +784,7 @@ export class AttackExecution implements Execution {
       }
 
       const tileToConquer = this.toConquer.dequeue();
-      this.attack.removeBorderTile(tileToConquer);
+      attack.removeBorderTile(tileToConquer);
 
       let onBorder = false;
       const numNeighbors = this.map.neighbors4(tileToConquer, this.nbuf);
@@ -771,13 +812,13 @@ export class AttackExecution implements Execution {
         continue;
       }
       this.addNeighbors(tileToConquer);
-      const { attackerTroopLoss, defenderTroopLoss, tickFraction } = this.mg
+      const { attackerTroopLoss, tickFraction } = this.mg
         .config()
         .attackLogic(
           attackLogicInput(
             this.mg,
             this._owner,
-            targetPlayer,
+            null,
             troopCount,
             tileToConquer,
             borderSize,
@@ -785,31 +826,12 @@ export class AttackExecution implements Execution {
         );
       tickBudget -= tickFraction;
       troopCount -= attackerTroopLoss;
-      this.attack.setTroops(troopCount);
-      if (targetPlayer) {
-        // The defender's losses come out of its mass around the tile.
-        const paid = takeTroopsNear(
-          this.mg,
-          targetPlayer,
-          tileToConquer,
-          defenderTroopLoss,
-          DEFENSE_RADIUS,
-        );
-        killed += paid;
-        if (
-          armyField(this.mg) !== null &&
-          targetPlayer.type() !== PlayerType.Bot
-        ) {
-          levied += Math.max(0, defenderTroopLoss - paid);
-        }
-      }
       this._owner.conquer(tileToConquer);
       if (over !== undefined) this.showCrossing(over, tileToConquer);
       this.lastTile = tileToConquer;
-      this.handleDeadDefender();
     }
-    payLevy();
-    this.reportLosses(sent - troopCount, killed);
+    column.lose(sent - troopCount);
+    if (column.total() < 1) this.end();
   }
 
   /** Tells the client what a blow cost both sides. */
@@ -995,10 +1017,12 @@ export class AttackExecution implements Execution {
       sourceTile: this.sourceTile,
       removeTroops: this.removeTroops,
       frontTile: this.frontTile,
-      pullReinforcements: this.pullReinforcements,
       lastTile: this.lastTile,
       musterTile: this.musterTile,
       crossing: this.crossing === null ? null : [...this.crossing],
+      battle: this.battle?.toState() ?? this.battleSaved,
+      afterUntil: this.afterUntil,
+      crowd: this.crowd,
     });
   }
 
@@ -1040,10 +1064,13 @@ export class AttackExecution implements Execution {
     this.sourceTile = s.sourceTile;
     this.removeTroops = s.removeTroops;
     this.frontTile = s.frontTile ?? null;
-    this.pullReinforcements = s.pullReinforcements ?? true;
     this.lastTile = s.lastTile ?? null;
     this.musterTile = s.musterTile ?? null;
     this.crossing = s.crossing ?? null;
+    this.afterUntil = s.afterUntil ?? 0;
+    this.crowd = s.crowd ?? null;
+    this.battle = null;
+    this.battleSaved = s.battle ?? null;
   }
 }
 
@@ -1070,13 +1097,37 @@ const AttackExecutionStateSchema = z.object({
   removeTroops: z.boolean(),
   // Optional: snapshots from before single-front attacks have none.
   frontTile: zTile().nullable().optional(),
-  // Optional: snapshots from before the living army have neither.
-  pullReinforcements: z.boolean().optional(),
+  // Optional: snapshots from before the living army have none.
   lastTile: zTile().nullable().optional(),
   // Optional: snapshots from before attacks chose where to gather have none.
   musterTile: zTile().nullable().optional(),
   // Optional: snapshots from before armies walked over the ice have none.
   crossing: z.tuple([zTile(), zTile()]).nullable().optional(),
+  // Optional: snapshots from before the law of the front have neither.
+  battle: z
+    .object({
+      looks: zInt(),
+      moved: zInt(),
+      dead: zFinite(),
+      places: z.array(
+        z.object({
+          cell: zInt(),
+          open: z.boolean(),
+          tiles: z.array(zTile()),
+          order: z.array(zFinite()),
+          credit: zFinite(),
+          speed: zFinite(),
+          ratio: zFinite(),
+          back: zFinite(),
+        }),
+      ),
+      won: zTiles(),
+      taken: z.array(zInt()),
+    })
+    .nullable()
+    .optional(),
+  afterUntil: zInt().optional(),
+  crowd: zInt().nullable().optional(),
 });
 type AttackExecutionState = z.infer<typeof AttackExecutionStateSchema>;
 

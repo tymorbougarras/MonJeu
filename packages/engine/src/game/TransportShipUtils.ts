@@ -1,21 +1,33 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
+import {
+  boatsLeft,
+  boatsLeftForMainland,
+} from "@sovnation/engine-lib/game/Islets";
 import { SpatialQuery } from "../pathfinding/spatial/SpatialQuery";
 import { armyField } from "./ArmyField";
 import { Game, Player } from "./Game";
+import { shoresTowards } from "./Shores";
+
+/** SovNation: how many more boats `player` may send to land at `landing`. */
+export function boatsLeftFor(
+  game: Game,
+  player: Player,
+  landing: TileRef,
+): number {
+  return boatsLeft(game, player, landing, game.config().boatMaxNumber());
+}
+
+/** Whether all the boats for lands bigger than a small island are at sea. */
+export function mainlandBoatsOut(game: Game, player: Player): boolean {
+  return boatsLeftForMainland(game, player, game.config().boatMaxNumber()) < 1;
+}
 
 export function canBuildTransportShip(
   game: Game,
   player: Player,
   tile: TileRef,
 ): TileRef | false {
-  if (
-    player.unitCount(UnitType.TransportShip) >= game.config().boatMaxNumber()
-  ) {
-    return false;
-  }
-
   const other = game.owner(tile);
   if (other === player) {
     return false;
@@ -25,7 +37,7 @@ export function canBuildTransportShip(
   }
 
   const dst = targetTransportTile(game, player, tile);
-  if (dst === null) {
+  if (dst === null || boatsLeftFor(game, player, dst) < 1) {
     return false;
   }
   // SovNation: crossing an ocean takes a carrier.
@@ -85,16 +97,14 @@ export function launchShore(
       nearest
     );
   }
-  const sea = game.getWaterComponent(landing);
   let best = nearest;
   let least = Infinity;
-  player.borderTiles().forEach((t) => {
-    if (!game.isShore(t)) return;
+  for (const t of shoresTowards(game, player, landing)) {
     const d = game.manhattanDist(t, landing);
-    if (d < least && holds(t) && game.getWaterComponent(t) === sea) {
+    if (d < least && holds(t)) {
       least = d;
       best = t;
     }
-  });
+  }
   return best;
 }

@@ -2,28 +2,41 @@ import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PathFinder } from "../types";
 
 export class MiniMapTransformer implements PathFinder<number> {
+  /** The last starts asked for, and where they are on the minimap. */
+  private starts: TileRef[] | null = null;
+  private miniStarts: TileRef[] = [];
+
   constructor(
     private inner: PathFinder<number>,
     private map: GameMap,
     private miniMap: GameMap,
   ) {}
 
+  private toMini(tile: TileRef): TileRef {
+    return this.miniMap.ref(this.map.x(tile) >> 1, this.map.y(tile) >> 1);
+  }
+
+  /**
+   * A country that plans a landing searches from the very same list of its
+   * shores to one coast after the other (game/Shores.ts): the same list gives
+   * the same one here, so that the searches below know it again too.
+   */
+  private allToMini(starts: TileRef[]): TileRef[] {
+    if (starts !== this.starts) {
+      this.starts = starts;
+      this.miniStarts = starts.map((f) => this.toMini(f));
+    }
+    return this.miniStarts;
+  }
+
   findPath(from: TileRef | TileRef[], to: TileRef): TileRef[] | null {
     // Convert game coords → minimap coords (supports multi-source)
-    const fromArray = Array.isArray(from) ? from : [from];
-    const miniFromArray = fromArray.map((f) =>
-      this.miniMap.ref(
-        Math.floor(this.map.x(f) / 2),
-        Math.floor(this.map.y(f) / 2),
-      ),
-    );
-    const miniFrom =
-      miniFromArray.length === 1 ? miniFromArray[0] : miniFromArray;
-
-    const miniTo = this.miniMap.ref(
-      Math.floor(this.map.x(to) / 2),
-      Math.floor(this.map.y(to) / 2),
-    );
+    const miniFrom = !Array.isArray(from)
+      ? this.toMini(from)
+      : from.length === 1
+        ? this.toMini(from[0])
+        : this.allToMini(from);
+    const miniTo = this.toMini(to);
 
     // Search on minimap
     const path = this.inner.findPath(miniFrom, miniTo);

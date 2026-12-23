@@ -1,0 +1,112 @@
+import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  EDGE,
+  FRONT_CELLS_LEAST,
+  FRONT_CELLS_MOST,
+  FRONT_CELLS_PER_ROOT,
+  FRONT_SPEED,
+  GARRISON,
+  GROUND_MOST,
+  KILL,
+  LOSS_CAP,
+  POST_WEIGHT,
+} from "./Balance";
+import { GROUND_RULES } from "./Climate";
+import { Ground } from "./Seasons";
+
+/**
+ * SovNation: the law of the front, in plain numbers. At each place, the
+ * soldiers of the two countries are counted; the more numerous advances, the
+ * fewer falls back, equals hold. The battle, what the player is told before
+ * a click and the computer countries all ask here.
+ *
+ * Only + - x / and square roots: the same on every machine.
+ */
+
+/**
+ * How many are `mine` for each one across, whose ground makes them worth
+ * `weight` each. With nobody across, as many as there are.
+ */
+export function contactRatio(
+  mine: number,
+  weight: number,
+  theirs: number,
+): number {
+  return mine / Math.max(1, weight * theirs);
+}
+
+/** Tiles a second the line moves for the side that has `ratio`; 0: it holds. */
+export function lineSpeed(ratio: number): number {
+  return ratio > EDGE ? FRONT_SPEED * (1 - EDGE / ratio) : 0;
+}
+
+/**
+ * The dead of a second at a place where `sent` attack `there` soldiers and
+ * `militia` inhabitants, on ground worth `weight` to those who hold it. Each
+ * side loses what the other can do to it, never more than LOSS_CAP allows.
+ */
+export function contactLosses(
+  sent: number,
+  there: number,
+  militia: number,
+  weight: number,
+): { attacker: number; defender: number } {
+  return {
+    attacker: KILL * Math.min(weight * (there + militia), LOSS_CAP * sent),
+    defender: KILL * Math.min(sent, LOSS_CAP * there),
+  };
+}
+
+/** How wide a front a country of that many tiles opens, in cells. */
+export function frontCells(tiles: number): number {
+  const n = Math.round(Math.sqrt(tiles) * FRONT_CELLS_PER_ROOT);
+  return Math.min(FRONT_CELLS_MOST, Math.max(FRONT_CELLS_LEAST, n));
+}
+
+/** How many stay on each tile taken by a country with that army and land. */
+export function garrisonOf(troops: number, tiles: number): number {
+  return (GARRISON * troops) / Math.max(1, tiles);
+}
+
+/** What the ground of a tile does to a battle, for those who hold it. */
+export interface HeldGround {
+  terrain: TerrainType;
+  /** A defence post of theirs in range. */
+  post: boolean;
+  /** Snow, mud… */
+  ground?: Ground;
+  /** Times harder in the fallout of a bomb (1: none). */
+  fallout: number;
+  /** Times easier when a traitor holds it (1: it isn't one). */
+  traitor: number;
+}
+
+const TERRAIN_WEIGHT: Partial<Record<TerrainType, number>> = {
+  [TerrainType.Highland]: 1.25,
+  [TerrainType.Mountain]: 1.5,
+};
+const TERRAIN_SLOWNESS: Partial<Record<TerrainType, number>> = {
+  [TerrainType.Highland]: 1.5,
+  [TerrainType.Mountain]: 2,
+};
+
+/** How many attackers each soldier who holds that ground is worth. */
+export function groundWeight(g: HeldGround): number {
+  return Math.min(
+    GROUND_MOST,
+    (TERRAIN_WEIGHT[g.terrain] ?? 1) *
+      (g.post ? POST_WEIGHT : 1) *
+      GROUND_RULES[g.ground ?? Ground.Firm].loss *
+      g.fallout *
+      g.traitor,
+  );
+}
+
+/** How many times slower than a plain that tile is taken. */
+export function groundSlowness(
+  terrain: TerrainType,
+  ground: Ground,
+  fallout: number,
+): number {
+  return (TERRAIN_SLOWNESS[terrain] ?? 1) * GROUND_RULES[ground].slow * fallout;
+}

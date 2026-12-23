@@ -480,7 +480,7 @@ export class NaturePass {
     // Where nobody marched, what was sent last still holds.
     const most = 0.8 - 0.4 * between(5, 9, zoom);
     const { army } = this;
-    const version = army?.version ?? 0;
+    const version = army?.places.version ?? 0;
     const marched = version !== this.marched && now - this.asked > MARCHES;
     if (!moved && !marched && most === this.most) return;
     this.most = most;
@@ -527,10 +527,10 @@ export class NaturePass {
       for (let x = x0; x <= x1 + 1; x++, c++) {
         const i = x * CHUNK_W;
         const dark =
-          army.denseAt(i - 4, j - 4) +
-          army.denseAt(i + 4, j - 4) +
-          army.denseAt(i - 4, j + 4) +
-          army.denseAt(i + 4, j + 4);
+          army.places.denseAt(i - 4, j - 4) +
+          army.places.denseAt(i + 4, j - 4) +
+          army.places.denseAt(i - 4, j + 4) +
+          army.places.denseAt(i + 4, j + 4);
         if (dark > 0) all[c] = most * between(0.04, 0.36, dark / 4);
       }
     }
