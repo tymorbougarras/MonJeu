@@ -203,9 +203,22 @@ export class MapRenderer {
     for (const [layer, squares] of this.litGuns) {
       this.renderer.updateGunWaters(layer, [...squares.values()]);
     }
+    for (const tell of this.kept.values()) tell(this.renderer);
 
     this.applyQuality();
   };
+
+  /**
+   * What stays on until told otherwise (a view, a circle, the country under
+   * the pointer), by setter: whoever set it says it once, and a restored
+   * context gets a new renderer.
+   */
+  private readonly kept = new Map<string, (to: GPURenderer) => void>();
+
+  private keep(what: string, tell: (to: GPURenderer) => void): void {
+    this.kept.set(what, tell);
+    if (this.renderer !== null) tell(this.renderer);
+  }
 
   setQuality(quality: MapDrawQuality): void {
     this.quality = quality;
@@ -565,21 +578,21 @@ export class MapRenderer {
 
   /** Update ghost structure preview (build-mode visualization). null = clear. */
   updateGhostPreview(data: GhostPreviewData | null): void {
-    this.renderer?.updateGhostPreview(data);
+    this.keep("updateGhostPreview", (r) => r.updateGhostPreview(data));
   }
 
   /** SovNation resource regions to light during placement. */
   setRegionHighlights(mask: RegionMask | null): void {
-    this.renderer?.setRegionHighlights(mask);
+    this.keep("setRegionHighlights", (r) => r.setRegionHighlights(mask));
   }
 
   setFrontHover(mask: RegionMask | null): void {
-    this.renderer?.setFrontHover(mask);
+    this.keep("setFrontHover", (r) => r.setFrontHover(mask));
   }
 
   /** SovNation: the military bridge a click would build. */
   setBridgePlan(plan: BridgePlan | null): void {
-    this.renderer?.setBridgePlan(plan);
+    this.keep("setBridgePlan", (r) => r.setBridgePlan(plan));
   }
 
   /** SovNation: how far what is asked about reaches, and an armed order. */
@@ -587,7 +600,7 @@ export class MapRenderer {
     layer: "reach" | "aim" | "eyes" | "tool",
     zones: readonly Zone[],
   ): void {
-    this.renderer?.setZones(layer, zones);
+    this.keep(`setZones ${layer}`, (r) => r.setZones(layer, zones));
   }
 
   private seeAll = false;
@@ -642,7 +655,7 @@ export class MapRenderer {
 
   /** SovNation: no picture of the map while the film of the game covers it. */
   setResting(on: boolean): void {
-    this.renderer?.setResting(on);
+    this.keep("setResting", (r) => r.setResting(on));
   }
 
   /** SovNation world events to animate on the map. */
@@ -651,7 +664,7 @@ export class MapRenderer {
   private memorials: readonly MemorialVisual[] = [];
 
   setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
-    this.renderer?.setCoastalBatteries(batteries);
+    this.keep("setCoastalBatteries", (r) => r.setCoastalBatteries(batteries));
   }
 
   /** The coasts lit for someone who asks: whoever lights them only tells what
@@ -675,12 +688,12 @@ export class MapRenderer {
   /** SovNation: where the player's ships are and go, which wakes the water
    *  under a coast's guns. */
   setGunShips(ships: readonly number[]): void {
-    this.renderer?.setGunShips(ships);
+    this.keep("setGunShips", (r) => r.setGunShips(ships));
   }
 
   /** SovNation: where the player is about to send a ship, which wakes it too. */
   setGunAim(at: { x: number; y: number } | null): void {
-    this.renderer?.setGunAim(at);
+    this.keep("setGunAim", (r) => r.setGunAim(at));
   }
 
   setPolarClimate(polar: boolean): void {
@@ -689,7 +702,7 @@ export class MapRenderer {
   }
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
-    this.renderer?.setWorldEvents(events);
+    this.keep("setWorldEvents", (r) => r.setWorldEvents(events));
   }
 
   private seasonPicture: SeasonPicture | null = null;
@@ -721,7 +734,7 @@ export class MapRenderer {
 
   /** SovNation: the name and the marks of the ship asked about, or none. */
   setFamousShip(ship: FamousShip | null): void {
-    this.renderer?.setFamousShip(ship);
+    this.keep("setFamousShip", (r) => r.setFamousShip(ship));
   }
 
   /** SovNation: the wonders of the world, with who has each. */
@@ -753,7 +766,7 @@ export class MapRenderer {
 
   /** Update nuke trajectory preview arc. null = hide. */
   updateNukeTrajectory(data: NukeTrajectoryData | null): void {
-    this.renderer?.updateNukeTrajectory(data);
+    this.keep("updateNukeTrajectory", (r) => r.updateNukeTrajectory(data));
   }
 
   /** Update in-flight nuke target telegraph circles. */
@@ -956,11 +969,11 @@ export class MapRenderer {
   }
 
   setPointedShip(id: number | null): void {
-    this.renderer?.setPointedShip(id);
+    this.keep("setPointedShip", (r) => r.setPointedShip(id));
   }
 
   setSelectedUnits(unitIds: readonly number[]): void {
-    this.renderer?.setSelectedUnits(unitIds);
+    this.keep("setSelectedUnits", (r) => r.setSelectedUnits(unitIds));
   }
 
   /** Flash converging-chevron animation at a warship move target. */
@@ -984,19 +997,21 @@ export class MapRenderer {
     this.renderer?.setLocalRailColor(r, g, b);
   }
   setAltView(active: boolean): void {
-    this.renderer?.setAltView(active);
+    this.keep("setAltView", (r) => r.setAltView(active));
   }
   setGridView(active: boolean): void {
-    this.renderer?.setGridView(active);
+    this.keep("setGridView", (r) => r.setGridView(active));
   }
   setHighlightOwner(ownerID: number): void {
-    this.renderer?.setHighlightOwner(ownerID);
+    this.keep("setHighlightOwner", (r) => r.setHighlightOwner(ownerID));
   }
   setMouseWorldPos(x: number, y: number): void {
     this.renderer?.setMouseWorldPos(x, y);
   }
   setHighlightStructureTypes(unitTypes: string[] | null): void {
-    this.renderer?.setHighlightStructureTypes(unitTypes);
+    this.keep("setHighlightStructureTypes", (r) =>
+      r.setHighlightStructureTypes(unitTypes),
+    );
   }
   getSettings(): RenderSettings {
     return this.renderer?.getSettings() ?? ({} as RenderSettings);

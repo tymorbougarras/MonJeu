@@ -10,6 +10,7 @@ const stub = vi.hoisted(() => ({
   failConstruct: false,
   failLayers: false,
   seeAll: [] as boolean[],
+  told: [] as string[],
   memory: { bytes: 0, peakBytes: 0, reset: () => {} },
 }));
 
@@ -50,6 +51,15 @@ vi.mock("../../src/client/render/gl/Renderer", () => ({
     setLights() {}
     setEffects() {}
     setFrontHover() {}
+    setAltView(on: boolean) {
+      stub.told.push(`alt ${on}`);
+    }
+    setHighlightOwner(id: number) {
+      stub.told.push(`owner ${id}`);
+    }
+    setZones(layer: string, zones: unknown[]) {
+      stub.told.push(`${layer} ${zones.length}`);
+    }
   },
 }));
 
@@ -79,6 +89,7 @@ describe("MapRenderer context loss", () => {
     stub.failConstruct = false;
     stub.failLayers = false;
     stub.seeAll = [];
+    stub.told = [];
     stub.memory.bytes = 0;
     stub.memory.peakBytes = 0;
   });
@@ -139,6 +150,23 @@ describe("MapRenderer context loss", () => {
     expect(await view.takePicture(640)).toBeNull();
     canvas.dispatchEvent(new Event("webglcontextrestored"));
     expect(stub.seeAll).toEqual([false, true, true]);
+    view.dispose();
+  });
+
+  it("gives the new renderer what stays on: the view, the circles, the country pointed at", () => {
+    const { view, canvas } = makeRenderer();
+    view.setAltView(true);
+    view.setHighlightOwner(3);
+    view.setHighlightOwner(7);
+    view.setZones("aim", [{} as never]);
+    view.setZones("eyes", []);
+    stub.told = [];
+    canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+    // Told while there is no renderer: kept for the next one.
+    view.setAltView(false);
+    expect(stub.told).toEqual([]);
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    expect(stub.told).toEqual(["alt false", "owner 7", "aim 1", "eyes 0"]);
     view.dispose();
   });
 
