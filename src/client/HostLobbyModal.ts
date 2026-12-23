@@ -39,8 +39,12 @@ import {
 import { createLobby, getUserMe, queueLobby, setLobbyListed } from "./Api";
 import { BaseModal } from "./components/BaseModal";
 import "./components/baseComponents/Modal";
-import { CopyButton } from "./components/CopyButton";
 import "./components/ConfirmDialog";
+// Registers <copy-button>: the type import below is erased at runtime, and the
+// host view calls it as it opens.
+// oxlint-disable-next-line import/no-duplicates -- Required custom-element registration.
+import "./components/CopyButton";
+import { CopyButton } from "./components/CopyButton";
 import type { GameConfigSettings } from "./components/GameConfigSettings";
 import "./components/GameConfigSettings";
 import { SOV_DEFAULT_MAP } from "./sovnation/SovFeatures";

@@ -89,6 +89,15 @@ describe("HostLobbyModal Steam invite button", () => {
     expect(header.querySelector(COPY)).not.toBeNull();
   });
 
+  // The host view loads on demand, before anything else registers the copy
+  // button, and calls it as it opens: unregistered, it threw there and the
+  // host of a "new lobby" never joined their own lobby.
+  it("comes with a copy button that already works", () => {
+    const copy = renderHeader(hostModal()).querySelector(COPY);
+
+    expect(copy).toHaveProperty("handleCopy", expect.any(Function));
+  });
+
   // createLobby() assigns lobbyId asynchronously and this modal renders before
   // it lands. A button live in that window has no shadow lobby behind it, so
   // the invite would silently no-op.
