@@ -426,7 +426,7 @@ export class ArmyPerils {
     for (const c of waiting) {
       const stay = f.stay.get(c)!;
       who.set(c, stay * share);
-      f.stay.set(c, stay * (1 - share));
+      af.setStay(f, c, stay * (1 - share));
       af.setRest(f, c, f.rest.get(c)! - stay * share);
     }
     const middle = af.cellCentre(homes[homes.length >> 1]);

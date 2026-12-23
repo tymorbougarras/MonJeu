@@ -372,7 +372,10 @@ describe("a bomb", () => {
     const back = (c: number) => field.cheb(c, cellAt(108, 28)) <= 1;
     expect(count(back)).toBeCloseTo(n, 0);
     let posted = 0;
-    f.stay.forEach((m) => (posted += m));
+    f.stay.forEach((m) => {
+      expect(m).toBeGreaterThan(0);
+      posted += m;
+    });
     expect(posted).toBeCloseTo(n, 0);
     expect(me.troops()).toBe(n);
   });

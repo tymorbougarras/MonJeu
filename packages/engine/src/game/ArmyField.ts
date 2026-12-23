@@ -617,8 +617,7 @@ export class ArmyField {
       const m = f.rest.get(c);
       if (m === undefined) continue;
       guard += m * share;
-      const stay = f.stay.get(c);
-      if (stay !== undefined) f.stay.set(c, stay * (1 - share));
+      this.setStay(f, c, (f.stay.get(c) ?? 0) * (1 - share));
       this.setRest(f, c, m * (1 - share));
     }
     for (const o of f.orders) guard += hit(o.carried);
@@ -977,11 +976,14 @@ export class ArmyField {
     }
   }
 
-  /** Marks `m` of the mass at rest on `c` as stationed by a G. */
-  addStay(f: PlayerField, c: number, m: number) {
-    const v = Math.min(f.rest.get(c) ?? 0, (f.stay.get(c) ?? 0) + m);
+  setStay(f: PlayerField, c: number, v: number) {
     if (v > 1e-9) f.stay.set(c, v);
     else f.stay.delete(c);
+  }
+
+  /** Marks `m` of the mass at rest on `c` as stationed by a G. */
+  addStay(f: PlayerField, c: number, m: number) {
+    this.setStay(f, c, Math.min(f.rest.get(c) ?? 0, (f.stay.get(c) ?? 0) + m));
   }
 
   private nearestOwnCell(f: PlayerField, c0: number, r: number): number | null {
