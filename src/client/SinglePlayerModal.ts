@@ -730,6 +730,10 @@ export class SinglePlayerModal extends BaseModal {
                     labelKey: "game_settings.seasons",
                     checked: this.seasons,
                   },
+                  {
+                    labelKey: "game_settings.world_events",
+                    checked: this.worldEvents,
+                  },
                   ...(soloOnly
                     ? []
                     : [
@@ -745,10 +749,6 @@ export class SinglePlayerModal extends BaseModal {
                   ...(soloOnly
                     ? []
                     : [
-                        {
-                          labelKey: "game_settings.world_events",
-                          checked: this.worldEvents,
-                        },
                         {
                           labelKey: "game_settings.doomsday_clock",
                           checked: this.doomsdayClock,

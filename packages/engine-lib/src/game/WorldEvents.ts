@@ -114,7 +114,7 @@ export interface WorldEventInfo {
   transportLoss?: number;
   /** Odds (1 in n per second) that a trade ship in the zone is lost. */
   tradeShipLossOdds?: number;
-  /** Structures in the zone that lose a level when it strikes. */
+  /** Structures in the zone it damages: a level lost, or out of service. */
   structureHits?: number;
   /** Only structures on the shore are hit. */
   shoreOnly?: boolean;

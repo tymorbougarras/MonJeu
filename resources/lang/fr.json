@@ -1615,7 +1615,9 @@
     "bridgehead_opened": "Tête de pont prise : elle tient {seconds} secondes. Ensuite, gardez-la avec un poste de défense, une attaque ou beaucoup de troupes.",
     "building_lost": "Perdu face à {name} : {unit}",
     "building_taken": "Pris à {name} : {unit}",
+    "buildings_flooded": "Tsunami : {count, plural, one {# de vos bâtiments est} other {# de vos bâtiments sont}} hors service {seconds} s{broken, plural, =0 {} one {, # perd un niveau} other {, # perdent un niveau}}.",
     "buildings_lost": "{count, plural, one {# bâtiment perdu} other {# bâtiments perdus}} face à {name}",
+    "buildings_shaken": "Séisme : {count, plural, one {# de vos bâtiments est} other {# de vos bâtiments sont}} hors service {seconds} s{broken, plural, =0 {} one {, # perd un niveau} other {, # perdent un niveau}}.",
     "buildings_taken": "{count, plural, one {# bâtiment pris} other {# bâtiments pris}} à {name}",
     "cargo_plane_captured": "Les chasseurs ennemis ({name}) ont capturé un de vos avions marchands",
     "ships_aground": "{count, plural, one {Le fleuve s'est vidé sous un de vos navires.} other {Le fleuve s'est vidé sous # de vos navires.}} Il faut attendre le retour de l'eau.",
@@ -1880,7 +1882,7 @@
     "advanced_settings": "Réglages avancés",
     "bots_high_warning": "Beaucoup de tribus (plus de 400) peut faire ramer les appareils modestes.",
     "crowd_control": "Crowd Control",
-    "world_events": "Événements mondiaux"
+    "world_events": "Événements du monde"
   },
   "game_starting_modal": {
     "code_license": "Code sous licence AGPL-3.0 (sans garantie)",
