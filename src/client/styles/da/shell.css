@@ -152,7 +152,7 @@
   top: 14%;
   font-family: var(--da-font-num);
   font-size: 11.5px;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
   letter-spacing: 0.04em;
 }
 :root[data-da="crise"] .da-bg-sys {
@@ -164,7 +164,7 @@
   font-size: 11.5px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--da-good);
+  color: var(--da-good-text);
 }
 :root[data-da="crise"]:not(.reduce-motion) .da-bg-sys::first-letter {
   animation: da-crise-blink 1.6s steps(2) infinite;
@@ -215,7 +215,7 @@ sov-nav {
   place-items: center;
   width: 34px;
   height: 34px;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .da-nav-mark .da-globe {
   width: 26px;
@@ -228,7 +228,7 @@ sov-nav {
   letter-spacing: var(--da-title-tracking);
 }
 .da-nav-word span {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 [data-da-nav="dossier"] .da-nav-word span {
   color: inherit;
@@ -372,7 +372,7 @@ sov-home {
   place-items: center;
   width: 96px;
   height: 96px;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .da-emblem .da-globe {
   width: 58px;
@@ -418,7 +418,7 @@ sov-home {
   color: var(--da-ink);
 }
 .da-home-title span span {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 [data-da-home="dossier"] .da-home-title {
   letter-spacing: -0.025em;
@@ -463,7 +463,7 @@ sov-home {
   color: var(--da-sub);
 }
 .da-home-chips .da-ic {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 [data-da-home="dossier"] .da-home-chips .da-chip {
   font-family: var(--da-font-label);
@@ -567,11 +567,11 @@ sov-home {
     transform var(--da-t-fast) var(--da-spring);
 }
 .da-username #random-name-toggle:hover {
-  color: var(--da-acc) !important;
+  color: var(--da-acc-text) !important;
   transform: rotate(-14deg) scale(1.08);
 }
 .da-username #random-name-toggle[aria-pressed="true"] {
-  color: var(--da-acc) !important;
+  color: var(--da-acc-text) !important;
 }
 
 /* Your nation. */
@@ -767,7 +767,7 @@ sov-home {
   border-radius: var(--da-inner-radius);
 }
 .da-home-resume .da-ic {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .da-home-resume .da-play-text b {
   font-size: 17px;
@@ -860,7 +860,7 @@ sov-home {
   border-radius: var(--da-inner-radius);
 }
 .da-home-sec .da-ic {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .da-home-sec:disabled {
   opacity: 1;
@@ -886,7 +886,7 @@ sov-home {
 }
 [data-da-home="dossier"] .da-soon {
   border-radius: 3px;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
   background: #e2cb95;
   box-shadow: inset 0 0 0 1.6px var(--da-acc);
   transform: rotate(var(--tilt));
@@ -895,7 +895,7 @@ sov-home {
 }
 [data-da-home="crise"] .da-soon {
   border-radius: 4px;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
   background: #0d1119;
   box-shadow: inset 0 0 0 1px rgb(255 181 71 / 0.5);
   text-transform: uppercase;
@@ -915,7 +915,7 @@ sov-home {
   padding: 4px;
   font-size: 14px;
   font-weight: 700;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
   border-radius: var(--da-radius-sm);
   transition: opacity var(--da-t-fast) var(--da-ease);
 }
@@ -1014,7 +1014,7 @@ sov-footer {
   font-weight: 500;
 }
 .da-footer-link:hover {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .da-footer-sep {
   width: 3px;
@@ -1174,13 +1174,13 @@ sov-pc-test[data-done] {
   font-size: 38px;
 }
 .da-pc-test-card[data-verdict="smooth"] h2 {
-  color: var(--da-good);
+  color: var(--da-good-text);
 }
 .da-pc-test-card[data-verdict="fair"] h2 {
-  color: var(--da-warn);
+  color: var(--da-warn-text);
 }
 .da-pc-test-card[data-verdict="weak"] h2 {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 .da-pc-test-card dl {
   display: grid;

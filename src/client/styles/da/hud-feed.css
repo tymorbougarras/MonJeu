@@ -98,7 +98,7 @@
   /* A line that goes leaves the art direction's way, then closes its
      space (EventsDisplay drops it when this ends). */
   body.in-game #sov-feed [data-event-row][data-leaving] {
-    animation: da-row-out-atlas 340ms var(--da-ease) both !important;
+    animation: da-row-out-atlas 280ms var(--da-ease) both !important;
   }
   :root[data-da="dossier"]
     body.in-game
@@ -108,7 +108,7 @@
   }
   :root[data-da="crise"] body.in-game #sov-feed [data-event-row][data-leaving] {
     animation-name: da-row-out-crise !important;
-    animation-duration: 320ms !important;
+    animation-duration: 260ms !important;
   }
 
   /* Alliance requests and renewals: the same cards, with their buttons. */
@@ -118,6 +118,8 @@
     padding: 11px 12px !important;
     color: var(--da-ink) !important;
     border-radius: var(--da-toast-radius, var(--da-radius-md)) !important;
+  }
+  body.in-game [data-event-card]:not(.sov-ghost) {
     animation: var(--da-anim-toast) !important;
   }
   body.in-game #sov-feed actionable-events [data-cards] {
@@ -259,7 +261,7 @@
 }
 .sov-banner > of-icon {
   flex: none;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .sov-banner[data-kind="truce-over"],
 .sov-banner[data-kind="aim"],
@@ -269,7 +271,7 @@
 .sov-banner[data-kind="truce-over"] > of-icon,
 .sov-banner[data-kind="aim"] > of-icon,
 .sov-banner[data-kind="overtime"] > of-icon {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 @media (min-width: 64rem) {
   /* Under the goal button, clear of the build list on the left. */
@@ -340,10 +342,10 @@ heads-up-message .sov-flash {
 }
 .sov-flash-card > of-icon {
   flex: none;
-  color: var(--da-good);
+  color: var(--da-good-text);
 }
 .sov-flash-card.is-red > of-icon {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 
 /* ------------------------------------------- card of what is hovered */
@@ -495,15 +497,15 @@ player-info-overlay .sov-hc-tag.is-me {
 }
 player-info-overlay .sov-hc-tag.is-ally,
 player-info-overlay .sov-hc-tag.is-good {
-  color: var(--da-good);
+  color: var(--da-good-text);
   background: var(--da-good-soft);
 }
 player-info-overlay .sov-hc-tag.is-bad {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
   background: var(--da-bad-soft);
 }
 player-info-overlay .sov-hc-tag.is-warn {
-  color: var(--da-warn);
+  color: var(--da-warn-text);
   background: color-mix(in srgb, var(--da-warn) 15%, transparent);
 }
 /* SovNation rapport de force: why the nation looks at me this way. */
@@ -542,7 +544,7 @@ player-info-overlay .sov-hc-traitor {
   align-items: center;
   gap: 6px;
   font: 600 12.5px/1.2 var(--da-font);
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 player-info-overlay .sov-hc-stats {
   display: flex;
@@ -564,7 +566,7 @@ player-info-overlay .sov-hc-stat small {
   color: var(--da-sub);
 }
 player-info-overlay .sov-hc-stat small.sov-hc-out {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
   font-weight: 700;
 }
 player-info-overlay .sov-hc-stat.is-troops of-icon {
@@ -751,12 +753,12 @@ body.in-game .sov-unit-tag {
   flex: none;
   padding: 2px 7px;
   font: 700 10.5px/1.2 var(--da-font-label, var(--da-font));
-  color: var(--da-good);
+  color: var(--da-good-text);
   background: var(--da-good-soft);
   border-radius: var(--da-radius-ctl);
 }
 body.in-game .sov-unit-tag.is-war {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
   background: var(--da-bad-soft);
 }
 body.in-game .sov-unit-card[data-relation="you"] .sov-unit-tag {
@@ -826,13 +828,13 @@ body.in-game .sov-here-left {
   color: var(--da-sub);
 }
 body.in-game .sov-here-line.is-bad > of-icon {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 body.in-game .sov-here-line.is-warn > of-icon {
-  color: var(--da-warn);
+  color: var(--da-warn-text);
 }
 body.in-game .sov-here-line.is-good > of-icon {
-  color: var(--da-good);
+  color: var(--da-good-text);
 }
 body.in-game .sov-here-line.is-gold > of-icon {
   color: var(--da-gold-ink, var(--da-gold));

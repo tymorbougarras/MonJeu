@@ -117,6 +117,12 @@
   --da-bad: #f2352a;
   --da-bad-soft: rgb(255 59 48 / 0.14);
   --da-warn: #e8870a;
+  /* The same four, a shade deeper, for words and small signs on the light
+     glass: they read at 4.5 to 1 there, the bright ones at 3. */
+  --da-acc-text: #0060cc;
+  --da-good-text: #137535;
+  --da-bad-text: #c71f17;
+  --da-warn-text: #975200;
   --da-gold: #9a6700;
   --da-gold-soft: rgb(255 204 0 / 0.28);
   --da-gold-ink: #7a5000;
@@ -194,11 +200,11 @@
   --da-pri-shadow:
     inset 0 1.5px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.08),
     0 10px 24px rgb(10 132 255 / 0.36);
-  --da-danger-bg: linear-gradient(180deg, #ff6a5e, #f2352a);
+  --da-danger-bg: linear-gradient(180deg, #e63a2f, #cc2018);
   --da-danger-ink: #ffffff;
   --da-danger-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 16px rgb(255 59 48 / 0.35);
-  --da-good-bg: linear-gradient(180deg, #2fc163, #178a3f);
+  --da-good-bg: linear-gradient(180deg, #198a42, #0f6e30);
   --da-good-ink: #ffffff;
   --da-good-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 16px rgb(24 150 70 / 0.32);
@@ -217,7 +223,7 @@
   --da-thumb-size: 26px;
   --da-thumb-radius: 50%;
   --da-key-bg: rgb(10 132 255 / 0.14);
-  --da-key-ink: var(--da-acc);
+  --da-key-ink: var(--da-acc-text);
   --da-key-line: transparent;
   /* Behind a question: it only darkens, over a map or over the menus. */
   --da-ask-veil: rgb(10 24 46 / 0.4);
@@ -255,7 +261,7 @@
      button. A spring is in place halfway through its time. */
   --da-anim-panel: da-atlas-in 400ms var(--da-spring) backwards;
   --da-anim-pop: da-atlas-pop 340ms var(--da-spring) backwards;
-  --da-anim-page: da-atlas-page 420ms var(--da-ease) backwards;
+  --da-anim-page: da-atlas-page 300ms var(--da-ease) backwards;
   --da-anim-item: da-atlas-item 400ms var(--da-spring) backwards;
   --da-anim-toast: da-atlas-toast 440ms var(--da-spring) backwards;
   --da-anim-stamp: da-atlas-pop 340ms var(--da-spring) backwards;
@@ -306,14 +312,18 @@
   --da-acc-rgb: 122 28 44;
   --da-acc-ink: #f6e2d4;
   --da-acc-soft: rgb(122 28 44 / 0.13);
-  --da-good: #3f5f22;
+  --da-good: #365219;
   --da-good-soft: rgb(63 95 34 / 0.16);
-  --da-bad: #9b1c24;
+  --da-bad: #8e1720;
   --da-bad-soft: rgb(155 28 36 / 0.12);
-  --da-warn: #8a4b0c;
+  --da-warn: #6b3a06;
+  --da-acc-text: var(--da-acc);
+  --da-good-text: var(--da-good);
+  --da-bad-text: var(--da-bad);
+  --da-warn-text: var(--da-warn);
   --da-gold: #7a5512;
   --da-gold-soft: rgb(122 85 18 / 0.12);
-  --da-gold-ink: #6a4a0e;
+  --da-gold-ink: #5e4209;
 
   --da-page-bg: #c9ab6e;
   --da-noise: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .32  0 0 0 0 .22  0 0 0 0 .08  0 0 0 .55 0'/></filter><rect width='260' height='260' filter='url(%23n)' opacity='.38'/></svg>");
@@ -384,7 +394,8 @@
   --da-pri-shadow:
     inset 0 0 0 2px rgb(255 235 220 / 0.2), 0 3px 0 #4a0c18,
     0 10px 20px rgb(80 15 30 / 0.28);
-  --da-danger-bg: linear-gradient(180deg, #86243a, #6d1426);
+  /* A redder wax than the main button's: this one hurts. */
+  --da-danger-bg: linear-gradient(180deg, #b3262f, #8e1720);
   --da-danger-ink: #f6e2d4;
   --da-danger-shadow: inset 0 0 0 2px rgb(255 235 220 / 0.2), 0 2px 0 #4a0c18;
   --da-good-bg: linear-gradient(180deg, #52742e, #3f5f22);
@@ -421,11 +432,11 @@
   --da-t-fast: 200ms;
   --da-t-med: 480ms;
   --da-t-slow: 640ms;
-  --da-anim-panel: da-dossier-in 360ms var(--da-ease) backwards;
+  --da-anim-panel: da-dossier-in 300ms var(--da-ease) backwards;
   --da-anim-pop: da-dossier-pop 260ms var(--da-ease) backwards;
-  --da-anim-page: da-dossier-page 420ms var(--da-ease) backwards;
+  --da-anim-page: da-dossier-page 300ms var(--da-ease) backwards;
   --da-anim-item: da-dossier-item 280ms var(--da-ease) backwards;
-  --da-anim-toast: da-dossier-toast 440ms var(--da-ease) backwards;
+  --da-anim-toast: da-dossier-toast 300ms var(--da-ease) backwards;
   --da-anim-stamp: da-dossier-stamp 340ms cubic-bezier(0.3, 1.4, 0.5, 1)
     backwards;
   --da-anim-swap: da-dossier-swap 220ms var(--da-ease) backwards;
@@ -480,6 +491,10 @@
   --da-bad: #ff5a6e;
   --da-bad-soft: rgb(255 90 110 / 0.15);
   --da-warn: #ffb547;
+  --da-acc-text: var(--da-acc);
+  --da-good-text: var(--da-good);
+  --da-bad-text: var(--da-bad);
+  --da-warn-text: var(--da-warn);
   --da-gold: #f2c64e;
   --da-gold-soft: rgb(242 198 78 / 0.1);
   --da-gold-ink: #f2c64e;
@@ -579,11 +594,11 @@
   --da-t-fast: 120ms;
   --da-t-med: 340ms;
   --da-t-slow: 460ms;
-  --da-anim-panel: da-crise-in 320ms var(--da-ease) backwards;
+  --da-anim-panel: da-crise-in 280ms var(--da-ease) backwards;
   --da-anim-pop: da-crise-pop 240ms var(--da-ease) backwards;
-  --da-anim-page: da-crise-page 380ms var(--da-ease) backwards;
+  --da-anim-page: da-crise-page 300ms var(--da-ease) backwards;
   --da-anim-item: da-crise-item 240ms var(--da-spring) backwards;
-  --da-anim-toast: da-crise-toast 320ms var(--da-ease) backwards;
+  --da-anim-toast: da-crise-toast 280ms var(--da-ease) backwards;
   --da-anim-stamp: da-crise-pop 240ms var(--da-ease) backwards;
   --da-anim-swap: da-crise-swap 200ms steps(5) backwards;
   --da-hover: none;

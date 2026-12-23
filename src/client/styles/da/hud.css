@@ -81,47 +81,47 @@ body.in-game {
   --color-slate-400: var(--da-sub);
   --color-blue-100: var(--da-ink);
   --color-blue-200: var(--da-ink);
-  --color-blue-300: var(--da-acc);
-  --color-blue-400: var(--da-acc);
+  --color-blue-300: var(--da-acc-text);
+  --color-blue-400: var(--da-acc-text);
   --color-sky-200: var(--da-ink);
-  --color-sky-300: var(--da-acc);
-  --color-sky-400: var(--da-acc);
-  --color-cyan-300: var(--da-acc);
-  --color-cyan-400: var(--da-acc);
-  --color-aquarius: var(--da-acc);
-  --color-purple-200: var(--da-acc);
-  --color-purple-300: var(--da-acc);
-  --color-purple-400: var(--da-acc);
-  --color-purple-500: var(--da-acc);
-  --color-indigo-200: var(--da-acc);
-  --color-indigo-300: var(--da-acc);
-  --color-indigo-400: var(--da-acc);
-  --color-indigo-500: var(--da-acc);
-  --color-violet-300: var(--da-acc);
-  --color-violet-400: var(--da-acc);
-  --color-emerald-200: var(--da-good);
-  --color-emerald-500: var(--da-good);
-  --color-red-100: var(--da-bad);
-  --color-red-200: var(--da-bad);
-  --color-red-300: var(--da-bad);
-  --color-red-400: var(--da-bad);
-  --color-rose-300: var(--da-bad);
-  --color-rose-400: var(--da-bad);
-  --color-green-200: var(--da-good);
-  --color-green-300: var(--da-good);
-  --color-green-400: var(--da-good);
-  --color-emerald-300: var(--da-good);
-  --color-emerald-400: var(--da-good);
-  --color-lime-300: var(--da-good);
-  --color-lime-400: var(--da-good);
+  --color-sky-300: var(--da-acc-text);
+  --color-sky-400: var(--da-acc-text);
+  --color-cyan-300: var(--da-acc-text);
+  --color-cyan-400: var(--da-acc-text);
+  --color-aquarius: var(--da-acc-text);
+  --color-purple-200: var(--da-acc-text);
+  --color-purple-300: var(--da-acc-text);
+  --color-purple-400: var(--da-acc-text);
+  --color-purple-500: var(--da-acc-text);
+  --color-indigo-200: var(--da-acc-text);
+  --color-indigo-300: var(--da-acc-text);
+  --color-indigo-400: var(--da-acc-text);
+  --color-indigo-500: var(--da-acc-text);
+  --color-violet-300: var(--da-acc-text);
+  --color-violet-400: var(--da-acc-text);
+  --color-emerald-200: var(--da-good-text);
+  --color-emerald-500: var(--da-good-text);
+  --color-red-100: var(--da-bad-text);
+  --color-red-200: var(--da-bad-text);
+  --color-red-300: var(--da-bad-text);
+  --color-red-400: var(--da-bad-text);
+  --color-rose-300: var(--da-bad-text);
+  --color-rose-400: var(--da-bad-text);
+  --color-green-200: var(--da-good-text);
+  --color-green-300: var(--da-good-text);
+  --color-green-400: var(--da-good-text);
+  --color-emerald-300: var(--da-good-text);
+  --color-emerald-400: var(--da-good-text);
+  --color-lime-300: var(--da-good-text);
+  --color-lime-400: var(--da-good-text);
   --color-amber-200: var(--da-gold-ink);
   --color-amber-300: var(--da-gold-ink);
-  --color-amber-400: var(--da-warn);
+  --color-amber-400: var(--da-warn-text);
   --color-yellow-200: var(--da-gold-ink);
   --color-yellow-300: var(--da-gold-ink);
-  --color-yellow-400: var(--da-warn);
-  --color-orange-300: var(--da-warn);
-  --color-orange-400: var(--da-warn);
+  --color-yellow-400: var(--da-warn-text);
+  --color-orange-300: var(--da-warn-text);
+  --color-orange-400: var(--da-warn-text);
   --color-cyber-yellow: var(--da-gold-ink);
   --color-bright-white: var(--da-ink);
   --color-dawn-blue: var(--da-sub);
@@ -376,7 +376,7 @@ body.in-game [class*="bg-malibu-blue"]:not([class*="bg-malibu-blue/"]) {
   /* The game's speed opens at the top of the right column: your wars and
      the messages move down for it. */
   body.in-game:has(replay-panel > div) {
-    --sov-speed-h: 84px;
+    --sov-speed-h: 62px;
   }
   /* The Sudden death card, when that rule is on, stands over them all. */
   body.in-game:has(doomsday-clock-panel > div) {
@@ -521,11 +521,11 @@ sov-top-stats .sov-nation-rate {
   padding: 2px 6px;
   border-radius: 999px;
   font: 700 11px/1 var(--da-font-num);
-  color: var(--da-good);
+  color: var(--da-good-text);
   background: var(--da-good-soft);
 }
 sov-top-stats .sov-nation-rate[data-falling] {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
   background: var(--da-bad-soft);
 }
 sov-top-stats .sov-nation-bar {
@@ -603,7 +603,7 @@ sov-objective .sov-goal-btn:active {
   transform: var(--da-press);
 }
 sov-objective .sov-goal-btn > of-icon {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 sov-objective .sov-goal-lab {
   font-family: var(--da-font-label);
@@ -620,7 +620,7 @@ sov-objective .sov-goal-btn > b {
 }
 sov-objective .sov-goal[data-overtime] .sov-goal-btn > b,
 sov-objective .sov-goal[data-overtime] .sov-goal-btn > of-icon {
-  color: var(--da-warn);
+  color: var(--da-warn-text);
 }
 .sov-goal-mini {
   position: relative;
@@ -705,10 +705,10 @@ sov-objective .sov-goal.is-open .sov-goal-chev {
   font-weight: 700;
 }
 .sov-goal-legend .is-me {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .sov-goal-legend .is-lead {
-  color: var(--da-good);
+  color: var(--da-good-text);
   text-align: end;
 }
 .sov-goal-rivals {
@@ -730,7 +730,7 @@ sov-objective .sov-goal.is-open .sov-goal-chev {
 .sov-goal-rivals i {
   font-style: normal;
   font-family: var(--da-font-num);
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .sov-goal-hint {
   margin: 10px 0 0;
@@ -958,7 +958,7 @@ sov-ranking .sov-rank-row:hover:not(:disabled) {
   background: var(--da-acc-soft);
 }
 sov-ranking .sov-rank-row.is-me {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
   background: var(--da-acc-soft);
 }
 sov-ranking .sov-rank-n {
@@ -1050,7 +1050,7 @@ sov-ranking .sov-rank-pct[data-none] {
 }
 sov-ranking .sov-rank-hunted {
   flex: none;
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 sov-ranking .sov-rank-add {
   display: grid;
@@ -1496,7 +1496,7 @@ body.in-game .sov-guide {
 }
 .sov-guide-title {
   font-weight: 700;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .sov-guide-close {
   margin-inline-start: auto;
@@ -1509,7 +1509,7 @@ body.in-game .sov-guide {
   color: var(--da-ink);
 }
 .sov-guide-text.is-done {
-  color: var(--da-good);
+  color: var(--da-good-text);
 }
 .sov-guide-note {
   margin: 4px 0 0;
@@ -1661,13 +1661,18 @@ body.in-game [data-attack-row] [data-attack-action="goto"] {
   gap: 7px !important;
   border-radius: inherit !important;
 }
-/* Mine in ink, theirs in red: two attacks between the same countries are told
-   apart by their colour, not only by their little sign. */
+/* Mine in the accent, theirs in red: two attacks between the same countries
+   are told apart by their colour, not only by their little sign. The number
+   of theirs is in ink: on the red wash of the row a red one read badly, and
+   it is the most pressing number on the screen. */
 body.in-game [data-attack-row][data-attack-dir="out"] .text-aquarius {
-  color: var(--da-attack-mine, var(--da-acc)) !important;
+  color: var(--da-attack-mine, var(--da-acc-text)) !important;
 }
 body.in-game [data-attack-row][data-attack-dir="in"] .text-red-300 {
-  color: var(--da-bad) !important;
+  color: var(--da-ink) !important;
+}
+body.in-game [data-attack-row][data-attack-dir="in"] of-icon.text-red-300 {
+  color: var(--da-bad-text) !important;
 }
 
 /* ----------------------------------------------------------- build dock */
@@ -2052,8 +2057,14 @@ body.in-game .sov-fly-list [data-unit-count] {
   padding: 0 5px;
   font: 800 10px/1 var(--da-font-num) !important;
   color: var(--da-acc-ink) !important;
-  background: var(--da-acc) !important;
+  background: var(--da-acc-text) !important;
   border-radius: 9px;
+}
+:root:is([data-da="dossier"], [data-da="crise"])
+  body.in-game
+  .sov-fly-list
+  [data-unit-count] {
+  border-radius: var(--da-radius-key);
 }
 /* The lock answers the key's badge, in the opposite corner. */
 body.in-game .sov-fly-list [data-unit-lock] {
@@ -2219,7 +2230,7 @@ body.in-game
 body.in-game
   unit-display:not(:has(.sov-build))
   .unit-display-price[data-build-state="poor"] {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 body.in-game unit-display:not(:has(.sov-build)) .unit-display-desc {
   display: none;
@@ -2348,8 +2359,9 @@ body.in-game
   }
 }
 
-/* An empty count says nothing: only what you have shows. */
-body.in-game unit-display [data-unit-count][data-empty] {
+/* An empty count says nothing: only what you have shows. Also in the copy of
+   the list that leaves, which stands outside its component. */
+body.in-game :is(unit-display, .sov-fly-list) [data-unit-count][data-empty] {
   display: none !important;
 }
 /* The open build list stays over the banners in the middle. */

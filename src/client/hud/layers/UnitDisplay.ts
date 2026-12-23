@@ -1847,7 +1847,10 @@ export class UnitDisplay extends LitElement implements Controller {
         ${
           status.state === "ready"
             ? nothing
-            : html`<div class="unit-tip-reason ${REASON_STATE[status.state]}">
+            : html`<div
+                class="unit-tip-reason ${REASON_STATE[status.state]}"
+                ?data-short=${status.state === "poor"}
+              >
                 <of-icon
                   name=${status.state === "locked" ? "lock" : "warning"}
                   size="13"
@@ -2033,7 +2036,10 @@ export class UnitDisplay extends LitElement implements Controller {
         <div class="unit-tip-head">
           <b>${translateText("unit_type." + tooltip.structureKey)}</b>
           ${displayHotkey ? html`<kbd class="da-key">${displayHotkey}</kbd>` : nothing}
-          <span class="unit-tip-price ${DETAILS_PRICE[state]}">
+          <span
+            class="unit-tip-price ${DETAILS_PRICE[state]}"
+            ?data-short=${state === "poor"}
+          >
             <of-icon name="gold" size="13"></of-icon>
             ${renderNumber(this.cost(tooltip.unitType))}
           </span>
@@ -2058,7 +2064,10 @@ export class UnitDisplay extends LitElement implements Controller {
         ${
           state === "ready"
             ? nothing
-            : html`<div class="unit-tip-reason ${REASON_STATE[state]}">
+            : html`<div
+                class="unit-tip-reason ${REASON_STATE[state]}"
+                ?data-short=${state === "poor"}
+              >
                 <of-icon
                   name=${state === "locked" ? "lock" : "warning"}
                   size="13"

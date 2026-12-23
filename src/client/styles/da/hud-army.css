@@ -211,10 +211,10 @@ body.in-game.sov-army-hold player-info-overlay :is(.sov-hover-card, .sov-hc) {
   opacity: 1;
 }
 .sov-front-odds .sfo-you {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .sov-front-odds .sfo-you.sfo-weak {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 .sov-front-odds .sfo-sep {
   opacity: 0.6;

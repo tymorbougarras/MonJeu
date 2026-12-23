@@ -3,7 +3,8 @@
    them shares, in the three art directions. Tokens only (tokens.css). */
 
 /* A copy of a window that leaves (ghostLeave): it only plays its exit. */
-.sov-ghost,
+/* Doubled, so it wins over the entrance of whatever was copied. */
+.sov-ghost.sov-ghost,
 .sov-ghost *,
 .sov-ghost::before,
 .sov-ghost::after,
@@ -37,15 +38,30 @@
   pointer-events: none;
 }
 
+/* The windows too. Drawn in their own ground: they clip what is inside, and
+   their list scrolls. */
+:root[data-da="crise"]
+  body.in-game
+  .hud-modal:not(.sov-sub-card, .unit-display-tooltip) {
+  background: var(--da-brackets), var(--da-page-surface) !important;
+  background-size:
+    12px 2px,
+    2px 12px,
+    12px 2px,
+    2px 12px,
+    auto !important;
+}
+
 /* ------------------------------------------------------- clock and buttons */
 
 /* The game ends soon (GameRightSidebar): the time turns to the colour of
    danger, then beats once a second, and its panel with it at the very end. */
-.game-end-timer-last-minute,
-.game-end-timer-flash {
-  color: var(--da-bad);
+.game-end-timer-last-minute {
+  color: var(--da-bad-text);
 }
+/* On the red wash the time is in ink: the wash carries the red. */
 .game-end-timer-flash {
+  color: var(--da-ink);
   animation: sov-timer-beat 1s var(--da-ease) infinite;
 }
 .game-end-timer-sidebar-flash::before {
@@ -177,6 +193,10 @@ body.in-game .unit-tip-head {
   font: var(--da-num-weight) 13.5px/1 var(--da-font-num);
   color: var(--da-gold-ink) !important;
 }
+.unit-tip-price[data-short],
+.unit-tip-reason[data-short] > of-icon {
+  color: var(--da-bad-text) !important;
+}
 .unit-tip-desc {
   margin-top: 5px;
   font-size: 13px;
@@ -198,10 +218,13 @@ body.in-game .unit-tip-head {
   background: var(--da-gold-soft);
   border-radius: var(--da-radius-sm);
 }
+.unit-tip-reason[data-short] {
+  background: var(--da-bad-soft);
+}
 .unit-tip-reason > of-icon {
   flex: none;
   margin-top: 1px;
-  color: var(--da-warn);
+  color: var(--da-warn-text);
 }
 /* A coin takes the colour of what it is written with, on a filled button. */
 body.in-game :is(.unit-display-qty.is-picked) .qty-price of-icon {
@@ -229,7 +252,7 @@ body.in-game unit-display [data-unit-count]:not([data-empty]) {
   position: absolute;
   inset: 0;
   background: var(--da-ask-veil);
-  border-radius: inherit;
+  border-radius: var(--da-radius-lg);
   animation: da-fade 160ms ease-out backwards;
 }
 body.in-game .hud-modal.sov-sub-card {
@@ -279,7 +302,7 @@ body.in-game .hud-modal.sov-sub-card {
   place-items: center;
   width: 40px;
   height: 40px;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
   background: var(--da-acc-soft);
   border-radius: var(--da-icon-radius);
 }
@@ -299,7 +322,7 @@ body.in-game .hud-modal.sov-sub-card {
 }
 .sov-gift-sum > span {
   font-size: 15px;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .sov-gift-sum small {
   margin-inline-start: auto;
@@ -401,7 +424,7 @@ body.in-game .hud-modal.sov-sub-card {
 .sov-gift-note > of-icon {
   flex: none;
   margin-top: 1px;
-  color: var(--da-warn);
+  color: var(--da-warn-text);
 }
 .sov-gift-keep {
   display: flex;
@@ -417,7 +440,7 @@ body.in-game .hud-modal.sov-sub-card {
   color: var(--da-ink);
 }
 .sov-gift-keep[data-low] b {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 .sov-gift-actions {
   display: grid;
@@ -509,7 +532,7 @@ body.in-game .hud-panel.sov-fair {
 }
 .sov-fair > of-icon {
   flex: none;
-  color: var(--da-warn);
+  color: var(--da-warn-text);
 }
 .sov-fair > .da-btn {
   flex: none;
@@ -547,10 +570,13 @@ body.in-game
   :is([data-card-action="accept"], [data-card-action="renew"]):hover:not(
     :disabled
   ) {
-  filter: brightness(1.08);
+  filter: var(--da-yes-hover, brightness(1.08));
+}
+:root[data-da="atlas"] {
+  --da-yes-hover: brightness(0.93);
 }
 body.in-game [data-event-card] [data-card-action="reject"] {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 body.in-game
   [data-event-card]
@@ -565,13 +591,32 @@ body.in-game [data-event-card] [data-card-seconds] {
 body.in-game [data-event-card] [data-time-left] {
   background: var(--da-acc);
 }
-/* The answer given: its sign lands on the button. */
+body.in-game
+  [data-event-card]:is([data-answered="accept"], [data-answered="renew"])
+  [data-time-left] {
+  background: var(--da-good);
+}
+body.in-game [data-event-card][data-answered="reject"] [data-time-left] {
+  background: var(--da-bad);
+}
+/* The answer given lands on its own button, not on all of them. */
 :root:not(.reduce-motion)
   body.in-game
-  [data-event-card][data-answered]
-  [data-card-action]
-  of-icon {
+  :is(
+    [data-answered="accept"] [data-card-action="accept"] of-icon,
+    [data-answered="reject"] [data-card-action="reject"] of-icon,
+    [data-answered="renew"] [data-card-action="renew"]
+  ) {
   animation: var(--da-anim-stamp);
+}
+/* On paper and at the desk of the crisis room, as the messages beside them. */
+:root[data-da="dossier"] body.in-game #sov-feed [data-event-card],
+:root[data-da="dossier"] body.in-game .sov-ghost[data-event-card] {
+  background: var(--da-hud-card) !important;
+  background-size: var(--da-card-size, auto) !important;
+}
+:root[data-da="crise"] body.in-game [data-event-card] {
+  border-left: 2px solid var(--da-acc) !important;
 }
 
 /* ------------------------------------------------- the pointer of an order */
@@ -668,12 +713,38 @@ body.in-game [data-event-card] [data-time-left] {
   body.in-game
   player-panel
   .hud-modal[class*="traitor-glow"] {
-  animation: var(--da-anim-panel), var(--animate-traitor-glow);
+  animation: var(--da-anim-panel);
+}
+/* A traitor's sheet: a red halo that breathes round it. Its own layer, so
+   only an opacity moves; the panel's shadow is set for good and hid it. */
+body.in-game .hud-modal[class*="traitor-glow"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--da-bad) 45%, transparent),
+    0 0 26px 6px color-mix(in srgb, var(--da-bad) 38%, transparent);
+  pointer-events: none;
+}
+:root:not(.reduce-motion)
+  body.in-game
+  .hud-modal[class*="traitor-glow"]::before {
+  animation: sov-traitor-halo 2.4s ease-in-out infinite;
+}
+@keyframes sov-traitor-halo {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
-/* What changes inside a window that stays: the ranking's page, the step of
-   the guide, the hint over the attack share. */
-.sov-rank-list,
+/* What changes inside a window that stays: the step of the guide, the hint
+   over the attack share. */
 .sov-guide-text,
 body.in-game [data-hint] {
   animation: var(--da-anim-swap);
@@ -752,12 +823,37 @@ body.in-game unit-display .tutorial-highlight {
   border-color: var(--da-warn) !important;
 }
 body.in-game unit-display .tutorial-highlight::after {
-  color: var(--da-warn);
+  color: var(--da-warn-text);
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
 }
+/* In the open list a row takes the whole width: it keeps its size, and the
+   ring is drawn inside it and breathes. */
 body.in-game .sov-fly-list .tutorial-highlight {
-  outline: 3px solid var(--da-warn);
-  outline-offset: -2px;
+  transform: none;
+}
+body.in-game .sov-fly-list .tutorial-highlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--da-warn);
+  border-radius: inherit;
+  transform: none;
+  pointer-events: none;
+}
+:root:not(.reduce-motion)
+  body.in-game
+  .sov-fly-list
+  .tutorial-highlight::after {
+  animation: sov-guide-breath 1.2s ease-in-out infinite;
+}
+@keyframes sov-guide-breath {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 /* Inside a shadow root (GameHealthIndicators) the page's rules for reduced

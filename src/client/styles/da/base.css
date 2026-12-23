@@ -392,12 +392,12 @@ input[type="range"]:active::-webkit-slider-thumb {
   align-self: start;
   width: 44px;
   height: 44px;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
   background: var(--da-acc-soft);
   border-radius: var(--da-round-radius);
 }
 .da-ask-card[data-tone="danger"] .da-ask-mark {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
   background: var(--da-bad-soft);
 }
 :root[data-da="dossier"] .da-ask-mark {
