@@ -146,6 +146,10 @@ export function createTexture2D(
     gl.TEXTURE_WRAP_T,
     opts.wrap ?? gl.CLAMP_TO_EDGE,
   );
+  // The rows of `data` follow each other without a gap. WebGL looks for them
+  // four bytes apart until told otherwise, and some passes set it back to
+  // that: a texture of one byte a texel would then be refused, or slanted.
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texImage2D(
     gl.TEXTURE_2D,
     0,

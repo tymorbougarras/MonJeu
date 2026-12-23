@@ -44,8 +44,14 @@ const outDir = path.resolve(process.argv[2] ?? path.join(root, "resources"));
 
 const CLIENT = "READYPLR";
 const COUNTRY = { name: "France", flag: "fr" };
-/** A nation's mind plays the country, and nobody takes it. */
-const AWAY: CheatRules = { autoplay: true, invincible: "me" };
+/** A nation's mind plays the country; nobody takes the small one it starts as. */
+const YOUNG: CheatRules = { autoplay: true, invincible: "me" };
+const GROWN: CheatRules = { autoplay: true };
+/** A quarter of the land wins the game (SOLO_WIN_THRESHOLD_TENTHS), and the
+ *  strongest gets there before the last of these minutes: from this share of
+ *  the land on, the country rests, until a war takes some of it back. */
+const PLENTY = 0.18;
+const HUNGRY = 0.17;
 
 /** A solo game as the homepage starts it (SinglePlayerModal). */
 const start: GameStartInfo = {
@@ -134,13 +140,26 @@ if (home === undefined) throw new Error(`no ${COUNTRY.name} on the map`);
 for (let i = 0; i < 5; i++) tick();
 tick({ type: "spawn", tile: game.ref(home[0], home[1]) });
 while (game.inSpawnPhase()) tick();
-tick(rules(AWAY));
+let away = YOUNG;
+let resting = false;
+tick(rules(away));
 
 const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root })
   .toString()
   .trim();
 for (const { minute, file: name } of READY_GAMES) {
-  while (game.elapsedGameSeconds() < minute * 60 - 1) tick();
+  while (game.elapsedGameSeconds() < minute * 60 - 1) {
+    tick();
+    if (game.ticks() % 100 !== 0) continue;
+    if (game.getWinner() !== null) {
+      throw new Error(`someone has won at tick ${game.ticks()}`);
+    }
+    const land = share(game.playerByClientID(CLIENT)!);
+    if (resting ? land < HUNGRY : land > PLENTY) {
+      resting = !resting;
+      tick(rules(resting ? {} : away));
+    }
+  }
   // A second before the player arrives, their country is theirs again.
   const best = strongest();
   if (best.clientID() !== CLIENT) {
@@ -164,12 +183,17 @@ for (const { minute, file: name } of READY_GAMES) {
   console.log(
     `${name}: ${(snapshot.length / 1e6).toFixed(1)} MB, ` +
       `${game.players().length} countries, ${game.units().length} units; ` +
-      `the player is ${me.name()}, ${me.numTilesOwned()} tiles, ` +
+      `the player is ${me.name()}, ${(share(me) * 100).toFixed(1)} % of the land, ` +
       `${me.gold()} gold, ` +
       [...has].map(([type, n]) => `${n} ${type}`).join(", "),
   );
-  if (game.getWinner() !== null) throw new Error("someone has already won");
-  tick(rules(AWAY));
+  away = GROWN;
+  resting = false;
+  tick(rules(away));
+}
+
+function share(p: Player): number {
+  return p.numTilesOwned() / game.numLandTiles();
 }
 
 /** The country with the most land and buildings, from those with a port. */

@@ -1056,7 +1056,7 @@
       "rename": "Rename",
       "resume": "Resume",
       "return_lead": "Put a marker, try an attack, come back, try again. The last {most} are kept, even once the game is closed.",
-      "second": "One second",
+      "second": "1 second",
       "step": "One step",
       "step_hint": "Moves the game on by a tenth of a second",
       "stop_here": "Stop here",
