@@ -89,7 +89,7 @@
     {"name": "himeji", "at": [491, 934, 27, 37], "foot": [11.5, 36.0], "plot": [23, 14], "rise": 22, "frames": 4},
     {"name": "torii", "at": [988, 1214, 16, 21], "foot": [7.5, 20.0], "plot": [15, 12], "rise": 8, "frames": 1},
     {"name": "djenne", "at": [125, 1106, 29, 29], "foot": [12.5, 24.0], "plot": [25, 13], "rise": 11, "frames": 4},
-    {"name": "kraal", "at": [0, 1189, 27, 24], "foot": [13.5, 23.0], "plot": [25, 14], "rise": 9, "frames": 4},
+    {"name": "thatched", "at": [0, 1189, 27, 24], "foot": [13.5, 23.0], "plot": [25, 14], "rise": 9, "frames": 4},
     {"name": "opera", "at": [411, 1214, 29, 22], "foot": [14.5, 22.0], "plot": [27, 12], "rise": 10, "frames": 1},
     {"name": "meeting", "at": [519, 1106, 20, 28], "foot": [9.5, 25.0], "plot": [17, 12], "rise": 13, "frames": 1},
     {"name": "steppyramid", "at": [735, 1042, 27, 31], "foot": [13.5, 30.0], "plot": [25, 15], "rise": 15, "frames": 4},

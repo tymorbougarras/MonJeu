@@ -1467,7 +1467,7 @@ export const STYLES: readonly Style[] = [
     skyline: ["drum", "grove"],
     village: ["huts"],
     town: ["church"],
-    great: ["kraal"],
+    great: ["thatched"],
     trees: ["tree2", "bush", "tree2"],
     yard: "soil",
     green: 0.14,
