@@ -4,8 +4,10 @@ import {
   INFLUENCE_TICKS,
   LOST_LAND_TICKS,
 } from "@sovnation/engine-lib/game/InfluenceRules";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { returnTroopsAt } from "@sovnation/engine/game/ArmyField";
 import type { Player } from "@sovnation/engine/game/Game";
+import { rageAt } from "../util/Events";
 import { expectSameAfterSave, linesOf, world, World } from "./InfluenceSetup";
 
 /** SovNation: "Guérilla", land just lost that rises behind the front. */
@@ -117,6 +119,21 @@ test("an army with nobody left in it chases nobody", () => {
   expect(w.news.map((n) => n.event)).toEqual(["began"]);
 });
 
+test("nobody rises in the flames, only on the land around them", () => {
+  invade(70, 80, 100, 120);
+  const aim = () => w.aim(me, "guerrilla", { tile: at(80, 100) });
+  const all = aim().size;
+  const fire = rageAt(w.game, WorldEventKind.ForestFire, at(72, 100), 14);
+  const some = aim();
+  expect(some.block).toBe(null);
+  expect(some.size).toBeLessThan(all);
+  expect(w.game.closedGround(some.tile!)).toBe(null);
+  fire.radius = 80;
+  expect(aim().block).toBe("closed_ground");
+  fire.endAt = w.game.ticks();
+  expect(aim().size).toBe(all);
+});
+
 test("nothing lost lately, nothing to rise on", () => {
   expect(w.aim(me, "guerrilla").block).toBe("nothing_lost");
   invade(98, 100, 100, 104);
@@ -140,9 +157,49 @@ test("a peace holds: nobody rises, and those who did go home", () => {
   w.run(20);
   const events = w.news.map((n) => n.event).filter((e) => e !== "running");
   expect(events).toEqual(["began", "broken"]);
+  // Nobody was driven off, and nobody reads it.
+  for (const side of [me, invader]) {
+    expect(linesOf(w, side)).toContain("guerrilla_peace");
+  }
+  expect(linesOf(w, me)).not.toContain("guerrilla_broken");
+  expect(linesOf(w, invader)).not.toContain("guerrilla_chased");
   invade(70, 120, 100, 150);
   w.run(700);
   expect(["peace", "sheltered"]).toContain(w.aim(me, "guerrilla").block);
+});
+
+test("land that changes hands under them is no defeat", async () => {
+  const told = () => linesOf(w, me).filter((l) => l !== "guerrilla_peace");
+  const retake = (by: Player) => {
+    for (let x = 70; x < 100; x++) {
+      for (let y = 80; y < 120; y++) by.conquer(at(x, y));
+    }
+    w.run(20);
+  };
+  // My own army got there first: I know.
+  invade(70, 80, 100, 120);
+  w.order(me, "guerrilla", { tile: at(80, 100) });
+  w.run(20);
+  retake(me);
+  expect(w.news[w.news.length - 1].event).toBe("broken");
+  expect(told()).not.toContain("guerrilla_broken");
+  expect(told()).not.toContain("guerrilla_land_gone");
+  expect(linesOf(w, invader)).not.toContain("guerrilla_chased");
+
+  // Somebody else's: that has to be said.
+  w = await world([
+    ["me", Human, 100],
+    ["invader", Human, 60],
+    ["third", Human, 40],
+  ]);
+  [me, invader] = w.players;
+  invade(70, 80, 100, 120);
+  w.order(me, "guerrilla", { tile: at(80, 100) });
+  w.run(20);
+  retake(w.players[2]);
+  expect(told()).toContain("guerrilla_land_gone");
+  expect(told()).not.toContain("guerrilla_broken");
+  expect(linesOf(w, invader)).not.toContain("guerrilla_chased");
 });
 
 test("a save in the middle of it goes on the same", async () => {

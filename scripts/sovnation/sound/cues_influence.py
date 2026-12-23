@@ -108,10 +108,7 @@ def embargo_over(rng, i):
 def bounty_on(rng, i):
     """A price on a head: a purse is emptied over the capital for a good
     second, then the poster is nailed up, three blows."""
-    rain = []
-    for k in range(20):
-        t = 0.05 + 1.3 * rng.random() ** 1.5
-        rain.append((coin(rng, rng.choice([1568, 1760, 1975.5, 2093, 2349, 2637]), 0.3), t, rng.uniform(0.12, 0.34), rng.uniform(-0.6, 0.6)))
+    rain = [(purse(rng, 5, 0.3, rng.uniform(0.8, 1.05)), 0.05 + 0.2 * k, 0.4 - 0.03 * k, (-1) ** k * 0.35) for k in range(6)]
     nail = lambda hz, g: bal(0.3, (wood(hz, rng, 0.22, 0.45, 0.08), 0, 1), (thump(140, 0.12, rng), 0, 0.7), (click(0.012, 1400, 4200, rng), 0, 0.2))
     low = play(HORN, [(1.72, "D3", 1.3, 0.55), (1.72, "Ab3", 1.3, 0.45)], 3.4, expr=[(0, 0.7), (2.0, 0.8), (3.1, 0.05)])
     x = bal(3.4, *rain, (paper(0.3, rng, 1000, 4600, 60), 1.35, 0.34), (nail(208, 1), 1.62, 0.55), (nail(220, 1), 1.86, 0.6), (nail(196, 1), 2.14, 0.72), (lp(low, 1300, 1), 0, 0.3))
@@ -263,7 +260,7 @@ def mercenaries_leave(rng, i):
     """The pay is over: the bag changes hands, the canvas comes down, and the
     boots go, further and further."""
     d = 4.2
-    bag = bal(0.5, (thump(140, 0.18, rng), 0, 0.7), (coin(rng, 1568), 0.01, 0.35), (coin(rng, 1865), 0.06, 0.25))
+    bag = bal(0.6, (thump(140, 0.18, rng), 0, 0.7), (purse(rng, 4, 0.14, 0.8), 0.01, 0.4))
     canvas = norm(bp(pink(0.7, rng), 260, 1700) * wander(0.7, 9, rng)) * env([(0, 0), (0.1, 1), (0.7, 0)], 0.7)
     boots = [(far(step(rng, 12, 0.07), 0.12 * k), 1.1 + 0.36 * k, 0.5 * (1 - k / 9)) for k in range(8)]
     return reverb(wide(bal(d, (bag, 0, 0.6), (canvas, 0.45, 0.4), *boots), rng, 0.35), "field", 0.2)

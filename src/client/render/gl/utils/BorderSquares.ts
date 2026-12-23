@@ -10,7 +10,7 @@ import { OWNER_MASK } from "./TileCodec";
 /** log2 of a square's side, tiles. */
 const BITS = 4;
 /** Squares looked at again at each frame, among those a border went through. */
-const LOOKS = 16;
+const LOOKS = 8;
 /** A pixel may show the border of the tile next to its own (border-stamp). */
 const NEXT = 1;
 

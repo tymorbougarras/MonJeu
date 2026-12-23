@@ -218,6 +218,7 @@ export function buildTree(s: RenderSettings, d: RenderSettings): DebugNode[] {
       slider(s.structure, "pinScale", d.structure, 0.2, 1, 0.02),
       slider(s.structure, "pinFromZoom", d.structure, 0.5, 10, 0.1),
       slider(s.structure, "pinAtZoom", d.structure, 0.5, 12, 0.1),
+      slider(s.structure, "pinMine", d.structure, 0.3, 1, 0.05),
       slider(s.structure, "quiet", d.structure, 0, 60, 1),
       slider(
         s.structure,

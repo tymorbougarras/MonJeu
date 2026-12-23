@@ -9,7 +9,7 @@
  */
 
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
-import type { ClickForecast } from "@sovnation/engine-api/game/GameTypes";
+import { Cell, type ClickForecast } from "@sovnation/engine-api/game/GameTypes";
 import { ColumnState } from "@sovnation/engine-api/game/GameUpdates";
 import { FRONTS_MOST } from "@sovnation/engine-lib/game/Balance";
 import { verdictOf } from "@sovnation/engine-lib/game/Contact";
@@ -17,25 +17,29 @@ import {
   FRONT_SEARCH_RADIUS,
   frontSegment,
 } from "@sovnation/engine-lib/game/Front";
+import { shutFront } from "@sovnation/engine-lib/game/ShutFront";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, render, type TemplateResult } from "lit";
 import { Controller } from "../Controller";
+import { mayClose } from "../hud/Refusal";
 import { ArmyHoldEvent, MouseMoveEvent } from "../InputHandler";
 import type { MapRenderer } from "../render/gl";
+import { attackLabelAt } from "../render/gl/passes/WorldTextPass";
 import type { RegionMask } from "../render/types";
 import { TransformHandler } from "../TransformHandler";
 import { armedOrder, UIState } from "../UIState";
 import { translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
-import { roughly } from "./AttackingTroopsController";
+import {
+  type AttackingTroopsController,
+  roughly,
+} from "./AttackingTroopsController";
 
 /** How near the border the pointer has to be, in tiles, zoomed in. */
 export const FRONT_HOVER_RADIUS = 10;
 /** ...and in screen pixels zoomed out, so a far view still finds it. */
 const FRONT_HOVER_PX = 28;
-/** What a click would do takes that much room beside the cursor, at most. */
-const ODDS_ROOM_PX = 380;
 /** The engine is asked what a click would do no more often than that. */
 const ASK_MS = 250;
 /** No answer after that long: there will be none. */
@@ -111,6 +115,19 @@ export function frontTargetNear(
   }
   return null;
 }
+/** Those of `front` from where an attack on `target` gets through: no flood,
+ *  fire nor sandstorm there. Of a flooded border, what bridges keep dry. */
+export function openPart(
+  game: GameView,
+  front: readonly TileRef[],
+  target: number,
+): readonly TileRef[] {
+  if (!mayClose(game)) return front;
+  const map = game as unknown as GameMap;
+  const isClosed = (tile: TileRef) => game.closedGround(tile) !== null;
+  return front.filter((t) => shutFront(map, isClosed, [t], target) === null);
+}
+
 /** Mask value the highlight pass draws as a front. */
 export const FRONT_MASK_VALUE = 4;
 
@@ -120,6 +137,9 @@ export class FrontHoverController implements Controller {
   private pending: { x: number; y: number } | null = null;
   /** What a click would do, beside the cursor while a front is lit. */
   private odds: HTMLDivElement | null = null;
+  /** Its size, and which of the SPOTS around the cursor it is at. */
+  private room = { w: 0, h: 0 };
+  private spot = 0;
   /** Where it would be. */
   private over: { target: number; tile: TileRef } | null = null;
   /** Whether the engine is being asked, and when it last was. */
@@ -134,6 +154,8 @@ export class FrontHoverController implements Controller {
     private transformHandler: TransformHandler,
     private view: MapRenderer,
     private uiState: UIState,
+    /** The figures beside the fronts, which the sentence leaves readable. */
+    private armies?: Pick<AttackingTroopsController, "shown">,
   ) {}
 
   init() {
@@ -204,7 +226,11 @@ export class FrontHoverController implements Controller {
     const key = `${target}|${cell.x >> 2}|${cell.y >> 2}|${radius}`;
     if (!force && key === this.lastKey) return;
     const map = this.game as unknown as GameMap;
-    const segment = frontSegment(map, mine, target, tile, target === 0, radius);
+    const segment = openPart(
+      this.game,
+      frontSegment(map, mine, target, tile, target === 0, radius),
+      target,
+    );
     if (segment.length === 0) {
       this.clear();
       return;
@@ -270,19 +296,50 @@ export class FrontHoverController implements Controller {
       document.body.appendChild(this.odds);
     }
     render(lines, this.odds);
+    this.room = { w: this.odds.offsetWidth, h: this.odds.offsetHeight };
     this.place();
     this.odds.classList.add("sfo-on");
   }
 
-  /** Beside the cursor, on the side where there is room. */
+  /** Beside the cursor, where it hides no figure of the map; it stays on its
+   *  side as long as it can. */
   private place() {
     if (this.odds === null || this.pending === null) return;
+    const { w, h } = this.room;
     const { x, y } = this.pending;
-    const top = Math.max(8, Math.round(y - 56));
-    this.odds.style.transform =
-      x > window.innerWidth - ODDS_ROOM_PX
-        ? `translate(${Math.round(x - 18)}px, ${top}px) translateX(-100%)`
-        : `translate(${Math.round(x + 18)}px, ${top}px)`;
+    const figures = (this.armies?.shown ?? []).map((label) => {
+      const at = this.transformHandler.worldToScreenCoordinates(
+        new Cell(label.x, label.y),
+      );
+      const { x: dx, y: dy, halfW, em } = attackLabelAt(label);
+      const [cx, cy] = [at.x + dx, at.y + dy];
+      return { x0: cx - halfW, x1: cx + halfW, y0: cy - em, y1: cy + 2 * em };
+    });
+    const boxes = SPOTS.map(([right, below]) => ({
+      left: Math.round(right ? x + ASIDE_PX : x - ASIDE_PX - w),
+      top: Math.round(below ? y + ASIDE_PX : y - ASIDE_PX / 4 - h),
+    }));
+    const inside = ({ left, top }: { left: number; top: number }) =>
+      left >= 8 &&
+      top >= 8 &&
+      left + w <= window.innerWidth - 8 &&
+      top + h <= window.innerHeight - 8;
+    const free = (i: number) => {
+      const { left, top } = boxes[i];
+      return (
+        inside(boxes[i]) &&
+        !figures.some(
+          (f) => left < f.x1 && left + w > f.x0 && top < f.y1 && top + h > f.y0,
+        )
+      );
+    };
+    if (!free(this.spot)) {
+      const all = [...boxes.keys()];
+      const next = all.find(free) ?? all.find((i) => inside(boxes[i]));
+      this.spot = next ?? 0;
+    }
+    const { left, top } = boxes[this.spot];
+    this.odds.style.transform = `translate(${left}px, ${top}px)`;
   }
 
   private hideOdds() {
@@ -290,6 +347,16 @@ export class FrontHoverController implements Controller {
     this.odds?.classList.remove("sfo-on");
   }
 }
+
+/** Where the sentence goes from the cursor, the best first. */
+const SPOTS: readonly [right: boolean, below: boolean][] = [
+  [true, false],
+  [false, false],
+  [true, true],
+  [false, true],
+];
+/** ...and how far from it. */
+const ASIDE_PX = 18;
 
 /** The sentence of a click: who goes and when, then against whom. */
 function linesOf(f: ClickForecast): TemplateResult[] {

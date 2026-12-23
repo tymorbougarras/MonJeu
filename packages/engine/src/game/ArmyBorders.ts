@@ -19,14 +19,18 @@ const OWNER_BITS = 0xfff;
  */
 export const BANK_REACH = 4;
 
+/** The army is back in force on a border at peace this long before the end. */
+const PEACE_WATCH_TICKS = 300;
+
 /** What a border cell faces (bits: often several at once). */
 const Facing = { Enemy: 1, Wild: 2, Ally: 4, Coast: 8, Bank: 16 } as const;
+type Side = typeof Facing.Enemy | typeof Facing.Wild | typeof Facing.Ally;
 
 /** Cells of a player's land on its edge, by what they face, in order. */
 export interface BorderCells {
   /** A country. */
   readonly enemy: readonly number[];
-  /** Land of no one. */
+  /** Land of no one, or of a country at peace with the player. */
   readonly wild: readonly number[];
   readonly ally: readonly number[];
   /** The water. */
@@ -43,8 +47,8 @@ interface Known {
   /** ArmyBorders.changes at the time. */
   since: number;
   terrain: number;
-  /** The countries met, and whether they were friends. */
-  friends: Map<number, boolean>;
+  /** The countries met, and what their borders were to the player. */
+  sides: Map<number, Side>;
   /** The border cells in order, and what each faces. */
   cells: number[];
   facing: number[];
@@ -77,7 +81,7 @@ export class ArmyBorders {
   // Whose border is being read.
   private me = 0;
   private player: Player | null = null;
-  private friends = new Map<number, boolean>();
+  private sides = new Map<number, Side>();
 
   /** @param cw @param ch how many cells wide and high the map is */
   constructor(
@@ -131,45 +135,53 @@ export class ArmyBorders {
     if (
       known === undefined ||
       known.terrain !== terrain ||
-      !this.sameFriends(p, known.friends)
+      !this.sameSides(p, known.sides)
     ) {
-      this.friends = new Map();
+      this.sides = new Map();
       const { cells, facing } = this.readAll(p);
       this.known.set(me, {
         since: ++this.changes,
         terrain,
-        friends: this.friends,
+        sides: this.sides,
         cells,
         facing,
         sorted: sortOut(cells, facing),
       });
     } else {
-      this.friends = known.friends;
+      this.sides = known.sides;
       this.readAgain(known, land);
     }
     return this.known.get(me)!.sorted;
   }
 
-  private sameFriends(p: Player, friends: Map<number, boolean>): boolean {
-    for (const [id, was] of friends) {
-      if (this.befriends(p, id) !== was) return false;
+  /** Asked at each call: an alliance or a peace begins or ends unannounced. */
+  private sameSides(p: Player, sides: Map<number, Side>): boolean {
+    for (const [id, was] of sides) {
+      if (this.sideBetween(p, id) !== was) return false;
     }
     return true;
   }
 
-  private befriends(p: Player, id: number): boolean {
+  /** What the border with the country of small id `id` is to `p`. */
+  private sideBetween(p: Player, id: number): Side {
     const other = this.mg.playerBySmallID(id);
-    return other.isPlayer() && p.isFriendly(other as Player);
+    if (!other.isPlayer()) return Facing.Enemy;
+    if (p.isFriendly(other as Player)) return Facing.Ally;
+    // Nobody can attack over it: it holds as few men as one with free land,
+    // and they come back before the peace runs out.
+    const left =
+      this.mg.wars().peaceUntil(p, other as Player) - this.mg.ticks();
+    return left > PEACE_WATCH_TICKS ? Facing.Wild : Facing.Enemy;
   }
 
   /** A border faces few neighbours: each is looked up once. */
-  private isFriend(id: number): boolean {
-    let friend = this.friends.get(id);
-    if (friend === undefined) {
-      friend = this.befriends(this.player!, id);
-      this.friends.set(id, friend);
+  private sideOf(id: number): Side {
+    let side = this.sides.get(id);
+    if (side === undefined) {
+      side = this.sideBetween(this.player!, id);
+      this.sides.set(id, side);
     }
-    return friend;
+    return side;
   }
 
   private readAll(p: Player): { cells: number[]; facing: number[] } {
@@ -296,7 +308,10 @@ export class ArmyBorders {
         // One tile of the cell facing another bank is enough.
         if ((seen & Facing.Bank) !== 0) continue;
         const across = this.acrossWater(t, t + step);
-        if (across === 0 || (across > 0 && !this.isFriend(across))) {
+        if (
+          across === 0 ||
+          (across > 0 && this.sideOf(across) !== Facing.Ally)
+        ) {
           seen |= Facing.Bank;
         }
         continue;
@@ -314,8 +329,7 @@ export class ArmyBorders {
   }
 
   private facingLand(owner: number): number {
-    if (owner === 0) return Facing.Wild;
-    return this.isFriend(owner) ? Facing.Ally : Facing.Enemy;
+    return owner === 0 ? Facing.Wild : this.sideOf(owner);
   }
 
   /**

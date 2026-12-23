@@ -24,6 +24,7 @@ describe("BridgeSoundController", () => {
   let cues: string[];
   let tick: number;
   let owners: Map<number, object>;
+  let taken: number[];
   let attacks: { targetID: number; troops: number; retreating: boolean }[];
 
   const country = (id: number) => ({
@@ -53,6 +54,7 @@ describe("BridgeSoundController", () => {
     ref: (x: number, y: number) => y * WIDTH + x,
     isCatchingUp: () => false,
     ticks: () => tick,
+    recentlyUpdatedTiles: () => taken,
   };
   const step = (n = 1, news: object = {}) => {
     for (let i = 0; i < n; i++) {
@@ -86,6 +88,7 @@ describe("BridgeSoundController", () => {
     peaceUntil = 0;
     cues = [];
     tick = 0;
+    taken = [];
     owners = new Map<number, object>([
       [NEAR, ME],
       [FAR, FOE],
@@ -119,6 +122,22 @@ describe("BridgeSoundController", () => {
     expect(heard.beds.get("bridge/crossed")?.pan).toBeCloseTo(0.3);
     attacks[0].retreating = true;
     step(60);
+    expect(level()).toBe(0);
+  });
+
+  it("hears nobody on it once the war is elsewhere", () => {
+    stands();
+    step(90);
+    expect(level()).toBeGreaterThan(0.6);
+    // Their front moves, at the other end of the country.
+    taken = [150 * WIDTH + 100];
+    step(120);
+    expect(level()).toBe(0);
+    taken = [30 * WIDTH + 104];
+    step(20);
+    expect(level()).toBeGreaterThan(0.6);
+    taken = [];
+    step(120);
     expect(level()).toBe(0);
   });
 
@@ -184,8 +203,8 @@ describe("BridgeSoundController", () => {
     const mine = level();
     owners.set(NEAR, { ...OTHER, outgoingAttacks: () => attacks });
     step(30);
-    expect(level()).toBeGreaterThan(0.2);
-    expect(level()).toBeLessThan(mine * 0.7);
+    expect(level()).toBeGreaterThan(0.05);
+    expect(level()).toBeLessThan(mine * 0.3);
     near = null;
     step();
     expect(level()).toBe(0);

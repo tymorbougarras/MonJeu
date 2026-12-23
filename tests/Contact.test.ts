@@ -16,6 +16,7 @@ import {
   groundWeight,
   lineSpeed,
   spillOver,
+  tileCost,
   verdictOf,
 } from "@sovnation/engine-lib/game/Contact";
 import { Ground } from "@sovnation/engine-lib/game/Seasons";
@@ -171,5 +172,22 @@ describe("the width of a front", () => {
     expect(garrisonOf(60_000, 10_000, true)).toBeLessThan(
       garrisonOf(60_000, 10_000),
     );
+  });
+});
+
+describe("what a tile costs", () => {
+  it("nothing can be bought where the line doesn't move", () => {
+    expect(tileCost(50_000, 50_000, 1, 20)).toBe(Infinity);
+    expect(tileCost(0, 50_000, 1, 20)).toBe(Infinity);
+  });
+
+  it("less the more numerous we are, more on slow ground, the garrison on top", () => {
+    const [two, three, four] = [2, 3, 4].map((k) =>
+      tileCost(k * 50_000, 50_000, 1, 0),
+    );
+    expect(three).toBeLessThan(two);
+    expect(four).toBeLessThan(three);
+    expect(tileCost(100_000, 50_000, 3, 0)).toBeCloseTo(3 * two);
+    expect(tileCost(100_000, 50_000, 1, 200)).toBeCloseTo(two + 200);
   });
 });

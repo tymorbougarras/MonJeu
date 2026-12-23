@@ -8,6 +8,7 @@ import { mudAt } from "../../../../src/client/render/gl/passes/SeasonsPass";
 import {
   COMES,
   GOING,
+  KEPT,
   Laid,
   SETTLED,
   Soil,
@@ -88,6 +89,32 @@ describe("Soil", () => {
     expect(s.held.get(s.across + 1)?.[Laid.Fire]).toBe(1);
     expect(s.kindsOf(s.across + 1)).toBe(1 << Laid.Fire);
     expect(s.at(c)).toBe(Laid.Fire);
+  });
+
+  it("keeps the way of a bridge out of the water, while it stands", () => {
+    const s = soil();
+    const [way, beside] = [cell(40, 40), cell(44, 40)];
+    s.keep(new Set([way]));
+    s.lay(Laid.Flood, [way, beside], 10);
+    expect([s.at(way), s.at(beside)]).toEqual([Laid.None, Laid.Flood]);
+    expect(s.cells![way * 2] & KEPT).toBeTruthy();
+    s.settle(10 + COMES + 1);
+    // The bridge breaks: the water closes, and nothing else is sent again.
+    s.changed = null;
+    s.keep(new Set());
+    expect(s.at(way)).toBe(Laid.Flood);
+    expect(s.changed).toEqual([40, 40, 41, 41]);
+    // Another is thrown beside it, then the water goes.
+    s.keep(new Set([beside]));
+    expect([s.at(way), s.at(beside)]).toEqual([Laid.Flood, Laid.None]);
+    s.lift([way, beside], 100);
+    s.settle(100 + COMES + 1);
+    expect(s.held.size).toBe(0);
+    // A fire is no flood.
+    s.lay(Laid.Fire, [beside], 120, () => 1);
+    expect(s.at(beside)).toBe(Laid.Fire);
+    s.keep(new Set());
+    expect(s.cells![beside * 2]).toBe(Laid.Fire | (1 << 5));
   });
 
   it("knows where it burns, for a while", () => {

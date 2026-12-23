@@ -6,6 +6,7 @@ import {
   type Tick,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
+  bridgeCauseway,
   type BridgeSite,
   bridgeSiteAt,
   crossingLinks,
@@ -32,6 +33,8 @@ export interface OpenBridge extends BridgeSite {
  */
 export class Bridges {
   private readonly byId = new Map<number, OpenBridge>();
+  /** What each keeps out of the floods, worked out when its lanes are. */
+  private readonly causeways = new Map<number, ReadonlySet<TileRef>>();
   private sorted: readonly OpenBridge[] = [];
 
   constructor(private readonly mg: Game) {}
@@ -51,6 +54,13 @@ export class Bridges {
     return this.sorted.filter((b) => b.holder !== 0);
   }
 
+  /** Whether one of them joins these two banks. */
+  joins(a: TileRef, b: TileRef): boolean {
+    return this.sorted.some(({ lanes }) =>
+      lanes.some(([x, y]) => (x === a && y === b) || (x === b && y === a)),
+    );
+  }
+
   /** Opens the bridge `id`, changes it, or closes it (null). */
   set(id: number, bridge: OpenBridge | null): void {
     const before = this.byId.get(id);
@@ -64,7 +74,16 @@ export class Bridges {
       .sort(([a], [b]) => a - b)
       .map(([, b]) => b);
     if (before?.lanes === bridge?.lanes) return;
-    this.mg.setCrossings(crossingLinks(this.sorted.flatMap((b) => b.lanes)));
+    if (bridge === null) this.causeways.delete(id);
+    else {
+      this.causeways.set(
+        id,
+        bridgeCauseway(this.mg.map(), bridge.near, bridge.far),
+      );
+    }
+    this.mg.setCrossings(crossingLinks(this.sorted.flatMap((b) => b.lanes)), [
+      ...this.causeways.values(),
+    ]);
   }
 }
 

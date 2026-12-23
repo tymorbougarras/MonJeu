@@ -913,19 +913,6 @@ export class EngineConfig extends Config {
     return BigInt(Math.floor((work + resourceIncome(player)) * multiplier));
   }
 
-  nukeSpeed(unitType: UnitType): number {
-    switch (unitType) {
-      case UnitType.AtomBomb:
-      case UnitType.HydrogenBomb:
-        return 10;
-      case UnitType.MIRV:
-        return 15;
-      case UnitType.MIRVWarhead:
-        return 22;
-    }
-    throw new Error(`Unknown nuke type: ${unitType}`);
-  }
-
   mirvNormalizeTargetTicks(): number {
     return 14;
   }

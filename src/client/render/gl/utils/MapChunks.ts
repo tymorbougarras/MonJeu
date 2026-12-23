@@ -13,6 +13,8 @@ export class MapChunks {
   readonly across: number;
   readonly down: number;
   private readonly held: Uint8Array;
+  /** The rectangles of each row of squares, null where they have changed. */
+  private readonly rows: (number[] | null)[];
   /** Changes whenever rects() may. */
   version = 0;
 
@@ -30,6 +32,7 @@ export class MapChunks {
     this.across = Math.ceil(mapW / (1 << bits));
     this.down = Math.ceil(mapH / (1 << bits));
     this.held = new Uint8Array(this.across * this.down);
+    this.rows = new Array(this.down).fill(null);
   }
 
   /** The tile at (x, y) holds something. */
@@ -42,6 +45,7 @@ export class MapChunks {
         const i = cy * this.across + cx;
         if (this.held[i] === 1) continue;
         this.held[i] = 1;
+        this.rows[cy] = null;
         this.version++;
       }
     }
@@ -51,12 +55,14 @@ export class MapChunks {
   restart(margin: number): void {
     this.margin = margin;
     this.held.fill(0);
+    this.rows.fill(null);
     this.version++;
   }
 
   /** Anything may be anywhere. */
   markAll(): void {
     this.held.fill(1);
+    this.rows.fill(null);
     this.version++;
   }
 
@@ -102,6 +108,7 @@ export class MapChunks {
       }
     }
     held.set(next, c0 * across);
+    this.rows.fill(null, c0, c1 + 1);
     this.version++;
   }
 
@@ -109,8 +116,7 @@ export class MapChunks {
   prune(state: Uint8Array | Uint16Array): void {
     for (let i = 0; i < this.held.length; i++) {
       if (this.held[i] === 1 && this.isEmpty(state, i)) {
-        this.held[i] = 0;
-        this.version++;
+        this.release(i);
       }
     }
   }
@@ -124,6 +130,7 @@ export class MapChunks {
   release(chunk: number): void {
     if (this.held[chunk] === 0) return;
     this.held[chunk] = 0;
+    this.rows[Math.floor(chunk / this.across)] = null;
     this.version++;
   }
 
@@ -149,24 +156,26 @@ export class MapChunks {
    */
   rects(): number[] {
     const out: number[] = [];
-    const { bits } = this;
     for (let cy = 0; cy < this.down; cy++) {
-      for (let cx = 0; cx < this.across; cx++) {
-        if (this.held[cy * this.across + cx] === 0) continue;
-        const from = cx;
-        while (
-          cx + 1 < this.across &&
-          this.held[cy * this.across + cx + 1] === 1
-        ) {
-          cx++;
-        }
-        out.push(
-          from << bits,
-          cy << bits,
-          Math.min(this.mapW, (cx + 1) << bits),
-          Math.min(this.mapH, (cy + 1) << bits),
-        );
-      }
+      for (const at of (this.rows[cy] ??= this.rowOf(cy))) out.push(at);
+    }
+    return out;
+  }
+
+  private rowOf(cy: number): number[] {
+    const { across, bits, held } = this;
+    const out: number[] = [];
+    const first = cy * across;
+    for (let cx = 0; cx < across; cx++) {
+      if (held[first + cx] === 0) continue;
+      const from = cx;
+      while (cx + 1 < across && held[first + cx + 1] === 1) cx++;
+      out.push(
+        from << bits,
+        cy << bits,
+        Math.min(this.mapW, (cx + 1) << bits),
+        Math.min(this.mapH, (cy + 1) << bits),
+      );
     }
     return out;
   }

@@ -20,7 +20,7 @@ import {
 import { translateText } from "../../Utils";
 import type { GunSquare } from "../frame/derive/GunWaters";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
-import { unitsOfType } from "../frame/UnitStates";
+import { unitsOfType, worksAt } from "../frame/UnitStates";
 import type {
   AttackRingInput,
   BonusEvent,
@@ -132,10 +132,12 @@ import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
 import type { SeaSeen } from "./sea/SeaAt";
 import type { SeasonPicture } from "./seasons/Picture";
-import type { Laid } from "./seasons/Soil";
+import { Laid } from "./seasons/Soil";
 import type { CalledSky } from "./sky/Called";
 import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
 import { isSeasons } from "./storms/Storms";
+import { StudyMap } from "./study/StudyMap";
+import { StudyMarks } from "./study/StudyMarks";
 import type { Trace } from "./traces/WarScars";
 import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
@@ -155,6 +157,7 @@ import {
   toTarget,
   type RenderTarget,
 } from "./utils/GlUtils";
+import { GpuClock } from "./utils/GpuClock";
 import { type GpuMemory, trackGpuMemory } from "./utils/GpuMemory";
 import {
   createGPUResources,
@@ -173,6 +176,7 @@ import {
 
 /** In a terrain byte (GameMapImpl). */
 const LAND_BIT = 128;
+const NOTHING = new Float32Array(0);
 const MAGNITUDE_MASK = 31;
 
 /** Ghost types that trigger SAM radius overlay (matches upstream SAMRadiusLayer). */
@@ -203,6 +207,8 @@ export interface GpuInfo {
   readonly renderer: string;
   readonly maxTextureSize: number;
   readonly memory: GpuMemory;
+  /** How long it takes to draw a frame. */
+  readonly clock: GpuClock;
 }
 
 export class GPURenderer {
@@ -234,6 +240,9 @@ export class GPURenderer {
   private lightmapPass: LightmapPass;
   private nightCompositePass: NightCompositePass;
   private structurePass: StructurePass;
+  /** The map to study the countries on (Space). */
+  private studyMap: StudyMap;
+  private studyMarks: StudyMarks;
   private structureLevelPass: StructureLevelPass;
   private unitPass: UnitPass;
   private namePass: NamePass;
@@ -370,6 +379,7 @@ export class GPURenderer {
     [];
   private readonly textBoundsScratch = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   private readonly effectBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  private readonly namesBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   private effectLevel: EffectLevel = "full";
   private readonly offReducedMotion = onReducedMotionChange(() =>
     this.setEffects(this.effectLevel),
@@ -417,6 +427,7 @@ export class GPURenderer {
       renderer: res.renderer,
       maxTextureSize: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)),
       memory: trackGpuMemory(gl),
+      clock: new GpuClock(gl),
     };
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
@@ -614,6 +625,7 @@ export class GPURenderer {
       fronts: () => this.effects.director.stretches,
       torn: () => this.tracesPass.torn(),
       wooded: (x, y) => this.naturePass?.living?.wooded(x, y) ?? false,
+      laid: (x, y) => this.seasonsPass.at(x, y),
     });
     this.bridgePass = new BridgePass(
       gl,
@@ -701,6 +713,10 @@ export class GPURenderer {
       {
         isLand: (x, y) => this.isLand(x, y),
         ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+        iceNow: () => {
+          const { ice } = this.seasons();
+          return (x, y) => this.frost?.isIce(x, y, ice) ?? false;
+        },
       },
       mapW,
     );
@@ -725,6 +741,7 @@ export class GPURenderer {
       this.res.paletteTex,
       () => this.terrainPass.brokenIce.texture(),
       mapW,
+      mapH,
     );
     this.risingPass = new RisingPass(
       gl,
@@ -872,8 +889,15 @@ export class GPURenderer {
       {
         // Nothing but grass where no tree is known.
         burnable: (x, y) => this.naturePass?.burnable(x, y) ?? 0,
-        burn: (x, y, radius, at) =>
-          this.naturePass?.living?.harms.burn(x, y, radius, at),
+        burn: (x, y, radius, at) => {
+          this.naturePass?.living?.harms.burn(x, y, radius, at);
+          // A game taken up again tells its old fires anew: the houses have
+          // kept theirs.
+          const fresh = this.gameSeconds() - at < 10;
+          if (fresh && (this.naturePass?.burnable(x, y) ?? 0) > 0.3) {
+            this.placesPass.singed(x, y);
+          }
+        },
       },
     );
     this.tracesPass = new TracesPass(
@@ -913,14 +937,27 @@ export class GPURenderer {
       this.settings,
       config,
     );
+    this.structurePass.setPins(this.placesPass.pins);
+    this.studyMap = new StudyMap(
+      ...([gl, this.res.tileTex, this.paletteTex] as const),
+      ...([() => this.terrainBytesTex, mapW, mapH] as const),
+      () => this.terrainPass.paint.land,
+    );
+    this.studyMarks = new StudyMarks(
+      ...([gl, this.paletteTex, () => this.structurePass.icons] as const),
+      (x, y) => this.territoryPass.ownerAt(x, y),
+    );
     this.structurePass.setUnder((country, tick) =>
       this.influences.under(country, tick / 10),
+    );
+    this.structurePass.setBurning(
+      (x, y) => this.seasonsPass.at(x, y) === Laid.Fire,
     );
     this.structureLevelPass = new StructureLevelPass(
       gl,
       header,
       this.settings,
-      (id) => this.structurePass.roomOf(id),
+      this.structurePass,
     );
     this.unitPass = new UnitPass(
       gl,
@@ -1345,7 +1382,11 @@ export class GPURenderer {
       this.globePass?.tick(units);
     }
     this.samRadiusPass.setTick(gameTick);
-    const switched = this.structurePass.turnRings(units, gameTick);
+    const { switched, served } = this.structurePass.turnRings(units, gameTick);
+    if (served) {
+      this.samRadiusPass.updateStructures(units);
+      this.stampPosts(units, gameTick);
+    }
     if (switched || this.placesPass.isLevyNews(gameTick)) {
       this.placesPass.update(units, gameTick);
     }
@@ -1386,7 +1427,12 @@ export class GPURenderer {
 
   updateRelations(data: Uint8Array, size: number): void {
     this.borderPass.updateRelations(data, size);
-    this.affiliationPalette.updateRelations(data, size);
+    this.studyMap.setRelations(data, size);
+  }
+
+  /** The countries the player is at war with. */
+  setWars(wars: ReadonlySet<number>): void {
+    this.studyMap.setWars(wars);
   }
 
   updateStructures(units: Map<number, UnitState>): void {
@@ -1396,10 +1442,15 @@ export class GPURenderer {
     this.samRadiusPass.updateStructures(units);
     this.seaPass.updateStructures(units);
     this.unitPass.setStructures(units);
+    this.stampPosts(units, this.sunTick);
+  }
+
+  /** The borders the defence posts hold: those that work. */
+  private stampPosts(units: Map<number, UnitState>, tick: number): void {
     const posts: { x: number; y: number; ownerID: number }[] = [];
     const w = this.mapW;
     for (const u of unitsOfType(units, UT_DEFENSE_POST)) {
-      if (!u.underConstruction && u.isActive) {
+      if (worksAt(u, tick)) {
         posts.push({
           x: u.pos % w,
           y: (u.pos - (u.pos % w)) / w,
@@ -1408,6 +1459,10 @@ export class GPURenderer {
       }
     }
     this.defenseCoveragePass.updateDefensePosts(posts);
+  }
+
+  spreadPins(): void {
+    this.structurePass.spread();
   }
 
   /** What grows around the buildings, on the ground. */
@@ -1441,6 +1496,11 @@ export class GPURenderer {
     return this.seaPass.at(x, y, this.screenZoom());
   }
 
+  /** An earthquake, or a great wave: the houses feel it that far. */
+  shakeHouses(x: number, y: number, far: number): void {
+    this.placesPass.struck(x, y, far);
+  }
+
   /** The houses around feel a bomb, and a missile a little. */
   private shakes({ unitType, reachedTarget, pos }: DeadUnitFx): void {
     if (!reachedTarget) return;
@@ -1452,6 +1512,7 @@ export class GPURenderer {
     this.placesPass.struck(x, y, far);
     // What the great bombs burn is told tile by tile (blast).
     if (unitType === UT_CRUISE_MISSILE) this.naturePass?.struck(x, y, far);
+    else this.beastsPass.burnt(x, y, far);
   }
 
   applyRailroadDust(tileRefs: number[]): void {
@@ -1662,8 +1723,11 @@ export class GPURenderer {
   }
 
   /** What the season's events do to the map, all of it each time. */
-  setSeasonPicture({ storms, areas, fires }: SeasonPicture): void {
+  setSeasonPicture(picture: SeasonPicture): void {
+    const { storms, areas, fires, kept, dry } = picture;
+    this.skyPass.spells = dry;
     this.stormsPass.set(storms);
+    this.seasonsPass.keep(kept);
     this.seasonsPass.set(areas, fires, this.gameSeconds());
   }
 
@@ -1756,12 +1820,22 @@ export class GPURenderer {
     // The multiplier badge (x5) rides on the cost label but must show even
     // when there is no cost line — e.g. infinite gold (cost 0) or the
     // cursor-cost-label setting turned off.
-    const topText =
+    const times =
       data?.multiplier && data.multiplier > 1
         ? translateText("build_menu.upgrade_amount", {
             amount: data.multiplier.toString(),
           })
         : undefined;
+    // Beside a building of its kind, a new one makes that one larger.
+    const enlarges = data?.canUpgrade
+      ? data.becomes === undefined
+        ? translateText("build_menu.enlarge")
+        : translateText("build_menu.enlarge_to", { name: data.becomes })
+      : undefined;
+    const topText =
+      enlarges === undefined || times === undefined
+        ? (enlarges ?? times)
+        : `${enlarges} ${times}`;
     const showCost = data !== null && data.showCost && data.cost > 0;
     this.worldTextPass.setGhostCostLabel(
       data && (showCost || topText !== undefined)
@@ -1819,6 +1893,7 @@ export class GPURenderer {
   }
 
   setHighlightOwner(ownerID: number): void {
+    this.studyMap.look(ownerID);
     this.borderPass.setHighlightOwner(ownerID);
     this.borderStampPass.setHighlightOwner(ownerID);
     this.territoryPass.setHighlightOwner(ownerID);
@@ -1850,7 +1925,8 @@ export class GPURenderer {
     this.samRadiusPass.setLocalPlayer(id);
     this.structurePass.setLocalPlayer(id);
     this.structureLevelPass.setLocalPlayer(id);
-    this.affiliationPalette.setLocalPlayer(id);
+    this.studyMap.setLocalPlayer(id);
+    this.namePass.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
     this.effects.setLocalPlayer(id);
     this.influencePass.setLocalPlayer(id);
@@ -1870,13 +1946,10 @@ export class GPURenderer {
     this.samRadiusPass.setAllianceClusters(clusters);
   }
 
+  /** The map to study the countries on, in the place of the game's own. */
   setAltView(active: boolean): void {
     this.altView = active;
-    this.territoryPass.setAltView(active);
-    this.borderStampPass.setAltView(active);
-    this.unitPass.setAltView(active);
-    this.structurePass.setAltView(active);
-    this.trailPass.setAltView(active);
+    this.studyMap.forget();
   }
 
   setGridView(active: boolean): void {
@@ -2009,10 +2082,12 @@ export class GPURenderer {
 
   draw(): void {
     if (this.isResting) return;
+    this.gpu.clock.begin();
     this.uploadTextures();
     // The globe shows all of the map, whatever the camera under it does.
     this.computeTextures(this.globePose === null ? this.inView() : null);
     this.renderFrame();
+    this.gpu.clock.end();
     // The browser clears the canvas once this frame is on screen: a picture
     // of it can only be taken now.
     if (this.onNextDrawn !== null) {
@@ -2086,7 +2161,6 @@ export class GPURenderer {
   }
 
   private uploadTextures(): void {
-    if (this.altView) this.affiliationPalette.flush();
     if (this.inSpawnPhase) {
       this.territoryPass.flushAllDripBuckets();
     } else {
@@ -2208,7 +2282,63 @@ export class GPURenderer {
     if (pose.sheet > 0) this.renderGlobe(pose);
   }
 
+  /** Who has what, and nothing else (Space): flat land, borders, names, and
+   *  the pins of everybody's buildings. */
+  private renderStudy(): void {
+    const { gl } = this;
+    const cam = this.camera.getMatrix();
+    const zoom = this.screenZoom();
+    const pe = this.settings.passEnabled;
+    this.placesPass.hide();
+    this.naturePass?.hide();
+    this.beastsPass.hide();
+    this.skyPass.hide();
+    this.resizeSceneTargetIfNeeded(this.canvas.width, this.canvas.height);
+    this.studyMap.show(cam, zoom / displayDpr(), this.sceneTarget);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    this.spawnOverlayPass.draw(cam);
+    this.unitPass.setZoom(zoom);
+    if (pe.unit) this.unitPass.drawGround(cam, true);
+    // What an order in hand shows.
+    this.samRadiusPass.draw(cam);
+    this.rangeCirclePass.draw(cam);
+    this.nukeTrajectoryPass.draw(cam);
+    this.crosshairPass.draw(cam);
+    if (pe.structure) this.structurePass.draw(cam, zoom, null);
+    this.updateSelectionBox();
+    this.selectionBoxPass.draw(cam, this.frameTick);
+    this.moveIndicatorPass.draw(cam, zoom);
+    // Bombs are never hidden.
+    this.nukeTelegraphPass.draw(cam);
+    if (pe.trail) this.trailPass.draw(cam);
+    if (pe.unit) this.unitPass.drawMissiles(cam, true);
+    if (pe.fx) {
+      this.fxPass.tick();
+      this.fxPass.draw(cam, zoom);
+    }
+    if (this.gridView) this.coordinateGridPass.draw(cam, zoom);
+    if (pe.name) this.namePass.draw(cam, 1, true);
+    // Over the names: the line under each says all that the country owns.
+    const css = zoom / displayDpr();
+    this.studyMarks.draw(
+      cam,
+      { zoom: css, mine: this.localPlayerID, ...this.studyMap.focus() },
+      this.structurePass,
+      (at) => {
+        const view = this.camera.getWorldBounds(0, this.namesBounds);
+        const scale = Math.hypot(cam[0], cam[3]);
+        return [...this.namePass.plates((scale * at) / css, view)];
+      },
+    );
+    gl.disable(gl.BLEND);
+  }
+
   private renderFlat(): void {
+    if (this.altView) {
+      this.renderStudy();
+      return;
+    }
     const cam = this.camera.getMatrix();
     const cw = this.canvas.width;
     const ch = this.canvas.height;
@@ -2327,8 +2457,11 @@ export class GPURenderer {
     globe.refresh(scene, {
       skin: (whole, w) => {
         this.skinZoom = w / this.mapW;
-        this.drawBaseLayer(whole);
-        this.renderLand(whole);
+        if (this.altView) this.studyMap.draw(whole, this.skinZoom);
+        else {
+          this.drawBaseLayer(whole);
+          this.renderLand(whole);
+        }
         this.skinZoom = null;
       },
       lights: (whole, w, h) =>
@@ -2443,10 +2576,6 @@ export class GPURenderer {
       this.naturePass?.draw(cam);
       this.placesPass.drawGround(cam);
     }
-    if (this.skinZoom === null && !this.altView) {
-      const now = this.gameSeconds();
-      this.iceMarchPass.draw(cam, this.screenZoom(), this.inView(), now);
-    }
     if (!this.altView) {
       this.influencePass.drawLand(
         cam,
@@ -2486,6 +2615,14 @@ export class GPURenderer {
             : null,
         this.nightCompositePass.daylight(this.isLightCompositingActive()),
       );
+      // Over the bed of the rivers that have run dry.
+      this.iceMarchPass.draw(
+        cam,
+        this.screenZoom(),
+        this.inView(),
+        seconds,
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
     }
     this.spawnOverlayPass.draw(cam);
     // World events tint the land under the borders and units.
@@ -2515,6 +2652,7 @@ export class GPURenderer {
         this.screenZoom(),
         this.effectsTick,
         this.nightCompositePass.daylight(this.lit),
+        this.seasonsPass.laidOver(this.screenZoom(), this.gameSeconds()),
       );
     }
     if (!this.altView) {
@@ -2564,6 +2702,9 @@ export class GPURenderer {
       this.nightCompositePass.daylight(this.lit),
       this.gameSeconds(),
       this.influences,
+      this.altView
+        ? null
+        : this.seasonsPass.laidOver(this.screenZoom(), this.gameSeconds()),
     );
     if (this.skinZoom === null && !this.altView) {
       this.countriesPass.draw(
@@ -2580,6 +2721,14 @@ export class GPURenderer {
     }
     this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
+    // Under ships and trains, over the armies.
+    if (pe.structure) {
+      const names = pe.name && !this.altView;
+      const view = this.camera.getWorldBounds(0, this.namesBounds);
+      const covered = names ? this.namePass.covered(cam, view) : NOTHING;
+      this.structurePass.draw(cam, zoom, covered);
+      this.structureLevelPass.draw(cam, zoom);
+    }
     if (pe.unit) this.unitPass.drawGround(cam);
     this.bridgePass.draw(
       cam,
@@ -2593,8 +2742,6 @@ export class GPURenderer {
     this.rangeCirclePass.draw(cam);
     this.nukeTrajectoryPass.draw(cam);
     this.crosshairPass.draw(cam);
-    if (pe.structure) this.structurePass.draw(cam, zoom);
-    if (pe.structure) this.structureLevelPass.draw(cam, zoom);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
     if (pe.bar) this.barPass.draw(cam, zoom, this.unitPass.along());
@@ -2782,6 +2929,7 @@ export class GPURenderer {
       this.gl.deleteTexture(this.terrainBytesTex);
       this.terrainBytesTex = null;
     }
+    this.gpu.clock.dispose();
     this.terrainPass.dispose();
     this.territoryPass.dispose();
     this.trailPass.dispose();
@@ -2797,6 +2945,8 @@ export class GPURenderer {
     window.removeEventListener("sov-day-night", this.onDayNight);
     this.heatManager.dispose();
     this.affiliationPalette.dispose();
+    this.studyMap.dispose();
+    this.studyMarks.dispose();
     this.coordinateGridPass.dispose();
     this.spawnOverlayPass.dispose();
     this.smallPlayerGlowPass.dispose();

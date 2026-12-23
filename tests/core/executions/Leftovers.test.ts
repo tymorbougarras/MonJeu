@@ -3,6 +3,8 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import {
   LEFTOVER_MAX_TILES,
   leftoverCaptor,
@@ -217,5 +219,73 @@ describe("which invader, and how much land", () => {
     expect(leftoverCaptor(game, owner, piece)).toBe(invader);
     third.createAttack(owner, 500, null, new Set());
     expect(leftoverCaptor(game, owner, piece)).toBe(third);
+  });
+});
+
+// Land is x 0-7, sea from x 8 on. The owner's main piece (rows 0-1) touches the
+// invader (rows 2-5); its other one (rows 9-11) stands alone, as an islet does.
+describe("a country beaten while it keeps an islet", () => {
+  const islet = () => game.owner(game.ref(7, 10)) as Player;
+  const fallen = (from: number) =>
+    told.slice(from).filter((u) => u.conqueredId === owner.id()).length;
+  let told: { conqueredId: string }[];
+
+  async function beaten(type: PlayerType, prepare: () => void = () => {}) {
+    await start(type);
+    rect(owner, 0, 0, 7, 1);
+    rect(owner, beach.x0, beach.y0, beach.x1, beach.y1);
+    rect(invader, 0, 2, 7, 5);
+    owner.buildUnit(UnitType.Port, game.ref(7, 10), {});
+    owner.buildUnit(UnitType.Warship, game.ref(12, 10), {
+      patrolTile: game.ref(12, 10),
+    });
+    owner.addGold(1_000n);
+    prepare();
+    game.addExecution(new PlayerExecution(owner));
+    executeTicks(game, 2);
+    told = [];
+    attack();
+  }
+
+  /** Until the invader's troops have done all they can. */
+  function attack() {
+    owner.setTroops(1_000);
+    game.addExecution(
+      new AttackExecution(50_000, invader, owner.id(), null, false),
+    );
+    for (let i = 0; i < 300; i++) {
+      told.push(...game.executeNextTick()[GameUpdateType.ConquestEvent]);
+    }
+  }
+
+  test("falls whole, once, and its fleet with it", async () => {
+    await beaten(PlayerType.Nation);
+    expect(owner.isAlive()).toBe(false);
+    expect(islet()).toBe(invader);
+    expect(fallen(0)).toBe(1);
+    expect(owner.units()).toHaveLength(0);
+  });
+
+  test("lives on, and nobody says it fell, when it holds the islet", async () => {
+    await beaten(PlayerType.Nation, () =>
+      owner.buildUnit(UnitType.DefensePost, game.ref(6, 10), {}),
+    );
+    expect(owner.numTilesOwned()).toBe(9);
+    expect(game.owner(game.ref(0, 0))).toBe(invader);
+    expect(fallen(0)).toBe(0);
+    expect(owner.gold()).toBeGreaterThanOrEqual(1_000n);
+    expect(owner.units(UnitType.Warship)).toHaveLength(1);
+
+    // Reached at last, it falls, and that is told once.
+    rect(invader, 0, 6, 7, 8);
+    attack();
+    expect(owner.isAlive()).toBe(false);
+    expect(fallen(0)).toBe(1);
+  });
+
+  test("a person keeps the islet, to come back from it", async () => {
+    await beaten(PlayerType.Human);
+    expect(owner.numTilesOwned()).toBe(9);
+    expect(fallen(0)).toBe(0);
   });
 });

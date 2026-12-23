@@ -15,6 +15,7 @@ import {
   EMP_SHELTER_TICKS,
   empTargetNear,
 } from "@sovnation/engine-lib/game/EmpRules";
+import { CYBER_TARGETS } from "@sovnation/engine-lib/game/InfluenceRules";
 import { STRIKE_SHELTER_TICKS } from "@sovnation/engine-lib/game/StrikeRules";
 import type { Game, Player, Unit } from "../../game/Game";
 import { isSheltered } from "./Strike";
@@ -100,13 +101,18 @@ function shelteredUntil(mg: Game, building: Unit): Tick {
 }
 
 /**
- * Whether as many of `victim`'s buildings as may be are switched off already,
- * counting those a missile is on its way to: none is ever fired for nothing.
+ * Whether missiles switched off as many of `victim`'s buildings as may be,
+ * counting those one is on its way to: none is ever fired for nothing. What a
+ * cyberattack put in the dark is not their doing.
  */
 function isAtLimit(mg: Game, victim: Player, target: Unit): boolean {
   const buildings = victim.units(Structures.types);
   const off = new Set<Unit>();
-  for (const b of buildings) if (b.isDisabled()) off.add(b);
+  const dark = mg.influences().find(victim.smallID(), "cyberattack") !== null;
+  for (const b of buildings) {
+    if (!b.isDisabled()) continue;
+    if (!dark || !CYBER_TARGETS.includes(b.type())) off.add(b);
+  }
   for (const missile of mg.units(UnitType.EmpMissile)) {
     const aimedAt = missile.targetUnit();
     if (missile.isActive() && aimedAt?.owner() === victim) off.add(aimedAt);

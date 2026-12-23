@@ -384,6 +384,7 @@ export class NationStrikeBehavior {
     const baseOf = (b: Unit) => b.targetUnit();
     const ready = bombers.filter(
       (b) =>
+        !this.grounded(b.tile()) &&
         readyBombers(this.game, [b], b.targetUnit()?.tile() ?? b.tile(), baseOf)
           .length > 0,
     );
@@ -396,6 +397,7 @@ export class NationStrikeBehavior {
         BOMB_SPREAD,
         (tile) =>
           canLandOn(this.game, this.player, tile) &&
+          !this.grounded(tile) &&
           // One launcher stops one plane, then reloads.
           (!t.careful ||
             this.launchersOver(tile) <
@@ -627,6 +629,7 @@ export class NationStrikeBehavior {
 
   private airlift(t: StrikeTuning): void {
     if (this.game.config().isUnitDisabled(UnitType.TransportPlane)) return;
+    if (isGrounded(this.game, this.player)) return;
     const bases = this.airBases();
     if (bases.length === 0) return;
     if (t.supportOdds === 1 && this.reinforceBridgehead(bases)) return;

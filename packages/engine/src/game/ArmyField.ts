@@ -551,18 +551,24 @@ export class ArmyField {
       f.astray = true;
       f.gained.length = 0;
     }
+    /** Of the country being counted, its tiles in each cell. */
+    const tilesIn = new Uint8Array(this.cw * this.ch);
+    const cells: number[] = [];
     for (const p of this.mg.allPlayers()) {
       const tiles = p.tiles();
       if (tiles.size === 0) continue;
       const f = this.field(p);
       tiles.forEach((t) => {
         const c = this.cellOf(t);
-        f.land.set(c, (f.land.get(c) ?? 0) + 1);
+        if (tilesIn[c]++ === 0) cells.push(c);
       });
-      for (const c of f.land.keys()) {
+      for (const c of cells) {
+        f.land.set(c, tilesIn[c]);
         f.held.add(this.cellX(c), this.cellY(c));
         this.holders[c]++;
+        tilesIn[c] = 0;
       }
+      cells.length = 0;
     }
     this.landBuilt = true;
     for (const { cells, holder } of bridges(this.mg).decks()) {

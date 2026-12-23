@@ -29,6 +29,7 @@ interface Fake {
   id: number;
   type: UnitType;
   owner: object;
+  lastOwner?: { smallID(): number };
   tile: number;
   last: number;
   target?: number;
@@ -41,13 +42,20 @@ interface Fake {
   health: number;
   station: boolean;
   building: boolean;
+  retreats?: boolean;
   /** Switched off by an EMP missile, taken or struck, until these ticks. */
   offUntil?: number;
   busyUntil?: number;
 }
 
-const ME = { smallID: () => 1, id: () => "me", isAlive: () => true };
-const FOE = { smallID: () => 2, id: () => "foe", isAlive: () => true };
+const ME = {
+  smallID: () => 1,
+  id: () => "me",
+  isAlive: () => true,
+  isPlayer: () => true,
+  units: () => [],
+};
+const FOE = { ...ME, smallID: () => 2, id: () => "foe" };
 const NOBODY = { isPlayer: () => false };
 
 describe("SoundEffectController", () => {
@@ -88,6 +96,7 @@ describe("SoundEffectController", () => {
     isUnderConstruction: () => u.building || busy(u) || off(u),
     isConverting: () => busy(u) || off(u),
     isDisabled: () => off(u),
+    warshipState: () => ({ state: u.retreats ? "retreating" : "patrolling" }),
   });
 
   /** One tick of the game: what changed in it, and its news. */
@@ -98,6 +107,9 @@ describe("SoundEffectController", () => {
         id: u.id,
         unitType: u.type,
         isActive: u.active,
+        ownerID: (u.owner as typeof ME).smallID(),
+        lastOwnerID: u.lastOwner?.smallID(),
+        pos: u.tile,
       })),
       ...news,
     });
@@ -169,11 +181,21 @@ describe("SoundEffectController", () => {
     },
     myPlayer: () => ME,
     owner: (t: number) => owners.get(t) ?? NOBODY,
+    ownerID: (t: number) => (owners.get(t) as typeof ME)?.smallID() ?? 0,
+    x: (t: number) => t,
+    y: () => 0,
+    ref: (x: number) => x,
+    isValidCoord: (x: number, y: number) => x >= 0 && y === 0,
     euclideanDistSquared: (a: number, b: number) => (a - b) ** 2,
-    nearbyUnits: (t: number, reach: number, type: UnitType) =>
-      [...units.values()].filter(
-        (u) => u.active && u.type === type && Math.abs(u.tile - t) <= reach,
-      ),
+    nearbyUnits: (t: number, reach: number, types: UnitType | UnitType[]) =>
+      [...units.values()]
+        .filter(
+          (u) =>
+            u.active &&
+            [types].flat().includes(u.type) &&
+            Math.abs(u.tile - t) <= reach,
+        )
+        .map((u) => ({ unit: view(u) })),
     isCatchingUp: () => catchingUp,
     inSpawnPhase: () => spawning,
     elapsedGameSeconds: () => seconds,
@@ -196,7 +218,8 @@ describe("SoundEffectController", () => {
     tick = 0;
     ids = 0;
     units = new Map();
-    owners = new Map();
+    // Where nearly everything here happens is my land.
+    owners = new Map([[100, ME]]);
     far = new Set();
     distance = undefined;
     catchingUp = false;
@@ -236,6 +259,43 @@ describe("SoundEffectController", () => {
       catchingUp = true;
       appears(UnitType.City);
       expect(drain()).toEqual([]);
+    });
+  });
+
+  describe("a merchant that is taken", () => {
+    const taken = (by: typeof ME, more: Partial<Fake> = {}): Fake => {
+      const ship = old(UnitType.TradeShip, { owner: FOE, ...more });
+      Object.assign(ship, { lastOwner: ship.owner, owner: by });
+      step([ship]);
+      return ship;
+    };
+
+    it("strikes its colours, once, wherever I look", () => {
+      far.add(7);
+      const ship = taken(ME);
+      step([ship]);
+      expect(drain()).toEqual(["war/prize"]);
+      for (let i = 0; i < 8; i++) step();
+      taken(ME, { tile: 7, type: UnitType.CargoPlane });
+      expect(drain()).toEqual([]);
+    });
+
+    it("is a murmur between others", () => {
+      taken({ ...FOE, smallID: () => 3 });
+      expect(played.map((e) => [e.effect, e.options?.others])).toEqual([
+        ["war/prize", true],
+      ]);
+    });
+
+    it("was warned by one shot across its bow", () => {
+      const merchant = old(UnitType.TradeShip, { owner: FOE, tile: 120 });
+      const ship = old(UnitType.Warship, { prey: merchant.id });
+      appears(UnitType.Shell);
+      expect(drain()).toEqual(["war/warning-shot"]);
+      ship.prey = undefined;
+      step([ship]);
+      appears(UnitType.Shell);
+      expect(drain()).toEqual(["war/shell"]);
     });
   });
 
@@ -289,6 +349,38 @@ describe("SoundEffectController", () => {
       step([port]);
       expect(drain()).toEqual(["build/station"]);
       step([port]);
+      expect(drain()).toEqual([]);
+    });
+
+    it("goes up behind its scaffolding at each new stage, once", () => {
+      const city = old(UnitType.City);
+      const heard = [];
+      for (let level = 2; level <= 8; level++) {
+        city.level = level;
+        step([city]);
+        heard.push(...drain());
+        for (let i = 0; i < 4; i++) step();
+      }
+      const grows = "build/town-grows";
+      expect(heard).toEqual([
+        ...[grows, "build/stage-2", grows, grows],
+        ...["build/stage-3", grows, grows],
+      ]);
+      const port = old(UnitType.Port, { level: 2 });
+      port.level = 7;
+      step([port]);
+      expect(drain()).toEqual(["build/stage-3"]);
+    });
+
+    it("hears a ship leave the line to be mended", () => {
+      const ship = old(UnitType.Warship);
+      ship.retreats = true;
+      step([ship]);
+      step([ship]);
+      expect(drain()).toEqual(["order/repair"]);
+      const theirs = old(UnitType.Warship, { owner: FOE });
+      theirs.retreats = true;
+      step([theirs]);
       expect(drain()).toEqual([]);
     });
 
@@ -644,19 +736,6 @@ describe("SoundEffectController", () => {
       gone(b);
       expect(drain()).toEqual(["bridge/pulled"]);
     });
-
-    it("sounds the alarm of whom it is thrown at", () => {
-      step([], {
-        [GameUpdateType.DisplayEvent]: [
-          {
-            playerID: 1,
-            message: "events_display.bridge_toward_you",
-            messageType: MessageType.UNDER_ATTACK,
-          },
-        ],
-      });
-      expect(drain()).toEqual(["alert/bridge"]);
-    });
   });
 
   describe("an EMP missile", () => {
@@ -758,6 +837,150 @@ describe("SoundEffectController", () => {
     });
   });
 
+  describe("what happens between others", () => {
+    /** Far from everything I have. */
+    const THERE = 5000;
+    const theirs = (type: UnitType, more: Partial<Fake> = {}) =>
+      old(type, { owner: FOE, tile: THERE, target: THERE, ...more });
+    const gains = () => played.map((e) => e.options?.gain);
+
+    it("is a murmur, and the same thing done to me is heard in full", () => {
+      gone(theirs(UnitType.Warship));
+      expect(gains()).toEqual([0.1]);
+      expect(played[0].options?.others).toBe(true);
+      played.length = 0;
+      // Beside a ship of mine, sunk by me, then mine.
+      const ship = old(UnitType.Warship, { tile: THERE + 10 });
+      gone(theirs(UnitType.Warship));
+      ship.active = false;
+      const sunk = theirs(UnitType.Warship);
+      sunk.active = false;
+      step([sunk], { [GameUpdateType.Kill]: [{ unit: sunk.id, by: 1 }] });
+      gone(old(UnitType.Warship, { tile: THERE }));
+      expect(gains()).toEqual([0.5, 0.6, 0.6]);
+      expect(played.some((e) => e.options?.others)).toBe(false);
+    });
+
+    it("keeps a great loss lower still", () => {
+      gone(theirs(UnitType.AircraftCarrier));
+      expect(gains()).toEqual([0.05]);
+    });
+
+    it("is one dull blow a minute of all their nuclear weapons", () => {
+      for (const type of [UnitType.AtomBomb, UnitType.HydrogenBomb]) {
+        appears(type, { owner: FOE, tile: THERE - 200, target: THERE });
+      }
+      expect(drain()).toEqual([]);
+      const bomb = (type: UnitType) =>
+        gone(theirs(type), { reached: true, tile: THERE });
+      bomb(UnitType.AtomBomb);
+      expect(played[0].effect).toBe("war/atom-hit");
+      expect(played[0].options?.gain).toBeLessThan(0.1);
+      expect(played[0].options?.far).toBeGreaterThan(0.8);
+      expect(played[0].options?.others).toBe(true);
+      bomb(UnitType.AtomBomb);
+      bomb(UnitType.HydrogenBomb);
+      tick += 590;
+      bomb(UnitType.AtomBomb);
+      expect(played).toHaveLength(1);
+      tick += 10;
+      bomb(UnitType.HydrogenBomb);
+      expect(cues()).toEqual(["war/atom-hit", "war/hydrogen-hit"]);
+    });
+
+    it("hears of a MIRV between others the end alone", () => {
+      gone(theirs(UnitType.MIRV));
+      const heads = Array.from({ length: 12 }, () =>
+        theirs(UnitType.MIRVWarhead),
+      );
+      for (const h of heads) gone(h, { reached: true });
+      for (let i = 0; i < 20; i++) step();
+      expect(cues()).toEqual(["war/mirv-end"]);
+      expect(played[0].options?.gain).toBeLessThan(0.1);
+    });
+
+    it("hears in full the bomb whose blast reaches my land or my ship", () => {
+      owners.set(THERE + 30, ME);
+      gone(theirs(UnitType.AtomBomb), { reached: true });
+      owners.delete(THERE + 30);
+      old(UnitType.Submarine, { tile: THERE - 30 });
+      gone(theirs(UnitType.AtomBomb), { reached: true });
+      expect(gains()).toEqual([0.5, 0.5]);
+    });
+
+    it("tightens the air only over what is mine, or where I aim", () => {
+      const falls = (owner: object, target: number) => {
+        const m = appears(UnitType.EmpMissile, {
+          owner,
+          tile: target - 40,
+          last: target - 40,
+          target,
+        });
+        drain();
+        for (let at = target - 38; at < target - 20; at += 2) {
+          Object.assign(m, { last: at - 2, tile: at });
+          step([m]);
+        }
+        return drain();
+      };
+      expect(falls(FOE, THERE)).toEqual([]);
+      expect(falls(ME, THERE)).toEqual(["war/omen-emp"]);
+      expect(falls(FOE, 100)).toEqual(["war/omen-emp"]);
+    });
+
+    it("hides nothing of what I lose, nor takes its turn", () => {
+      const [bomb, city, port] = [
+        theirs(UnitType.AtomBomb),
+        theirs(UnitType.City),
+        old(UnitType.Port),
+      ];
+      Object.assign(bomb, { active: false, reached: true });
+      city.active = port.active = false;
+      step([bomb, city, port]);
+      expect(drain()).toEqual([
+        "war/atom-hit",
+        "build/destroyed",
+        "build/rubble",
+      ]);
+      expect(played.every((e) => e.options?.others)).toBe(true);
+      gone(theirs(UnitType.Shell), { reached: true });
+      gone(old(UnitType.Shell), { reached: true });
+      expect(drain()).toEqual(["war/shell-hit", "war/shell-hit"]);
+    });
+
+    it("knows a landing on my beach, though the beach is lost by then", () => {
+      const boat = theirs(UnitType.TransportShip, { tile: 90, target: 100 });
+      step([boat]);
+      owners.set(100, FOE);
+      gone(boat, { tile: 100 });
+      expect(gains()).toEqual([0.5]);
+      played.length = 0;
+      owners.set(THERE, { ...FOE, smallID: () => 3 });
+      gone(theirs(UnitType.TransportShip));
+      expect(cues()).toEqual(["war/landing"]);
+      expect(gains()).toEqual([0.1]);
+    });
+
+    it("murmurs an event of the world that touches nothing of mine", () => {
+      const strikes = () =>
+        step([], {
+          [GameUpdateType.WorldEvent]: [
+            {
+              phase: WorldEventPhase.Strike,
+              kind: WorldEventKind.Volcano,
+              tile: THERE,
+              radius: 9,
+            },
+          ],
+        });
+      strikes();
+      owners.set(THERE + 12, ME);
+      strikes();
+      expect(cues()).toEqual(["world/volcano", "world/volcano"]);
+      expect(gains()).toEqual([0.1, 0.5]);
+    });
+  });
+
   it("doesn't look at goods on their way", () => {
     const train = old(UnitType.Train);
     const ship = old(UnitType.TradeShip, { owner: FOE });
@@ -825,6 +1048,7 @@ describe("SoundEffectController", () => {
       ["fleet", "enemy_carrier_near", "alert/carrier-near"],
       ["betrayal", undefined, "state/betrayed"],
       ["attack", "mercenaries_on_you", "alert/mercenaries"],
+      ["attack", "bridge_toward_you", "alert/bridge"],
     ])("sounds a %s (%s) as it lights up", (kind, said, cue) => {
       if (said) {
         // The engine still says it under that name.
@@ -836,6 +1060,12 @@ describe("SoundEffectController", () => {
       expect(drain()).toEqual([cue]);
       // The message itself says nothing more.
       if (said) event(said);
+      expect(drain()).toEqual([]);
+    });
+
+    it("leaves fighters rising to the sound of their influence", () => {
+      step();
+      danger("attack", "guerrilla_on_you");
       expect(drain()).toEqual([]);
     });
 
@@ -886,6 +1116,7 @@ describe("SoundEffectController", () => {
       });
 
     it("plays an event of the world where it strikes, and no more", () => {
+      owners.set(705, ME);
       // The news says the rest, to those it touches (EventsDisplay).
       world(WorldEventPhase.Warning, WorldEventKind.Volcano);
       expect(drain()).toEqual([]);
@@ -909,6 +1140,7 @@ describe("SoundEffectController", () => {
       } as typeof ear);
       controller.dispose();
       controller = listens;
+      owners.set(700, ME);
       step();
       world(WorldEventPhase.Strike, WorldEventKind.Volcano);
       world(WorldEventPhase.Strike, WorldEventKind.SeaStorm);
@@ -931,6 +1163,43 @@ describe("SoundEffectController", () => {
       event("influence_refused_gold");
       event("harvest", 2);
       expect(drain()).toEqual(["world/harvest", "ice/thaw", "ui/refuse"]);
+    });
+
+    it("says when troops turn back by themselves, or can't leave", () => {
+      event("boat_land_peace");
+      event("landing_beach_lost");
+      event("attack_closed_flood");
+      event("army_massing");
+      event("peace_spares");
+      expect(drain()).toEqual([
+        "alert/notice",
+        "alert/bad-news",
+        "alert/bad-news",
+        "alert/notice",
+        "ui/refuse",
+      ]);
+    });
+
+    it("says a ship of mine is lost where I don't look, not where I do", () => {
+      const lost = (ship: Fake) => {
+        ship.active = false;
+        step([ship], {
+          [GameUpdateType.DisplayEvent]: [
+            {
+              playerID: 1,
+              message: "events_display.unit_destroyed",
+              unitID: ship.id,
+            },
+          ],
+        });
+      };
+      const ships = [700, 900].map((tile) => old(UnitType.Warship, { tile }));
+      far.add(900);
+      drain();
+      lost(ships[0]);
+      expect(drain()).toEqual(["war/warship-lost"]);
+      lost(ships[1]);
+      expect(drain()).toEqual(["alert/bad-news"]);
     });
 
     it("hears a coast hit one of my boats, where the boat is", () => {

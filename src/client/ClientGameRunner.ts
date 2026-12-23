@@ -18,6 +18,7 @@ import {
 import { ClientID, GameID } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
 import { hasPolarClimate } from "@sovnation/engine-lib/game/Climate";
+import { riversOf } from "@sovnation/engine-lib/game/Rivers";
 import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
 import { findClosestBy } from "@sovnation/engine-lib/Util";
 import {
@@ -55,6 +56,7 @@ import { isDesktopShell } from "./DesktopShell";
 import { FramePacer } from "./FramePacer";
 import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
+import { gameStats } from "./GameStats";
 import { GraphicsMonitor } from "./GraphicsMonitor";
 import { invasionTile, withFront } from "./hud/FrontTile";
 import { createRenderer, GameRenderer } from "./hud/GameRenderer";
@@ -74,6 +76,7 @@ import {
   placeOrder,
   refusalAction,
 } from "./hud/MapOrders";
+import { clickedLand, isIslet, reachedOnFoot } from "./hud/Overseas";
 import {
   attackRefusal,
   boatsOutRefusal,
@@ -94,8 +97,10 @@ import {
   InputHandler,
   MouseMoveEvent,
   MouseUpEvent,
+  SeaClickEvent,
   SpreadArmyEvent,
   TickMetricsEvent,
+  RefreshGraphicsEvent,
   ToggleRenderDebugGuiEvent,
 } from "./InputHandler";
 import { rememberLobbyPublicGameType } from "./LobbyPublicGameType";
@@ -173,7 +178,7 @@ import {
   UserSettings,
 } from "./UserSettings";
 import { type ClickAt, isDouble } from "./utilities/DoubleClick";
-import { createCanvas, formatKeyForDisplay } from "./Utils";
+import { createCanvas, formatKeyForDisplay, showToast } from "./Utils";
 import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
 import { WorkerClient } from "./WorkerClient";
@@ -748,11 +753,15 @@ function createWebGLView(
   // array always reflects them.
   const terrainSource = (): Uint8Array => {
     const terrainBytes = new Uint8Array(mapWidth * mapHeight);
-    for (let y = 0; y < mapHeight; y++) {
-      for (let x = 0; x < mapWidth; x++) {
-        terrainBytes[y * mapWidth + x] = gameMap.terrainByte(gameMap.ref(x, y));
+    const first = gameMap.ref(0, 0);
+    // Row by row: V8 never settles on how to run one loop over a whole map.
+    const readRow = (from: number) => {
+      const end = from + mapWidth;
+      for (let tile = from; tile < end; tile++) {
+        terrainBytes[tile] = gameMap.terrainByte(first + tile);
       }
-    }
+    };
+    for (let y = 0; y < mapHeight; y++) readRow(y * mapWidth);
     return terrainBytes;
   };
 
@@ -897,12 +906,16 @@ function mountWebGLFrameLoop(
   // renderer's captured frame callback (which draws). One RAF = one
   // synchronized camera-update + WebGL render.
   let rafId: number | null = null;
-  const pacer = new FramePacer();
+  const settings = new UserSettings();
+  const pacer = new FramePacer(() => settings.unlockedFps());
   const driveFrame = (nowMs: number): void => {
     const due = pacer.due(nowMs);
+    gameStats.screen(nowMs);
     if (due) {
+      const from = performance.now();
       onFrame(nowMs);
       syncCamera();
+      gameStats.drawn(nowMs, performance.now() - from);
     }
     rafId = requestAnimationFrame(driveFrame);
     if (due) afterFrame();
@@ -987,14 +1000,42 @@ async function createClientGame(
     lobbyConfig.gameRecord === undefined && scenarioSnapshot === undefined
       ? await copyToReturnTo(gameStartInfo)
       : undefined;
+  // Resolve render settings (defaults + user overrides) up front so the
+  // renderer is built with the final values — no construct-with-defaults,
+  // re-apply-overrides dance, and texture-baking passes (terrain) get the
+  // right colors on the first build.
+  const resolveRenderSettings = (): RenderSettings => {
+    const settings = createRenderSettings();
+    applyGraphicsOverrides(settings, userSettings.graphicsOverrides());
+    return settings;
+  };
   let worker = new WorkerClient(
     gameStartInfo,
     clientID,
     copy ?? lobbyConfig.snapshot ?? scenarioSnapshot,
   );
+  let drawn: ReturnType<typeof createWebGLView> | undefined;
+  const abandon = () => {
+    void atlasDataLoad.catch(() => {});
+    worker.cleanup();
+    drawn?.view.dispose();
+    drawn?.glCanvas.remove();
+  };
   try {
+    const { ready } = await worker.open();
+    await atlasDataLoad;
+    if (isStopped?.()) {
+      abandon();
+      return;
+    }
+    // While the engine opens the game, the page gets its drawing of the map
+    // ready. The rivers are read off the map first: craters are none.
+    if (hasPolarClimate(gameStartInfo.config.gameMap)) {
+      riversOf(gameMap.gameMap);
+    }
+    drawn = createWebGLView(gameMap, config, resolveRenderSettings());
     try {
-      await worker.initialize();
+      await ready;
     } catch (e) {
       if (copy === undefined || isStopped?.()) throw e;
       console.warn("the copy of the game can't be used, replaying it all", e);
@@ -1004,19 +1045,12 @@ async function createClientGame(
       worker = new WorkerClient(gameStartInfo, clientID);
       await worker.initialize();
     }
-    if (isStopped?.()) {
-      void atlasDataLoad.catch(() => {});
-      worker.cleanup();
-      return;
-    }
-    await atlasDataLoad;
   } catch (e) {
-    void atlasDataLoad.catch(() => {});
-    worker.cleanup();
+    abandon();
     throw e;
   }
   if (isStopped?.()) {
-    worker.cleanup();
+    abandon();
     return;
   }
   const gameView = new GameView(
@@ -1066,25 +1100,14 @@ async function createClientGame(
     audioMixer() ?? initAudioMixer(userSettings),
   );
   try {
-    // Resolve render settings (defaults + user overrides) up front so the
-    // renderer is built with the final values — no construct-with-defaults,
-    // re-apply-overrides dance, and texture-baking passes (terrain) get the
-    // right colors on the first build.
-    const resolveRenderSettings = (): RenderSettings => {
-      const settings = createRenderSettings();
-      applyGraphicsOverrides(settings, userSettings.graphicsOverrides());
-      return settings;
-    };
-
-    const { view, glCanvas, cachedWebGLFrameCallback } = createWebGLView(
-      gameMap,
-      config,
-      resolveRenderSettings(),
-    );
+    const { view, glCanvas, cachedWebGLFrameCallback } = drawn;
     // What war had done to the houses when the game was saved.
     const begun = copy ?? lobbyConfig.snapshot;
     const ravages = begun ? ravagesIn(begun) : null;
     if (ravages !== null) view.ravages.read(ravages);
+    // Everything was read in it: from here on it only tells that this game
+    // was resumed, so its ten megabytes can go.
+    if (lobbyConfig.snapshot) lobbyConfig.snapshot = new Uint8Array(0);
     keepRavages(gameView, view.ravages);
 
     const graphicsMonitor = new GraphicsMonitor(view, {
@@ -1164,6 +1187,13 @@ async function createClientGame(
       { signal: graphicsListenerAbort.signal },
     );
 
+    // A map that shows wrong is drawn again from nothing.
+    eventBus.on(RefreshGraphicsEvent, () => {
+      if (view.refresh()) {
+        showToast(translateText("sovnation.hud.map_redrawn"), "green");
+      }
+    });
+
     // Loaded on demand so lil-gui and the debug GUI stay out of the main bundle.
     // Two folders: "Effect Editor" and "Render Settings".
     let debugGui: { open(): void; destroy(): void } | null = null;
@@ -1226,6 +1256,11 @@ async function createClientGame(
           })
         : null;
     pcTest?.start();
+    gameStats.play({
+      quality: () => mapQuality.current,
+      unlocked: () => userSettings.unlockedFps(),
+      gpuMs: () => view.gpu?.clock.read() ?? null,
+    });
     const tickSteps = new TickSteps();
     const { builder: webglBuilder, stopFrameLoop } = mountWebGLFrameLoop(
       view,
@@ -1248,7 +1283,11 @@ async function createClientGame(
           transformHandler.leaveGlobe();
         }
       },
-      () => tickSteps.next(),
+      () => {
+        const from = performance.now();
+        tickSteps.next();
+        gameStats.worked(from, performance.now() - from);
+      },
     );
 
     // Releases all WebGL/DOM resources this game created. Without it, stopping
@@ -1262,6 +1301,7 @@ async function createClientGame(
       graphicsMonitor.stop();
       mapQuality.stop();
       pcTest?.stop();
+      gameStats.play(null);
       gameRenderer.dispose();
       stopFrameLoop();
       view.dispose();
@@ -1462,7 +1502,6 @@ export class ClientGameRunner {
     // A resume waiting for a top-up's Plutonium never opens the Store now.
     setGameInProgress(true);
 
-    this.soundManager.playBackgroundMusic();
     console.log("starting client game");
 
     this.isActive = true;
@@ -1484,6 +1523,7 @@ export class ClientGameRunner {
     }, 20000);
 
     this.onBus(MouseUpEvent, (e) => this.inputEvent(e));
+    this.onBus(SeaClickEvent, (e) => this.seaClick(e.tile));
     this.onBus(MouseMoveEvent, (e) => this.onMouseMove(e));
     this.onBus(AutoUpgradeEvent, (e) => this.autoUpgradeEvent(e));
     this.onBus(DoBoatAttackEvent, (e) => this.doBoatAttackUnderCursor(e));
@@ -1516,6 +1556,8 @@ export class ClientGameRunner {
     }
 
     this.renderer.initialize();
+    // After it: a saved game opens paused, and its music waits.
+    this.soundManager.playBackgroundMusic();
     this.input.initialize();
     this.crowdControl?.start();
     this.worker.start((gu: GameUpdateViewData | ErrorUpdate) => {
@@ -1533,6 +1575,7 @@ export class ClientGameRunner {
         this.stop();
         return;
       }
+      const from = performance.now();
       this.transport.turnComplete();
       gu.updates[GameUpdateType.Hash].forEach((hu: HashUpdate) => {
         this.eventBus.emit(new SendHashEvent(hu.tick, hu.hash));
@@ -1567,6 +1610,8 @@ export class ClientGameRunner {
 
       // Reset tick delay for next measurement
       this.currentTickDelay = undefined;
+      gameStats.tick(from);
+      gameStats.worked(from, performance.now() - from);
     });
 
     const onconnect = () => {
@@ -1868,10 +1913,33 @@ export class ClientGameRunner {
         return;
       }
     }
-    this.myPlayer
-      .actions(tile, [UnitType.TransportShip])
+    this.goFor(tile);
+  }
+
+  /**
+   * SovNation: a click on the water right beside a small island means the
+   * island: it is a few pixels wide, and nothing answered beside it.
+   */
+  private seaClick(tile: TileRef): void {
+    if (!this.isActive || this.gameView.inSpawnPhase()) return;
+    if (this.clientID) {
+      this.myPlayer ??= this.gameView.playerByClientID(this.clientID);
+    }
+    const me = this.myPlayer;
+    if (me === null) return;
+    const scale = this.renderer.transformHandler.scale;
+    const land = clickedLand(this.gameView, me.smallID(), tile, scale);
+    if (land !== tile) this.goFor(land);
+  }
+
+  /** Sends my soldiers to the land at `tile`: on foot, or else by boat. */
+  private goFor(tile: TileRef): void {
+    const me = this.myPlayer;
+    if (me === null) return;
+    me.actions(tile, [UnitType.TransportShip])
       .then((actions) => {
-        if (actions.canAttack) {
+        const boat = this.canAutoBoat(actions.buildableUnits, tile);
+        if (actions.canAttack && !this.wantsBoat(tile, boat)) {
           const owner = this.gameView.owner(tile);
           withFront(
             this.gameView,
@@ -1888,7 +1956,7 @@ export class ClientGameRunner {
                 ),
               ),
           );
-        } else if (this.canAutoBoat(actions.buildableUnits, tile)) {
+        } else if (boat) {
           this.sendBoatAttackIntent(tile);
         } else {
           this.refuseAttack(
@@ -1900,6 +1968,21 @@ export class ClientGameRunner {
       .catch((error) => {
         console.warn("Failed to check boat attack actions:", error);
       });
+  }
+
+  /**
+   * Whether the land clicked is overseas although its owner borders us: an
+   * attack would open on that border, not here. A boat goes, or we say why
+   * none can to a small island; a big country is attacked where we touch it.
+   */
+  private wantsBoat(tile: TileRef, boat: boolean): boolean {
+    const me = this.myPlayer;
+    return (
+      me !== null &&
+      this.gameView.hasOwner(tile) &&
+      !reachedOnFoot(this.gameView, me.smallID(), tile) &&
+      (boat || isIslet(this.gameView, tile))
+    );
   }
 
   /** Choosing a start: why nobody settles at `tile`. */

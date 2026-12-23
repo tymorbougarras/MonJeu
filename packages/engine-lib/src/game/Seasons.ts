@@ -437,13 +437,22 @@ export function groundAt(map: GameMap, tile: TileRef, season: Season): Ground {
   return frost <= season.mud[half] ? Ground.Mud : Ground.Firm;
 }
 
-/** Whether the rains of the season hold the land at `tile` under water. */
+/** Whether the rains of the season hold the land at `tile` under water: not
+ *  what a military bridge keeps dry. */
 export function isFlooded(
   map: GameMap,
   tile: TileRef,
   season: Season,
 ): boolean {
-  const { flood } = season;
+  return rainsReach(map, tile, season) && !map.isCauseway(tile);
+}
+
+/** The same, bridge or not. */
+export function rainsReach(
+  map: GameMap,
+  tile: TileRef,
+  { flood }: Season,
+): boolean {
   if (flood[Monsoon.Asia] + flood[Monsoon.Amazon] === 0) return false;
   const rivers = riversOf(map);
   const cell = rivers.cellOf(tile);

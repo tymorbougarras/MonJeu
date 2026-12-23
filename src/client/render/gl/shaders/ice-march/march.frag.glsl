@@ -27,6 +27,7 @@ uniform float uCrowd;  // 0..1
 uniform float uLeft;   // how much is left of their tracks, 0..1
 uniform float uSeen;   // 0 from afar .. 1
 uniform int uSeed;
+uniform float uDay;    // 1 day, 0 night
 
 in vec2 vWorld;
 out vec4 fragColor;
@@ -152,5 +153,6 @@ void main() {
   if (best == 4) c = vec4(helmet, 1.0);
   if (best == 5) c = vec4(land, 1.0);
   if (c.a == 0.0) discard;
+  c.rgb *= mix(vec3(0.5, 0.5, 0.58), vec3(1.0), uDay);
   fragColor = c;
 }

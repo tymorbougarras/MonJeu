@@ -14,7 +14,12 @@ import {
   computeNukeBlastCounts,
   listNukeBreakAlliance,
 } from "@sovnation/engine-lib/execution/NukeAlliance";
-import { renderTroops } from "@sovnation/engine-lib/Format";
+import { ATOM_LEVELS } from "@sovnation/engine-lib/game/Balance";
+import {
+  addHit,
+  Harm,
+  STRIKE_KNOCKOUT_TICKS,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -43,8 +48,11 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { noToll, reportBombs, type StrikeToll } from "./strike/Strike";
 
 const SPRITE_RADIUS = 16;
+/** Tiles around a building that outlives the bomb that stay its country's. */
+const STANDING_BLOCK = 2;
 
 export class NukeExecution implements Execution {
   private active = true;
@@ -193,6 +201,11 @@ export class NukeExecution implements Execution {
       if (!attackedPlayer.isPlayer()) {
         continue;
       }
+      // SovNation: whoever the blast really hits is at war with us, not only
+      // the country aimed at (PlayerImpl.noteActOfWar).
+      if (!this.player.isFriendly(attackedPlayer)) {
+        this.mg.wars().hostile(this.player, attackedPlayer, this.mg.ticks());
+      }
 
       // Resolves exploit of alliance breaking in which a pending alliance request
       // was accepted in the middle of a missile attack.
@@ -207,6 +220,7 @@ export class NukeExecution implements Execution {
       const alliance = this.player.allianceWith(attackedPlayer);
       if (alliance !== null) {
         this.player.breakAlliance(alliance);
+        this.mg.wars().hostile(this.player, attackedPlayer, this.mg.ticks());
       }
       if (attackedPlayer !== this.player) {
         attackedPlayer.updateRelation(this.player, -100);
@@ -495,6 +509,19 @@ export class NukeExecution implements Execution {
     );
   }
 
+  /** The buildings within `outer` tiles that outlive this bomb. */
+  private standing(outer: number): Unit[] {
+    const { mg } = this;
+    // Nothing stands on water.
+    if (this.nukeType !== UnitType.AtomBomb || mg.config().waterNukes()) {
+      return [];
+    }
+    return mg
+      .nearbyUnits(this.dst, outer, Structures.types, undefined, true)
+      .map(({ unit }) => unit)
+      .filter((u) => u.level() > ATOM_LEVELS);
+  }
+
   private detonate() {
     if (this.nuke === null) {
       throw new Error("Not initialized");
@@ -511,7 +538,14 @@ export class NukeExecution implements Execution {
     // Every player hit, with the land it loses in each cell of its army.
     const field = armyField(mg);
     const hits = new Map<Player, Map<number, number>>();
+    const standing = this.standing(magnitude.outer);
     for (const tile of toDestroy) {
+      // What still stands keeps the ground it stands on.
+      if (
+        standing.some((u) => mg.manhattanDist(u.tile(), tile) <= STANDING_BLOCK)
+      ) {
+        continue;
+      }
       const owner = mg.owner(tile);
       // The test panel's invincibility: this land shrugs it off.
       if (
@@ -538,12 +572,13 @@ export class NukeExecution implements Execution {
     }
 
     // Then compute the explosion effect on each player
-    const dead = new Map<Player, number>();
+    /** What it did to each, for the report. */
+    const tolls = new Map<Player, StrikeToll>();
     for (const [player, lost] of hits) {
-      dead.set(
-        player,
-        field?.bombed(player, lost) ?? this.thinOut(player, lost.get(0)!),
-      );
+      const toll = noToll();
+      tolls.set(player, toll);
+      toll.troops =
+        field?.bombed(player, lost) ?? this.thinOut(player, lost.get(0)!);
     }
     field?.perils.blast(this.dst, magnitude.outer);
 
@@ -566,7 +601,18 @@ export class NukeExecution implements Execution {
         // treatAFKFriendly matches warship targeting: a disconnected
         // teammate's or ally's units are still not kills.
         const friendly = this.player.isFriendly(unit.owner(), true);
-        unit.delete(true, friendly ? undefined : this.player);
+        const by = friendly ? undefined : this.player;
+        const toll = tolls.get(unit.owner());
+        const stands = standing.includes(unit);
+        if (toll && Structures.has(type)) {
+          addHit(toll.hits, unit.id(), stands ? Harm.Broken : Harm.Razed);
+        }
+        if (stands) {
+          for (let i = 0; i < ATOM_LEVELS; i++) unit.decreaseLevel(by);
+          unit.knockOut(STRIKE_KNOCKOUT_TICKS);
+        } else {
+          unit.delete(true, by);
+        }
       }
     }
 
@@ -583,17 +629,20 @@ export class NukeExecution implements Execution {
         this.nukeType === UnitType.AtomBomb
           ? "events_display.atom_bomb_detonated"
           : "events_display.hydrogen_bomb_detonated";
-      for (const [impactedPlayer, troops] of dead) {
+      for (const impactedPlayer of hits.keys()) {
         mg.displayMessage(
           messageKey,
           MessageType.NUKE_DETONATED,
           impactedPlayer.id(),
           undefined,
-          { name: this.player.displayName(), troops: renderTroops(troops) },
+          { name: this.player.displayName() },
           undefined,
           this.player.id(),
           this.dst,
         );
+      }
+      for (const [victim, toll] of tolls) {
+        reportBombs(mg, this.player, victim, toll, this.dst);
       }
     }
 

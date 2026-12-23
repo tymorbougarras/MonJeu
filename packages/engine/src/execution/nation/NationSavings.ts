@@ -153,8 +153,8 @@ const HEAVY_ATTACK_RATIO: Record<Difficulty, number> = {
  * What a nation saves up for. It has ONE goal at a time: the hydrogen bomb for
  * a runaway leader before anything else, if it earns enough, then its first SAM
  * launcher and its first missile silo once the endgame is near, else one drawn
- * among the ships and planes it wants (NationNavalGoals) and more bombs, atom
- * bombs for that leader above all. While a goal holds, a share of the
+ * among the ships and planes it wants (NationNavalGoals), a larger town and
+ * more bombs, atom bombs for that leader above all. While a goal holds, a share of the
  * income goes to it, and whoever spends the nation's gold asks budget() how
  * much of it is theirs: without that, a rich nation's fleet takes it all.
  */
@@ -303,8 +303,13 @@ export class NationSavings implements NukeFund {
    *
    * @param leaderBomb the price of a bomb for a runaway leader, 0 without one
    * @param bombsSoon whether the endgame is near enough to save up for bombs
+   * @param metropolis the next step of a town on its way to a metropolis
    */
-  update(leaderBomb: Gold, bombsSoon: boolean): void {
+  update(
+    leaderBomb: Gold,
+    bombsSoon: boolean,
+    metropolis: SavingGoal | null = null,
+  ): void {
     this.settle();
     const { difficulty } = this.game.config().gameConfig();
     const earned = this.player.goldEarned();
@@ -328,7 +333,7 @@ export class NationSavings implements NukeFund {
       this.goalType = UnitType.HydrogenBomb;
       this.goalSince = this.game.ticks();
     } else {
-      price = this.pickGoal(bombsSoon, leaderBomb > 0n);
+      price = this.pickGoal(bombsSoon, leaderBomb > 0n, metropolis);
       share =
         this.goalType === UnitType.MIRV
           ? MIRV_SAVING_SHARE[difficulty]
@@ -399,6 +404,35 @@ export class NationSavings implements NukeFund {
     return price > 0n ? { type: UnitType.MissileSilo, price } : null;
   }
 
+  /**
+   * That building once the endgame is near. A town on its way to a metropolis
+   * goes on until the silo needs the time left: paid for early, its price lay
+   * idle for minutes.
+   */
+  private nextFirst(
+    bombsSoon: boolean,
+    shield: SavingGoal | null,
+    metropolis: SavingGoal | null,
+  ): Pick<SavingGoal, "type" | "price"> | null {
+    if (!bombsSoon) return null;
+    const first = this.firstBuilding(shield);
+    return metropolis !== null &&
+      first?.type === UnitType.MissileSilo &&
+      this.canWait(first.price)
+      ? metropolis
+      : first;
+  }
+
+  /** Whether a silo's price still comes together in time, a minute to spare, when it starts later. */
+  private canWait(price: Gold): boolean {
+    const { game, player } = this;
+    const { difficulty } = game.config().gameConfig();
+    const aside = incomePerMinute(game, player) * SAVING_SHARE[difficulty];
+    const left =
+      game.config().endgameOpensAtSeconds(player) - game.elapsedGameSeconds();
+    return left / 60 > Number(price) / Math.max(aside, 1) + 1;
+  }
+
   /** The price of a `type`, 0 when its income can't pay for it in good time. */
   private priceWithinReach(
     type: UnitType,
@@ -429,23 +463,33 @@ export class NationSavings implements NukeFund {
    *
    * @param leader whether there is a runaway leader to bomb
    */
-  private pickGoal(bombsSoon: boolean, leader: boolean): Gold {
+  private pickGoal(
+    bombsSoon: boolean,
+    leader: boolean,
+    metropolis: SavingGoal | null,
+  ): Gold {
     const now = this.game.ticks();
     const goals = navalGoals(this.game, this.player, this.goalType);
+    if (metropolis !== null) goals.push(metropolis);
     const shield = bombsSoon ? this.firstShield() : null;
     if (shield !== null) goals.push(shield);
     if (this.keepsMirvGoal()) return this.price(UnitType.MIRV);
     const armed = bombsSoon && this.player.unitsOwned(UnitType.MissileSilo) > 0;
     const hydrogen = armed ? this.hydrogenBomb() : null;
     if (hydrogen !== null) goals.push(hydrogen);
+    const first = this.nextFirst(bombsSoon, shield, metropolis);
     const started = goals.find((g) => g.type === this.goalType);
-    if (started !== undefined && this.fund * KEPT_GOAL_FUND >= started.price) {
+    if (
+      started !== undefined &&
+      this.fund * KEPT_GOAL_FUND >= started.price &&
+      // The first silo takes over what a town had set aside
+      (started.type !== UnitType.City || first === null)
+    ) {
       if (started !== hydrogen) return started.price;
       // One paid for may find nothing worth it: it waits ten minutes, no more
       if (this.fund < started.price) this.goalSince = now;
       if (now - this.goalSince < GOAL_TICKS) return started.price;
     }
-    const first = bombsSoon ? this.firstBuilding(shield) : null;
     if (first !== null) {
       if (this.goalType !== first.type) {
         this.goalType = first.type;

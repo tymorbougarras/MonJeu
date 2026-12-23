@@ -207,6 +207,11 @@ export function candidates(
         tell(m, m.t, power + (mine ? 1.8 : 0), mine);
         break;
       }
+      case "landing": {
+        const mine = about(m.by, m.on);
+        tell(m, m.t, 2.2 + (mine ? 2.3 : 0), mine);
+        break;
+      }
       case "fall": {
         const peak = most.get(m.who) ?? 0;
         const mine = about(m.who, m.by);
@@ -278,6 +283,12 @@ export function onTheBars(
   return found.reverse();
 }
 
+/** Whether there is a fire to see from close, and to photograph: a fall or a
+ *  landing is land that changes colour. */
+export function burns(m: Moment): boolean {
+  return m.k === "battle" || m.k === "bomb";
+}
+
 /** How many times the camera leaves the world, at most. */
 const MOST_CLOSE = 4;
 const CLOSE_WEIGHT = 3.6;
@@ -331,7 +342,7 @@ export function writeScript(
   const rank = (s: Star) =>
     s.weight + (s.moment === first && first?.kind === "atom" ? 9 : 0);
   const byWeight = stars
-    .filter((s) => s.at >= early && s.moment.k !== "fall")
+    .filter((s) => s.at >= early && burns(s.moment))
     .filter((s) => s.weight >= CLOSE_WEIGHT)
     .sort((a, b) => rank(b) - rank(a));
   for (const star of byWeight) {

@@ -18,6 +18,7 @@ import {
   FRONT_MASK_VALUE,
 } from "../../src/client/controllers/FrontHoverController";
 import { MouseMoveEvent } from "../../src/client/InputHandler";
+import type { AttackTroopLabel } from "../../src/client/render/gl/passes/WorldTextPass";
 import type { UIState } from "../../src/client/UIState";
 import type { GameView, PlayerView } from "../../src/client/view";
 import { setup } from "../util/Setup";
@@ -138,8 +139,11 @@ describe("under the pointer", () => {
   /** What the engine was asked, and the answers it still owes. */
   let asked: { target: number; tile: TileRef; troops: number }[];
   let answers: ((forecast: ClickForecast | null) => void)[];
+  /** What is written beside the fronts of the map. */
+  let figures: AttackTroopLabel[];
 
   beforeEach(() => {
+    figures = [];
     vi.useFakeTimers();
     vi.advanceTimersByTime(1000);
     asked = [];
@@ -155,6 +159,7 @@ describe("under the pointer", () => {
     new FrontHoverController(
       Object.assign(Object.create(game), {
         myPlayer: () => a,
+        worldEvents: { all: () => [] },
         worker: {
           clickForecast: (
             _me: string,
@@ -171,9 +176,14 @@ describe("under the pointer", () => {
       {
         scale: 4,
         screenToWorldCoordinates: (x: number, y: number) => ({ x, y }),
+        worldToScreenCoordinates: ({ x, y }: { x: number; y: number }) => ({
+          x,
+          y,
+        }),
       } as never,
       { setFrontHover } as never,
       ui,
+      { shown: figures },
     ).init();
   });
 
@@ -291,6 +301,27 @@ describe("under the pointer", () => {
     expect(asked[1].tile).toBe(game.ref(25, 30));
     await answer(click({ sent: 10_000 }));
     expect(lines()[0]).toBe("click_forecast.sent_in 1.0K 8");
+  });
+
+  test("it goes round the figures of the map, and comes back after them", async () => {
+    vi.stubGlobal("innerHeight", 768);
+    // (Nothing has a size here: it is a point, ASIDE_PX from the cursor.)
+    const spot = () =>
+      (shown() as HTMLElement).style.transform.match(/-?\d+/g)!.map(Number);
+    const move = async (x: number, y: number) => {
+      vi.advanceTimersByTime(1000);
+      point(x, y);
+      await answer(click());
+      return spot();
+    };
+    expect(await move(25, 33)).toEqual([43, 29]);
+    const line = { text: "1.2M au front", small: "", sideX: 0, sideY: 0 };
+    const color = { colorR: 1, colorG: 1, colorB: 1 };
+    figures.push({ x: 60, y: 8, ...line, ...color });
+    // The left side is off the screen: under the cursor.
+    expect(await move(25, 28)).toEqual([43, 46]);
+    figures.length = 0;
+    expect(await move(25, 33)).toEqual([43, 51]);
   });
 
   test("an answer that comes too late is not shown", async () => {

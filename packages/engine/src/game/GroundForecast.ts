@@ -7,6 +7,7 @@ import {
   TerrainType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { POST_WEIGHT } from "@sovnation/engine-lib/game/Balance";
+import { CLOSED_NAMES } from "@sovnation/engine-lib/game/ClosedGround";
 import {
   contactLosses,
   contactRatio,
@@ -21,14 +22,9 @@ import type { Aim, Column } from "./ArmyColumns";
 import { type ArmyField, armyField, FIELD_STEP } from "./ArmyField";
 import { attackLogicInput } from "./AttackInput";
 import { borderWith } from "./Contacts";
-import {
-  type Around,
-  heldGround,
-  rankOf,
-  Sides,
-  standingFor,
-} from "./FrontBattle";
+import { type Around, rankOf, Sides, standingFor } from "./FrontBattle";
 import type { Game, Player } from "./Game";
+import { heldGround } from "./PlaceForecast";
 
 /**
  * SovNation: what a click would do, told before the click. It goes through
@@ -139,6 +135,8 @@ function frontOf(
     for (let i = 0; i < n; i++) {
       const tile = touch.theirs[i];
       if (mg.closedGround(tile) !== null) continue;
+      // Nobody walks out of closed ground either.
+      if (mg.closedGround(touch.ours[i]) !== null) continue;
       const rank = rankOf(map, tile, me);
       const cell = field.cellOf(tile);
       const had = first.get(cell);
@@ -215,13 +213,18 @@ export function groundForecast(
   const owner = mg.owner(tile);
   const foe = owner.isPlayer() ? (owner as Player) : null;
   const ground = heldGround(mg, tile, foe);
+  const joined = p.canAttack(tile);
+  const barred = joined ? mg.shutFront(p.borderTiles(), owner.smallID()) : null;
+  const by = barred === null ? null : mg.closedGround(barred);
   const out = {
-    ...{ open: false, troops: 0, loss: 0, kill: 0, pace: 0 },
+    ...{ open: false, shut: by === null ? null : CLOSED_NAMES[by] },
+    ...{ troops: 0, loss: 0, kill: 0, pace: 0 },
     hardships: hardshipsOf(ground),
   };
-  const seen = p.canAttack(tile)
-    ? foresee(mg, p, owner.smallID(), tile, troops)
-    : null;
+  const seen =
+    joined && by === null
+      ? foresee(mg, p, owner.smallID(), tile, troops)
+      : null;
   if (seen === null || !(seen.click.sent > 0)) return out;
   out.open = true;
   out.troops = seen.click.sent + seen.click.joined;

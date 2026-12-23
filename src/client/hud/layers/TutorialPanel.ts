@@ -8,13 +8,14 @@ import { renderNumber } from "@sovnation/engine-lib/Format";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import { Controller } from "../../Controller";
 import { KeyboardLayoutController } from "../../KeyboardLayout";
+import { playCue } from "../../sound/CuePlayer";
 import { GoToPlayerEvent } from "../../TransformHandler";
 import { PauseGameIntentEvent } from "../../Transport";
 import { UIState } from "../../UIState";
 import { UserSettings } from "../../UserSettings";
-import { prefersReducedMotion } from "../../utilities/ReducedMotion";
 import {
   renderDuration,
   resolveKeybindLabel,
@@ -36,6 +37,7 @@ import {
   TutorialProgress,
   TutorialStep,
 } from "../Tutorial";
+import { ghostLeave } from "./lib/ghostLeave";
 
 /** How often (in ticks) to ask the worker for current build costs. */
 const COST_POLL_TICKS = 10;
@@ -53,8 +55,6 @@ const UNIT_NAME_KEYS: Partial<Record<UnitType, string>> = {
   [UnitType.Factory]: "factory",
   [UnitType.DefensePost]: "defense_post",
 };
-/** How long the card takes to slide away after the X (ms). */
-const LEAVE_MS = 220;
 /** Ticks the "you're ready" message stays up before the panel closes. */
 const COMPLETE_LINGER_TICKS = 50;
 
@@ -79,7 +79,6 @@ export class TutorialPanel extends LitElement implements Controller {
   public uiState: UIState;
 
   @state() private active = false;
-  private closing = false;
   @state() private ctx: TutorialContext | null = null;
 
   private progress = new TutorialProgress();
@@ -175,7 +174,9 @@ export class TutorialPanel extends LitElement implements Controller {
     }
 
     const ctx = this.buildContext(player);
+    const wasDone = this.progress.stepDone();
     this.progress.update(ctx);
+    if (!wasDone && this.progress.stepDone()) playCue("ui/done");
     this.ctx = ctx;
 
     const step = this.progress.current();
@@ -368,6 +369,7 @@ export class TutorialPanel extends LitElement implements Controller {
 
   private setActive(active: boolean) {
     if (this.active === active) return;
+    if (!active) ghostLeave(this.querySelector(".sov-guide"));
     this.active = active;
     // The host sits in the bottom HUD column above the control panel; leave
     // the flow when hidden so it doesn't add a gap there.
@@ -408,23 +410,11 @@ export class TutorialPanel extends LitElement implements Controller {
 
   /**
    * The X: one click and the tutorial is gone, for good (it comes back
-   * only from the tutorial button of the solo menu). The card slides away
-   * first.
+   * only from the tutorial button of the solo menu).
    */
   private closeNow() {
-    if (this.closing) return;
-    this.closing = true;
-    this.resumeAfterReading();
     this.userSettings.setTutorialDismissed(true);
-    if (prefersReducedMotion()) {
-      this.setActive(false);
-      return;
-    }
-    this.classList.add("sov-leaving");
-    setTimeout(() => {
-      this.classList.remove("sov-leaving");
-      this.setActive(false);
-    }, LEAVE_MS);
+    this.setActive(false);
   }
 
   render() {
@@ -456,7 +446,7 @@ export class TutorialPanel extends LitElement implements Controller {
             <of-icon name="close" size="14"></of-icon>
           </button>
         </div>
-        ${this.renderStep()} ${this.renderActions()}
+        ${keyed(this.stepShown(), this.renderStep())} ${this.renderActions()}
       </div>
     `;
   }
@@ -537,6 +527,13 @@ export class TutorialPanel extends LitElement implements Controller {
         }
       </div>
     `;
+  }
+
+  /** What the card tells now: another step, or this one done, comes in with
+   * the direction's own turn of the page. */
+  private stepShown(): string {
+    if (this.completeTicks !== null) return "complete";
+    return `${this.progress.current()?.id ?? ""}${this.progress.stepDone()}`;
   }
 
   private renderStep() {

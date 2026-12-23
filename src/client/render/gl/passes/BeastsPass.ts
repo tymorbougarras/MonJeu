@@ -21,6 +21,7 @@ import {
 import { SPECIES } from "../places/Fauna";
 import { PX } from "../places/PlaceAtlas";
 import type { Claims, Land } from "../places/Plan";
+import type { Laid } from "../seasons/Soil";
 import type { Scar } from "../traces/WarScars";
 import {
   createProgram,
@@ -81,6 +82,8 @@ interface War {
   /** Whether there is a wood there, tiles. */
   wooded(x: number, y: number): boolean;
   torn(): Iterable<Scar>;
+  /** What the season has laid there, tiles. */
+  laid(x: number, y: number): Laid;
 }
 
 export class BeastsPass {
@@ -115,7 +118,7 @@ export class BeastsPass {
     const light = (x: number, y: number) =>
       lightAt(this.light, x / mapW, y / mapH);
     this.beasts = new Beasts(
-      { land, claims, lightAt: light, wooded: war.wooded },
+      { land, claims, lightAt: light, wooded: war.wooded, laid: war.laid },
       mapW,
       mapH,
     );
@@ -230,6 +233,11 @@ export class BeastsPass {
     const kills = KILLS[kind];
     if (kills === undefined || !this.near(x, y, size)) return;
     this.beasts.blow(x, y, size * kills, this.now() + delay);
+  }
+
+  /** A great bomb fell there, seen or not: nobody grazes in its ashes. */
+  burnt(x: number, y: number, r: number): void {
+    this.beasts.burnt(x, y, r, this.now());
   }
 
   /** Whether anybody would see what it does. */

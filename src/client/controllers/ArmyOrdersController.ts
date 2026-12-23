@@ -16,11 +16,10 @@ import {
   ColumnState,
   GameUpdateType,
 } from "@sovnation/engine-api/game/GameUpdates";
-import { renderTroops } from "@sovnation/engine-lib/Format";
 import { verdictOf } from "@sovnation/engine-lib/game/Contact";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
-import { attackRefusal, showRefusal } from "../hud/Refusal";
+import { attackRefusal, closedFront, showRefusal } from "../hud/Refusal";
 import {
   ArmyHoldEvent,
   MouseMoveEvent,
@@ -56,6 +55,9 @@ const ORPHAN_TICKS = 20;
 const LEAVE_MS = 220;
 /** Less of them than that still on the way: they are all there. */
 const ALL_HERE = 0.02;
+
+/** Why a country is not to be attacked for now (Refusal.ts). */
+const NO_ENEMY: ReadonlySet<string> = new Set(["ally", "at_peace", "truce"]);
 
 /** What the gauge shows, eased toward what the engine last said. */
 interface Gauge {
@@ -223,6 +225,7 @@ export class ArmyOrdersController implements Controller {
 
   /** What letting go would do now, and against how many. */
   private say(h: {
+    at: number;
     troops: number;
     here: number;
     phase: number;
@@ -237,7 +240,11 @@ export class ArmyOrdersController implements Controller {
     let kind = "move";
     let label = translateText("army_orders.move");
     let odds = "";
-    if (h.strike > 0) {
+    const no = this.notThere(h);
+    if (no !== null) {
+      kind = "bad";
+      label = no;
+    } else if (h.strike > 0) {
       const other = this.game.playerBySmallID(h.strike);
       const name = other.isPlayer() ? (other as PlayerView).displayName() : "";
       kind = verdictOf(h.odds) === ColumnState.Advances ? "good" : "bad";
@@ -245,7 +252,7 @@ export class ArmyOrdersController implements Controller {
       // Its border is gone, or closed for now: there is nobody to count.
       if (h.facing >= 0) {
         odds = translateText("army_orders.facing", {
-          troops: renderTroops(h.facing),
+          troops: roughly(h.facing),
         });
       }
     } else if (h.strike === 0) {
@@ -276,6 +283,23 @@ export class ArmyOrdersController implements Controller {
     if (g.come.textContent !== come) g.come.textContent = come;
   }
 
+  /** Why those let go here attack nobody although it is someone else's land:
+   *  a friend, a peace, the truce, or a front that nobody gets through. */
+  private notThere(h: { at: number; strike: number; boat: boolean }) {
+    const { game } = this;
+    const me = game.myPlayer();
+    if (me === null || !game.isLand(h.at) || game.owner(h.at) === me) {
+      return null;
+    }
+    if (h.strike >= 0) {
+      const by = closedFront(game, me, h.at);
+      return by === null ? null : translateText(`here.attack.shut_${by}`);
+    }
+    if (h.boat || !game.owner(h.at).isPlayer()) return null;
+    const why = attackRefusal(game, me, h.at)?.key ?? "";
+    return NO_ENEMY.has(why) ? translateText(`here.refuse.${why}`) : null;
+  }
+
   private frame(now: number) {
     this.raf = null;
     if (!this.holding) return;
@@ -291,7 +315,7 @@ export class ArmyOrdersController implements Controller {
   private draw() {
     const g = this.gauge;
     if (g === null) return;
-    const text = `${renderPercent(this.share * 100)} · ${renderTroops(this.troops)}`;
+    const text = `${renderPercent(this.share * 100)} · ${roughly(this.troops)}`;
     if (g.share.textContent !== text) g.share.textContent = text;
     g.ring.style.strokeDashoffset = (RING_LENGTH * (1 - this.share)).toFixed(1);
   }
@@ -353,11 +377,11 @@ export class ArmyOrdersController implements Controller {
     const text =
       attacks > 0
         ? translateText("army_orders.spread_defend", {
-            troops: renderTroops(me.troops()),
+            troops: roughly(me.troops()),
             count: attacks,
           })
         : translateText("army_orders.spread", {
-            troops: renderTroops(me.troops()),
+            troops: roughly(me.troops()),
           });
     let b = this.banner;
     if (b === null) {

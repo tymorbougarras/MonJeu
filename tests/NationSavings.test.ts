@@ -172,7 +172,7 @@ describe("What nations save up for", () => {
       }
       return seen;
     };
-    expect(goals(900_000n)).toContain(UnitType.AircraftCarrier);
+    expect(goals(800_000n)).toContain(UnitType.AircraftCarrier);
     expect(goals(1_100_000n)).toEqual(new Set([UnitType.HydrogenBomb]));
     expect(savings.nukeFund()).toBe(1_100_000n);
     // All paid and still not launched: nothing is worth one.
@@ -295,7 +295,7 @@ describe("What nations save up for", () => {
     const ticks = vi.spyOn(game, "ticks");
     const earned = vi.spyOn(nation, "goldEarned").mockReturnValue(0n);
     let now = 0;
-    let rate = 900_000n;
+    let rate = 800_000n;
     const seen = () => {
       const goals = new Set<UnitType | null>();
       for (let i = 0; i < 30; i++) {
@@ -396,10 +396,10 @@ describe("What nations save up for", () => {
     expect(savings.budget(UnitType.AircraftCarrier)).toBe(800_000n);
   });
 
-  // At a few hundred thousand a minute, the leader's 6M took the whole game.
+  // At a few hundred thousand a minute, the leader's 5M took the whole game.
   it.each([
-    [Difficulty.Medium, 1_400_000n, false],
-    [Difficulty.Medium, 1_600_000n, true],
+    [Difficulty.Medium, 1_200_000n, false],
+    [Difficulty.Medium, 1_300_000n, true],
     [Difficulty.Hard, 400_000n, false],
     [Difficulty.Impossible, 400_000n, false],
     [Difficulty.Impossible, 1_600_000n, true],

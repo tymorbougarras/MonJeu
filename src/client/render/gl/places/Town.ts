@@ -21,6 +21,7 @@ import {
   isLandmark,
   overlap,
   type Patch,
+  Paved,
   type Place,
   type Rank,
   type Rect,
@@ -32,10 +33,13 @@ import {
   spotOf,
   type Thing,
 } from "./Plan";
+import { raiseBehindWorks } from "./Scaffold";
+import { stageOf } from "./Stages";
 import { type Road, type Style, STYLES } from "./Styles";
 
 /** From how close a picture is worth drawing, screen pixels a tile. */
 const LEAST = {
+  high: 1.2,
   heart: 1.4,
   tower: 1.6,
   flat: 2,
@@ -76,8 +80,10 @@ interface Plot {
   tier: number;
   built: Bundle | null;
   notBefore: number;
-  /** What stood there was torn down. */
+  /** What stood there was torn down... */
   lost: boolean;
+  /** ...and it was a skyscraper: another will stand there, not elsewhere. */
+  high: boolean;
 }
 
 export class Town implements Place {
@@ -89,8 +95,16 @@ export class Town implements Place {
   private readonly tips: Tip[] = [];
   private readonly plots: Plot[] = [];
   private readonly roads: Bundle[] = [];
+  private sprouts = 0;
+  /** Skyscrapers built so far. */
+  private peaks = 0;
   private heart: Bundle | null = null;
   private pictureOfHeart = "";
+  /** The stage its heart is at, 0 before it is finished. */
+  private stands = 0;
+  works: Bundle | null = null;
+  private pavement: Bundle | null = null;
+  private pavementLooks = "";
   private level = 0;
   /** True when a plot it wants is still empty: worth another look later. */
   wanting = false;
@@ -109,12 +123,15 @@ export class Town implements Place {
     this.sprout();
   }
 
-  /** The heads of its streets, all round the square. */
+  /** The heads of its streets, all round the square; a city that wants for
+   *  plots lays more of them between the first ones, at each of its stages. */
   private sprout(): void {
+    const again = this.sprouts++;
     const { streets } = this.style;
     const { core } = this.spot;
     const { roll } = this;
     const arms = roll.whole(streets.arms[0], streets.arms[1]);
+    const between = (again * Math.PI) / (streets.square ? 2 : arms);
     const turn = streets.square
       ? 0
       : streets.arms[1] <= 3
@@ -125,6 +142,7 @@ export class Town implements Place {
       const uneven = streets.square ? 0 : (roll.next() - 0.5) * 0.5;
       const way =
         turn +
+        between +
         (i / arms) * Math.PI * 2 +
         uneven * Math.min(1, streets.wander * 4) +
         (upright ? Math.PI / 2 : 0);
@@ -155,10 +173,8 @@ export class Town implements Place {
     this.site = site;
     this.crown(rank);
     if (site.rising) return;
-    const want = Math.min(
-      80,
-      Math.round(3 + 4 * site.level + 0.8 * (rank.mass - site.level)),
-    );
+    const mix = mixOf(site.level, rank.mass);
+    const want = housesOf(site.level, rank.mass);
     const reach = 26 + 7.5 * Math.sqrt(want);
     // Whoever founds a city or enlarges it builds at once, war or not.
     const grows = site.level > this.level;
@@ -169,30 +185,45 @@ export class Town implements Place {
     let order = 0;
     // What stands goes before what is still to come, or to come back.
     let room = want;
-    for (const { built: b } of this.plots) if (b?.standing) room--;
-    this.wanting = false;
     for (const plot of this.plots) {
-      if (plot.built !== null && !plot.built.standing) {
+      if (plot.built?.standing) room--;
+      else if (plot.built !== null) {
         // It was torn down: by a bomb, a railway or a new neighbour.
         plot.built = null;
+        plot.high = plot.tier === 4;
         plot.tier = -1;
         plot.notBefore = now + PATIENCE;
         plot.lost = true;
       }
+    }
+    // The highest have no room on every plot: the next one is asked, then.
+    const isHigh = (p: Plot) => p.tier === 4 || (p.lost && p.high);
+    const highs = () => this.plots.filter(isHigh).length;
+    let passed = 0;
+    const tierOf = (i: number, plot: Plot | null = null) =>
+      mix.high > 0 && (highs() < mix.high || (plot !== null && isHigh(plot)))
+        ? 4
+        : tierAt(Math.max(0, i - passed), mix);
+    const stands = (plot: Plot) => {
+      if (isHigh(plot)) passed++;
+    };
+    this.wanting = false;
+    for (const plot of this.plots) {
       if (plot.built !== null && built >= want) {
         this.stage.raze(plot.built, dice(plot.seed) * 1.5);
         plot.built = null;
         plot.tier = -1;
         continue;
       }
-      const tier = tierOf(built + lost, rank.mass);
+      const tier = tierOf(built + lost, plot);
       if (plot.built !== null) {
         built++;
-        if (tier <= plot.tier || plot.green) continue;
         // Nobody builds on in the middle of a war, nor on a ruin.
-        if (!grows && (plot.built.harmed || this.unsafe(plot))) {
+        if (tier <= plot.tier || plot.green) {
+        } else if (!grows && (plot.built.harmed || this.unsafe(plot))) {
           this.wanting = true;
         } else if (this.build(plot, tier, order * 0.12)) order++;
+        stands(plot);
         continue;
       }
       if (room <= 0) continue;
@@ -201,11 +232,13 @@ export class Town implements Place {
         if (plot.lost) {
           lost++;
           room--;
+          stands(plot);
         }
         waits = true;
       } else if (plot.notBefore > now) {
         this.wanting = true;
       } else if (this.build(plot, tier, order * 0.12)) {
+        stands(plot);
         order++;
         built++;
         room--;
@@ -227,17 +260,21 @@ export class Town implements Place {
           guard = most;
           continue;
         }
-        const tier = tierOf(built + lost, rank.mass);
-        if (this.build(plot, tier, order * 0.12)) {
+        if (this.build(plot, tierOf(built + lost), order * 0.12)) {
+          stands(plot);
           order++;
           built++;
         } else {
           plot.notBefore = now + PATIENCE;
-          if (plot.lost) lost++;
+          if (plot.lost) {
+            lost++;
+            stands(plot);
+          }
         }
       }
     }
     if (built < want) this.wanting = true;
+    this.cover(reach);
   }
 
   private unsafe({ x, y, seed }: Plot): boolean {
@@ -250,8 +287,17 @@ export class Town implements Place {
     }
   }
 
+  get core(): Bundle | null {
+    return this.heart?.standing ? this.heart : null;
+  }
+
   bundles(): Bundle[] {
-    const all = [this.heart, ...this.plots.map((p) => p.built), ...this.roads];
+    const all = [
+      this.heart,
+      this.pavement,
+      ...this.plots.map((p) => p.built),
+      ...this.roads,
+    ];
     return all.filter((b): b is Bundle => b !== null && b.standing);
   }
 
@@ -259,20 +305,27 @@ export class Town implements Place {
 
   private crown({ mass, first, pride }: Rank): void {
     const { style, seed, site } = this;
-    const from = !first
-      ? style.town
-      : mass >= 4 && pride
+    const stage = stageOf(site.level);
+    // The heart tells how great it is; the monument of a whole region goes to
+    // its metropolis, or stands where many cities touch.
+    const from =
+      stage === 3 || (first && pride && mass >= (stage === 2 ? 4 : 6))
         ? style.great
-        : mass >= 2.4
+        : stage === 2 || !first || mass >= 4
           ? style.town
           : style.village;
     const { x, y, core } = this.spot;
     // Founded on a wonder, it needs no other heart.
     const wonder = this.stage.claims.hits(core).some(isLandmark);
     const name = site.rising ? "works" : wonder ? "" : from[seed % from.length];
-    if (name === this.pictureOfHeart && this.heart?.standing) return;
+    // Even one that keeps its heart is seen to grow, and to grow back.
+    if (!site.rising) this.stands = Math.min(this.stands, stage);
+    const same = this.stands === 0 || stage <= this.stands || name === "";
+    if (same && name === this.pictureOfHeart && this.heart?.standing) return;
     const had = this.heart;
     if (had !== null && had.standing) this.stage.raze(had, 0);
+    if (this.works !== null) this.stage.hurry(this.works);
+    this.works = null;
     const b = bundleOf(site.id, true);
     if (name !== "") {
       b.things.push(this.thing(picture(name), x, y, seed & 255, LEAST.heart));
@@ -290,9 +343,66 @@ export class Town implements Place {
       born: 0,
       gone: 0,
     });
-    this.stage.raise(b, had === null ? 0 : 0.35);
     this.heart = b;
     this.pictureOfHeart = name;
+    const { stands } = this;
+    this.stands = site.rising ? 0 : stage;
+    if (had === null || name === "" || stands === 0 || this.stands <= stands) {
+      this.stage.raise(b, had === null ? 0 : 0.35);
+    } else {
+      this.works = raiseBehindWorks(this.stage, b, stage);
+    }
+  }
+
+  /**
+   * A large city paves the land between its houses, and out along its streets:
+   * it shows from afar, and never as a round stain.
+   */
+  private cover(reach: number): void {
+    const { site, spot } = this;
+    const stage = stageOf(site.level);
+    const homes = [...this.homes()].length;
+    const looks =
+      stage < 2 ? "" : `${stage}|${Math.floor(homes / 10)}|${site.owner}`;
+    if (looks === this.pavementLooks) return;
+    if (this.pavement !== null) this.stage.raze(this.pavement, 0);
+    this.pavement = null;
+    this.pavementLooks = looks;
+    if (stage < 2) return;
+    const b = bundleOf(site.id);
+    const out = reach * (stage === 3 ? 1.55 : 1.3);
+    const lay = (x: number, y: number, r: number, i: number) =>
+      b.patches.push({
+        ...this.yard({ x, y, w: 0, h: 0 }, this.seed + 977 * i, "paving"),
+        ...grown({ x, y, w: 0, h: 0 }, r),
+        dress: stage === 3 ? Paved.Metropolis : Paved.City,
+        only: site.owner,
+        least: LEAST.high,
+      });
+    const middle = { x: spot.x, y: spot.core.y + spot.core.h / 2 };
+    lay(middle.x, middle.y, out * 0.74, 0);
+    this.suburbs(middle, stage === 3 ? 6 : 3).forEach((p, i) =>
+      lay(p.x, p.y, out * (0.4 + 0.16 * dice(p.seed, 41)), i + 1),
+    );
+    this.stage.raise(b, 0);
+    this.pavement = b;
+  }
+
+  /** The houses furthest out, far from one another: where its streets end. */
+  private suburbs(middle: { x: number; y: number }, most: number): Plot[] {
+    const far = (p: Plot, q: { x: number; y: number }) =>
+      Math.hypot(p.x - q.x, p.y - q.y);
+    const homes = this.plots
+      .filter((p) => p.built?.standing && !p.green)
+      .sort((p, q) => far(q, middle) - far(p, middle));
+    const ends: Plot[] = [];
+    if (homes.length === 0) return ends;
+    const apart = far(homes[0], middle) * 0.6;
+    for (const p of homes) {
+      if (ends.length === most || far(p, middle) < apart) break;
+      if (ends.every((q) => far(p, q) > apart)) ends.push(p);
+    }
+    return ends;
   }
 
   /** The monument it has, "" when it has none. */
@@ -312,7 +422,11 @@ export class Town implements Place {
       if (tips[i].far > reach) continue;
       if (at < 0 || tips[i].far < tips[at].far) at = i;
     }
-    if (at < 0) return null;
+    if (at < 0) {
+      if (this.sprouts >= stageOf(this.level)) return null;
+      this.sprout();
+      return [];
+    }
     const tip = tips[at];
     const { step } = streets;
     const middle = { x: this.spot.x, y: this.spot.core.y + 11 };
@@ -437,6 +551,7 @@ export class Town implements Place {
         built: null,
         notBefore: 0,
         lost: false,
+        high: false,
       });
     }
     return out;
@@ -448,16 +563,25 @@ export class Town implements Place {
   private build(plot: Plot, tier: number, delay: number): boolean {
     if (plot.green) return this.plant(plot, delay);
     const { style } = this;
-    const lists = [style.houses, style.rows, style.flats, style.towers];
+    const lists = [
+      style.houses,
+      style.rows,
+      style.flats,
+      style.towers,
+      style.skyline,
+    ];
     for (let t = tier; t > Math.max(-1, plot.tier); t--) {
       const list = lists[t];
-      const n = Math.floor(dice(plot.seed, t) * list.length);
+      // No two of the highest alike side by side.
+      const n =
+        t === 4 ? this.peaks : Math.floor(dice(plot.seed, t) * list.length);
       for (let i = 0; i < Math.min(3, list.length); i++) {
         const p = picture(list[(n + i) % list.length]);
         const b = this.house(plot, p, t);
         if (b === null) continue;
         if (this.stage.lost(b, dice(plot.seed, 31))) {
           plot.lost = true;
+          plot.high = t === 4;
           return false;
         }
         if (plot.built !== null) this.stage.raze(plot.built, delay);
@@ -465,6 +589,7 @@ export class Town implements Place {
         plot.built = b;
         plot.lost = false;
         plot.tier = t;
+        if (t === 4) this.peaks++;
         return true;
       }
     }
@@ -495,7 +620,9 @@ export class Town implements Place {
     if (claims.hits(all).some((c) => c.held === Held.Core)) return null;
 
     const b = bundleOf(this.site.id);
-    const least = [LEAST.house, LEAST.row, LEAST.flat, LEAST.tower][tier];
+    const least = [LEAST.house, LEAST.row, LEAST.flat, LEAST.tower, LEAST.high][
+      tier
+    ];
     b.things.push(this.thing(p, x, y, plot.seed & 255, least));
     b.claims.push({ ...claim, held: Held.House, bundle: b });
     b.patches.push(
@@ -593,14 +720,59 @@ export class Town implements Place {
   }
 }
 
+/** How many of its plots are how grand. */
+interface Mix {
+  /** Skyscrapers, only in a metropolis. */
+  high: number;
+  towers: number;
+  flats: number;
+  rows: number;
+}
+
 /**
- * How grand the `i`th plot from the square is in a city of this mass: 0 a
- * house, 1 a row, 2 flats, 3 a tower.
+ * What a city of this level builds, with neighbours that make it `mass`. Each
+ * of its stages is a leap: a town of houses, a city of blocks, a metropolis
+ * under its skyline.
  */
-function tierOf(i: number, mass: number): number {
-  const towers = mass >= 6 ? Math.min(10, Math.floor((mass - 3) / 2.5)) : 0;
-  const flats = mass >= 3 ? Math.min(18, Math.floor(mass * 0.9)) : 0;
-  const rows = mass >= 2 ? Math.min(24, Math.floor(mass * 1.4)) : 0;
+export function mixOf(level: number, mass: number): Mix {
+  const whole = {
+    high: 0,
+    towers: mass >= 6 ? Math.min(10, Math.floor((mass - 3) / 2.5)) : 0,
+    flats: mass >= 3 ? Math.min(18, Math.floor(mass * 0.9)) : 0,
+    rows: mass >= 2 ? Math.min(24, Math.floor(mass * 1.4)) : 0,
+  };
+  const from = level - 3;
+  const great = level - 6;
+  const own = [
+    whole,
+    { high: 0, towers: 1 + from, flats: 7 + from, rows: 8 + from },
+    {
+      high: Math.min(10, 4 + great),
+      towers: Math.min(12, 6 + great),
+      flats: Math.min(20, 12 + great),
+      rows: 14,
+    },
+  ][stageOf(level) - 1];
+  return {
+    high: own.high,
+    towers: Math.max(whole.towers, own.towers),
+    flats: Math.max(whole.flats, own.flats),
+    rows: Math.max(whole.rows, own.rows),
+  };
+}
+
+/** How many plots it builds on. */
+export function housesOf(level: number, mass: number): number {
+  const own = [3 + 4 * level, 10 + 4 * level, 22 + 4 * level];
+  return Math.min(
+    80,
+    Math.round(own[stageOf(level) - 1] + 0.8 * (mass - level)),
+  );
+}
+
+/** What the `i`th plot from the square is, the highest left out: 0 a house, 1 a
+ *  row, 2 flats, 3 a tower. */
+function tierAt(i: number, { towers, flats, rows }: Mix): number {
   if (i < towers) return 3;
   if (i < towers + flats) return 2;
   if (i < towers + flats + rows) return 1;

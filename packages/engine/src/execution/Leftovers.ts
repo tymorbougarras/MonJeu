@@ -1,5 +1,5 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { armyField } from "../game/ArmyField";
 import { Game, Player } from "../game/Game";
 
@@ -104,6 +104,50 @@ function strongestInvader(
     }
   }
   return best;
+}
+
+/**
+ * Whether `owner`, down to its last tiles, lives on once `captor` took all
+ * it can walk to: on an islet that it really holds, or that belongs to a
+ * person, who may still come back from there. Otherwise the country falls
+ * whole. Until then the game told its fall while it kept a rock at sea, and
+ * its whole fleet with it.
+ */
+export function livesOnApart(
+  game: Game,
+  owner: Player,
+  captor: Player,
+): boolean {
+  const map = game.map();
+  const mine = owner.smallID();
+  const nbuf: TileRef[] = [0, 0, 0, 0];
+  const seen = new Set<TileRef>();
+  for (const start of owner.tiles()) {
+    if (seen.has(start)) continue;
+    seen.add(start);
+    const piece = [start];
+    let reached = false;
+    const visit = (next: TileRef) => {
+      const id = map.ownerID(next);
+      if (id === mine) {
+        if (seen.has(next)) return;
+        seen.add(next);
+        piece.push(next);
+      } else if (id !== 0 && !reached) {
+        const other = game.playerBySmallID(id) as Player;
+        reached = other === captor || !other.isFriendly(owner);
+      }
+    };
+    for (let at = 0; at < piece.length; at++) {
+      const n = map.neighbors4(piece[at], nbuf);
+      for (let i = 0; i < n; i++) visit(nbuf[i]);
+      for (const far of map.crossings(piece[at])) visit(far);
+    }
+    if (reached) continue;
+    if (owner.type() === PlayerType.Human) return true;
+    if (isHeld(game, owner, captor, piece)) return true;
+  }
+  return false;
 }
 
 /** Whether `owner` fights from the piece, fortified it, garrisons it with a

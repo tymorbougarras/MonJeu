@@ -33,6 +33,18 @@ function showDialog(props: Partial<ConfirmDialog>): Promise<boolean> {
   });
 }
 
+/** "Leave the game? It is saved…": the question is the title, the rest under
+ * it. A message that is only a question is a title too. */
+export function questionAndRest(message: string): {
+  heading: string;
+  message: string;
+} {
+  const m = /^([^?\n]{3,80}\?)(?:\s+([\s\S]+))?$/.exec(message.trim());
+  return m === null
+    ? { heading: "", message }
+    : { heading: m[1], message: m[2] ?? "" };
+}
+
 /**
  * In-game replacement for `confirm()`. Resolves true when confirmed.
  * `options` overrides the dialog's presentation (variant, texts, heading)
@@ -43,7 +55,9 @@ export function showInGameConfirm(
   options?: Partial<ConfirmDialog>,
 ): Promise<boolean> {
   return showDialog({
-    message,
+    ...(options?.heading === undefined
+      ? questionAndRest(message)
+      : { message }),
     variant: "danger",
     buttons: "confirmCancel",
     ...options,

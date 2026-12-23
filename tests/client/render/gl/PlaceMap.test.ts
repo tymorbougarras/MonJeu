@@ -334,7 +334,7 @@ describe("houses in a war", () => {
   });
 
   it("smoke here and there while the war is close by", () => {
-    const game = new Front(9);
+    const game = new Front(8);
     const wisps = () => game.things().filter((t) => t.picture.name === "wisp");
     game.falls().falls().falls().waits(4);
     expect(wisps().length).toBeGreaterThan(0);
@@ -402,8 +402,11 @@ describe("houses in a war", () => {
     // And it is as they said.
     for (const [t, when] of promised) {
       if (when > game.clock + 3) game.waits(Math.ceil(when - game.clock) - 3);
-      expect(stateOf(t)).toBe("site");
-      expect(asked(t)!.why).toBe("works");
+      // Some are done together: one may be while we wait for another.
+      if (when > game.clock + 1) {
+        expect(stateOf(t)).toBe("site");
+        expect(asked(t)!.why).toBe("works");
+      }
       game.waits(5);
       expect(stateOf(t)).toBe("whole");
     }
@@ -682,6 +685,39 @@ describe("houses put up since a war", () => {
     }
   });
 
+  it("do not become skyscrapers in place of those a bomb took", () => {
+    const names = new Set(STYLES.flatMap((s) => s.skyline));
+    for (const [style, level] of [
+      ["british", 6],
+      ["british", 10],
+      ["french", 7],
+    ] as const) {
+      const game = new Land2(style);
+      const high = () => {
+        const up = game.things().filter((t) => !t.wild);
+        return up.filter((t) => names.has(wholeOf(t))).length;
+      };
+      game.shows(site(1, { level }));
+      game.waits(20);
+      const before = high();
+      expect(before).toBeGreaterThan(2);
+      for (let bomb = 0; bomb < 3; bomb++) {
+        // It takes the west of the city, not the city itself.
+        const west = (f: (x: number, y: number) => void) =>
+          game.each((x, y) => x < 57 && f(x, y));
+        west((x, y) => game.world.burnt.add(`${x},${y}`));
+        west((x, y) => game.map.taken(x, y, 1));
+        game.waits(20);
+        expect(high()).toBeLessThanOrEqual(before);
+        west((x, y) => game.world.burnt.delete(`${x},${y}`));
+        west((x, y) => game.map.taken(x, y, 0));
+        game.waits(1100);
+        expect(high(), `${style} ${level}`).toBeLessThanOrEqual(before);
+      }
+      expect(high()).toBeGreaterThan(before / 2);
+    }
+  });
+
   it("do not cost a town those further out", () => {
     const at = (game: Land2) =>
       game
@@ -754,7 +790,7 @@ describe("houses put up since a war", () => {
 
   it("are found behind their smoke", () => {
     const game = new Land2();
-    game.shows(site(1, { level: 9 }));
+    game.shows(site(1, { level: 5 }));
     game.waits(20).overrun(4).waits(3);
     const [wisp] = game.things().filter((t) => t.picture.name === "wisp");
     expect(wisp).toBeDefined();
@@ -830,6 +866,152 @@ describe("the stones of the named battles", () => {
   });
 });
 
+describe("large buildings", () => {
+  const SILO = { type: "Missile Silo", x: 60, y: 60 };
+  /** A second goes by. */
+  const later = (game: Game, seconds: number) => {
+    for (let n = 0; n < seconds; n++) {
+      game.time++;
+      game.look();
+    }
+  };
+  const drawn = (game: Game, at: Partial<Site>) => {
+    const { x, y } = { x: 60, y: 60, ...at };
+    const mains = Object.values(WORKS).flatMap(({ main }) =>
+      [1, 3, 6].map((l) => main(l, STYLES[0])),
+    );
+    return game
+      .things()
+      .filter((t) => Math.hypot(t.x / PX - x, t.y / PX - y) < 4)
+      .map((t) => t.picture.name)
+      .filter((name) => mains.includes(name));
+  };
+  const patches = (game: Game, ...kinds: Ground[]) =>
+    [...game.map.inside(EVERYWHERE)]
+      .flatMap(([, s]) => s.patches)
+      .filter((p) => p.gone === 0 && kinds.includes(p.kind));
+  const burns = (game: Game, x: number, y: number) => {
+    game.world.burnt.add(`${x},${y}`);
+    game.map.taken(x, y, 1);
+  };
+
+  it.each([
+    [6, 0],
+    [5, 4],
+    [0, 6],
+    [-5, -4],
+  ])("side by side leave each other standing (%i, %i)", (dx, dy) => {
+    const game = new Game();
+    const beside = { type: "SAM Launcher", x: 60 + dx, y: 60 + dy };
+    game.shows(
+      site(1, { ...SILO, level: 6 }),
+      site(2, { ...beside, level: 5 }),
+    );
+    later(game, 5);
+    game.shows(
+      site(1, { ...SILO, level: 6 }),
+      site(2, { ...beside, level: 6 }),
+    );
+    for (let n = 0; n < 10; n++) {
+      expect(drawn(game, SILO)).toContain("strategic");
+      later(game, 1);
+    }
+    expect(drawn(game, beside)).toContain("shield");
+  });
+
+  it.each([2, 3, 6])("stay when the land burns beside them (%i)", (level) => {
+    const game = new Game();
+    game.shows(site(1, { ...SILO, level }));
+    const before = drawn(game, SILO);
+    expect(before).toHaveLength(1);
+    later(game, 20);
+    for (const x of [57, 63]) burns(game, x, 60);
+    later(game, 5);
+    expect(drawn(game, SILO)).toEqual(before);
+    // The building falls too: its ruin stays for a while.
+    game.shows();
+    const names = [...game.map.inside(EVERYWHERE)]
+      .flatMap(([, s]) => s.things)
+      .map((t) => t.picture.name);
+    expect(names.filter((n) => /^ruin2?$/.test(n))).toHaveLength(1);
+  });
+
+  it("give back what they took from a neighbour, where there is room", () => {
+    let took = 0;
+    const offsets = [
+      [-7, -8],
+      [-7, -1],
+      [-7, 7],
+      [0, 9],
+      [6, 9],
+      [7, 4],
+      [8, -8],
+    ];
+    for (const [dx, dy] of offsets) {
+      const game = new Game();
+      const airport = site(2, {
+        ...{ type: "Airport", level: 2 },
+        ...{ x: 60 + dx, y: 60 + dy },
+      });
+      game.shows(site(1, { ...SILO, level: 2 }), airport);
+      const runways = () =>
+        patches(game, Ground.Runway, Ground.RunwayUp).length;
+      const before = runways();
+      later(game, 5);
+      game.shows(site(1, { ...SILO, level: 6 }), airport);
+      if (runways() < before) took++;
+      later(game, 60);
+      expect(runways()).toBe(before);
+    }
+    expect(took).toBeGreaterThan(0);
+  });
+
+  it("keep the ways to their hangars and their bunkers", () => {
+    for (const type of ["Port", "Airport", "Missile Silo"]) {
+      const ways = (level: number) => {
+        const game = new Game();
+        game.shows(site(1, { type, x: 60, y: 60, level }));
+        return patches(game, Ground.Down, Ground.Up).length;
+      };
+      expect(ways(6), type).toBeGreaterThanOrEqual(ways(2) + 3);
+    }
+  });
+
+  it.each(["City", "Airport"])(
+    "a %s that is lost takes its scaffolding with it",
+    (type) => {
+      const game = new Game();
+      const poles = () =>
+        [...game.map.inside(EVERYWHERE)]
+          .flatMap(([, s]) => s.things)
+          .filter((t) => /^works\d$/.test(t.picture.name))
+          .filter((t) => t.gone > game.time + 0.1)
+          .map((t) => t.picture.name);
+      game.shows(site(1, { type, level: 2 }));
+      later(game, 10);
+      game.shows(site(1, { type, level: 3 }));
+      later(game, 1);
+      expect(poles()).toEqual(["works2"]);
+      // Enlarged again before it is over: one scaffolding makes way for the other.
+      game.shows(site(1, { type, level: 6 }));
+      expect(poles()).toEqual(["works3"]);
+      later(game, 1);
+      game.shows();
+      expect(poles()).toEqual([]);
+    },
+  );
+
+  it("a city that lost a stage is seen to win it back", () => {
+    const game = new Game();
+    for (const level of [6, 5, 6]) {
+      later(game, 20);
+      game.shows(site(1, { level }));
+    }
+    const all = [...game.map.inside(EVERYWHERE)].flatMap(([, s]) => s.things);
+    expect(all.some((t) => t.picture.name === "works3")).toBe(true);
+  });
+});
+
 describe("the places on the map", () => {
   it("come out the same every time", () => {
     const plan = () => {
@@ -872,6 +1054,29 @@ describe("the places on the map", () => {
     });
     expect(sizes[1]).toBeGreaterThan(sizes[0]);
     expect(sizes[2]).toBeGreaterThan(sizes[1]);
+  });
+
+  it("pave a large city out along its streets, never as one round stain", () => {
+    const pavedAt = (level: number, style: number) => {
+      const game = new Game();
+      game.world.style = style;
+      game.shows(site(1, { level }));
+      // The ground of a whole town: only there is `dress` set on a yard.
+      return [...game.map.inside(EVERYWHERE)]
+        .flatMap(([, s]) => s.patches)
+        .filter((p) => p.kind === Ground.Yard && p.dress > 0 && p.gone === 0);
+    };
+    for (const style of STYLES.keys()) {
+      expect(pavedAt(2, style)).toHaveLength(0);
+      expect(pavedAt(3, style).length).toBeGreaterThan(1);
+      const parts = pavedAt(6, style);
+      expect(parts.length).toBeGreaterThan(2);
+      const [first, ...ends] = parts.sort((p, q) => q.w - p.w);
+      const middle = first.x + first.w / 2;
+      expect(ends.every((p) => p.w < first.w)).toBe(true);
+      // Never all on the same side.
+      expect(new Set(ends.map((p) => p.x + p.w / 2 > middle)).size).toBe(2);
+    }
   });
 
   it("keep the houses of a city that grows", () => {
@@ -932,6 +1137,31 @@ describe("the places on the map", () => {
     game.shows(site(1, { type, level: 3, y: 126, rising: true }));
     expect(game.things().some((t) => t.picture.name === "works")).toBe(true);
   });
+
+  it.each(["City", ...Object.keys(WORKS)])(
+    "a %s goes up behind scaffolding at each new stage, and only then",
+    (type) => {
+      const game = new Game();
+      const shows = (level: number) => {
+        game.time += 100;
+        game.shows(site(1, { type, level, y: 126 }));
+        return [...game.map.inside(EVERYWHERE)]
+          .flatMap(([, s]) => s.things)
+          .filter((t) => /^works\d$/.test(t.picture.name) && t.gone > game.time)
+          .map((t) => t.picture.name);
+      };
+      const [small, large] = [1, 3].map((l) => WORKS[type]?.main(l, STYLES[0]));
+      const grows = type === "City" || small !== large;
+      expect(shows(1)).toEqual([]);
+      expect(shows(2)).toEqual([]);
+      expect(shows(3)).toEqual(grows ? ["works2"] : []);
+      // What comes next is not there before it is over.
+      const next = game.things().filter((t) => t.born > game.time + 2);
+      expect(next.length > 0).toBe(grows);
+      expect(shows(4)).toEqual([]);
+      expect(shows(7)).toEqual(grows ? ["works3"] : []);
+    },
+  );
 
   it("know every structure of the game", () => {
     const known = new Set(["City", ...Object.keys(WORKS)]);

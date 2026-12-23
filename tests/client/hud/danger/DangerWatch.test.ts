@@ -79,6 +79,9 @@ describe("DangerWatch", () => {
     ["salvo_incoming", "strike"],
     ["bombers_incoming", "strike"],
     ["assault_incoming", "airborne"],
+    ["airlift_incoming", "airborne"],
+    ["guerrilla_on_you", "attack"],
+    ["bridge_toward_you", "attack"],
     ["port_blockaded", "fleet"],
     ["enemy_carrier_near", "fleet"],
   ])("knows %s for a %s, and where", (message, kind) => {
@@ -121,6 +124,19 @@ describe("DangerWatch", () => {
       },
     ];
     expect(world.kinds()).toEqual(["mirv", "landing"]);
+  });
+
+  it("doesn't take fighters rising, or a bridge, for the army's attack", () => {
+    const world = new World();
+    for (const message of ["guerrilla_on_you", "bridge_toward_you"]) {
+      world.notice(`events_display.${message}`);
+      expect(world.kinds()).toEqual(["attack"]);
+      // The same again, at once: that one is known.
+      world.notice(`events_display.${message}`);
+      expect(world.kinds()).toEqual([]);
+    }
+    world.notice("events_display.mercenaries_on_you");
+    expect(world.kinds()).toEqual(["attack"]);
   });
 
   it("ignores what is meant for others", () => {

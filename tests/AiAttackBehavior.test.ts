@@ -17,13 +17,11 @@ import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { TribeAttackBehavior } from "@sovnation/engine/execution/TribeAttackBehavior";
+import { armyField } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { ratioAt } from "@sovnation/engine/game/PlaceForecast";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
-
-/** What a nation sends at a person on Hard and Impossible, of what it would at
- *  another nation (TROOPS_AT_PERSON in NationAttackBehavior). */
-const AT_PERSON = 0.8;
 
 describe("Ai Attack Behavior", () => {
   let game: Game;
@@ -505,7 +503,7 @@ describe("Troops kept home for the other borders (rapport de force)", () => {
       assigned++;
     });
     // Strong enough that taking it needs more than the FFA cap below
-    bot.addTroops(20_000);
+    bot.addTroops(12_000);
 
     const mockEmoji = {
       maybeSendAttackEmoji: vi.fn(),
@@ -623,7 +621,7 @@ describe("Troops kept home for the other borders (rapport de force)", () => {
     expect(exec.startTroops).toBeGreaterThan(0);
   });
 
-  it("Hard: nation under attack bypasses troopSendCap and isAttackTooWeak", async () => {
+  it("Hard: a nation under attack may send as many as come at it, whatever its neighbours hold", async () => {
     const { testGame, attacker, neighbor, behavior } =
       await setupTroopFloorTest(Difficulty.Hard);
 
@@ -638,18 +636,11 @@ describe("Troops kept home for the other borders (rapport de force)", () => {
     testGame.executeNextTick();
     expect(attacker.incomingAttacks().length).toBeGreaterThan(0);
 
-    // With incoming attacks, troopSendCap raises to at least totalIncoming
-    const addExecSpy = vi.spyOn(testGame, "addExecution");
-    const result = behavior.sendAttack(neighbor);
-
-    expect(result).toBe(true);
-    const exec = addExecSpy.mock.calls.find(
-      (c) => c[0].constructor.name === "AttackExecution",
-    )?.[0] as any;
-    expect(exec).toBeDefined();
-    // The bypass allows retaliation with the incoming 50k, less the fifth a
-    // person is spared on this level
-    expect(exec.startTroops).toBeGreaterThanOrEqual(50_000 * AT_PERSON);
+    const incoming = attacker
+      .incomingAttacks()
+      .reduce((sum, a) => sum + a.troops(), 0);
+    expect(behavior["neighborTroopCap"]()).toBe(0);
+    expect(behavior["troopSendCap"]()).toBe(incoming);
   });
 });
 
@@ -919,7 +910,8 @@ describe("Retaliation by difficulty - end-to-end via maybeAttack", () => {
     troops: number,
   ) {
     testGame.addExecution(new AttackExecution(troops, attacker, target.id()));
-    testGame.executeNextTick();
+    // Both armies take their places
+    executeTicks(testGame, 6);
   }
 
   function sentAttacks(spy: { mock: { calls: any[][] } }, target: Player) {
@@ -972,12 +964,9 @@ describe("Retaliation by difficulty - end-to-end via maybeAttack", () => {
     },
   );
 
-  it.each([
-    [Difficulty.Hard, 0.75],
-    [Difficulty.Impossible, 0.9],
-  ])(
-    "%s FFA: cancels the attack and matches the attacker's home army when other neighbors allow it",
-    async (difficulty, retain) => {
+  it.each([Difficulty.Hard, Difficulty.Impossible])(
+    "%s FFA: strikes back where the attacker is thin, with no more than it takes, and keeps home as many as come at it",
+    async (difficulty) => {
       const { testGame, nation, enemy, other, behavior } =
         await setupRetaliation(difficulty);
 
@@ -986,73 +975,44 @@ describe("Retaliation by difficulty - end-to-end via maybeAttack", () => {
       enemy.setTroops(330_000);
       attack(testGame, enemy, nation, 50_000);
 
-      const incoming = nation
-        .incomingAttacks()
-        .reduce((sum, a) => sum + a.troops(), 0);
-      // Keeping the usual share of the attacker's own home army would allow far less
-      const capCountingAttacker = Math.max(
-        nation.troops() - Math.ceil(enemy.troops() * retain),
-        incoming,
-      );
-      const counter = incoming + enemy.troops();
-      const capFromOther = nation.troops() - Math.ceil(other.troops() * retain);
-
       const spy = vi.spyOn(testGame, "addExecution");
       behavior.maybeAttack();
 
       const [exec] = sentAttacks(spy, enemy);
       expect(exec).toBeDefined();
-      // What it would send at another nation
-      const sent = ((exec as any).startTroops as number) / AT_PERSON;
-      expect(sent).toBeGreaterThan(capCountingAttacker);
-      expect(sent).toBeGreaterThanOrEqual(counter);
-      expect(sent).toBeLessThanOrEqual(capFromOther);
+      const sent = (exec as any).startTroops as number;
+      expect(sent).toBeLessThan(nation.troops() * 0.3);
+      const field = armyField(testGame)!;
+      const at = testGame
+        .neighbors((exec as any).musterTile)
+        .find((t) => testGame.owner(t) === enemy)!;
+      expect(ratioAt(testGame, field, nation, enemy, at, sent)).toBeGreaterThan(
+        2,
+      );
+      expect(nation.troops() - sent).toBeGreaterThan(50_000);
     },
   );
 
-  it("Impossible FFA: keeps its reserve when it can't afford to counter an attack", async () => {
-    const { testGame, nation, enemy, other, behavior } = await setupRetaliation(
-      Difficulty.Impossible,
-    );
+  it.each([
+    ["more come at it than it has", 300_000, 400_000, 500_000, 350_000],
+    ["another neighbor is too strong", 300_000, 900_000, 100_000, 40_000],
+  ])(
+    "Impossible FFA: defends its land and strikes nobody when %s",
+    async (_why, ours, others, theirs, wave) => {
+      const { testGame, nation, enemy, other, behavior } =
+        await setupRetaliation(Difficulty.Impossible);
 
-    nation.setTroops(300_000);
-    other.setTroops(400_000);
-    enemy.setTroops(500_000);
-    attack(testGame, enemy, nation, 350_000);
+      nation.setTroops(ours);
+      other.setTroops(others);
+      enemy.setTroops(theirs);
+      attack(testGame, enemy, nation, wave);
 
-    const reserve = testGame.config().maxTroops(nation) * 0.3;
+      const spy = vi.spyOn(testGame, "addExecution");
+      behavior.maybeAttack();
 
-    const spy = vi.spyOn(testGame, "addExecution");
-    behavior.maybeAttack();
-
-    const [exec] = sentAttacks(spy, enemy);
-    expect(exec).toBeDefined();
-    const sent = (exec as any).startTroops as number;
-    expect(sent).toBeGreaterThan(0);
-    expect(nation.troops() - sent).toBeGreaterThanOrEqual(reserve - 1);
-  });
-
-  it("Impossible FFA: only cancels the incoming troops when another neighbor is too strong", async () => {
-    const { testGame, nation, enemy, other, behavior } = await setupRetaliation(
-      Difficulty.Impossible,
-    );
-
-    nation.setTroops(300_000);
-    other.setTroops(900_000);
-    enemy.setTroops(100_000);
-    attack(testGame, enemy, nation, 40_000);
-
-    const incoming = nation
-      .incomingAttacks()
-      .reduce((sum, a) => sum + a.troops(), 0);
-
-    const spy = vi.spyOn(testGame, "addExecution");
-    behavior.maybeAttack();
-
-    const [exec] = sentAttacks(spy, enemy);
-    expect(exec).toBeDefined();
-    expect((exec as any).startTroops).toBeCloseTo(incoming * AT_PERSON);
-  });
+      expect(sentAttacks(spy, enemy)).toHaveLength(0);
+    },
+  );
 
   it.each([
     [
@@ -1101,10 +1061,12 @@ describe("Retaliation by difficulty - end-to-end via maybeAttack", () => {
       behavior.maybeAttack();
 
       const [exec] = sentAttacks(spy, enemy);
-      expect(exec).toBeDefined();
-      const sent = (exec as any).startTroops as number;
-      expect(sent).toBeGreaterThan(0);
-      expect(nation.troops() - sent).toBeGreaterThanOrEqual(floor - 1);
+      const sent = ((exec as any)?.startTroops ?? 0) as number;
+      // As many as come at it stay home: too many, and nobody strikes back
+      expect(sent > 0).toBe(nationTroops > wave);
+      expect(nation.troops() - sent).toBeGreaterThanOrEqual(
+        Math.max(floor, Math.min(wave, nation.troops())) - 1,
+      );
     },
   );
 

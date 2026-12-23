@@ -20,6 +20,7 @@ import {
 import { leaveQuestionKey, saveBeforeLeaving } from "../../LeaveWarning";
 import { localSavedGames } from "../../LocalSavedGames";
 import { type SavedGameError, uploadSavedGame } from "../../SavedGamesApi";
+import { drawerCue } from "../../sound/DeskSounds";
 import { lastUserMeResponse } from "../../UserMeBroadcast";
 import type { UserSettingModal } from "../../UserSettingModal";
 import {
@@ -39,7 +40,7 @@ import { exitGame, translateText } from "../../Utils";
 import type { GameView } from "../../view/GameView";
 import { HUD_LABEL, hudModalHeader, hudSwitch } from "../HudModal";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
-import { ghostLeave } from "./lib/ghostLeave";
+import { ghostLeave, veilLeave } from "./lib/ghostLeave";
 
 const ROW_BASE =
   "flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-1 text-start " +
@@ -127,6 +128,9 @@ export class SettingsModal extends LitElement implements Controller {
         "game-settings",
       ) as UserSettingModal | null;
       if (event.isVisible && settings?.isGraphicsPanelOpen?.()) return;
+      if (event.isVisible !== this.isVisible) {
+        drawerCue(event.isVisible ? "open" : "close");
+      }
       this.isVisible = event.isVisible;
       this.shouldPause = event.shouldPause;
       this.wasPausedWhenOpened = event.isPaused;
@@ -212,12 +216,17 @@ export class SettingsModal extends LitElement implements Controller {
   }
 
   public openModal() {
+    drawerCue("open");
     this.isVisible = true;
     this.requestUpdate();
   }
 
   public closeModal({ keepPause = false }: { keepPause?: boolean } = {}) {
-    if (this.isVisible) ghostLeave(this.querySelector(".hud-modal"));
+    if (this.isVisible) {
+      drawerCue("close");
+      veilLeave(this.querySelector(".sov-veil"));
+      ghostLeave(this.querySelector(".hud-modal"));
+    }
     this.isVisible = false;
     this.requestUpdate();
     if (!keepPause) this.pauseGame(false);
@@ -349,6 +358,7 @@ export class SettingsModal extends LitElement implements Controller {
     if (this.game?.myPlayer()?.isAlive()) {
       const isConfirmed = await showInGameConfirm(
         translateText(leaveQuestionKey()),
+        { confirmText: translateText("game_right_sidebar.exit") },
       );
       if (!isConfirmed) return;
       await saveBeforeLeaving();
@@ -711,7 +721,7 @@ export class SettingsModal extends LitElement implements Controller {
 
     return html`
       <div
-        class="modal-overlay fixed inset-0 z-2000 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs"
+        class="modal-overlay sov-veil is-deep fixed inset-0 z-2000 flex items-center justify-center p-3"
         @contextmenu=${(e: Event) => e.preventDefault()}
       >
         <div

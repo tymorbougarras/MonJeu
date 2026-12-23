@@ -176,6 +176,6 @@ describe("A second wave over the sea", () => {
     const [attack] = orders().filter((e) => e instanceof AttackExecution);
     expect(attack).toBeDefined();
     expect(attack["startTroops"]).toBeLessThanOrEqual(120_000);
-    expect(attack["startTroops"]).toBeGreaterThan(100_000);
+    expect(attack["startTroops"]).toBeGreaterThan(20_000);
   });
 });

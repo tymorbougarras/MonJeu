@@ -113,7 +113,7 @@ describe("PlayerPanel - level badge", () => {
       playerCardOf: () => ({ card: undefined, flag: undefined }),
     };
     (panel as any).renderTraitorBadge = () => "";
-    (panel as any).renderRelationPillIfNation = () => "";
+    (panel as any).renderRelationPill = () => "";
   });
 
   const row = (other: PlayerView) =>
@@ -203,7 +203,7 @@ describe("PlayerPanel - your own badge without the lobby roster", () => {
     };
     (panel as any).eventBus = { on: vi.fn() };
     (panel as any).renderTraitorBadge = () => "";
-    (panel as any).renderRelationPillIfNation = () => "";
+    (panel as any).renderRelationPill = () => "";
     panel.init();
     await getUserMe.mock.results[0]?.value;
     await Promise.resolve();

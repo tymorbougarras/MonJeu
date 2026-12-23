@@ -28,6 +28,7 @@ const WHY: Readonly<Record<InfluenceBlock, CheatRefusal>> = {
   running: "under_way",
   too_many: "companies",
   not_a_border: "no_border",
+  closed_ground: "no_border",
   nothing_to_stop: "no_power",
   // Fewer tiles there than fighters need to rise.
   nothing_lost: "needs_land",

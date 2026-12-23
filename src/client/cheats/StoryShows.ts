@@ -6,12 +6,14 @@
  */
 
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { PlaySoundEffectEvent } from "../sound/Sounds";
 import type { Battle } from "../story/BattleWatch";
-import type { Hero } from "../story/Chronicle";
+import type { BattleMoment, Hero } from "../story/Chronicle";
 import { Gazetteer } from "../story/Places";
 import { flagCode, shipLabel, shipName } from "../story/ShipNames";
 import {
   BattleNamedEvent,
+  BattleRememberedEvent,
   FamousShipLostEvent,
   ShipNamedEvent,
   ShowStoryEvent,
@@ -76,8 +78,19 @@ export function playStory(show: StoryShow, desk: CheatDesk): void {
     return;
   }
   if (show === "stone") {
+    // For its sound: the stones it sets are those of the game.
+    const over = {
+      x: at.x,
+      y: at.y,
+      attacker: me,
+      defender: them,
+      place: null,
+    };
+    eventBus.emit(new BattleRememberedEvent(over as BattleMoment, true));
     // Until the next battle of the game sets down its own.
     view.setMemorials([{ x: at.x, y: at.y, fresh: true }]);
+    // Not the news of a battle: the ones of this game would come back.
+    eventBus.emit(new PlaySoundEffectEvent("state/battle-remembered"));
     return;
   }
   if (show.startsWith("wonder")) {

@@ -7,11 +7,19 @@ import {
   WORLD_EVENTS,
 } from "./WorldEvents";
 
+/** How it is called in the language files and to the screens. */
+export const CLOSED_NAMES = {
+  [ClosedBy.Flood]: "flood",
+  [ClosedBy.Sandstorm]: "sandstorm",
+  [ClosedBy.Fire]: "fire",
+} as const satisfies Record<ClosedBy, string>;
+
 /**
  * SovNation: what keeps every attack on foot off the land at `tile`, or null.
- * Banks under water, land in a sandstorm or on fire: nobody takes them, nor
- * goes through, until it is over. Troops that land from the sea do (they come
- * by boat), and so do those that parachutes drop.
+ * Banks under water, land in a sandstorm or on fire: nobody takes them, nor goes
+ * through, until it is over; under a flood, an open military bridge keeps a
+ * strip dry (BridgeRules.bridgeCauseway). Troops that land from the sea do
+ * (they come by boat), and so do those that parachutes drop.
  *
  * @param season - null in a game without seasons.
  */

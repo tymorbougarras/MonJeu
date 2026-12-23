@@ -44,6 +44,7 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
   const game = {
     myPlayer: () => me,
     owner: () => me,
+    isLand: () => true,
     inSpawnPhase: () => false,
     playerBySmallID: () => ({
       isPlayer: () => true,

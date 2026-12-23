@@ -55,6 +55,7 @@ import {
   spawnImmunityBlocksAttack,
 } from "@sovnation/engine-lib/game/SpawnImmunity";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
+import { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   snapshotType,
@@ -1913,12 +1914,16 @@ export class PlayerImpl implements Player {
         return this.samsLeft() > 0
           ? this.landBasedStructureSpawn(targetTile, validTiles)
           : false;
-      case UnitType.MissileSilo:
       case UnitType.DefensePost:
+        // A handful of men dig in anywhere.
+        return this.landBasedStructureSpawn(targetTile, validTiles);
+      case UnitType.MissileSilo:
       case UnitType.City:
       case UnitType.Factory:
       case UnitType.Airport:
-        return this.landBasedStructureSpawn(targetTile, validTiles);
+        return this.driestOf(
+          validTiles ?? this.validStructureSpawnTiles(targetTile),
+        );
       case UnitType.OilWell:
       case UnitType.GoldMine:
       case UnitType.UraniumMine:
@@ -1930,8 +1935,7 @@ export class PlayerImpl implements Player {
       case UnitType.LumberCamp:
         return this.resourceSpawn(unitType, targetTile, validTiles);
       case UnitType.Farm:
-        return this.landBasedStructureSpawn(
-          targetTile,
+        return this.driestOf(
           (validTiles ?? this.validStructureSpawnTiles(targetTile)).filter(
             (t) =>
               this.mg.config().isLawless(this) ||
@@ -2030,7 +2034,7 @@ export class PlayerImpl implements Player {
     if (full.size === RESOURCES[type].regions.length) return false;
     for (const t of validTiles ?? this.validStructureSpawnTiles(tile)) {
       const r = resourceRegionAt(this.mg, type, t, regions);
-      if (r >= 0 && !full.has(r)) return t;
+      if (r >= 0 && !full.has(r) && this.isSafeGround(t)) return t;
     }
     return false;
   }
@@ -2067,6 +2071,20 @@ export class PlayerImpl implements Player {
 
   landBasedUnitSpawn(tile: TileRef): TileRef | false {
     return this.mg.isLand(tile) && !this.mg.isImpassable(tile) ? tile : false;
+  }
+
+  /** The first of these neither under water nor on fire: nobody lays the
+   *  foundations of a city there. */
+  private driestOf(tiles: readonly TileRef[]): TileRef | false {
+    return tiles.find((t) => this.isSafeGround(t)) ?? false;
+  }
+
+  private isSafeGround(tile: TileRef): boolean {
+    const closed = this.mg.closedGround(tile);
+    return (
+      (closed !== ClosedBy.Flood && closed !== ClosedBy.Fire) ||
+      this.mg.config().isLawless(this)
+    );
   }
 
   landBasedStructureSpawn(

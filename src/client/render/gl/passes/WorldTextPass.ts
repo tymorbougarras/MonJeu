@@ -107,6 +107,17 @@ export interface AttackTroopLabel {
   colorB: number;
 }
 
+/** Where the lines of an AttackTroopLabel stand from the tile it is about:
+ *  their middle, half their width, and the first line's em. In CSS pixels. */
+export function attackLabelAt(label: AttackTroopLabel) {
+  const em = ATTACK_LABEL_SCREEN_SCALE;
+  const long = Math.max(label.text.length, label.small.length);
+  const halfW = (long * 0.3 + 0.5) * em;
+  const x = label.sideX * (halfW + 0.7 * em);
+  const y = label.sideY * ATTACK_LABEL_AWAY * em;
+  return { x, y, halfW, em };
+}
+
 /** The name of a place of the map, shown for a moment over it. */
 export interface MapTitle {
   /** The tile it is about, and how far over it (below 0) it stands, CSS px. */
@@ -611,14 +622,14 @@ export class WorldTextPass {
     // Attack troop labels — persistent, no fade. Controller interpolates
     // positions before pushing. Scale is divided by zoom so the label keeps
     // a constant on-screen size regardless of how zoomed-in the camera is.
-    const attackScale =
-      (ATTACK_LABEL_SCREEN_SCALE * dpr) / Math.max(zoom, 0.0001);
-    const edge = (ATTACK_LABEL_EDGE * dpr) / Math.max(zoom, 0.0001);
+    const px = dpr / Math.max(zoom, 0.0001);
+    const attackScale = ATTACK_LABEL_SCREEN_SCALE * px;
+    const edge = ATTACK_LABEL_EDGE * px;
     for (const label of this.attackTroopLabels) {
-      const long = Math.max(label.text.length, label.small.length);
-      const halfW = (long * 0.3 + 0.5) * attackScale;
-      const x = label.x + label.sideX * (halfW + 0.7 * attackScale);
-      const y = label.y + label.sideY * ATTACK_LABEL_AWAY * attackScale;
+      const at = attackLabelAt(label);
+      const halfW = at.halfW * px;
+      const x = label.x + at.x * px;
+      const y = label.y + at.y * px;
       if (
         bounds &&
         (x + halfW < bounds.minX ||

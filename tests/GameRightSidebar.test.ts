@@ -156,6 +156,32 @@ describe("GameRightSidebar end timer warnings", () => {
     expect(toasts).toHaveLength(0);
   });
 
+  it("keeps the clock going for a winner who plays on, without warnings", async () => {
+    const played = async (alive: boolean, replay: boolean) => {
+      const { sidebar, state, eventBus } = createSidebar();
+      Object.assign(sidebar.game, {
+        myPlayer: () => ({
+          isAlive: () => alive,
+          isLobbyCreator: () => false,
+        }),
+      });
+      const config = sidebar.game.config();
+      sidebar.game.config = () =>
+        Object.assign(config, { isReplay: () => replay });
+      state.elapsedSeconds = 50;
+      sidebar.tick();
+      eventBus.emit(new SendWinnerEvent(undefined, {}));
+      state.elapsedSeconds = 300;
+      sidebar.tick();
+      await sidebar.updateComplete;
+      return (sidebar as unknown as { timer: number }).timer;
+    };
+    expect(await played(true, false)).toBe(300);
+    expect(await played(false, false)).toBe(70);
+    expect(await played(true, true)).toBe(70);
+    expect(toasts).toHaveLength(0);
+  });
+
   it("flashes the timer for the last 30 seconds", async () => {
     const { sidebar, setRemainingSeconds } = createSidebar();
 

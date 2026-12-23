@@ -29,3 +29,11 @@ export const WRECK = 14;
  *  drawn back. */
 export const UNPLANK_EVERY = 0.1;
 export const DRAWN_BACK = 1.6;
+
+/** Whose war goes over it. Land that changes hands so near a bridge has to do
+ *  with it, tiles. */
+export const NEARBY = 45;
+/** Ticks after land last changed hands near by that its war is still there. */
+export const LIVELY = 60;
+/** Ticks an attack that has just begun is taken to come over the bridge. */
+export const FRESH = 100;

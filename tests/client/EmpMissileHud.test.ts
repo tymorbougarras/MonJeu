@@ -199,7 +199,10 @@ describe("aiming it", () => {
       view as any,
       bus,
       { ghostStructure: UnitType.EmpMissile, upgradeMultiplier: 5 } as any,
-      { screenToWorldCoordinatesFloat: () => ({ x: 128, y: 104 }) } as any,
+      {
+        screenToWorldCoordinatesFloat: () => ({ x: 128, y: 104 }),
+        worldToScreenCoordinates: () => ({ x: 128, y: 104 }),
+      } as any,
       { updateGhostPreview: draw.ghost, updateNukeTrajectory: draw.arc } as any,
       { cursorCostLabel: () => true, snapBuildPreview: () => false } as any,
     ) as any;

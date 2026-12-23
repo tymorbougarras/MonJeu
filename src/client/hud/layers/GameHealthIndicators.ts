@@ -146,7 +146,8 @@ export class GameHealthIndicators extends LitElement {
       cursor: help;
       pointer-events: auto;
       touch-action: manipulation;
-      animation: var(--da-anim-pop, rise 240ms ease both);
+      /* Its own keyframes: those of the page don't reach in here. */
+      animation: rise var(--sov-rise, 240ms) var(--da-ease, ease) backwards;
     }
     button span {
       color: var(--da-ink, #111);

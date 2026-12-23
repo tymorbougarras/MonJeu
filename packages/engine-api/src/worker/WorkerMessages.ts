@@ -46,6 +46,8 @@ export type WorkerMessageType =
   | "attack_clustered_positions_result"
   | "transport_ship_spawn"
   | "transport_ship_spawn_result"
+  | "army_front"
+  | "army_front_result"
   | "click_forecast"
   | "click_forecast_result"
   | "ground_forecast"
@@ -79,8 +81,11 @@ export interface InitMessage extends BaseWorkerMessage {
   clientID: ClientID | undefined;
   /** The game's map. The engine loads nothing itself. */
   map: MapFiles;
-  /** Resume from this game snapshot instead of starting a new game. */
-  snapshot?: Uint8Array;
+  /**
+   * Resume from this game snapshot instead of starting a new game; "read" is
+   * the one whose header this worker read last (read_snapshot_header).
+   */
+  snapshot?: Uint8Array | "read";
   /**
    * The scenario editor's engine: takes editor_command messages, which any
    * other worker rejects, and starts with no executions, since it never
@@ -245,6 +250,21 @@ export interface TransportShipSpawnResultMessage extends BaseWorkerMessage {
   result: TileRef | false;
 }
 
+/** SovNation: the soldiers on each side of a front, near `tile`. */
+export interface ArmyFrontMessage extends BaseWorkerMessage {
+  type: "army_front";
+  playerID: PlayerID;
+  /** smallID of the player across the front. */
+  targetSmallID: number;
+  tile: TileRef;
+}
+
+export interface ArmyFrontResultMessage extends BaseWorkerMessage {
+  type: "army_front_result";
+  mine: number;
+  theirs: number;
+}
+
 /** SovNation: what a click at `tile` would do, sending `troops`. */
 export interface ClickForecastMessage extends BaseWorkerMessage {
   type: "click_forecast";
@@ -386,6 +406,7 @@ export type MainThreadMessage =
   | PlayerBorderTilesMessage
   | AttackClusteredPositionsMessage
   | TransportShipSpawnMessage
+  | ArmyFrontMessage
   | ClickForecastMessage
   | GroundForecastMessage
   | InfluenceAimsMessage
@@ -412,6 +433,7 @@ export type WorkerMessage =
   | PlayerBorderTilesResultMessage
   | AttackClusteredPositionsResultMessage
   | TransportShipSpawnResultMessage
+  | ArmyFrontResultMessage
   | ClickForecastResultMessage
   | GroundForecastResultMessage
   | InfluenceAimsResultMessage

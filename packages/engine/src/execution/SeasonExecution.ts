@@ -22,6 +22,7 @@ import {
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { zInt } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { bridges } from "../game/Bridges";
 import { Execution, Game, Player } from "../game/Game";
 import { iceDecks } from "../game/IceDecks";
 import { ruinedHarvests, worldEvents } from "../game/WorldEventState";
@@ -39,6 +40,8 @@ const LOOK_TICKS = 10;
 const FRONT_TICKS = 50;
 /** How long before the thaw the way over the ice is called short (30 s). */
 const THAW_WARNING_TICKS = 300;
+/** Time to throw a bridge, or to finish an attack, before the rains. */
+const RAINS_WARNING_TICKS = 300;
 
 /** Ships the ice catches, those that matter most first. */
 const SHIPS: readonly UnitType[] = [
@@ -116,24 +119,56 @@ export class SeasonExecution implements Execution {
     }
   }
 
-  /** Tells who holds banks of the great rivers that a monsoon drowns them, and
-   *  that they are out of the water again. */
+  /** Tells who holds banks of the great rivers that a monsoon is about to
+   *  drown them, that it does, and that they are out of the water again. */
   private tellOfRains(mg: Game, ticks: number): void {
-    const now = mg.config().seasonAt(ticks)!.flood;
-    const before = mg.config().seasonAt(ticks - 1)!.flood;
-    if (now === before) return;
-    for (const zone of [Monsoon.Asia, Monsoon.Amazon]) {
+    const rains = (at: number) => mg.config().seasonAt(at)!.flood;
+    const now = rains(ticks);
+    const before = rains(ticks - 1);
+    const soon = rains(ticks + RAINS_WARNING_TICKS);
+    const sooner = rains(ticks + RAINS_WARNING_TICKS - 1);
+    if (now === before && soon === sooner) return;
+    for (const zone of [Monsoon.Asia, Monsoon.Amazon] as const) {
       const wet = now[zone] > 0;
-      if (wet === before[zone] > 0) continue;
-      for (const id of ownersOfBanks(mg, zone)) {
-        const player = mg.playerBySmallID(id);
-        if (!player.isPlayer() || player.type() !== PlayerType.Human) continue;
-        mg.displayMessage(
+      if (wet !== before[zone] > 0) {
+        this.tellBanks(
+          mg,
+          zone,
           wet ? "events_display.monsoon" : "events_display.monsoon_ends",
-          MessageType.WORLD_EVENT,
-          player.id(),
         );
       }
+      if (soon[zone] > 0 && sooner[zone] === 0) {
+        this.tellBanks(
+          mg,
+          zone,
+          zone === Monsoon.Asia
+            ? "events_display.monsoon_soon_asia"
+            : "events_display.monsoon_soon_amazon",
+          { seconds: RAINS_WARNING_TICKS / 10 },
+        );
+      }
+    }
+  }
+
+  private tellBanks(
+    mg: Game,
+    zone: Monsoon,
+    line: string,
+    params?: Record<string, number>,
+  ): void {
+    for (const [id, bank] of ownersOfBanks(mg, zone)) {
+      const player = mg.playerBySmallID(id);
+      if (!player.isPlayer() || player.type() !== PlayerType.Human) continue;
+      mg.displayMessage(
+        line,
+        MessageType.WORLD_EVENT,
+        player.id(),
+        undefined,
+        params,
+        undefined,
+        undefined,
+        bank,
+      );
     }
   }
 
@@ -157,6 +192,8 @@ export class SeasonExecution implements Execution {
     const joined = new Map<number, boolean>();
     /** Those of them whom a dry river joins. */
     const byRiver = new Set<number>();
+    /** Our bank of the first way to each: what a click on the news shows. */
+    const bankTo = new Map<number, TileRef>();
     for (let way = 0; way < ways.size; way++) {
       if (!ways.open(way)) continue;
       const [near, far] = ways.banks(way);
@@ -165,6 +202,7 @@ export class SeasonExecution implements Execution {
       if ((a === me) === (b === me)) continue;
       const other = a === me ? b : a;
       if (other === 0 || joined.get(other) === true) continue;
+      if (!bankTo.has(other)) bankTo.set(other, a === me ? near : far);
       let lasts = true;
       let ice = false;
       ways.eachTile(way, (tile) => {
@@ -186,8 +224,9 @@ export class SeasonExecution implements Execution {
       const them = mg.playerBySmallID(other);
       if (!them.isPlayer()) continue;
       told.set(other, lasts);
-      // Whoever they meet on land too, the ice changes little about.
-      if (touchOnLand(mg, player, other)) continue;
+      // Whoever they meet on land or over a bridge, the ice changes little
+      // about.
+      if (touchOnLand(mg, player, other) || bridged(mg, me, other)) continue;
       mg.displayMessage(
         FRONT_KEYS[byRiver.has(other) ? "river" : "ice"][lasts ? 0 : 1],
         MessageType.WORLD_EVENT,
@@ -196,6 +235,7 @@ export class SeasonExecution implements Execution {
         { name: them.displayName(), seconds: THAW_WARNING_TICKS / 10 },
         undefined,
         them.id(),
+        bankTo.get(other),
       );
     }
     if (told.size > 0) this.fronts.set(me, told);
@@ -281,17 +321,18 @@ export class SeasonExecution implements Execution {
 }
 
 /** Who holds the banks that a monsoon drowns (small ids). */
-function ownersOfBanks(mg: Game, zone: Monsoon): Set<number> {
+function ownersOfBanks(mg: Game, zone: Monsoon): Map<number, TileRef> {
   const map = mg.map();
   const rivers = riversOf(map);
-  const owners = new Set<number>();
+  const owners = new Map<number, TileRef>();
   for (let cell = 0; cell < rivers.width * rivers.height; cell++) {
     if (rivers.rank(cell) === 0 || rivers.monsoon(cell) !== zone) continue;
     const x = (cell % rivers.width) * CLIMATE_CELL;
     const y = Math.floor(cell / rivers.width) * CLIMATE_CELL;
     if (!map.isValidCoord(x, y)) continue;
-    const owner = map.ownerID(map.ref(x, y));
-    if (owner !== 0) owners.add(owner);
+    const bank = map.ref(x, y);
+    const owner = map.ownerID(bank);
+    if (owner !== 0 && !owners.has(owner)) owners.set(owner, bank);
   }
   return owners;
 }
@@ -307,6 +348,16 @@ function touchOnLand(mg: Game, player: Player, other: number): boolean {
     for (let i = 0; i < n; i++) touch ||= map.ownerID(next[i]) === other;
   });
   return touch;
+}
+
+/** Whether an open military bridge joins the land of the two. */
+function bridged(mg: Game, a: number, b: number): boolean {
+  return bridges(mg)
+    .open()
+    .some(({ near, far }) => {
+      const [x, y] = [mg.ownerID(near), mg.ownerID(far)];
+      return (x === a && y === b) || (x === b && y === a);
+    });
 }
 
 const SeasonStateSchema = z.object({

@@ -1,5 +1,7 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { earthX, earthY, noise } from "./ClimateCells";
+import type { ResourceType } from "./Resources";
 import { riversOf } from "./Rivers";
 import { YEAR_TICKS, yearTickAt } from "./Seasons";
 
@@ -51,6 +53,12 @@ export enum WorldEventPhase {
   End,
 }
 
+/** The resource sites that are fields. */
+const CROPS: readonly ResourceType[] = [
+  UnitType.GrainFields,
+  UnitType.Plantation,
+];
+
 export interface WorldEventRegion {
   /** Key under world_event.region in the language files. */
   name: string;
@@ -84,6 +92,8 @@ export interface WorldEventInfo {
   water?: "ice" | "dry";
   /** The farms in the zone lose the harvest of the year. */
   ruinsHarvest?: true;
+  /** Resource sites of these kinds in the zone stop while it lasts. */
+  stopsSites?: readonly ResourceType[];
   /** Where the centre must stand. */
   surface: "land" | "sea" | "any";
   regions: readonly WorldEventRegion[];
@@ -117,7 +127,7 @@ export interface WorldEventInfo {
   transportLoss?: number;
   /** Odds (1 in n per second) that a trade ship in the zone is lost. */
   tradeShipLossOdds?: number;
-  /** Structures in the zone that lose a level when it strikes. */
+  /** Structures in the zone it damages: a level lost, or out of service. */
   structureHits?: number;
   /** Only structures on the shore are hit. */
   shoreOnly?: boolean;
@@ -267,6 +277,7 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
     weight: 4,
     water: "dry",
     ruinsHarvest: true,
+    stopsSites: CROPS,
   },
   [WorldEventKind.Flood]: {
     key: "flood",
@@ -290,6 +301,7 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
     weight: 3,
     closes: ClosedBy.Flood,
     ruinsHarvest: true,
+    stopsSites: CROPS,
     armySpeed: 0.45,
   },
   [WorldEventKind.GreatCold]: {
@@ -356,6 +368,7 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
     weight: 3,
     closes: ClosedBy.Fire,
     ruinsHarvest: true,
+    stopsSites: [...CROPS, UnitType.LumberCamp],
   },
   [WorldEventKind.ResourceBoom]: {
     key: "resource_boom",
@@ -510,6 +523,8 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
     weight: 2,
     incomeLoss: 0.2,
     regenLoss: 0.15,
+    ruinsHarvest: true,
+    stopsSites: CROPS,
   },
 };
 
@@ -600,8 +615,32 @@ export function eventCentre(
 }
 
 /** Whether `tile` lies in the zone of `event` while it rages at `tick`. Of a
- *  flood, only the banks it covers. */
+ *  flood, only the banks it covers, less what a bridge keeps dry. */
 export function inWorldEvent(
+  map: GameMap,
+  event: ActiveWorldEvent,
+  tile: TileRef,
+  tick: number,
+): boolean {
+  return event.kind === WorldEventKind.Flood && event.radius !== 0
+    ? inFlood(map, event, tile, tick) && !map.isCauseway(tile)
+    : inZone(map, event, tile, tick);
+}
+
+/** Whether the flood `event` covers `tile` at `tick`, bridge or not. */
+export function inFlood(
+  map: GameMap,
+  event: ActiveWorldEvent,
+  tile: TileRef,
+  tick: number,
+): boolean {
+  if (!map.isLand(tile) || !inZone(map, event, tile, tick)) return false;
+  const rivers = riversOf(map);
+  const rank = rivers.rank(rivers.cellOf(tile));
+  return rank !== 0 && rank <= FLOOD_RANK;
+}
+
+function inZone(
   map: GameMap,
   event: ActiveWorldEvent,
   tile: TileRef,
@@ -610,18 +649,27 @@ export function inWorldEvent(
   if (tick < event.startAt || tick >= event.endAt) return false;
   if (event.radius === 0) return true;
   const centre = eventCentre(map, event, tick);
-  if (map.euclideanDistSquared(centre, tile) > event.radius * event.radius) {
-    return false;
-  }
-  if (event.kind !== WorldEventKind.Flood) return true;
-  if (!map.isLand(tile)) return false;
-  const rivers = riversOf(map);
-  const rank = rivers.rank(rivers.cellOf(tile));
-  return rank !== 0 && rank <= FLOOD_RANK;
+  return map.euclideanDistSquared(centre, tile) <= event.radius * event.radius;
 }
 
 /** Banks up to that rank (Rivers.ts) are under water in a flood. */
 export const FLOOD_RANK = 3;
+
+/** Whether only a bridge keeps the land at `tile` out of a flood that rages
+ *  there. */
+export function sparedByBridge(
+  map: GameMap,
+  events: readonly ActiveWorldEvent[],
+  tile: TileRef,
+  tick: number,
+): boolean {
+  return (
+    map.isCauseway(tile) &&
+    events.some(
+      (e) => e.kind === WorldEventKind.Flood && inFlood(map, e, tile, tick),
+    )
+  );
+}
 
 /** The event that closes the land at `tile` to attacks on foot, if any. */
 export function closingEventAt(
@@ -711,6 +759,21 @@ export function worldEventArmySpeed(
     if (s !== undefined && inWorldEvent(map, e, tile, tick)) speed *= s;
   }
   return speed;
+}
+
+/** The ticks before the weather lets planes fly at `tile` again, 0 when it does. */
+export function skyShutFor(
+  map: GameMap,
+  events: readonly ActiveWorldEvent[],
+  tile: TileRef,
+  tick: number,
+): number {
+  let until = tick;
+  for (const e of events) {
+    if (e.endAt <= until || !WORLD_EVENTS[e.kind].groundsAir) continue;
+    if (inWorldEvent(map, e, tile, tick)) until = e.endAt;
+  }
+  return until - tick;
 }
 
 /** Whether some raging event with `flag` covers `tile`. */

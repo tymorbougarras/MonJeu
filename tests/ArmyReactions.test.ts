@@ -12,7 +12,6 @@ import {
 import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
 import type { ArmyHold } from "@sovnation/engine-api/Schemas";
 import type { NukeMagnitude } from "@sovnation/engine-lib/configuration/Config";
-import { renderTroops } from "@sovnation/engine-lib/Format";
 import { MARCH_SPEED } from "@sovnation/engine-lib/game/Balance";
 import { CLIMATE_CELL } from "@sovnation/engine-lib/game/ClimateCells";
 import {
@@ -242,10 +241,10 @@ describe("a bomb", () => {
     expect(told).toContainEqual([me.smallID(), cellAt(68, 68), 0]);
     const message = detonation[GameUpdateType.DisplayEvent].find(
       (m) =>
-        m.messageType === MessageType.NUKE_DETONATED &&
+        m.message === "events_display.bomb_suffered" &&
         m.playerID === me.smallID(),
     );
-    expect(message?.params?.troops).toBe(renderTroops(before - me.troops()));
+    expect(message?.params?.lost).toBeCloseTo(before - me.troops(), 0);
   });
 
   test("kills those on the march, those of G and those at the front alike", () => {

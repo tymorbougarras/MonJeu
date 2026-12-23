@@ -74,7 +74,8 @@ export class MapPaint {
   /** R8, 1 where a bomb took everything. */
   private readonly blastedTex: WebGLTexture;
   private readonly blasted: Uint8Array;
-  private land: WebGLTexture | null = null;
+  /** The Earth's own picture; clear where there is no world. */
+  land: WebGLTexture | null = null;
   private sea: WebGLTexture | null = null;
   private altitude: WebGLTexture | null = null;
   /** The colours the seas are known for (Waters.ts). */

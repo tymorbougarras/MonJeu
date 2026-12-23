@@ -11,6 +11,8 @@ export interface Heard {
   pan: number;
   /** 0–1, for what is out of view: how much the distance muffles it. */
   far?: number;
+  /** It happens between others: the mixer keeps it behind all the rest. */
+  others?: true;
 }
 
 /** What is heard, and how much of it there is to see. */
@@ -24,6 +26,10 @@ export interface Source {
   carries?: number;
   /** A level it keeps even out of view: only what answers an order. */
   always?: number;
+  /** It happens between others, and touches nothing of the player's
+   *  (TouchesMe.ts): a murmur close by, nothing at all from higher up,
+   *  whatever the rest says. */
+  others?: boolean;
 }
 
 /** Below this a sound isn't worth a voice. */
@@ -45,6 +51,15 @@ const PLAIN = 24;
  *  the void muffles it. */
 const SPACE_LEVEL = 0.6;
 const SPACE_FAR = 0.35;
+/**
+ * What happens between others, against the same thing done to the player: its
+ * level right above it, how muffled it is, and the zoom from which it can be
+ * made out. A country the size of Tunisia fills the screen at 5: seen whole
+ * with its neighbours, only its own noises are left.
+ */
+export const OTHERS_LEVEL = 0.2;
+const OTHERS_FAR = 0.5;
+const OTHERS_FROM = { from: 5, to: 12 };
 /** Tiles covered by what doesn't say. */
 const USUAL_SIZE = 6;
 /** Width of World 4000, in tiles. */
@@ -59,9 +74,10 @@ export function span(zoom: number, from: number, to: number): number {
 
 /**
  * The player's ear, over the middle of the screen and as high as the zoom:
- * what is seen is heard, on its side. A war on the other side of the Earth is
- * silent, and so is a shell too small to be made out; that is what keeps
- * forty countries at war from being a din.
+ * what is seen is heard, on its side, when it touches the player. A war on the
+ * other side of the Earth is silent, and so is a shell too small to be made
+ * out. Other people's wars are a murmur, and only for whoever leans right over
+ * them: that is what keeps forty countries at war from being a din.
  *
  * Only what shakes the world carries past the edge of the screen: a hydrogen
  * bomb is thunder two countries away, and nothing at all beyond an ocean.
@@ -78,6 +94,12 @@ export class Ear {
   /** Pixels a tile: how near the ground is. */
   scale(): number {
     return this.transform.scale;
+  }
+
+  /** Level left of what happens between others: 0 from high up. */
+  others(): number {
+    if (this.space() !== null) return 0;
+    return OTHERS_LEVEL * span(this.scale(), OTHERS_FROM.from, OTHERS_FROM.to);
   }
 
   /** Level left by the height alone. */
@@ -105,6 +127,9 @@ export class Ear {
 
   atPoint(x: number, y: number, source: Source = {}): Heard | null {
     const globe = this.transform.globePose();
+    if (source.others === true) {
+      return globe === null ? this.murmur(x, y, source.size) : null;
+    }
     if (globe !== null) return this.fromSpace(x, y, globe.flat.zoom, source);
     const { size = USUAL_SIZE, least = 0, carries = 0, always = 0 } = source;
     const { left, top, right, bottom } = this.view();
@@ -130,6 +155,16 @@ export class Ear {
     // As long as some of it shows, it is here.
     if (shows > 0 || reach === 0) return { gain, pan };
     return { gain, pan, far: away };
+  }
+
+  /** What happens between others, for whoever leans right over it. */
+  private murmur(x: number, y: number, size?: number): Heard | null {
+    const level = this.others();
+    if (!(level > 0)) return null;
+    const at = this.atPoint(x, y, { size });
+    if (at === null || at.gain * level < FAINT * OTHERS_LEVEL) return null;
+    const { gain, pan } = at;
+    return { gain: gain * level, pan, far: OTHERS_FAR, others: true };
   }
 
   private fromSpace(

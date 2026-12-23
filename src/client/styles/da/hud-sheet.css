@@ -158,18 +158,18 @@ body.in-game #win-modal-title {
   color: var(--da-ink);
 }
 body.in-game #win-modal-title[data-win="won"] {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 body.in-game #win-modal-title[data-title-font="display"] {
   font-size: 44px !important;
   line-height: 1.05 !important;
 }
 :root[data-da="crise"] body.in-game #win-modal-title {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
   text-shadow: 0 0 18px color-mix(in srgb, var(--da-bad) 35%, transparent);
 }
 :root[data-da="crise"] body.in-game #win-modal-title[data-win="won"] {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
   text-shadow: 0 0 18px rgb(var(--da-acc-rgb) / 0.35);
 }
 :root[data-da="dossier"] body.in-game #win-modal-title {
@@ -201,7 +201,7 @@ body.in-game settings-modal :is(sov-da-setting, sov-day-night) {
 }
 /* The game's mode takes the style's colour, not a sky blue of its own. */
 body.in-game settings-modal [data-header-badges] > span:first-child {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
   background: var(--da-acc-soft);
   border-color: transparent !important;
 }

@@ -55,6 +55,8 @@ const EDGE = 12;
 
 export class StrikeAimController implements Controller {
   private pointer: { x: number; y: number } | null = null;
+  /** The pointer is on a panel: it aims at nothing. */
+  private overHud = false;
   private tag: HTMLDivElement | null = null;
   private tagKey = "";
   private lastRead = 0;
@@ -72,7 +74,10 @@ export class StrikeAimController implements Controller {
   init() {
     this.eventBus.on(MouseMoveEvent, (e) => {
       this.pointer = { x: e.x, y: e.y };
+      const crossed = this.overHud !== e.overHud;
+      this.overHud = e.overHud;
       if (!this.aiming) return;
+      if (crossed) this.update();
       this.placeTag();
       if (performance.now() - this.lastRead >= READ_EVERY) this.update();
     });
@@ -119,7 +124,7 @@ export class StrikeAimController implements Controller {
     this.aiming = true;
     this.lastRead = performance.now();
     const ctx = { game: this.game, me, ui: this.ui, eventBus: this.eventBus };
-    const pointed = this.pointedTile();
+    const pointed = this.overHud ? null : this.pointedTile();
     const tile = pointed === null ? null : aimedTile(ctx, order, pointed);
     const reading = tile === null ? null : readOrder(ctx, order, tile);
     this.view.setZones("aim", this.zones(me, order, tile, reading));

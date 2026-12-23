@@ -29,7 +29,7 @@ export function getDefaultKeybinds(isMac: boolean): Record<string, string> {
     // from stacking onto (upgrading) a nearby one.
     preventStacking: "KeyV",
     coordinateGrid: "KeyM",
-    performanceOverlay: "Shift+KeyD",
+    showStats: "Shift+KeyD",
     buildCity: "Digit1",
     buildFactory: "Digit2",
     buildPort: "Digit3",
@@ -212,6 +212,8 @@ export const FLAG_KEY = "flag";
 export const SOV_COLOR_KEY = "sov-color";
 export const CROWN_KEY = "crown";
 export const PERFORMANCE_OVERLAY_KEY = "settings.performanceOverlay";
+export const SHOW_STATS_KEY = "settings.showStats";
+export const UNLOCKED_FPS_KEY = "settings.unlockedFps";
 // Kept out of the graphics overrides so picking a preset doesn't turn it back on.
 export const MAP_LAYERS_KEY = "settings.mapLayers";
 export const KEYBINDS_KEY = "settings.keybinds";
@@ -502,6 +504,24 @@ export class UserSettings {
 
   performanceOverlay() {
     return this.getBool(PERFORMANCE_OVERLAY_KEY, false);
+  }
+
+  /** Whether the FPS counter is at the top of the screen (StatsCounter.ts). */
+  showStats(): boolean {
+    return this.getBool(SHOW_STATS_KEY, false);
+  }
+
+  setShowStats(on: boolean): void {
+    this.setBool(SHOW_STATS_KEY, on);
+  }
+
+  /** Whether the map is drawn as often as the screen can (FramePacer.ts). */
+  unlockedFps(): boolean {
+    return this.getBool(UNLOCKED_FPS_KEY, false);
+  }
+
+  setUnlockedFps(on: boolean): void {
+    this.setBool(UNLOCKED_FPS_KEY, on);
   }
 
   /**

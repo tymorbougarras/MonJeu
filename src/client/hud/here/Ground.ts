@@ -18,7 +18,7 @@ import { renderDecimal, renderPercent } from "../../Utils";
 import type { GameView, PlayerView } from "../../view";
 import { unitTypeName } from "../BuildCategories";
 import { roundNumber } from "../BuildFacts";
-import { line, say, type Line, type Look, type Sheet } from "./Look";
+import { isReplay, line, say, type Line, type Look, type Sheet } from "./Look";
 import { isSight, nameOf, natureOf, treeLine } from "./Nature";
 import { eventLines, skyLines } from "./Weather";
 import { inlandWater, isRiver, whereIs } from "./Where";
@@ -124,6 +124,9 @@ function landLines(look: Look): { lines: Line[]; more: Line[] } {
   }
   if (game.hasFallout(tile)) {
     lines.push(line("fallout", "land.fallout", {}, { tone: "bad" }));
+  }
+  if (!isReplay(game) && game.isKeptDry(tile)) {
+    lines.push(line("military-bridge", "land.kept_dry", {}, { tone: "good" }));
   }
   const left = untilChange(look);
   const ground = config.groundAt(map, tile, game.ticks());

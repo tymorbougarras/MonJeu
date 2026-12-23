@@ -386,6 +386,31 @@ def _():
     return join(rim, hub, *spokes) - circ(24, 24, 1.9)
 
 
+@icon("strait")
+def _():
+    # Two shores and the chain that bars the water between them.
+    shore = path("M1.2 3 H9.6 C12.4 7.6 9.4 11 10.8 15 C11.6 17.4 13.6 19 13.6 24 C13.6 29 11.6 30.4 10.6 33.4 C9.4 37.4 12.4 40.6 9.8 45 H1.2 Z", r=1.2)
+    links = join(
+        move(rr(0, 0, 17, 14.4, 7.2) - rr(5, 4.6, 7, 5.2, 2.6), 15.5, 16.8),
+        both(line("M7 24 H16.6", 5)),
+    )
+    shores = both(shore) - rr(5, 18.4, 38, 11.2, 3)
+    return join(shores, links)
+
+
+@icon("war-support")
+def _():
+    # A warship and a soldier, side by side in the same war.
+    hull = poly((1.2, 22.4), (26, 22.4), (42, 18), (36.6, 33), (6.4, 33), r=1.1)
+    house = poly((5.6, 20), (5.6, 14.6), (9.6, 14.6), (11, 6.8), (21, 6.8), (22.4, 14.6), (24.6, 20), r=0.9)
+    house -= rr(12.8, 9.8, 6.2, 2.8, 0.8)
+    gun = line("M29.4 15.4 L38.4 9.6", 4)
+    ship = join(hull, house, gun)
+    head = join(helmet(33, 33.4, 23), path("M26.2 31.8 H39.8 V35 C39.8 39.8 37 42.4 33 42.4 C29 42.4 26.2 39.8 26.2 35 Z", r=0.8))
+    chest = path("M19.4 48 C19.8 44.2 24 42 28 41.2 H38 C42 42 46.4 44.2 46.8 48 Z", r=0.8)
+    return over(ship, over(chest, head, 1.8), 2.4)
+
+
 # ---- nuclear --------------------------------------------------------------------
 @icon("missile-silo")
 def _():

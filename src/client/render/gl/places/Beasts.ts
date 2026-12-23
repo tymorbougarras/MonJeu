@@ -15,6 +15,7 @@
  * seconds of the pass's clock.
  */
 
+import { Laid } from "../seasons/Soil";
 import { Dice, dice } from "./Dice";
 import {
   FAUNA,
@@ -127,6 +128,10 @@ const TURNS = 4;
 const UNSEEN = 2;
 /** How often the ground they live on is looked at again. */
 const GROUND_EVERY = 1.5;
+/** No nearer than this to a fire, or its ashes, tiles. */
+const SINGED = 6;
+/** So many bombs are remembered. */
+const BLOWS = 80;
 /** Herds put up in one look at most: each one searches the land. */
 const SETTLERS = 4;
 
@@ -257,6 +262,8 @@ export interface Countryside {
   wooded(x: number, y: number): boolean;
   /** 1 by day, 0 by night. */
   lightAt(x: number, y: number): number;
+  /** What the season has laid there, tiles: a flood, a fire, a dry river. */
+  laid?(x: number, y: number): Laid;
 }
 interface Point {
   readonly x: number;
@@ -387,6 +394,25 @@ export class Beasts {
    *  shadow. */
   blow(x: number, y: number, r: number, at: number): void {
     this.blows.push({ x, y, r, heard: r * 1.5 + HEARD, at, felt: false });
+  }
+
+  /** A great bomb fell there, whoever was looking: the ground stays empty for
+   *  as long as after any other, with no late panic. */
+  burnt(x: number, y: number, r: number, now: number): void {
+    // The warheads of one missile fall side by side: a few stand for all.
+    const known = this.blows.some(
+      (b) => b.r >= r && b.at > now - 5 && Math.hypot(b.x - x, b.y - y) < r / 2,
+    );
+    if (known) return;
+    this.blows.push({ x, y, r, heard: 0, at: now, felt: true });
+    if (this.blows.length > BLOWS) this.forgetBlows(now);
+  }
+
+  private forgetBlows(now: number): void {
+    this.blows = this.blows.filter((b) => now < b.at + (b.r > 3 ? BURNT : 1));
+    if (this.blows.length > BLOWS) {
+      this.blows.splice(0, this.blows.length - BLOWS);
+    }
   }
 
   /** Tiles to the nearest front, and where that is. */
@@ -731,7 +757,42 @@ export class Beasts {
     if (!solid(this.at.land, ground)) return false;
     if (!this.inland(ground)) return false;
     if (!this.calm(spot.x / PX, spot.y / PX, now)) return false;
+    if (this.perilAt(kind, ground) !== null) return false;
     return this.quiet(ground, kind, home);
+  }
+
+  /** The flood or the fire they can't stay with, tiles; null without one. */
+  private perilAt(kind: Species, ground: Rect): Point | null {
+    const { laid } = this.at;
+    if (laid === undefined) return null;
+    const wades = kind.home === Home.Water || kind.home === Home.Shore;
+    const look = ({ x, y, w, h }: Rect, what: Laid): Point | null => {
+      for (let i = 0; i < 9; i++) {
+        const px = Math.floor((x + (w * (i % 3)) / 2) / PX);
+        const py = Math.floor((y + (h * Math.floor(i / 3)) / 2) / PX);
+        if (px < 0 || py < 0 || px >= this.mapW || py >= this.mapH) continue;
+        if (laid(px, py) === what) return { x: px, y: py };
+      }
+      return null;
+    };
+    return (
+      (wades ? null : look(ground, Laid.Flood)) ??
+      look(grown(ground, SINGED * PX), Laid.Fire)
+    );
+  }
+
+  /** Whether the river they drink from still runs. */
+  private runs({ species, spot }: Herd): boolean {
+    const { laid } = this.at;
+    if (spot.banks.length === 0 || laid === undefined) {
+      return spot.banks.length > 0;
+    }
+    const [{ x, y, left }] = spot.banks;
+    const past = species.grown.mouth + PX / 2;
+    const wx = Math.floor((x + (left ? -past : past)) / PX);
+    const wy = Math.min(this.mapH - 1, Math.floor(y / PX));
+    if (wx < 0 || wx >= this.mapW) return true;
+    return laid(wx, wy) !== Laid.Dry;
   }
 
   /** One country's, and no border close by. */
@@ -971,6 +1032,12 @@ export class Beasts {
         else this.flee(h, h.x / PX, h.y / PX, now, false);
         return;
       }
+      const peril = this.perilAt(h.species, ground);
+      if (peril !== null) {
+        if (fresh) this.vanish(h, now);
+        else this.flee(h, peril.x, peril.y, now, true);
+        return;
+      }
     }
     const alive = h.beasts.filter((b) => b.gone === 0);
     if (alive.length === 0) return;
@@ -1002,7 +1069,7 @@ export class Beasts {
       h.till = now + 10 + roll.next() * 15;
       return;
     }
-    const wet = h.spot.banks.length > 0;
+    const wet = this.runs(h);
     const die = roll.next() * (wet ? 11 : 8.5);
     if (die < 3.5) this.play(h, alive, now);
     else if (die < 6.5) this.stroll(h, alive, now);
@@ -1362,8 +1429,7 @@ export class Beasts {
   /** Bombs that have fallen since the last look. */
   private feel(view: Bounds, now: number): void {
     if (this.blows.length === 0) return;
-    this.blows = this.blows.filter((b) => now < b.at + (b.r > 3 ? BURNT : 1));
-    if (this.blows.length > 80) this.blows.splice(0, this.blows.length - 80);
+    this.forgetBlows(now);
     for (const blow of this.blows) {
       if (blow.felt || blow.at > now) continue;
       blow.felt = true;

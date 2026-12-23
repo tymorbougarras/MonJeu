@@ -436,6 +436,28 @@ describe("strikes and landings", () => {
       expect(bomber.isInCooldown()).toBe(false);
     });
 
+    test("turn back from a target somebody else took in the meantime", () => {
+      const [bomber] = buyBombers(1);
+      const third = game.addPlayer(
+        new PlayerInfo("third", PlayerType.Human, null, "third_id"),
+      );
+      const said = vi.spyOn(game, "displayMessage");
+      game.addExecution(new BombRunExecution(me, city.tile()));
+      executeTicks(game, 5);
+      expect(bomber.isTargetable()).toBe(true);
+      third.conquer(city.tile());
+      third.captureUnit(city);
+      const level = city.level();
+      executeTicks(game, 150);
+      expect(city.level()).toBe(level);
+      expect(bomber.tile()).toBe(airport.tile());
+      expect(game.wars().atWar(me, third)).toBe(false);
+      expect(said.mock.calls.map(([message]) => message)).toContain(
+        "events_display.bomber_target_taken",
+      );
+      said.mockRestore();
+    });
+
     test("a launcher shoots one down, the other gets through", () => {
       carrier(me, 2075, 632);
       buyBombers(2);
@@ -758,6 +780,31 @@ describe("strikes and landings", () => {
       expect(me.troops()).toBeLessThan(troops + 1_000_000);
     });
 
+    test("a storm over the only base is what keeps it down", () => {
+      const goal = landNear(them, ...SICILY);
+      const refused = () => {
+        const told = vi.spyOn(game, "displayMessage");
+        game.addExecution(new AirAssaultExecution(me, goal, 300_000));
+        executeTicks(game, 3);
+        const said = told.mock.calls.map(([message]) => message);
+        told.mockRestore();
+        return said;
+      };
+      expect(refused()).toEqual(["events_display.assault_no_base"]);
+      const base = me.buildUnit(UnitType.Airport, landNear(me, ...TUNIS), {});
+      worldEvents(game).push({
+        id: 1,
+        kind: WorldEventKind.Volcano,
+        region: 0,
+        tile: base.tile(),
+        radius: 8,
+        warnAt: 0,
+        startAt: 0,
+        endAt: game.ticks() + 1000,
+      });
+      expect(refused()).toEqual(["events_display.airlift_grounded"]);
+    });
+
     test("one at a time, and none without a base", () => {
       const goal = landNear(them, ...SICILY);
       game.addExecution(new AirAssaultExecution(me, goal, 300_000));
@@ -768,6 +815,7 @@ describe("strikes and landings", () => {
       game.addExecution(new AirAssaultExecution(me, goal, 300_000));
       let planes = 0;
       let flying = 0;
+      const told = vi.spyOn(game, "displayMessage");
       for (let i = 0; i < 200; i++) {
         game.executeNextTick();
         const now = me.units(UnitType.TransportPlane).length;
@@ -775,6 +823,52 @@ describe("strikes and landings", () => {
         flying = now;
       }
       expect(planes).toBe(2);
+      // The first says when it drops, the second that there is one already.
+      const mine = told.mock.calls.filter(([, , to]) => to === me.id());
+      expect(mine[0][0]).toBe("events_display.assault_away");
+      expect(mine[0][4]).toEqual({
+        name: them.displayName(),
+        seconds: expect.any(Number),
+      });
+      expect(mine[1][0]).toBe("events_display.assault_under_way");
+      told.mockRestore();
+    });
+
+    test("its bases lost during the countdown: the owner hears of it", () => {
+      const [near, far] = airports();
+      const goal = landNear(them, ...SICILY);
+      const told = vi.spyOn(game, "displayMessage");
+      const flown = () => {
+        game.addExecution(new AirAssaultExecution(me, goal, 200_000));
+        executeTicks(game, 5);
+        return () => {
+          let planes = 0;
+          for (let i = 0; i < 200; i++) {
+            game.executeNextTick();
+            planes = Math.max(planes, me.unitCount(UnitType.TransportPlane));
+          }
+          return planes;
+        };
+      };
+      const grounded = () =>
+        told.mock.calls.filter(
+          ([m]) => m === "events_display.assault_grounded",
+        );
+      const both = flown();
+      far.knockOut(300);
+      near.knockOut(300);
+      expect(both()).toBe(0);
+      expect(grounded().map(([, , , , params]) => params)).toEqual([
+        { count: 2 },
+      ]);
+      executeTicks(game, 300);
+      told.mockClear();
+      // One is struck: the other sends both planes.
+      const one = flown();
+      far.knockOut(300);
+      expect(one()).toBe(2);
+      expect(grounded()).toHaveLength(0);
+      told.mockRestore();
     });
 
     test("across an ocean it takes a carrier", () => {

@@ -23,6 +23,7 @@ flat out int vWild;        // 1: it lies on nobody's land too
 flat out uint vOwner;
 flat out float vSeed;
 flat out float vOpen;      // 0 not there, 1 all of it
+flat out float vFar;       // 1 from so far that the houses are gone
 
 void main() {
   int looks = int(aMore.x + 0.5);
@@ -38,6 +39,7 @@ void main() {
   bool goes = aMore.w < 0.0 && aMore.w > float(LONG_AGO);
   vOpen = goes ? 1.0 - (uNow + aMore.w) / float(SINKS) : (uNow - aMore.w) / 0.5;
   vOpen = clamp(vOpen, 0.0, 1.0) * smoothstep(least * 0.85, least * 1.15, uZoom);
+  vFar = 1.0 - smoothstep(1.8, 2.6, uZoom);
   vRect = aRect;
   vSeed = aMore.z;
   vAt = aRect.xy + aPos * aRect.zw;

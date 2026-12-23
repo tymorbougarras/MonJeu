@@ -1,6 +1,6 @@
 import { HARVEST_GOLD, harvestDay } from "@sovnation/engine-lib/game/Harvest";
 import { YEAR_TICKS, yearTickAt } from "@sovnation/engine-lib/game/Seasons";
-import { zRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
+import { zInt, zRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Unit } from "../game/Game";
 import { ruinedHarvests } from "../game/WorldEventState";
@@ -21,6 +21,9 @@ export class FarmExecution implements Execution {
   private mg: Game | null = null;
   /** The tick of the year of its harvest, once looked up. */
   private day = -1;
+  /** Whose harvest waits (a small id) since the farm was off, or its country
+   *  under arms, on that day; 0: nobody's. */
+  private owed = 0;
 
   constructor(private farm: Unit) {}
 
@@ -39,15 +42,37 @@ export class FarmExecution implements Execution {
       mg.rest(this, Infinity);
       return;
     }
+    if (this.owed !== 0) this.bringInLate();
     if (this.day < 0) this.day = harvestDay(mg.map(), farm.tile(), farm.id());
     const wait = this.day - yearTickAt(ticks, mg.config().seasonShift());
     if (wait !== 0) {
+      // While corn waits, each tick may be the one that brings it in.
+      if (this.owed !== 0) return;
       mg.rest(this, ticks + (wait < 0 ? wait + YEAR_TICKS : wait));
       return;
     }
     // Ruined this year, it grows again for the next.
     if (ruinedHarvests(mg).delete(farm.id())) return;
-    if (farm.isUnderConstruction() || farm.isDisabled()) return;
+    const struck = farm.isDisabled() || farm.struckEnd() > ticks;
+    // Being built, or changing hands: it is nobody's this year.
+    if (farm.isUnderConstruction() && !struck) return;
+    if (struck || farm.owner().levied() !== null) {
+      this.owed = farm.owner().smallID();
+    } else this.bringIn();
+  }
+
+  /** The corn waits for the lights, or for the men to be back. */
+  private bringInLate(): void {
+    const { farm } = this;
+    if (farm.owner().smallID() === this.owed) {
+      if (farm.isUnderConstruction() || farm.owner().levied() !== null) return;
+      this.bringIn();
+    }
+    this.owed = 0;
+  }
+
+  private bringIn(): void {
+    const { farm } = this;
     farm.owner().addGold(BigInt(HARVEST_GOLD * farm.level()), farm.tile());
   }
 
@@ -63,6 +88,7 @@ export class FarmExecution implements Execution {
     return FarmExecutionSnapshot.write({
       active: this.active,
       farm: w.unit(this.farm),
+      ...(this.owed !== 0 && { owed: this.owed }),
     });
   }
 
@@ -72,10 +98,16 @@ export class FarmExecution implements Execution {
     this.farm = r.unit(s.farm);
     // The constructor did not run: looked up again at the next tick.
     this.day = -1;
+    this.owed = s.owed ?? 0;
   }
 }
 
-const FarmStateSchema = z.object({ active: z.boolean(), farm: zRef() });
+const FarmStateSchema = z.object({
+  active: z.boolean(),
+  farm: zRef(),
+  // Absent when no harvest waits.
+  owed: zInt().optional(),
+});
 type FarmState = z.infer<typeof FarmStateSchema>;
 
 export const FarmExecutionSnapshot = execSnapshotType({

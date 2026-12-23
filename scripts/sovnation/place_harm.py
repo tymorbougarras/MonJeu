@@ -19,6 +19,7 @@ import math
 
 import numpy as np
 
+import place_skyline
 import place_town
 import place_tunisia
 import place_wild
@@ -27,7 +28,7 @@ import place_world
 from place_kit import M, Plot
 
 STATES = ("hurt", "ruin", "site")
-MODULES = (place_town, place_world, place_works, place_tunisia, place_wild)
+MODULES = (place_skyline, place_town, place_world, place_works, place_tunisia, place_wild)
 # What no war burns or breaks open: gardens, yards, water.
 GROUNDS = {"grass", "leaf", "leaf2", "water", "paving", "soil", "sand", "crop"}
 # Shines at night: nobody is in.
