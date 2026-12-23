@@ -26,7 +26,7 @@ import { Rails } from "../../../../src/client/render/gl/units/Rails";
 import { Scope } from "../../../../src/client/render/gl/units/Scope";
 import { UNIT_LOOKS } from "../../../../src/client/render/gl/units/UnitLooks";
 import { displayDpr } from "../../../../src/client/render/gl/utils/Dpr";
-import type { UnitState } from "../../../../src/client/render/types";
+import { TrainType, type UnitState } from "../../../../src/client/render/types";
 
 const W = 100;
 const HULL = 6000;
@@ -83,14 +83,15 @@ function send(units: UnitState[], friends: number[] = []): Sent[] {
 }
 
 /**
- * The same, with the wakes, after `ticks` ticks at `zoom` pixels a tile: each
- * unit keeps the step it makes, and ends where it is said to be.
+ * The same, with the wakes, after `ticks` ticks at `zoom` pixels a tile, or as
+ * it says for each tick: each unit keeps the step it makes, and ends where it
+ * is said to be.
  */
 function play(
   units: UnitState[],
   friends: number[] = [],
   ticks = 1,
-  zoom = 6,
+  zoom: number | ((tick: number) => number) = 6,
 ): { sent: Sent[]; wakes: Wake[] } {
   const wakes = vi.fn<(w: readonly Wake[]) => void>();
   const ground = buffer();
@@ -111,7 +112,8 @@ function play(
     planesNow: [],
     partly: new Map(),
     wasPartly: new Map(),
-    listed: { near: false, far: false },
+    near: true,
+    trainsTo: 0,
     planned: null,
     scope: new Scope(),
     view: null,
@@ -143,7 +145,6 @@ function play(
     fades: new Fades(),
     groundCount: 0,
     missileCount: 0,
-    zoom: zoom * displayDpr(),
     settings: createRenderSettings(),
     wakePower: new WakePower(),
     wakes: { set: wakes },
@@ -151,6 +152,7 @@ function play(
   };
   Object.assign(pass, inner);
   for (let t = 0; t < ticks; t++) {
+    pass.setZoom((typeof zoom === "number" ? zoom : zoom(t)) * displayDpr());
     const back = (u: UnitState) => (ticks - 1 - t) * (u.pos - u.lastPos);
     pass.updateUnits(
       new Map(
@@ -271,6 +273,39 @@ describe("UnitPass", () => {
   it("puts a shell on its last tile too", () => {
     const sent = send([unit("Shell")]);
     expect(sent.map((s) => s.x)).toEqual([10, 9]);
+  });
+});
+
+describe("planes and trains", () => {
+  const all = [
+    unit("Cargo Plane"),
+    unit("Train", { trainType: TrainType.Engine }),
+    unit("Train", { trainType: TrainType.Carriage }),
+  ];
+  const seen = (zoom: number | ((tick: number) => number), ticks = 3) =>
+    play(all, [], ticks, zoom).sent.map((s) => [s.type, s.x]);
+
+  it("go from tile to tile like the rest when seen from afar", () => {
+    const far = seen(0.8);
+    expect(far.map(([type]) => type)).toEqual([
+      ...["TrainEngine", "TrainCarriage", "Cargo Plane"],
+    ]);
+    for (const [, x] of far) {
+      expect(x).toBeGreaterThan(8);
+      expect(x).toBeLessThanOrEqual(10);
+    }
+    expect(seen(6)).toContainEqual(["Cargo Plane", undefined]);
+  });
+
+  it("are there once, whichever way they were seen before", () => {
+    for (const zoom of [
+      (t: number) => (t < 2 ? 0.8 : 6),
+      (t: number) => (t < 2 ? 6 : 0.8),
+    ]) {
+      const types = seen(zoom).map(([type]) => type);
+      expect(types.filter((t) => t === "Cargo Plane")).toHaveLength(1);
+      expect(types).toHaveLength(3);
+    }
   });
 });
 

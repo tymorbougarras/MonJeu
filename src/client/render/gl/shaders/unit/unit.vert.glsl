@@ -107,8 +107,10 @@ void main() {
     if (wreck && !whole && vGone > (breaks ? 0.2 : 0.12)) size = 0.0;
   }
   vec2 p = (aPos - 0.5) * room;
-  picture(b, way, wreck && !whole, p, vec2(1.0));
-  vTexel = vSide / max(size * zoom, 1e-3);
+  vTexel = float(b.x) / max(size * zoom, 1e-3);
+  // So small, or a medal: nobody sees it go from one picture to the next.
+  bool one = (wreck && !whole) || medal || vTexel > float(TINY);
+  picture(b, way, one, p, vec2(1.0));
   vHalo = p / uGlowScale * 2.0;
   vWorldPos = at + p * size;
   vec3 clip = uCamera * vec3(vWorldPos, 1.0);

@@ -21,7 +21,8 @@
  *   FrameSnapshot.units → filter by typeToAtlasIdx → instance VBO → GPU,
  *   once a tick, in three goes that may each wait for a picture of its own
  *   (Upload.ts): where trains and planes are to be (planTraffic), all that
- *   moves at once (updateUnits), the threads behind planes (leaveThreads); the shader glides each unit from its last place to the next
+ *   moves at once (updateUnits), the threads behind planes (leaveThreads);
+ *   the shader glides each unit from its last place to the next
  *   (Glide.ts; Courses.ts says which: not quite the tiles the game has it on).
  *   Shells emit 2 instances to match the live game's 2-pixel trail.
  */
@@ -31,7 +32,7 @@ import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { CARRIER_SERVICE_HEALTH } from "@sovnation/engine-lib/game/Balance";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { type KnownWays, NO_WAYS } from "../../../view/MotionPlanResolver";
-import { moversOf } from "../../frame/UnitStates";
+import { moversOf, unitsOfType } from "../../frame/UnitStates";
 import type { RendererConfig, UnitState } from "../../types";
 import {
   TrainType,
@@ -112,6 +113,11 @@ const WARSHIP_COL = UNIT_ORDER.indexOf(UT_WARSHIP);
  *  pixels, medals take over, the second number of pixels across: half of
  *  MEDAL_CELL, so that they stay sharp. */
 const MEDAL_BELOW_PX = 18;
+/** From here on, a screen pixel takes in so many of a picture, even of the
+ *  smallest, that a few points of it are enough. Trains and planes, that are
+ *  seen from near, always get all of them. */
+const TINY = 1.35;
+const NEVER = 1e3;
 const MEDAL_PX = 14;
 
 /** First atlas column of the train sprites (engine, carriage, loaded
@@ -181,10 +187,6 @@ const TRAIN_CARRIAGE_LOADED_COL = UNIT_ORDER.indexOf("TrainCarriageLoaded");
 
 /** Where an airport has its runways (PlaceMap.runways). */
 type Runways = (airport: number) => readonly Strip[];
-
-/** From afar: an engine, or a car of any kind. */
-const columnOf = ({ rank }: Vehicle) =>
-  rank === 0 ? TRAIN_ENGINE_COL : TRAIN_CARRIAGE_COL;
 
 /** Missile/projectile types — rendered on top of structures in the layer order.
  *  Ground/sea units (boats, trains) render below structures. */
@@ -300,9 +302,7 @@ export class UnitPass {
   private groundVao: WebGLVertexArrayObject;
   private groundBuf: DynamicInstanceBuffer;
   private groundCount = 0;
-  /** Trains, then planes come last, when they are here at all: from here on,
-   *  and up to there for the trains. */
-  private trafficFrom = 0;
+  /** Trains come first, up to here, when they are here at all. */
   private trainsTo = 0;
 
   // Missiles/projectiles (nukes, shells, SAM) — render above structures
@@ -388,6 +388,7 @@ export class UnitPass {
     const paints = {
       PALETTE_SIZE: getPaletteSize(),
       TRAIN: 0,
+      TINY,
       WARSHIP_COL,
       WARSHIP_EFFECT_ROW_BASE: WARSHIP_EFFECT_BLOCK * MAX_TRAIL_COLORS,
       TRAIN_FIRST_COL,
@@ -403,6 +404,7 @@ export class UnitPass {
         MEDAL_CELL,
         MEDAL_BELOW_PX,
         MEDAL_PX,
+        TINY,
         GLOW_FIRST_COL,
         GLOW_LAST_COL,
         ...FLAGS,
@@ -459,6 +461,7 @@ export class UnitPass {
       this.quadBuf,
       shaderSrc(unitFragSrc, {
         ...paints,
+        TINY: NEVER,
         WARSHIP_COL: -9,
         TRAIN_FIRST_COL: 999,
       }),
@@ -471,6 +474,7 @@ export class UnitPass {
       shaderSrc(unitFragSrc, {
         ...paints,
         TRAIN: 1,
+        TINY: NEVER,
         WARSHIP_COL: -9,
         TRAIN_FIRST_COL: 0,
       }),
@@ -593,8 +597,10 @@ export class UnitPass {
     null;
   /** What the tick that is drawn took over from the last one. */
   private over: Handover = STILL;
-  /** Which of the two lists of trains and planes are theirs as they are now. */
-  private listed = { near: false, far: false };
+  /** Whether trains and planes are drawn as such during this tick, each on its
+   *  rails or its flight. Seen from afar they go from tile to tile like all
+   *  that moves, for a fraction of the work. */
+  private near = true;
 
   /** Where trains and planes are to be at the end of a tick that is not shown
    *  yet. */
@@ -621,17 +627,24 @@ export class UnitPass {
     if (tick === this.lastGameTick || tick === this.planned?.tick) return;
     const { scope } = this;
     if (this.view !== null) scope.around(this.view);
-    const vehicles = this.rails.step(trains, units, tick, scope);
-    const flying = this.flights.step(units, tick, scope);
-    this.planned = { tick, vehicles, flying };
+    this.rails.prepare(trains);
+    const near = !this.fromAfar();
+    this.planned = {
+      tick,
+      vehicles: near ? this.rails.step(trains, units, tick, scope) : [],
+      flying: near ? this.flights.step(units, tick, scope) : [],
+    };
   }
 
-  /** What one sees of the map (tiles), before each picture. True when it takes
-   *  in more than was worked out: that is done now. */
+  /** What one sees of the map (tiles), before each picture, after setZoom().
+   *  True when it takes in more than was worked out, or shows it another way:
+   *  that is done now. */
   look(view: Rect): boolean {
     this.view = view;
-    if (this.scope.covers(view)) return false;
+    const near = !this.fromAfar();
+    if (this.scope.covers(view) && near === this.near) return false;
     this.scope.around(view);
+    this.near = near;
     this.wider = true;
     // What is planned is completed when its tick begins.
     if (this.told === null || this.planned !== null) return false;
@@ -661,61 +674,33 @@ export class UnitPass {
       this.bring(vehicles, flying);
       this.threadsFrom = this.over.from;
     }
-    if (this.wider) {
-      this.wider = false;
+    const near = (this.near = !this.fromAfar());
+    if (!near) {
+      this.trainsNow = [];
+      this.planesNow = [];
+      this.partly.clear();
+      this.rails.clear();
+      this.flights.clear();
+    } else if (this.wider) {
       this.bring(
         this.rails.step(ways.trains, units, gameTick, this.scope),
         this.flights.step(units, gameTick, this.scope),
       );
     }
+    this.wider = false;
     this.groundCount = 0;
     this.missileCount = 0;
     const wakes: Wake[] = [];
     const zoom = this.zoom / displayDpr();
-
+    const plans = ways.plans;
+    // Trains first: they go under the buildings.
+    for (const unit of unitsOfType(units, UT_TRAIN)) {
+      this.listUnit(unit, gameTick, plans, zoom, wakes);
+    }
+    this.trainsTo = this.groundCount;
     for (const unit of moversOf(units)) {
-      if (!unit.isActive || unit.waitTicks > 0) continue;
-      const { unitType } = unit;
-      if (unitType === UT_TRAIN && this.rails.drives(unit.id)) continue;
-      if (PLANE_TYPES.has(unitType) && this.flights.drives(unit.id)) continue;
-
-      const x = unit.pos % this.mapW;
-      if (!this.scope.has(x, (unit.pos - x) / this.mapW)) continue;
-
-      let atlasIdx = this.typeToAtlasCol.get(unitType);
-
-      // Train sub-type resolution: "Train" isn't in UNIT_ORDER.
-      // Resolve to engine/carriage/loaded carriage based on trainType + loaded fields.
-      if (atlasIdx === undefined && unit.unitType === UT_TRAIN) {
-        const tt = unit.trainType;
-        if (tt === TrainType.Engine || tt === TrainType.TailEngine) {
-          atlasIdx = TRAIN_ENGINE_COL;
-        } else {
-          atlasIdx = unit.loaded
-            ? TRAIN_CARRIAGE_LOADED_COL
-            : TRAIN_CARRIAGE_COL;
-        }
-      }
-
-      if (atlasIdx === undefined || !this.shown(unit)) continue;
-
-      const course = this.courses.step(unit, gameTick, ways.plans.get(unit.id));
-      if (SHIPS.has(unit.unitType)) this.wake(unit, course, zoom, wakes);
-      const missile = MISSILE_TYPES.has(unit.unitType);
-      const flags = this.flagsOf(unit, gameTick) | this.scarsOf(unit);
-      const { id, ownerID } = unit;
-      this.emit(missile, id, ownerID, atlasIdx, flags, course);
-      // Shells emit a second instance a tick behind (2-pixel trail effect)
-      if (unit.unitType === UT_SHELL && unit.lastPos !== unit.pos) {
-        const behind = {
-          ...course,
-          x: course.x - course.vx,
-          y: course.y - course.vy,
-          lastX: course.lastX - course.lastVx,
-          lastY: course.lastY - course.lastVy,
-        };
-        this.emit(missile, id, ownerID, atlasIdx, flags, behind);
-      }
+      if (unit.unitType === UT_TRAIN) continue;
+      this.listUnit(unit, gameTick, plans, zoom, wakes);
     }
     for (const { unit, there } of this.guests) {
       const course = this.courses.step(unit, gameTick);
@@ -723,15 +708,67 @@ export class UnitPass {
       const column = this.typeToAtlasCol.get(unit.unitType);
       if (column === undefined) continue;
       const from = this.fades.aim(unit.id, there, there < 1 ? 0 : 1);
-      this.come(unit.id, unit.ownerID, column, course, { from, to: there });
+      if (from <= 0 && there <= 0) continue;
+      this.emit(
+        ...([false, unit.id, unit.ownerID, column] as const),
+        ...([FLAGS.FLAG_NORMAL, course, from, there] as const),
+      );
     }
-    this.trafficFrom = this.groundCount;
-    this.listed.near = this.listed.far = false;
     this.listTraffic();
     this.courses.turn(units, gameTick);
     this.wakes.set(wakes);
-    if (!this.listed.far) this.send(this.groundBuf, this.groundCount);
+    this.send(this.groundBuf, this.groundCount);
     this.send(this.missileBuf, this.missileCount);
+  }
+
+  /** One of what goes from tile to tile. */
+  private listUnit(
+    unit: UnitState,
+    gameTick: number,
+    plans: KnownWays["plans"],
+    zoom: number,
+    wakes: Wake[],
+  ): void {
+    if (!unit.isActive || unit.waitTicks > 0) return;
+    const { unitType } = unit;
+    if (unitType === UT_TRAIN && this.rails.drives(unit.id)) return;
+    if (PLANE_TYPES.has(unitType) && this.flights.drives(unit.id)) return;
+
+    const x = unit.pos % this.mapW;
+    if (!this.scope.has(x, (unit.pos - x) / this.mapW)) return;
+
+    let atlasIdx = this.typeToAtlasCol.get(unitType);
+
+    // Train sub-type resolution: "Train" isn't in UNIT_ORDER.
+    // Resolve to engine/carriage/loaded carriage based on trainType + loaded fields.
+    if (atlasIdx === undefined && unit.unitType === UT_TRAIN) {
+      const tt = unit.trainType;
+      if (tt === TrainType.Engine || tt === TrainType.TailEngine) {
+        atlasIdx = TRAIN_ENGINE_COL;
+      } else {
+        atlasIdx = unit.loaded ? TRAIN_CARRIAGE_LOADED_COL : TRAIN_CARRIAGE_COL;
+      }
+    }
+
+    if (atlasIdx === undefined || !this.shown(unit)) return;
+
+    const course = this.courses.step(unit, gameTick, plans.get(unit.id));
+    if (SHIPS.has(unit.unitType)) this.wake(unit, course, zoom, wakes);
+    const missile = MISSILE_TYPES.has(unit.unitType);
+    const flags = this.flagsOf(unit, gameTick) | this.scarsOf(unit);
+    const { id, ownerID } = unit;
+    this.emit(missile, id, ownerID, atlasIdx, flags, course);
+    // Shells emit a second instance a tick behind (2-pixel trail effect)
+    if (unit.unitType === UT_SHELL && unit.lastPos !== unit.pos) {
+      const behind = {
+        ...course,
+        x: course.x - course.vx,
+        y: course.y - course.vy,
+        lastX: course.lastX - course.lastVx,
+        lastY: course.lastY - course.lastVy,
+      };
+      this.emit(missile, id, ownerID, atlasIdx, flags, behind);
+    }
   }
 
   /** Trains and planes of the tick that begins, or that come into view during
@@ -752,19 +789,6 @@ export class UnitPass {
     }
   }
 
-  /** Traffic of any kind, some of it on its way in or out. */
-  private come(
-    id: number,
-    owner: number,
-    column: number,
-    course: Course,
-    { from, to }: { from: number; to: number },
-  ): void {
-    if (from <= 0 && to <= 0) return;
-    const flags = FLAGS.FLAG_NORMAL;
-    this.emit(false, id, owner, column, flags, course, from, to);
-  }
-
   private send(buf: DynamicInstanceBuffer, count: number): void {
     if (count === 0) return;
     const gl = this.gl;
@@ -774,28 +798,9 @@ export class UnitPass {
     );
   }
 
-  /** Lists trains and planes for the way they are drawn now: those seen from
-   *  near are TrainPass's and PlanePass's, those seen from afar are specks and
-   *  medals like the rest. Again when that changes in the middle of a tick. */
+  /** Lists trains and planes seen from near, which have passes of their own;
+   *  from afar they are specks and medals like the rest. */
   private listTraffic(): void {
-    const far = this.fromAfar();
-    if (far ? this.listed.far : this.listed.near) return;
-    if (far) {
-      this.listed.far = true;
-      this.groundCount = this.trafficFrom;
-      for (const { car, course } of this.trainsNow) {
-        this.come(car.id, car.owner, columnOf(car), course, car.shows);
-      }
-      this.trainsTo = this.groundCount;
-      for (const { flying: f, course } of this.planesNow) {
-        const column = this.typeToAtlasCol.get(f.type);
-        if (column === undefined) continue;
-        this.come(f.id, f.owner, column, course, f.shows);
-      }
-      this.send(this.groundBuf, this.groundCount);
-      return;
-    }
-    this.listed.near = true;
     this.trains.begin();
     for (const { car, course } of this.trainsNow) this.trains.add(car, course);
     this.trains.end();
@@ -811,6 +816,8 @@ export class UnitPass {
     const from = this.threadsFrom;
     if (from === null) return;
     this.threadsFrom = null;
+    // From afar there are none: those that were left fade unseen.
+    if (!this.near && !this.contrails.shows) return;
     this.contrails.tick(this.planesNow, this.lastGameTick + from, from);
   }
 
@@ -1046,14 +1053,12 @@ export class UnitPass {
 
   /** The trains, under the buildings they go through; before drawGround(). */
   drawTrains(cameraMatrix: Float32Array): void {
-    this.listTraffic();
-    if (this.trainsNow.length === 0) return;
-    if (!this.fromAfar()) {
-      this.drawNear(this.trains, this.trainUniforms, cameraMatrix);
-      return;
+    if (this.trainsTo > 0) {
+      this.bindProgram(cameraMatrix);
+      this.drawListed(0, this.trainsTo);
     }
-    this.bindProgram(cameraMatrix);
-    this.drawListed(this.trafficFrom, this.trainsTo);
+    if (this.trainsNow.length === 0) return;
+    this.drawNear(this.trains, this.trainUniforms, cameraMatrix);
   }
 
   /** Part of what is listed for the ground, each with its shadow. */
@@ -1068,10 +1073,7 @@ export class UnitPass {
   /** Draw what is at sea, and planes seen from afar. Render below structures. */
   drawGround(cameraMatrix: Float32Array): void {
     const wrecks = this.uploadWrecks();
-    this.listTraffic();
-    const near = !this.fromAfar();
-    const planes = near ? 0 : this.groundCount - this.trainsTo;
-    if (this.trafficFrom + planes + wrecks === 0) return;
+    if (this.groundCount - this.trainsTo + wrecks === 0) return;
     if (!this.altView) {
       const now = performance.now();
       this.wakes.draw(
@@ -1083,8 +1085,7 @@ export class UnitPass {
       );
     }
     this.bindProgram(cameraMatrix);
-    this.drawListed(0, this.trafficFrom);
-    if (planes > 0) this.drawListed(this.trainsTo, this.groundCount);
+    this.drawListed(this.trainsTo, this.groundCount);
     if (wrecks > 0) {
       this.gl.bindVertexArray(this.wreckVao);
       this.drawWithShadow(wrecks);
@@ -1106,12 +1107,12 @@ export class UnitPass {
   /** What flies, over all that is on the ground and at sea; after
    *  drawGround(). */
   drawPlanes(cameraMatrix: Float32Array): void {
+    if (!this.near) return;
     if (this.planesNow.length === 0 && !this.contrails.shows) return;
     if (!this.altView) {
       const now = this.lastGameTick + this.clock.along(performance.now());
       this.contrails.draw(cameraMatrix, now, this.zoom / displayDpr());
     }
-    if (this.fromAfar()) return;
     this.drawNear(this.planes, this.planeUniforms, cameraMatrix);
   }
 

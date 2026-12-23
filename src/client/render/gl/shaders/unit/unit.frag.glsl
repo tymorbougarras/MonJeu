@@ -236,11 +236,32 @@ vec3 scarred(vec3 c, vec2 uv, vec2 axis) {
   return c;
 }
 
+// The same from afar, where a thousand of them are a few screen pixels wide:
+// from four points of the picture. One will do for its shadow.
+vec4 pointed(ivec2 cell, vec2 at, vec3 hull, vec3 flank, float beat) {
+  bool shade = uShadow > 0.5;
+  int side = int(vSide);
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec2 off = shade ? vec2(0.0) : (vec2(i & 1, i >> 1) - 0.5) * 0.5 * vTexel;
+    ivec2 p = ivec2(floor(at + off));
+    if (p.x >= 0 && p.y >= 0 && p.x < side && p.y < side) {
+      vec2 texel = texelFetch(uAtlas, cell + p, 0).rg;
+      if (shade) return vec4(texel.r > 0.0 ? 1.0 : 0.0);
+      vec4 c = paint(texel, hull, flank, beat);
+      sum += vec4(c.rgb * c.a, c.a);
+    }
+    if (shade) return vec4(0.0);
+  }
+  return sum * 0.25;
+}
+
 // What a screen pixel covers of a picture, each of its pixels for the share it
 // takes: it glides by less than a pixel at a time, and its edges are soft by
 // one, no more. Colours times how much of them there is.
 vec4 covered(ivec2 cell, vec2 uv, vec2 axis, vec3 hull, vec3 flank, float beat) {
   vec2 at = uv * vSide;
+  if (vTexel > float(TINY)) return pointed(cell, at, hull, flank, beat);
   float reach = min(vTexel, 3.0) * 0.5;
   vec2 low = at - reach;
   vec2 high = at + reach;

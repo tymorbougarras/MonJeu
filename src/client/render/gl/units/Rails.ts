@@ -62,6 +62,10 @@ const SMOKES: Readonly<Partial<Record<Age, Smoke>>> = {
 const NOW = 0.25;
 /** Ticks at once, at the most: a game that is hurried on. */
 const MOST = 20;
+/** Ways of trains worked out in a tick at the most: of those in view, and of
+ *  others so that they are ready. */
+const IN_VIEW = 12;
+const READY = 2;
 /** Ticks in which a train fades that is called off on its way. */
 const FADES = 9;
 
@@ -371,22 +375,49 @@ export class Rails {
     return this.ids.has(unitID);
   }
 
-  private tick = -1;
+  private tick = -Infinity;
+  /** Those whose way has been worked out. */
+  private readonly ready = new WeakSet<TrainRun>();
 
   constructor(private readonly mapW: number) {}
 
+  /** Works out the ways of a few trains ahead of time. When the view widens a
+   *  hundred of them come into it at once. */
+  prepare(runs: ReadonlyMap<number, TrainRun>): void {
+    let left = READY;
+    for (const run of runs.values()) {
+      if (this.ready.has(run)) continue;
+      if (left-- === 0) return;
+      void run.line;
+      this.ready.add(run);
+    }
+  }
+
+  /** None of them is drawn from here for a while. */
+  clear(): void {
+    this.trains.clear();
+    this.ids.clear();
+    this.tick = -Infinity;
+  }
+
   /** The vehicles of every train in `scope` at a tick, engines first; those
-   *  that were not in it yet, when it is asked again for the same tick. */
+   *  that were not in it yet, when it is asked again for the same tick. Those
+   *  whose way is still to be worked out wait for a later one. */
   step(
     runs: ReadonlyMap<number, TrainRun>,
     units: ReadonlyMap<number, UnitState>,
     tick: number,
     scope = new Scope(),
   ): Vehicle[] {
+    let left = IN_VIEW;
     for (const [engine, run] of runs) {
       const known = this.trains.get(engine);
       if (known?.run === run || this.passesUnseen(units, engine, scope)) {
         continue;
+      }
+      if (!this.ready.has(run)) {
+        if (left-- <= 0) continue;
+        this.ready.add(run);
       }
       if (run.line.at.length < 2) continue;
       if (known) this.forget(engine, known);
@@ -525,7 +556,7 @@ export class Rails {
       left = true;
       car.owner = owner;
       car.stand(run.line, s, v * ticks);
-      car.jumps = comes;
+      car.jumps = false;
       for (const d of run.line.doors) {
         const at = run.line.at[d];
         if (at <= s && at > before - behind) car.jumps = true;

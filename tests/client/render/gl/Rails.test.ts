@@ -287,4 +287,50 @@ describe("a train nobody sees", () => {
       expect(car.vx).toBeCloseTo(all[i].vx);
     });
   });
+
+  it("has its way ready, a few at a time", () => {
+    const line = run(FIRST).line;
+    let asked = 0;
+    const runs = new Map(
+      Array.from({ length: 30 }, (_, i) => {
+        const lazy: TrainRun = {
+          ...{ startTick: START, speed: 2, carUnitIds: [] },
+          stops: [FIRST.length],
+          get line() {
+            asked++;
+            return line;
+          },
+        };
+        return [i + 1, lazy];
+      }),
+    );
+    const rails = new Rails(W);
+    rails.prepare(runs);
+    rails.prepare(runs);
+    expect(asked).toBe(4);
+    const units = new Map([...runs.keys()].map((id) => [id, alive(id)]));
+    const drawn = [1, 2, 3].map((t) => {
+      rails.step(runs, units, START + t);
+      return [...runs.keys()].filter((id) => rails.drives(id)).length;
+    });
+    // Those that wait go from tile to tile meanwhile.
+    expect(drawn).toEqual([16, 28, 30]);
+  });
+
+  it("is where it should be when it is seen from near again", () => {
+    const runs = new Map([[ENGINE, run(FIRST)]]);
+    const [seen, again] = [new Rails(W), new Rails(W)];
+    for (let t = START; t < START + 6; t++) {
+      seen.step(runs, units(t), t);
+      again.step(runs, units(t), t);
+    }
+    again.clear();
+    expect(again.drives(ENGINE)).toBe(false);
+    for (let t = START + 6; t < START + 12; t++) seen.step(runs, units(t), t);
+    const t = START + 12;
+    const [one, two] = [seen, again].map((r) =>
+      r.step(runs, units(t), t).map(({ x, y, vx, vy }) => [x, y, vx, vy]),
+    );
+    expect(two).toEqual(one);
+  });
 });

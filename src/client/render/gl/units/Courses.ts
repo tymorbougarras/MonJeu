@@ -203,44 +203,56 @@ const aheadOf = (w: Float64Array) => (w.length - 1) >> 1;
  * goes: the straight line that passes nearest to them.
  */
 export class Bearing {
-  private readonly xs: number[] = [];
-  private readonly ys: number[] = [];
+  /** The tiles, the last `most` of them, from place `next` round. */
+  private readonly xs: Float64Array;
+  private readonly ys: Float64Array;
+  private next = 0;
+  private count = 0;
+  /** Their sums, and those of each times how many came before it. Tiles are
+   *  whole numbers: nothing is lost however many come and go. */
+  private sumX = 0;
+  private sumY = 0;
+  private armX = 0;
+  private armY = 0;
   x = 0;
   y = 0;
   vx = 0;
   vy = 0;
 
-  constructor(private readonly most: number) {}
+  constructor(private readonly most: number) {
+    this.xs = new Float64Array(most);
+    this.ys = new Float64Array(most);
+  }
 
   clear(): void {
-    this.xs.length = this.ys.length = 0;
+    this.next = this.count = 0;
+    this.sumX = this.sumY = this.armX = this.armY = 0;
   }
 
   add(x: number, y: number): void {
-    const { xs, ys, most } = this;
-    xs.push(x);
-    ys.push(y);
-    if (xs.length > most) {
-      xs.shift();
-      ys.shift();
-    }
-    [this.x, this.vx] = lineOf(xs);
-    [this.y, this.vy] = lineOf(ys);
+    const { xs, ys, most, next } = this;
+    if (this.count === most) {
+      this.sumX -= xs[next];
+      this.sumY -= ys[next];
+      this.armX -= this.sumX;
+      this.armY -= this.sumY;
+    } else this.count++;
+    xs[next] = x;
+    ys[next] = y;
+    this.next = (next + 1) % most;
+    const n = this.count;
+    this.sumX += x;
+    this.sumY += y;
+    this.armX += (n - 1) * x;
+    this.armY += (n - 1) * y;
+    // The end of that line, and its slope.
+    const middle = (n - 1) / 2;
+    const k = n > 1 ? 12 / (n * (n * n - 1)) : 0;
+    this.vx = (this.armX - middle * this.sumX) * k;
+    this.vy = (this.armY - middle * this.sumY) * k;
+    this.x = this.sumX / n + this.vx * middle;
+    this.y = this.sumY / n + this.vy * middle;
   }
-}
-
-/** The end of that line, and its slope. */
-function lineOf(v: readonly number[]): [number, number] {
-  const n = v.length;
-  if (n === 1) return [v[0], 0];
-  const middle = (n - 1) / 2;
-  let mean = 0;
-  let slope = 0;
-  for (let i = 0; i < n; i++) {
-    mean += v[i] / n;
-    slope += ((i - middle) * v[i] * 12) / (n * (n * n - 1));
-  }
-  return [mean + slope * middle, slope];
 }
 
 /** Where something shows, which way it points, and how fast both change. */

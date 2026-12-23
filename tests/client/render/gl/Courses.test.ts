@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  Bearing,
   type Course,
   Courses,
   placeOf,
@@ -309,5 +310,36 @@ describe("what comes back into view", () => {
       const c = courses.step(at(to) as UnitState, to);
       expect(Math.abs(c.x - 50 - to)).toBeLessThan(1.1);
     }
+  });
+});
+
+describe("Bearing", () => {
+  it("is the straight line nearest to the last few tiles", () => {
+    const b = new Bearing(5);
+    const tiles: [number, number][] = [];
+    for (let i = 0; i < 40; i++) {
+      const tile: [number, number] = [2 * i + (i % 3), 300 - ((i * i) % 11)];
+      tiles.push(tile);
+      b.add(...tile);
+      const last = tiles.slice(-5);
+      const n = last.length;
+      // What it misses them by: any other line misses by more.
+      const misses = (x: number, vx: number, y: number, vy: number) =>
+        last.reduce((sum, [tx, ty], k) => {
+          const back = n - 1 - k;
+          return sum + (x - vx * back - tx) ** 2 + (y - vy * back - ty) ** 2;
+        }, 0);
+      const least = misses(b.x, b.vx, b.y, b.vy);
+      for (const d of [-0.01, 0.01]) {
+        expect(misses(b.x + d, b.vx, b.y, b.vy)).toBeGreaterThan(least);
+        expect(misses(b.x, b.vx, b.y + d, b.vy)).toBeGreaterThan(least);
+        if (n === 1) continue;
+        expect(misses(b.x, b.vx + d, b.y, b.vy)).toBeGreaterThan(least);
+        expect(misses(b.x, b.vx, b.y, b.vy + d)).toBeGreaterThan(least);
+      }
+    }
+    b.clear();
+    b.add(7, 9);
+    expect([b.x, b.y, b.vx, b.vy]).toEqual([7, 9, 0, 0]);
   });
 });

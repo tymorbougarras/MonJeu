@@ -2397,6 +2397,7 @@ export class GPURenderer {
   }
 
   private drawBaseLayer(cam: Float32Array): void {
+    this.unitPass.setZoom(this.screenZoom());
     if (this.unitPass.look({ ...this.inView() })) {
       this.barPass.updateBars(this.lastUnits);
       this.pointLightPass.updateLights(this.lastUnits, this.sunTick);
@@ -2566,7 +2567,6 @@ export class GPURenderer {
     if (!this.altView) {
       this.wonderPass.draw(cam, zoom, this.gameSeconds() * 10);
     }
-    this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
     if (pe.unit) this.unitPass.drawTrains(cam);
     this.placesPass.drawRoofs(
