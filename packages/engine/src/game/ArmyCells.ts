@@ -367,6 +367,8 @@ export class CellDistances {
   private h = 0;
   /** Steps plus one; 0 where no goal can be reached. */
   private steps = new Uint16Array(0);
+  /** Whether it says how far every cell lies (see from()). */
+  whole = true;
 
   /** @param across how many cells wide the map is */
   constructor(private readonly across: number) {}
@@ -389,11 +391,16 @@ export class CellDistances {
     return this.steps[gy * this.w + gx] - 1;
   }
 
-  /** Every distance to `goals`, over the cells held now. */
+  /**
+   * Every distance to `goals`, over the cells held now. Given the cells some
+   * walk `from`, it may stop once it has reached them all: those are as far
+   * as they are in the whole, and every cell nearer the goals is known too.
+   */
   static from(
     land: HeldCells,
     goals: readonly number[],
     across: number,
+    from: readonly number[] | null = null,
   ): CellDistances {
     const out = new CellDistances(across);
     out.fit(land);
@@ -413,9 +420,20 @@ export class CellDistances {
       q[n++] = i;
     }
     const around = aroundCell(w);
+    /** The ring being walked, and how many of `from` have been reached. */
+    let ring = 0;
+    let reached = 0;
     for (let k = 0; k < n; k++) {
       const i = q[k];
       const d = steps[i] + 1;
+      if (from !== null && d !== ring) {
+        ring = d;
+        while (reached < from.length && out.has(from[reached])) reached++;
+        if (reached === from.length) {
+          out.whole = false;
+          return out;
+        }
+      }
       for (let side = 0; side < 8; side++) {
         const j = i + around[side];
         if (steps[j] !== 0 || held[j] === 0) continue;
@@ -427,7 +445,7 @@ export class CellDistances {
   }
 
   /**
-   * Updates the distances after the player gained `cells` (and lost none):
+   * Updates whole distances after the player gained `cells` (and lost none):
    * each takes its best neighbour's distance plus one, and any shorter way
    * it opens spreads on. The result equals from() run afresh (shortest
    * distances are unique), so a restored game, which runs it afresh, walks

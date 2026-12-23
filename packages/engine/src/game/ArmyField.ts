@@ -225,7 +225,7 @@ export class PlayerField {
   /** Not stored: the landmass of each cell, as of `landmassVersion`. */
   landmasses: CellLandmasses | null = null;
   landmassVersion = -1;
-  /** Not stored: whether some of `rest` may stand where it holds no land. */
+  /** Not stored: whether some of its soldiers may be where it holds no land. */
   astray = true;
   /** Not stored: an order set some of its soldiers off, or stopped them,
    *  since the client was last told of them. */
@@ -1958,6 +1958,7 @@ export class ArmyField {
 
   /** Mass on cells the player no longer holds falls back, or is lost. */
   private fallBack(p: Player, f: PlayerField): void {
+    if (!f.astray) return;
     let lost = 0;
     const move = (
       c: number,
@@ -1969,12 +1970,10 @@ export class ArmyField {
       else put(to, m);
     };
     const orphanRest: [number, number][] = [];
-    if (f.astray) {
-      f.rest.forEach((m, c) => {
-        if (!f.land.has(c)) orphanRest.push([c, m]);
-      });
-      f.astray = false;
-    }
+    f.rest.forEach((m, c) => {
+      if (!f.land.has(c)) orphanRest.push([c, m]);
+    });
+    f.astray = false;
     for (const [c, m] of orphanRest) {
       f.rest.delete(c);
       f.stay.delete(c);
@@ -2064,15 +2063,23 @@ export class ArmyField {
       }
       // Recomputed whenever the player's cells change, so a restored game
       // (which recomputes it) walks exactly the same way.
-      if (o.dist === null || o.distLoss !== f.lossVersion) {
-        o.dist = this.distances(f, o.goals);
-        o.distStep = this.stepCount;
-        o.distLoss = f.lossVersion;
+      const walkers = [...o.carried.keys()];
+      let dist = o.dist;
+      if (
+        dist === null ||
+        o.distLoss !== f.lossVersion ||
+        // Not whole, it holds for the land and the walkers it was made for.
+        (!dist.whole &&
+          (o.distVersion !== f.cellVersion ||
+            !walkers.every((c) => dist!.has(c))))
+      ) {
+        dist = CellDistances.from(f.held, o.goals, this.cw, walkers);
+        this.setDistances(f, o, dist);
       } else if (o.distVersion !== f.cellVersion) {
         // Only gains since: extending gives the very same distances.
-        o.dist.extend(f.held, f.gained);
+        dist.extend(f.held, f.gained);
+        o.distVersion = f.cellVersion;
       }
-      o.distVersion = f.cellVersion;
       // Less than a soldier walks no further.
       for (const [c, m] of o.carried) {
         if (m >= 1) continue;
@@ -2085,7 +2092,7 @@ export class ArmyField {
       this.walk(
         f,
         o,
-        o.dist,
+        dist,
         this.cellOf(o.target),
         (c, m, from) => {
           const more = this.arrive(f, o, c, m);
