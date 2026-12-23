@@ -137,6 +137,14 @@ export abstract class BaseModal extends LitElement {
     }
   }
 
+  /**
+   * While the closed window is on its way out, what it shows stays as it was:
+   * onClose() may already have emptied it or put it back to its defaults.
+   */
+  protected shouldUpdate(_changed: PropertyValues): boolean {
+    return this.modalEl?.isLeaving !== true;
+  }
+
   render(): TemplateResult {
     const cfg = this.modalConfig();
     const tabs = cfg.tabs ?? [];
@@ -276,6 +284,7 @@ export abstract class BaseModal extends LitElement {
 
   protected firstUpdated(): void {
     if (this.modalEl) {
+      this.modalEl.onLeft = () => this.requestUpdate();
       this.modalEl.onClose = async () => {
         if (this.isModalOpen) {
           const confirmed = await this.confirmBeforeClose();
@@ -338,11 +347,11 @@ export abstract class BaseModal extends LitElement {
   }
 }
 
-const spinnerColorClasses: Record<string, string> = {
-  blue: "border-blue-500/30 border-t-blue-500",
-  green: "border-green-500/30 border-t-green-500",
-  yellow: "border-yellow-500/30 border-t-yellow-500",
-  white: "border-white/20 border-t-white",
+const spinnerColors: Record<string, string> = {
+  blue: "var(--da-acc)",
+  green: "var(--da-good)",
+  yellow: "var(--da-gold)",
+  white: "var(--da-ink)",
 };
 
 /**
@@ -357,18 +366,14 @@ export function renderLoadingSpinner(
     <div
       class="flex flex-col items-center justify-center p-12 text-white h-full min-h-[400px]"
     >
+      <!-- What each art direction waits with: styles/da/menus-details.css. -->
       <div
-        class="w-12 h-12 border-4 ${
-          spinnerColorClasses[spinnerColor]
-        } rounded-full animate-spin mb-4"
+        class="sn-wait mb-4"
+        style="color: ${spinnerColors[spinnerColor]}"
       ></div>
       ${
         message
-          ? html`<p
-              class="text-white/60 font-medium tracking-wide animate-pulse"
-            >
-              ${message}
-            </p>`
+          ? html`<p class="font-medium text-(--da-sub)">${message}</p>`
           : ""
       }
     </div>

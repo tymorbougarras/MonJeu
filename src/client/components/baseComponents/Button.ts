@@ -24,6 +24,8 @@ export class OButton extends LitElement {
   @property() iconPosition: IconPosition = "left";
   @property({ attribute: false }) icon?: TemplateResult;
   @property({ type: Boolean }) disable = false;
+  /** Pressed, and its work is not over: it says so until it is. */
+  @property({ type: Boolean }) busy = false;
   @property({ type: Boolean }) submit = false;
   @property({ type: Boolean }) uppercase = true;
 
@@ -31,28 +33,11 @@ export class OButton extends LitElement {
     return this;
   }
 
+  // Colours, corners and movement are the art direction's (.sn-obtn,
+  // styles/da/menus.css and menus-details.css).
   private readonly BASE =
-    "font-bold tracking-wider rounded-xl border border-transparent " +
-    "transition-all transform hover:-translate-y-px " +
-    "outline-none text-center whitespace-normal break-words leading-tight overflow-hidden relative " +
-    "disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:opacity-70";
-
-  private variantClasses(): string {
-    switch (this.variant) {
-      case "primary":
-        return "bg-malibu-blue hover:bg-aquarius text-white disabled:bg-gray-600 disabled:text-gray-300";
-      case "secondary":
-        return "bg-gray-700 hover:bg-gray-600 text-white disabled:bg-gray-800 disabled:text-gray-400";
-      case "danger":
-        return "bg-red-600 hover:bg-red-500 text-white disabled:bg-red-900 disabled:text-gray-300";
-      case "warning":
-        return "bg-cyber-yellow hover:brightness-110 text-gray-900 disabled:bg-yellow-900 disabled:text-gray-300";
-      case "ghost":
-        return "bg-transparent hover:bg-white/10 text-malibu-blue disabled:text-gray-500 disabled:hover:bg-transparent";
-      case "dangerLink":
-        return "bg-transparent text-red-400 hover:text-red-300 hover:underline underline-offset-2 !px-0 disabled:text-gray-500";
-    }
-  }
+    "font-bold tracking-wider text-center whitespace-normal break-words " +
+    "leading-tight overflow-hidden relative disabled:cursor-not-allowed";
 
   private sizeClasses(): string {
     if (this.iconPosition === "only") {
@@ -100,14 +85,14 @@ export class OButton extends LitElement {
         : translateText(this.translationKey);
     const iconOnly = this.iconPosition === "only";
     const casing = this.uppercase ? "uppercase" : "normal-case";
-    // sn-obtn-*: SovNation's theme styles the variants and sizes (theme.css).
     const sov = `sn-obtn sn-obtn-${this.variant} sn-obtn-${this.size}`;
-    const classes = `${this.BASE} ${casing} ${this.variantClasses()} ${this.sizeClasses()} ${this.widthClasses()} ${sov}`;
+    const classes = `${this.BASE} ${casing} ${this.sizeClasses()} ${this.widthClasses()} ${sov}`;
 
     return html`
       <button
         class=${classes}
-        ?disabled=${this.disable}
+        ?disabled=${this.disable || this.busy}
+        aria-busy=${this.busy ? "true" : nothing}
         type=${this.submit ? "submit" : "button"}
         aria-label=${iconOnly ? label : nothing}
       >

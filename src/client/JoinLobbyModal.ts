@@ -464,9 +464,7 @@ export class JoinLobbyModal extends BaseModal {
                       this.gameConfig ? "min-h-[96px]" : "min-h-[240px]"
                     } flex flex-col items-center justify-center gap-4"
                   >
-                    <div
-                      class="w-12 h-12 border-4 border-white/20 border-t-white rounded-full animate-spin"
-                    ></div>
+                    <div class="sn-wait text-(--da-acc)"></div>
                     <p class="text-center text-white/80 text-sm">
                       ${translateText("public_lobby.connecting")}
                     </p>
@@ -624,9 +622,7 @@ export class JoinLobbyModal extends BaseModal {
     let content: TemplateResult;
     if (!this.hostedLobbiesLoaded) {
       content = html`<div class="flex justify-center py-3">
-        <div
-          class="w-6 h-6 border-2 border-white/20 border-t-white rounded-full animate-spin"
-        ></div>
+        <div class="sn-wait is-sm text-(--da-acc)"></div>
       </div>`;
     } else if (this.hostedLobbies.length === 0) {
       content = html`<p class="text-sm text-white/50">

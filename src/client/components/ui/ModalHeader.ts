@@ -18,9 +18,8 @@ const DEFAULT_WRAPPER_CLASS = "flex flex-wrap items-center gap-2 shrink-0";
 const DEFAULT_DIVIDER_CLASS = "border-b border-white/10";
 const DEFAULT_PADDING_CLASS = "p-4 lg:p-6";
 const DEFAULT_LEFT_CLASS = "flex items-center gap-4 flex-1";
-const DEFAULT_BUTTON_CLASS =
-  "group flex items-center justify-center w-10 h-10 rounded-full shrink-0 " +
-  "bg-white/5 hover:bg-white/10 transition-all border border-white/10";
+// The art directions draw it (styles/da/menus-details.css).
+const DEFAULT_BUTTON_CLASS = "sn-back";
 export const DEFAULT_TITLE_CLASS =
   "text-white text-xl lg:text-2xl font-bold uppercase " +
   "tracking-widest break-words hyphens-auto";
@@ -53,15 +52,12 @@ export const modalHeader = ({
     <div class="${wrapperClass}">
       <div class="${leftClass}">
         <button
+          type="button"
           @click=${onBack}
           class="${buttonClass}"
           aria-label="${ariaLabel}"
         >
-          <of-icon
-            name="back"
-            size="16"
-            class="text-gray-400 group-hover:text-white transition-colors"
-          ></of-icon>
+          <of-icon name="back" size="16"></of-icon>
         </button>
         ${
           titleContent ??
