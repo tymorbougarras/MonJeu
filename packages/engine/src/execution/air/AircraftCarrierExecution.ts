@@ -309,7 +309,7 @@ export class AircraftCarrierExecution implements Execution {
     for (const { unit } of this.mg.nearbyUnits(
       carrier.tile(),
       CARRIER_REPAIR_RANGE,
-      UnitType.Warship,
+      [UnitType.Warship, UnitType.Submarine],
     )) {
       if (unit.owner() !== owner || !unit.isActive()) continue;
       if (unit.health() < unit.maxHealth()) {

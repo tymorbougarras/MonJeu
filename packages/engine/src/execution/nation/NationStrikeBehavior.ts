@@ -44,7 +44,6 @@ import { CoastalStrikeExecution } from "../strike/CoastalStrikeExecution";
 import { LandingExecution } from "../strike/LandingExecution";
 import { isSheltered } from "../strike/Strike";
 import { StrikeSupport } from "../strike/SupportFire";
-import { SUBMARINE_DETECTION_RANGE } from "../SubmarineExecution";
 import { nearestWater } from "../utils/NavalFormation";
 import type { NationEmp } from "./NationEmp";
 import { bountyLure } from "./NationInfluence";
@@ -194,6 +193,8 @@ const CARELESS_LOOKS = 5;
 const BUSY_AT_HOME = 0.35;
 /** A submarine waits this far from the coast it is to strike (tiles). */
 const SUBMARINE_STATION = 70;
+/** Hostile warships this close to a spot would soon hear a submarine there. */
+const WARY_RANGE = 60;
 /** How far off a port its ships lie to close it (tiles), up a narrow river at the quay: the first clear of its guns. */
 const BLOCKADE_STANDOFF = [30, 45, 60, 0];
 /** Room they keep from the water those guns cover (tiles). */
@@ -539,11 +540,8 @@ export class NationStrikeBehavior {
 
   /** Whether a hostile warship would soon have a submarine there on its sonar. */
   private hunted(tile: TileRef): boolean {
-    return this.game.anyUnitNearby(
-      tile,
-      SUBMARINE_DETECTION_RANGE * 2,
-      [UnitType.Warship],
-      (w) => w.owner().canAttackPlayer(this.player, true),
+    return this.game.anyUnitNearby(tile, WARY_RANGE, [UnitType.Warship], (w) =>
+      w.owner().canAttackPlayer(this.player, true),
     );
   }
 
