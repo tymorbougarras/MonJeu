@@ -23,6 +23,7 @@ import {
 } from "@sovnation/engine-lib/Util";
 import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
 import { armyField, LOCAL_RADIUS, type Landmasses } from "../../game/ArmyField";
+import { contactsOf } from "../../game/Contacts";
 import { Attack, Game, Player, Unit } from "../../game/Game";
 import {
   canBuildTransportShip,
@@ -471,19 +472,26 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private scanBorders(): { borders: Map<Player, Contact>; freeLand: boolean } {
     const borders = new Map<Player, Contact>();
     let freeLand = false;
-    const smallID = this.player.smallID();
-    let from = 0;
-    const visit = (t: number) => {
-      if (!this.game.isLand(t) || this.game.isImpassable(t)) return;
-      const ownerID = this.game.ownerID(t);
-      if (ownerID === smallID) return;
-      const owner = this.game.playerBySmallID(ownerID);
-      if (owner.isPlayer()) {
-        let contact = borders.get(owner);
-        if (contact === undefined) {
-          contact = { length: 0, every: 1, samples: [], ours: [] };
-          borders.set(owner, contact);
+    const { count, ours, theirs } = contactsOf(this.game, this.player);
+    // Contacts come in long runs with the same neighbour.
+    let ownerID = -1;
+    let contact: Contact | null = null;
+    for (let i = 0; i < count; i++) {
+      const t = theirs[i];
+      const id = this.game.ownerID(t);
+      if (id !== ownerID) {
+        ownerID = id;
+        const owner = this.game.playerBySmallID(id);
+        contact = null;
+        if (owner.isPlayer()) {
+          contact = borders.get(owner as Player) ?? null;
+          if (contact === null) {
+            contact = { length: 0, every: 1, samples: [], ours: [] };
+            borders.set(owner as Player, contact);
+          }
         }
+      }
+      if (contact !== null) {
         if (contact.length % contact.every === 0) {
           if (contact.samples.length === FRONT_SAMPLES) {
             // Full: every other sample goes, and the next ones come half as often
@@ -492,23 +500,18 @@ export class NationAttackBehavior extends AiAttackBehavior {
             contact.every *= 2;
           }
           contact.samples.push(t);
-          contact.ours.push(from);
+          contact.ours.push(ours[i]);
         }
         contact.length++;
       } else if (
+        !freeLand &&
         !this.game.hasFallout(t) &&
         // Under water or on fire, it is for later.
         this.game.closedGround(t) === null
       ) {
         freeLand = true;
       }
-    };
-    // forEach, not for..of: TileSet.values() is a generator.
-    this.player.borderTiles().forEach((t) => {
-      from = t;
-      this.game.forEachNeighbor(t, visit);
-      for (const far of this.game.frontsAcross(t)) visit(far);
-    });
+    }
     return { borders, freeLand };
   }
 

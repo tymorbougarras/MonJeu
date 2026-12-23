@@ -116,14 +116,14 @@ export class SharedWaterCache {
       const comp = game.getWaterComponent(neighbor);
       if (comp !== null) lakes.add(comp);
     };
-    player.borderTiles().forEach((tile) => {
-      if ((terrain[tile] & SHORE_BITS) !== SHORE_BITS) return;
+    for (const tile of player.borderTiles().toArray()) {
+      if ((terrain[tile] & SHORE_BITS) !== SHORE_BITS) continue;
       const x = tile % width;
       if (tile >= width) visit(tile - width);
       if (tile < lastRow) visit(tile + width);
       if (x !== 0) visit(tile - 1);
       if (x !== width - 1) visit(tile + 1);
-    });
+    }
     const entry = { tileVersion, waterVersion, hasOcean, lakes };
     this.playerWater.set(player, entry);
     return entry;

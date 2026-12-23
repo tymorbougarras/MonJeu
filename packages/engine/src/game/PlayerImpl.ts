@@ -86,6 +86,7 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { AttackImpl } from "./AttackImpl";
 import { bridgeAim } from "./Bridges";
+import { contactsOf } from "./Contacts";
 import {
   Alliance,
   AllianceRequest,
@@ -798,73 +799,58 @@ export class PlayerImpl implements Player {
   private computeNearby(): (Player | TerraNullius)[] {
     const ns: Set<Player | TerraNullius> = new Set();
     const map = this.mg.map();
-    const smallID = this.smallID();
-    const visit = (neighbor: TileRef) => {
-      if (map.isLand(neighbor) && !map.isImpassable(neighbor)) {
-        if (!map.hasOwner(neighbor) && map.hasFallout(neighbor)) {
-          return;
-        }
-        const owner = map.ownerID(neighbor);
-        if (owner !== smallID) {
-          ns.add(
-            this.mg.playerBySmallID(owner) satisfies Player | TerraNullius,
-          );
-        }
-      }
-    };
-    for (const border of this.borderTiles()) {
-      map.forEachNeighbor(border, visit);
-      for (const far of map.frontsAcross(border)) visit(far);
+    const { count, theirs } = contactsOf(this.mg, this);
+    // They come in long runs of the same.
+    let before = -1;
+    for (let i = 0; i < count; i++) {
+      const owner = map.ownerID(theirs[i]);
+      if (owner === before) continue;
+      if (owner === 0 && map.hasFallout(theirs[i])) continue;
+      before = owner;
+      ns.add(this.mg.playerBySmallID(owner) satisfies Player | TerraNullius);
     }
-    for (const n of this.shoreReachableNeighbors()) {
-      ns.add(n);
-    }
+    this.addShoreReachable(ns);
     return Array.from(ns);
   }
 
   // Samples every 10th border tile for shore tiles, checks the tile 5 steps
   // away in each cardinal direction that immediately enters water, to detect
   // players separated by a small river (up to 4 water tiles wide)
-  private shoreReachableNeighbors(): Set<Player | TerraNullius> {
-    const ns: Set<Player | TerraNullius> = new Set();
+  private addShoreReachable(ns: Set<Player | TerraNullius>): void {
     const map = this.mg.map();
-
+    const width = map.width();
+    const height = map.height();
+    const tiles = this._borderTiles.toArray();
     let shoreIdx = 0;
-    for (const border of this.borderTiles()) {
+    for (let i = 0; i < tiles.length; i++) {
+      const border = tiles[i];
       if (!map.isShore(border)) continue;
       // Visit every 10th shore tile.
       if (shoreIdx++ % 10 !== 0) continue;
 
-      const bx = map.x(border);
-      const by = map.y(border);
+      const bx = border % width;
+      const by = (border - bx) / width;
 
       for (let d = 0; d < 4; d++) {
         const dx = SHORE_DIRECTIONS_DX[d];
         const dy = SHORE_DIRECTIONS_DY[d];
-        // Only follow directions that immediately enter water; land-adjacent
-        // directions are already covered by the direct neighbors() loop.
-        const x1 = bx + dx;
-        const y1 = by + dy;
-        if (!map.isValidCoord(x1, y1) || !map.isWater(map.ref(x1, y1)))
-          continue;
-
+        // On the map five steps away, so on it all the way there.
         const nx = bx + dx * 5;
         const ny = by + dy * 5;
-        if (!map.isValidCoord(nx, ny)) continue;
-        const tile = map.ref(nx, ny);
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        // Only follow directions that immediately enter water; the others
+        // are covered by the contacts.
+        const step = dy * width + dx;
+        if (!map.isWater(border + step)) continue;
+        const tile = border + 5 * step;
         if (!map.isLand(tile)) continue;
         if (map.isImpassable(tile)) continue;
-        if (!map.hasOwner(tile) && map.hasFallout(tile)) continue;
         const owner = map.ownerID(tile);
-        if (owner !== this.smallID()) {
-          ns.add(
-            this.mg.playerBySmallID(owner) satisfies Player | TerraNullius,
-          );
-        }
+        if (owner === this._smallID) continue;
+        if (owner === 0 && map.hasFallout(tile)) continue;
+        ns.add(this.mg.playerBySmallID(owner) satisfies Player | TerraNullius);
       }
     }
-
-    return ns;
   }
 
   isPlayer(): this is Player {

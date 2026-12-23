@@ -688,14 +688,16 @@ export class GameImpl implements Game {
       this.addViewResync();
     }
     surveyTollWaters(this);
-    this.execs.forEach((e) => {
+    const { execs } = this;
+    for (let i = 0, n = execs.length; i < n; i++) {
+      const e = execs[i];
       if (
         (!this.inSpawnPhase() || e.activeDuringSpawnPhase()) &&
         e.isActive()
       ) {
         e.tick(this._ticks);
       }
-    });
+    }
     if (this.unInitExecs.length > 0) {
       const inited: Execution[] = [];
       const unInited: Execution[] = [];
@@ -881,7 +883,9 @@ export class GameImpl implements Game {
         execs[w++] = exec;
       }
     }
-    execs.length = w;
+    // Setting the length made V8 throw this loop's compiled code away nearly
+    // every tick.
+    while (execs.length > w) execs.pop();
   }
 
   players(): Player[] {
