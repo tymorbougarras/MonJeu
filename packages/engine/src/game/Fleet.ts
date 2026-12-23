@@ -43,6 +43,8 @@ export interface FleetMission {
   stageAt: number;
   /** A landing: the share of the army it carries, 0 to 1. */
   share: number;
+  /** A landing: the tick its boats leave, to come up behind the ships. */
+  departs: number;
   /** A landing: where its boats go, once they have left. */
   beaches: TileRef[];
   /** The enemy ship it is to sink, or null. */
@@ -98,6 +100,7 @@ export const FleetMissionSchema = z.object({
   stage: z.enum(FLEET_STAGES),
   stageAt: zInt(),
   share: zNum(),
+  departs: zInt(),
   beaches: z.array(zTile()),
   prey: zInt().nullable(),
   passage: zInt().nullable(),

@@ -93,6 +93,10 @@ export function shellsNeeded(type: UnitType, level: number): number {
  *  covered: enemy ships fight that warship first (tiles). */
 export const BARGE_COVER_RANGE = 40;
 
+/** Boats of a landing wait this far from the beach, out of its guns' reach,
+ *  for the fleet to silence them (tiles). */
+export const BARGE_WAIT_RANGE = 54;
+
 /** A landing's ships gather this far from the beach (tiles)... */
 export const LANDING_FLEET_DISTANCE = 30;
 /** ...and silence the guns this close to it. */

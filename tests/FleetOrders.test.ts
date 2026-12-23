@@ -16,6 +16,7 @@ import {
   SinkShipExecution,
 } from "@sovnation/engine/execution/fleet/FleetOrderExecution";
 import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
+import { isCovered } from "@sovnation/engine/execution/utils/NavalCombat";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { fightingFront } from "@sovnation/engine/game/FightingFront";
 import type { Game, Player, Unit } from "@sovnation/engine/game/Game";
@@ -233,42 +234,71 @@ describe("the army's fleet", () => {
 });
 
 describe("a landing", () => {
+  let foeLand = 0;
+  beforeEach(() => {
+    foeLand = foe.numTilesOwned();
+  });
+
   const battery = (y: number) => {
     const gun = foe.buildUnit(UnitType.CoastalBattery, shore(foe, y), {});
     game.addExecution(new CoastalBatteryExecution(gun));
     return gun;
   };
 
-  test("silences the guns before the boats leave", () => {
+  test("silences the guns before the boats come near", () => {
     fleet(4);
     const gun = battery(425);
     give("land", shore(foe, 420), [4, 0, 0], 0.25);
     expect(me.fleetMissions[0].order).toBe("land");
-    let left = -1;
-    for (let i = 0; i < 120 && left < 0; i++) {
+    let near: Unit | undefined;
+    for (let i = 0; i < 160 && near === undefined; i++) {
       executeTicks(game, 5);
-      if (me.unitCount(UnitType.TransportShip) > 0) left = i;
+      near = me
+        .units(UnitType.TransportShip)
+        .find((b) => game.euclideanDistSquared(b.tile(), gun.tile()) < 45 ** 2);
     }
-    expect(left).toBeGreaterThan(0);
+    expect(near).toBeDefined();
     expect(gun.isUnderConstruction()).toBe(true);
     expect(game.wars().atWar(me, foe)).toBe(true);
     expect(me.unitCount(UnitType.TransportShip)).toBeGreaterThan(1);
     // Once ashore, or sunk, it is the army's fleet.
-    executeTicks(game, 400);
+    executeTicks(game, 600);
+    expect(foe.numTilesOwned()).toBeLessThan(foeLand);
     expect(me.fleetMissions[0]?.order ?? "support").toBe("support");
   });
 
-  test("keeps its boats in port when the guns win", () => {
+  test("keeps its boats out of reach when the guns win", () => {
     fleet(1);
-    for (const y of [412, 420, 428]) battery(y);
-    give("land", shore(foe, 420), [1, 0, 0], 0.25);
+    for (const y of [424, 430, 436]) battery(y);
+    give("land", shore(foe, 434), [1, 0, 0], 0.25);
     let boats = 0;
+    let closest = Infinity;
     for (let i = 0; i < 260; i++) {
       executeTicks(game, 5);
-      boats += me.unitCount(UnitType.TransportShip);
+      for (const boat of me.units(UnitType.TransportShip)) {
+        boats++;
+        const d = game.euclideanDistSquared(boat.tile(), shore(foe, 434));
+        closest = Math.min(closest, Math.sqrt(d));
+      }
     }
-    expect(boats).toBe(0);
+    expect(boats).toBeGreaterThan(0);
+    expect(closest).toBeGreaterThan(42);
+    // They went home, whole.
+    expect(me.unitCount(UnitType.TransportShip)).toBe(0);
+    expect(foe.numTilesOwned()).toBe(foeLand);
   });
+});
+
+test("a warship that has enemies upon it leaves their boats alone", () => {
+  const boat = me.buildUnit(UnitType.TransportShip, at(700, 360), {
+    troops: 100,
+    targetTile: shore(foe, 420),
+  });
+  // Far from the boat, it has nobody to fight first.
+  expect(isCovered(game, boat, at(770, 380))).toBe(false);
+  ship(me, 790, 380);
+  expect(isCovered(game, boat, at(770, 380))).toBe(true);
+  expect(isCovered(game, boat, at(740, 300))).toBe(false);
 });
 
 describe("a hunt", () => {

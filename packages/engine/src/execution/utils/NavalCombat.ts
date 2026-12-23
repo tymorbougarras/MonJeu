@@ -27,16 +27,15 @@ export function isEscorted(mg: Game, transport: Unit): boolean {
 }
 
 /**
- * SovNation: whether warships leave that boat alone for now: one of its
- * owner's is close enough to be fought first. The guns of a coast don't care.
+ * SovNation: whether the warship at `from` leaves that boat alone for now: one
+ * of its owner's is close enough, to the one or to the other, to be fought
+ * first. The guns of a coast don't care.
  */
-export function isCovered(mg: Game, transport: Unit): boolean {
+export function isCovered(mg: Game, transport: Unit, from: TileRef): boolean {
   const owner = transport.owner();
-  return mg.anyUnitNearby(
-    transport.tile(),
-    BARGE_COVER_RANGE,
-    [UnitType.Warship],
-    (w) => w.owner() === owner && isShipInService(w),
+  const isEscort = (w: Unit) => w.owner() === owner && isShipInService(w);
+  return [transport.tile(), from].some((tile) =>
+    mg.anyUnitNearby(tile, BARGE_COVER_RANGE, [UnitType.Warship], isEscort),
   );
 }
 

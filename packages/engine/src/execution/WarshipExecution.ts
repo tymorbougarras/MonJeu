@@ -1676,7 +1676,10 @@ export class WarshipExecution implements Execution {
 
       // SovNation convoys: a transport sailing next to one of its owner's
       // warships is escorted; the escort must be sunk first.
-      if (type === UnitType.TransportShip && isCovered(mg, unit)) {
+      if (
+        type === UnitType.TransportShip &&
+        isCovered(mg, unit, this.warship.tile())
+      ) {
         continue;
       }
 

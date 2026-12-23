@@ -46,7 +46,7 @@ const PLACE_INTERVAL = 50;
 const THERE_RANGE = 45;
 /** Without a ship for that long, a mission is over (ticks). */
 const EMPTY_TICKS = 900;
-/** A sunk or a lost prey is given up after that long (ticks). */
+/** The boats of a landing are given that long to be out at sea (ticks). */
 const BOATS_LAUNCH_TICKS = 30;
 
 /**
@@ -167,8 +167,9 @@ export class FleetExecution implements Execution {
   }
 
   /**
-   * A landing: the fleet goes first and silences the guns of the beach; the
-   * boats only leave once they have fallen silent.
+   * A landing: the fleet goes first and silences the guns of the beach. The
+   * boats, much slower, leave so as to come up behind it, and wait out of
+   * reach until the guns have fallen silent (TransportShipExecution).
    */
   private land(
     mission: FleetMission,
@@ -198,6 +199,9 @@ export class FleetExecution implements Execution {
       );
       if (place !== null) moveMission(mission, place);
     }
+    if (mission.beaches.length === 0 && ticks >= mission.departs) {
+      this.launch(mission);
+    }
     const isCovered = guns.some(
       (s) =>
         isFit(s) &&
@@ -210,7 +214,8 @@ export class FleetExecution implements Execution {
       mg.wars().hostile(owner, target, ticks);
       this.enter(mission, "silencing", ticks);
     }
-    if (covering.length === 0 && isCovered && this.launch(mission, ticks)) {
+    if (covering.length === 0 && isCovered && mission.beaches.length > 0) {
+      this.enter(mission, "boats", ticks);
       return;
     }
     if (ticks - mission.stageAt < LANDING_PATIENCE_TICKS) return;
@@ -218,21 +223,27 @@ export class FleetExecution implements Execution {
     this.becomeSupport(mission, target, ticks);
   }
 
-  /** The boats leave. False when they can't yet. */
-  private launch(mission: FleetMission, ticks: number): boolean {
+  /** The boats leave, if they can. */
+  private launch(mission: FleetMission): void {
     const { mg, owner } = this;
     const beaches = landingBeaches(mg, owner, mission.tile);
-    if (beaches.length === 0) return false;
+    if (beaches.length === 0) return;
     const each = Math.floor((owner.troops() * mission.share) / beaches.length);
-    if (each < 1) return false;
+    if (each < 1) return;
     for (const beach of beaches) {
       mg.addExecution(
-        new TransportShipExecution(owner, beach, each, false, null, true),
+        new TransportShipExecution(
+          owner,
+          beach,
+          each,
+          false,
+          null,
+          true,
+          mission.id,
+        ),
       );
     }
     mission.beaches = beaches;
-    this.enter(mission, "boats", ticks);
-    return true;
   }
 
   private boatsAtSea(mission: FleetMission): boolean {

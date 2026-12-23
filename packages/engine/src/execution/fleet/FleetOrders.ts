@@ -5,11 +5,20 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { ALL_SHORES, shoresOf } from "@sovnation/engine-lib/game/Continents";
 import { passageAt, passageTiles } from "@sovnation/engine-lib/game/Passages";
+import {
+  BARGE_WAIT_RANGE,
+  LANDING_FLEET_DISTANCE,
+} from "@sovnation/engine-lib/game/SeaRules";
 import { fleetIndex, FleetMission, shipsWanted } from "../../game/Fleet";
 import type { Game, Player, Unit } from "../../game/Game";
 import { isGrounded } from "../../game/influence/Embargo";
-import { targetTransportTile } from "../../game/TransportShipUtils";
+import {
+  bestShoreDeploymentSource,
+  targetTransportTile,
+} from "../../game/TransportShipUtils";
+import { WaterPathFinder } from "../../pathfinding/PathFinder";
 import { areFoesAtSea } from "../utils/NavalCombat";
 import { formationTile } from "../utils/NavalFormation";
 import {
@@ -24,6 +33,7 @@ import {
 import { FleetExecution } from "./FleetExecution";
 import {
   gunsCovering,
+  isOpenWater,
   landingPlace,
   openWaterNear,
   supportPlace,
@@ -35,12 +45,26 @@ import {
 const SAME_PLACE = 30;
 /** How far from the place clicked the sea may be (tiles). */
 const SEA_REACH = 60;
+/** The open sea is this close to a beach a fleet can land on (tiles). */
+const OFFSHORE = LANDING_FLEET_DISTANCE;
+/** ...and its ships lie that far off it, on the way of the boats (tiles). */
+const AHEAD_OF_BOATS = 24;
+/** A fleet's way is this much longer than as the crow flies... */
+const ROUNDABOUT = 1.25;
+/** ...it makes that many tiles a tick, and takes that long to silence the
+ *  guns of a beach (ticks). */
+const FLEET_PACE = 2;
+const SILENCING_TICKS = 80;
+/** Beaches looked at, this far apart (tiles), when the one clicked isn't. */
+const BEACHES_TRIED = 400;
+const BEACH_STEP = 4;
 
 export type FleetRefusal =
   | "no_ships"
   | "no_way"
   | "not_at_war"
   | "no_beach"
+  | "no_carrier"
   | "no_passage"
   | "no_sea";
 
@@ -59,6 +83,8 @@ interface Aim {
   place: TileRef;
   target: Player | null;
   passage: number | null;
+  /** A landing: the tiles its boats have to sail, one a tick. */
+  crossing?: number;
 }
 
 /** Gives `owner`'s ships an order. Why not, when it can't be. */
@@ -70,7 +96,15 @@ export function orderFleet(
   if (request.ships.every((n) => n <= 0)) return "no_ships";
   const aim = aimAt(mg, owner, request);
   if (typeof aim === "string") return aim;
-  const ships = pickShips(mg, owner, request.ships, aim.place);
+  const counts: FleetCount = [...request.ships];
+  if (request.order === "land" && !landsAtHome(mg, owner, aim.tile)) {
+    // Across an ocean, boats only land by a carrier: one leads them.
+    counts[2] = Math.max(1, counts[2]);
+    if (pickShips(mg, owner, [0, 0, 1], aim.place).length === 0) {
+      return "no_carrier";
+    }
+  }
+  const ships = pickShips(mg, owner, counts, aim.place);
   if (ships.length === 0) {
     const has = owner.units(UnitType.Warship, UnitType.Submarine).length > 0;
     return has || owner.units(UnitType.AircraftCarrier).length > 0
@@ -129,20 +163,59 @@ function aimAt(
     }
     case "land": {
       if (foe === null || !owner.canAttackPlayer(foe)) return "no_beach";
-      const beach = targetTransportTile(mg, owner, tile);
+      const sea = homeSea(mg, owner);
+      const clicked = targetTransportTile(mg, owner, tile);
+      const beach =
+        clicked !== null && openWaterNear(mg, clicked, sea, OFFSHORE) !== null
+          ? clicked
+          : openBeach(mg, foe, tile, sea);
       if (beach === null) return "no_beach";
-      const place = landingPlace(
-        mg,
-        beach,
-        gunsCovering(mg, foe, beach),
-        homeSea(mg, owner),
-        beach,
+      const from = bestShoreDeploymentSource(mg, owner, beach);
+      const way =
+        from === null ? null : new WaterPathFinder(mg).findPath(from, beach);
+      if (way === null) return "no_beach";
+      // The ships lie on the way of the boats, between them and the beach.
+      const offshore = way.reverse().find(
+        (t) =>
+          mg.euclideanDistSquared(t, beach) >= AHEAD_OF_BOATS ** 2 &&
+          isOpenWater(mg, t, sea),
       );
-      return place === null
-        ? "no_beach"
-        : { tile: beach, place, target: foe, passage: null };
+      const guns = gunsCovering(mg, foe, beach);
+      const place = landingPlace(mg, beach, guns, sea, offshore ?? beach);
+      if (place === null) return "no_beach";
+      const crossing = way.length;
+      return { tile: beach, place, target: foe, passage: null, crossing };
     }
   }
+}
+
+/** Whether boats may land there without a carrier: on a continent or a sea
+ *  where it already has land. */
+function landsAtHome(mg: Game, owner: Player, beach: TileRef): boolean {
+  const mine = owner.continents();
+  return mine === ALL_SHORES || (mine & shoresOf(mg, beach)) !== 0;
+}
+
+/** Where the beach clicked is up a river, too narrow for ships: the closest one
+ *  of that country by the open sea. */
+function openBeach(
+  mg: Game,
+  foe: Player,
+  tile: TileRef,
+  sea: number | null,
+): TileRef | null {
+  let left = BEACHES_TRIED;
+  let last: TileRef | null = null;
+  for (const { shore } of [...foe.borderTiles()]
+    .filter((t) => mg.isShore(t))
+    .map((shore) => ({ shore, d: mg.euclideanDistSquared(shore, tile) }))
+    .sort((a, b) => a.d - b.d || a.shore - b.shore)) {
+    if (last !== null && mg.manhattanDist(shore, last) < BEACH_STEP) continue;
+    if (left-- === 0) break;
+    last = shore;
+    if (openWaterNear(mg, shore, sea, OFFSHORE) !== null) return shore;
+  }
+  return null;
 }
 
 /** The sea most of its ships sail on. */
@@ -183,6 +256,7 @@ function assign(
     stage: "sailing",
     stageAt: mg.ticks(),
     share: extra.share,
+    departs: mg.ticks() + boatsLead(mg, aim, ships),
     beaches: [],
     prey: extra.prey,
     passage: aim.passage,
@@ -212,6 +286,18 @@ function assign(
   command(mg, owner);
   if (isGrounded(mg, owner)) refuse(mg, owner, "grounded_fleet");
   return mission;
+}
+
+/** How long the ships of a landing leave before the boats, so that they have
+ *  had time to fire when those get there (ticks). */
+function boatsLead(mg: Game, aim: Aim, ships: readonly Unit[]): number {
+  if (aim.crossing === undefined) return 0;
+  const far = Math.min(
+    ...ships.map((s) => mg.euclideanDistSquared(s.tile(), aim.place)),
+  );
+  const sailing = (Math.sqrt(far) * ROUNDABOUT) / FLEET_PACE;
+  const waiting = sailing + SILENCING_TICKS;
+  return Math.max(0, Math.round(waiting - (aim.crossing - BARGE_WAIT_RANGE)));
 }
 
 function isSameAim(
@@ -283,6 +369,7 @@ const REFUSED: Record<FleetRefusal, string> = {
   no_way: "ships_no_way",
   not_at_war: "fleet_not_at_war",
   no_beach: "landing_no_coast",
+  no_carrier: "needs_carrier",
   no_passage: "fleet_no_passage",
   no_sea: "ships_no_way",
 };
