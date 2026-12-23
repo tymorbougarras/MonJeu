@@ -762,13 +762,15 @@ export class InputHandler {
       playCue(on ? "ui/on" : "ui/off");
       this.userSettings.setShowStats(on);
     });
-    this.addKeybindAndEvent(this.keybinds.toggleView, () => {
+    this.addKeybindAndEvent(this.keybinds.toggleView, (e) => {
       // A short press leaves the study view open until the next one, a long
       // one shows it for as long as it lasts.
       const key = this.viewKey;
       this.viewKey = null;
       if (key === null) return;
-      const short = performance.now() - key.since < SHORT_PRESS_MS;
+      // When the finger did it, not when we hear of it: on a slow computer a
+      // whole image is drawn between the two.
+      const short = e.timeStamp - key.since < SHORT_PRESS_MS;
       if (!key.opened || !short) this.showStudyView(false);
     });
     const resetKey = this.keybinds.resetGfx ?? "KeyR";
@@ -1078,7 +1080,7 @@ export class InputHandler {
           e.preventDefault();
           if (this.viewKey === null && !e.repeat) {
             const opened = !this.alternateView;
-            this.viewKey = { since: performance.now(), opened };
+            this.viewKey = { since: e.timeStamp, opened };
             this.showStudyView(true);
           }
         }

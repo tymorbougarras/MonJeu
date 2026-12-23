@@ -2877,8 +2877,11 @@ describe("InputHandler teardown (OPE-411)", () => {
   describe("the study view", () => {
     let clock: number;
     let seen: boolean[];
-    const key = (type: "keydown" | "keyup", of: KeyboardEventInit = {}) =>
-      window.dispatchEvent(new KeyboardEvent(type, { code: "Space", ...of }));
+    const key = (type: "keydown" | "keyup", of: KeyboardEventInit = {}) => {
+      const e = new KeyboardEvent(type, { code: "Space", ...of });
+      Object.defineProperty(e, "timeStamp", { value: clock });
+      window.dispatchEvent(e);
+    };
     const press = (ms: number) => {
       key("keydown");
       clock += ms;
@@ -2887,7 +2890,11 @@ describe("InputHandler teardown (OPE-411)", () => {
 
     beforeEach(() => {
       clock = 5000;
-      vi.spyOn(performance, "now").mockImplementation(() => clock);
+      // Heard of late, however short the press: the computer is slow.
+      let late = 0;
+      vi.spyOn(performance, "now").mockImplementation(
+        () => clock + (late += SHORT_PRESS_MS),
+      );
       seen = [];
       eventBus.on(AlternateViewEvent, (e) => seen.push(e.alternateView));
     });
