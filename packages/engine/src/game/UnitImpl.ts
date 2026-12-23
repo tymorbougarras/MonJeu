@@ -15,6 +15,7 @@ import {
   GameUpdateType,
   UnitUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import {
   CARRIER_BURST_DAMAGE,
   CARRIER_SINK_SECONDS,
@@ -45,6 +46,10 @@ import type {
 import { AllUnitParams, EngineUnitInfo, Player, Unit } from "./Game";
 import { GameImpl } from "./GameImpl";
 import { PlayerImpl } from "./PlayerImpl";
+
+/** What mercenaries took serves nobody until a country has it again: longer
+ *  than any game. */
+const UNMANNED_TICKS = 100_000_000;
 
 /** The ships whose loss is told to their owner. */
 const SUNK_SHIP_NAMES: Partial<Record<UnitType, string>> = {
@@ -331,9 +336,13 @@ export class UnitImpl implements Unit {
         this._conversionStart = 0;
         this._conversionEnd = 0;
       } else {
+        // Hired soldiers sit on it, and nobody runs it once they are gone.
         this._conversionStart = this.mg.ticks();
         this._conversionEnd =
-          this.mg.ticks() + captureConversionTicks(this._level);
+          this.mg.ticks() +
+          (isMercenary(newOwner.id())
+            ? UNMANNED_TICKS
+            : captureConversionTicks(this._level));
       }
     }
     this._lastOwner = this._owner;

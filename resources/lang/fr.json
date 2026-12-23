@@ -5428,7 +5428,8 @@
       "earned": "+{gold} d'or en {n} min",
       "earned_nothing": "Aucun or depuis {n} min",
       "pays": "+{gold} d'or par minute",
-      "resource_taken": "Appartient à qui prend cette terre"
+      "resource_taken": "Appartient à qui prend cette terre",
+      "unmanned": "Tenu par des mercenaires : il ne sert à personne"
     },
     "city": {
       "troops": "+{troops} soldats au maximum",

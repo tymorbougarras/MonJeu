@@ -1,10 +1,14 @@
-import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import {
   INFLUENCE_TICKS,
   MERCENARY_NOTICE_TICKS,
   mercenariesAgainst,
 } from "@sovnation/engine-lib/game/InfluenceRules";
+import {
+  CAPTURE_CONVERSION_MAX_TICKS,
+  captureConversionTicks,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { StopInfluenceExecution } from "@sovnation/engine/execution/InfluenceExecution";
@@ -105,6 +109,28 @@ test("out of gold, they leave; the land they took stays, and is empty", () => {
   w.run(200);
   expect(soldiers.numTilesOwned()).toBeLessThan(land / 2);
   expect(other.numTilesOwned()).toBeGreaterThan(60 * 200);
+});
+
+test("the buildings they take serve nobody, even once they are gone", async () => {
+  const launcher = prey.buildUnit(UnitType.SAMLauncher, at(138, 100), {});
+  const city = prey.buildUnit(UnitType.City, at(138, 104), {});
+  w.order(author, "mercenaries", { on: prey, tile: at(136, 100) });
+  w.run(MERCENARY_NOTICE_TICKS + 60);
+  const soldiers = army()!;
+  expect([launcher.owner(), city.owner()]).toEqual([soldiers, soldiers]);
+  author.setGold(0n);
+  // Longer than any conquest takes to change hands.
+  w.run(CAPTURE_CONVERSION_MAX_TICKS);
+  expect(launcher.isUnderConstruction()).toBe(true);
+  expect(city.isUnderConstruction()).toBe(true);
+  await expectSameAfterSave(w, 50);
+  // Back to who had it, at once; to anyone else, as after any conquest.
+  prey.captureUnit(launcher);
+  other.captureUnit(city);
+  expect(launcher.isUnderConstruction()).toBe(false);
+  expect(city.isUnderConstruction()).toBe(true);
+  w.run(captureConversionTicks(1) + 1);
+  expect(city.isUnderConstruction()).toBe(false);
 });
 
 test("sent away, they stop at once; only by who pays", () => {

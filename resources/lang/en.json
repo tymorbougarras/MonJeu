@@ -2974,6 +2974,7 @@
       "off": "Out of service",
       "pays": "+{gold} gold a minute",
       "resource_taken": "Goes to whoever takes this land",
+      "unmanned": "Held by mercenaries: it serves nobody",
       "works": "Being built"
     },
     "carrier": {

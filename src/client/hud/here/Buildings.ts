@@ -145,6 +145,9 @@ function stopLine(game: GameView, unit: UnitView): Line | null {
   }
   const off = unit.secondsOff();
   if (off <= 0) return null;
+  if (unit.owner().isMercenary()) {
+    return line("warning", "building.unmanned", {}, { tone: "bad" });
+  }
   // Without power (an EMP missile, a cyberattack), or struck, or just taken.
   return line(
     unit.isDisabled() ? "bolt" : "warning",
