@@ -216,6 +216,8 @@ const HARDSHIPS: Partial<Record<Hardship["what"], OfIconName>> = {
   mountain: "terrain",
   post: "defense-post",
   traitor: "traitor",
+  ships: "warship",
+  held_ships: "warship",
 };
 
 /** "Montagnes : pertes ×1,5, 1,5 fois moins vite". */

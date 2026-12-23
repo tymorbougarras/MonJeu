@@ -438,7 +438,9 @@ export interface Hardship {
     | "snow"
     | "polar"
     | "fallout"
-    | "traitor";
+    | "traitor"
+    | "ships"
+    | "held_ships";
   /** Times more soldiers the attacker loses there, and times slower it goes. */
   loss: number;
   slow: number;

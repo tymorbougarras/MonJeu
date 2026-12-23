@@ -61,6 +61,53 @@ const COAST_GUNS = [UnitType.CoastalBattery, UnitType.DefensePost] as const;
 const CHECK_INTERVAL = 5;
 
 /**
+ * Shore tiles of the country of `coast` around it, LANDING_SPACING apart: one
+ * for each boat that `attacker` can still send, up to LANDING_BOATS.
+ */
+export function landingBeaches(
+  mg: Game,
+  attacker: Player,
+  coast: TileRef,
+): TileRef[] {
+  const target = mg.owner(coast);
+  const free =
+    mg.config().boatMaxNumber() - attacker.unitCount(UnitType.TransportShip);
+  const wanted = Math.min(LANDING_BOATS, free);
+  if (wanted <= 0) return [];
+  const reach = LANDING_SPACING * 2;
+  const x0 = mg.x(coast);
+  const y0 = mg.y(coast);
+  const sea = mg
+    .neighbors(coast)
+    .filter((t) => mg.isWater(t))
+    .map((t) => mg.getWaterComponent(t));
+  const shores: { tile: TileRef; d: number }[] = [];
+  for (let dy = -reach; dy <= reach; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      const x = x0 + dx;
+      const y = y0 + dy;
+      if (!mg.isValidCoord(x, y)) continue;
+      const tile = mg.ref(x, y);
+      if (!mg.isShore(tile) || mg.owner(tile) !== target) continue;
+      if (!sea.some((c) => c !== null && mg.hasWaterComponent(tile, c))) {
+        continue;
+      }
+      shores.push({ tile, d: dx * dx + dy * dy });
+    }
+  }
+  shores.sort((a, b) => a.d - b.d || a.tile - b.tile);
+  const beaches = [coast];
+  const apart = LANDING_SPACING * LANDING_SPACING;
+  for (const { tile } of shores) {
+    if (beaches.length >= wanted) break;
+    if (beaches.every((b) => mg.euclideanDistSquared(b, tile) >= apart)) {
+      beaches.push(tile);
+    }
+  }
+  return beaches;
+}
+
+/**
  * A landing, step by step:
  * 1. "sail": the carrier makes for the coast; the boats leave so as to land
  *    when it is there;
@@ -146,7 +193,7 @@ export class LandingExecution implements Execution {
     if (route === null) return this.refuse("events_display.landing_no_coast");
     this.dst = coast;
     this.crossing = route.length;
-    this.beaches = this.chooseBeaches(coast);
+    this.beaches = landingBeaches(mg, attacker, coast);
     this.carrier = found.carrier;
     this.station = found.station;
     this.carrier.updateWarshipState({ patrolTile: found.station });
@@ -240,44 +287,6 @@ export class LandingExecution implements Execution {
       if (station !== undefined) return { carrier, station };
     }
     return null;
-  }
-
-  /** Shore tiles of the target around `coast`, LANDING_SPACING apart. */
-  private chooseBeaches(coast: TileRef): TileRef[] {
-    const mg = this.mg;
-    const target = mg.owner(coast);
-    const wanted = Math.min(LANDING_BOATS, this.freeBoats());
-    const reach = LANDING_SPACING * 2;
-    const x0 = mg.x(coast);
-    const y0 = mg.y(coast);
-    const sea = mg
-      .neighbors(coast)
-      .filter((t) => mg.isWater(t))
-      .map((t) => mg.getWaterComponent(t));
-    const shores: { tile: TileRef; d: number }[] = [];
-    for (let dy = -reach; dy <= reach; dy++) {
-      for (let dx = -reach; dx <= reach; dx++) {
-        const x = x0 + dx;
-        const y = y0 + dy;
-        if (!mg.isValidCoord(x, y)) continue;
-        const tile = mg.ref(x, y);
-        if (!mg.isShore(tile) || mg.owner(tile) !== target) continue;
-        if (!sea.some((c) => c !== null && mg.hasWaterComponent(tile, c))) {
-          continue;
-        }
-        shores.push({ tile, d: dx * dx + dy * dy });
-      }
-    }
-    shores.sort((a, b) => a.d - b.d || a.tile - b.tile);
-    const beaches = [coast];
-    const apart = LANDING_SPACING * LANDING_SPACING;
-    for (const { tile } of shores) {
-      if (beaches.length >= wanted) break;
-      if (beaches.every((b) => mg.euclideanDistSquared(b, tile) >= apart)) {
-        beaches.push(tile);
-      }
-    }
-    return beaches;
   }
 
   tick(ticks: number): void {

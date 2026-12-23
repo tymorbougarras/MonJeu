@@ -474,11 +474,14 @@ function blockaderOf(game: GameView, port: UnitView): PlayerView | null {
         (ship.owner().influenceOf?.("embargo")?.progress ?? 0) === 0,
     )
     .sort((a, b) => a.id() - b.id());
+  // Only a country at war with its owner closes it. A nation's wars with
+  // another aren't known here: of those two, nothing is said.
   return blockader<PlayerView>(ships, (p) => {
     if (p === owner || p.isFriendly(owner)) return "defender";
-    return p.peaceUntil(owner) > game.ticks() ||
-      spawnImmunityBlocksAttack(p, owner, game)
-      ? "neutral"
-      : "hostile";
+    const isRival = p.team() !== null && owner.team() !== null;
+    const isAtWar = p.isAtWarWith(owner) || owner.isAtWarWith(p);
+    return (isAtWar || isRival) && !spawnImmunityBlocksAttack(p, owner, game)
+      ? "hostile"
+      : "neutral";
   });
 }

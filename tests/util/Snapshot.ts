@@ -133,6 +133,10 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 const DERIVED_FIELDS = new Set<string>([
   // SovNation: the continents under a player's borders, read again on demand.
   "shoresKept",
+  // SovNation, FleetExecution: what a person's screen shows of their fleet,
+  // told again at its next look.
+  "fleet",
+  "shownStatus",
   // SovNation, SeaChart: the cells between two levels of ice, sorted out again
   // when the ice has moved past them.
   "bands",

@@ -6,6 +6,7 @@ import {
 import { ShellExecution } from "@sovnation/engine/execution/ShellExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
+import { declareWar } from "./util/utils";
 
 const coastX = 7;
 let game: Game;
@@ -24,6 +25,7 @@ describe("Warship veterancy", () => {
     );
     attacker = game.player("player_1_id");
     defender = game.player("player_2_id");
+    declareWar(game, attacker, defender);
   });
 
   function buildWarship(player: Player, x: number, y: number): Unit {
@@ -169,8 +171,10 @@ describe("Warship veterancy", () => {
     expect(vetShooter.veterancy()).toBe(maxVet);
 
     const boostedValues = new Set<number>();
-    for (let i = 0; i < 30; i++) {
-      // Advance the tick so each pair of shells rolls a different seed.
+    let base = 0;
+    let boosted = 0;
+    for (let i = 0; i < 300; i++) {
+      // Advance the tick so each shell rolls a different seed.
       game.executeNextTick();
 
       const baseShell = new ShellExecution(
@@ -191,14 +195,15 @@ describe("Warship veterancy", () => {
       const dBase = baseShell.getEffectOnTargetForTesting();
       const dVet = vetShell.getEffectOnTargetForTesting();
 
-      // Same seed → same roll. Base damage is 250, so dBase equals the rolled
-      // multiplier and the veteran's shot is the integer-boosted value.
-      expect(dVet).toBe(
-        Math.floor((dBase * (100 + maxVet * bonusPercent)) / 100),
-      );
+      base += dBase;
+      boosted += dVet;
       boostedValues.add(dVet);
     }
 
+    // Each ship rolls its own dice: the bonus shows on the average.
+    const bonus = 1 + (maxVet * bonusPercent) / 100;
+    expect(boosted / base).toBeGreaterThan(bonus * 0.95);
+    expect(boosted / base).toBeLessThan(bonus * 1.05);
     // The roll varied across ticks (not a constant).
     expect(boostedValues.size).toBeGreaterThan(1);
   });

@@ -30,7 +30,7 @@ import {
   WaterPathFinder,
 } from "@sovnation/engine/pathfinding/PathFinder";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 import {
   AUTUMN,
   DEEP_WINTER,
@@ -103,7 +103,7 @@ describe("the chart of the seas", () => {
       let ice = 0;
       let wrong = 0;
       for (let t = 0; t < game.width() * game.height(); t++) {
-        const closed = game.isClosedWater(t);
+        const closed = game.isClosedWater(t) && !game.isDrawnIsle(t);
         if (closed) ice++;
         if (closed !== isIce(game.map(), t, season)) wrong++;
       }
@@ -511,6 +511,9 @@ describe("warships", () => {
   }, 30_000);
 
   test("caught by surprise, one still fires", () => {
+    me.conquer(coast(...AMSTERDAM));
+    them.conquer(coast(18.5, 54.8));
+    declareWar(game, me, them);
     const ship = warship(me, water(...HELSINKI));
     executeTicks(game, 5);
     turnTo(game, DEEP_WINTER);

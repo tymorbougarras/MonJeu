@@ -6,6 +6,7 @@ import {
   COASTAL_STRIP_WIDTH,
   coastalBatteryRange,
 } from "@sovnation/engine-lib/game/CoastalBattery";
+import { RETURN_FIRE_TICKS } from "@sovnation/engine-lib/game/SeaRules";
 import { zInt, zRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { inSightsOf } from "../game/CoastalToll";
@@ -17,6 +18,8 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
+import { reachesBack } from "./strike/ShoreFire";
+import { areFoesAtSea } from "./utils/NavalCombat";
 
 /** Ships a battery shoots at. */
 const TARGETS = [
@@ -99,7 +102,7 @@ export class CoastalBatteryExecution implements Execution {
           (shelledAt === bestShelledAt &&
             (priority < bestPriority ||
               (priority === bestPriority && distSquared < bestDist)))) &&
-        inSightsOf(this.mg, this.battery, unit)
+        (inSightsOf(this.mg, this.battery, unit) || this.firesBackAt(unit))
       ) {
         best = unit;
         bestShelledAt = shelledAt;
@@ -108,6 +111,15 @@ export class CoastalBatteryExecution implements Execution {
       }
     }
     return best;
+  }
+
+  /** A ship that shells the land gives itself away, however far off it is. */
+  private firesBackAt(ship: Unit): boolean {
+    return (
+      this.mg.ticks() - ship.firedAshoreAt() < RETURN_FIRE_TICKS &&
+      reachesBack(this.mg, this.battery, ship.tile()) &&
+      areFoesAtSea(this.mg, this.battery.owner(), ship.owner())
+    );
   }
 
   isActive(): boolean {

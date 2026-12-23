@@ -7,11 +7,15 @@ import {
 } from "@sovnation/engine-lib/game/Blockade";
 import { Game, Player, Unit } from "../game/Game";
 import { isGrounded } from "../game/influence/Embargo";
+import { areFoesAtSea } from "./utils/NavalCombat";
 
 /** A person is told of the same blockade once in this many ticks (90 s). */
 const NOTICE_TICKS = 900;
 
-/** Who closes `port` right now (engine-lib/game/Blockade.ts), or null. */
+/**
+ * Who closes `port` right now (engine-lib/game/Blockade.ts), or null: only a
+ * country at war with its owner. A fleet that passes by closes nothing.
+ */
 export function portBlockader(mg: Game, port: Unit): Player | null {
   const owner = port.owner();
   const ships = mg
@@ -31,7 +35,7 @@ export function portBlockader(mg: Game, port: Unit): Player | null {
   return blockader(ships, (p) =>
     p === owner || p.isFriendly(owner)
       ? "defender"
-      : p.canAttackPlayer(owner, true)
+      : areFoesAtSea(mg, p, owner)
         ? "hostile"
         : "neutral",
   );
@@ -53,6 +57,8 @@ export function heldByBlockade(mg: Game, from: Unit, to: Unit): boolean {
     );
     by.addGold(gold, port.tile());
     by.addPiracyGold(gold);
+    // As long as a port is held closed, the war goes on.
+    mg.wars().hostile(by, port.owner(), mg.ticks());
     tell(mg, by, port);
     return true;
   }

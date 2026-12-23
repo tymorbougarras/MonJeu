@@ -25,6 +25,7 @@ import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
 import { armyField, LOCAL_RADIUS, type Landmasses } from "../../game/ArmyField";
 import { bridges } from "../../game/Bridges";
 import { Attack, Game, Player, Unit } from "../../game/Game";
+import { seaFire, seaFireAt } from "../../game/SeaFire";
 import {
   canBuildTransportShip,
   targetTransportTile,
@@ -1022,6 +1023,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       tile !== null && field !== null
         ? field.localDensity(target, tile)
         : target.troops() / tiles;
+    const ships = seaFire(this.game, this.player, target);
     return this.game.config().attackLogic({
       terrain: tile !== null ? this.game.terrainType(tile) : TerrainType.Plains,
       attackTroops: Math.max(1, stack),
@@ -1052,6 +1054,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
               .groundAt(this.game.map(), tile, this.game.ticks())
           : undefined,
       falloutRatio: null,
+      seaPercent:
+        tile !== null && ships !== null
+          ? seaFireAt(this.game, ships, tile)
+          : undefined,
       borderSize: 1,
     }).attackerTroopLoss;
   }

@@ -14,6 +14,7 @@ import { GameConfig } from "@sovnation/engine-api/Schemas";
 import { pow } from "../DetMath";
 import {
   CARRIER_MAX_HEALTH,
+  SUBMARINE_MAX_HEALTH,
   ENDGAME_MINUTE,
   ENDGAME_UNITS,
   ENDGAME_URANIUM_MINUTE,
@@ -269,7 +270,7 @@ export class Config {
         info = { maxHealth: CARRIER_MAX_HEALTH };
         break;
       case UnitType.Submarine:
-        info = { maxHealth: 600 };
+        info = { maxHealth: SUBMARINE_MAX_HEALTH };
         break;
       case UnitType.Airport:
         info = {

@@ -1,0 +1,64 @@
+import type { TileRef } from "./GameMap";
+import { UnitType } from "./GameTypes";
+
+/**
+ * SovNation: what a country asks of its ships. An order holds until it is
+ * called off: the ships it was given to go there, fight, go home to mend and
+ * come back by themselves.
+ */
+export const FLEET_ORDERS = [
+  /** Go there and keep the place. */
+  "send",
+  /** Help the army against a country at war, all along the coast. */
+  "support",
+  /** Silence a beach, then bring the soldiers. */
+  "land",
+  /** Close a strait to the enemy; the others pay a toll. */
+  "hold",
+  /** Hunt the enemy's ships over a stretch of sea. */
+  "hunt",
+] as const;
+export type FleetOrder = (typeof FLEET_ORDERS)[number];
+
+/** The ships an order counts, in the order of its numbers (FleetCount). */
+export const FLEET_TYPES = [
+  UnitType.Warship,
+  UnitType.Submarine,
+  UnitType.AircraftCarrier,
+] as const;
+/** How many warships, submarines and carriers. */
+export type FleetCount = [number, number, number];
+
+/** How far a mission has come. */
+export const FLEET_STAGES = [
+  /** On its way. */
+  "sailing",
+  /** Where it was sent. */
+  "there",
+  /** A landing: the guns of the beach still fire. */
+  "silencing",
+  /** A landing: the boats are at sea. */
+  "boats",
+] as const;
+export type FleetStage = (typeof FLEET_STAGES)[number];
+
+/** One of a player's missions, as their own screen shows it. */
+export interface FleetMissionStatus {
+  id: number;
+  order: FleetOrder;
+  /** Where it was given. */
+  tile: TileRef;
+  /** Where its ships gather now. */
+  place: TileRef;
+  /** Small id of the country it is against, 0 for none. */
+  target: number;
+  /** Ships it should have. */
+  wanted: FleetCount;
+  /** Ids of the ships on it, those away to mend included. */
+  ships: number[];
+  /** How many of them are away to mend. */
+  mending: number;
+  stage: FleetStage;
+  /** Gold it brought in: tolls. */
+  gold: number;
+}

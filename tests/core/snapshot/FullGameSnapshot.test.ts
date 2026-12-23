@@ -233,6 +233,11 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
         "Landing",
         "AirAssault",
         "Saturation",
+        // A person's orders to their fleet: FleetOrders.test.ts covers them.
+        "Fleet",
+        "FleetOrder",
+        "FleetChange",
+        "SinkShip",
         // The solo test panel's orders: CheatOrders.test.ts covers them.
         "CheatOrder",
         "CheatDirector",

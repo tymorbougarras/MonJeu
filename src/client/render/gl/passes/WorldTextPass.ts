@@ -9,6 +9,7 @@
 
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { BonusEvent, ConquestFx } from "../../types";
+import type { Rgb } from "../effects/recipes";
 import type { RenderSettings } from "../RenderSettings";
 import { displayDpr } from "../utils/Dpr";
 import { createProgram } from "../utils/GlUtils";
@@ -38,6 +39,7 @@ const CONQUEST_Y_OFFSET = 8;
 /** World-space font size for conquest popups. */
 const CONQUEST_SCALE = 6;
 const CONQUEST_OUTLINE_WIDTH = 2.0;
+const WORD_LIFETIME_MS = 2200;
 /** Matches player-name outline width for a consistent UI look. */
 const GHOST_COST_OUTLINE_WIDTH = 1.4;
 /**
@@ -356,6 +358,24 @@ export class WorldTextPass {
         outlineWidth: CONQUEST_OUTLINE_WIDTH,
       });
     }
+  }
+
+  /** A word that rises from (x, y) and fades, like the gold of a port. */
+  addWord(x: number, y: number, text: string, color: Rgb): void {
+    const s = this.settings.bonusPopup;
+    this.active.push({
+      x,
+      y: y + s.yOffset,
+      text,
+      startMs: this.now(),
+      lifetimeMs: WORD_LIFETIME_MS,
+      riseSpeed: s.riseSpeed,
+      colorR: color[0],
+      colorG: color[1],
+      colorB: color[2],
+      scale: s.scale,
+      outlineWidth: s.outlineWidth,
+    });
   }
 
   applyBonusEvents(events: BonusEvent[]): void {

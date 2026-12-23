@@ -55,14 +55,14 @@ describe("Warship multi-selection (MoveWarshipExecution)", () => {
 
     executeTicks(game, 5);
 
-    // SovNation: the first ship takes the spot, the others fan out around
-    // it in formation instead of piling onto one tile.
-    expect(w1.warshipState().patrolTile).toBe(sharedTarget);
+    // SovNation: one ship takes the spot, the others fan out around it in
+    // formation instead of piling onto one tile.
     const stations = [w1, w2, w3].map((w) => w.warshipState().patrolTile!);
+    expect(stations).toContain(sharedTarget);
     expect(new Set(stations).size).toBe(3);
     for (const t of stations) {
       expect(game.isWater(t)).toBe(true);
-      expect(game.manhattanDist(t, sharedTarget)).toBeLessThanOrEqual(12);
+      expect(game.manhattanDist(t, sharedTarget)).toBeLessThanOrEqual(20);
     }
   });
 

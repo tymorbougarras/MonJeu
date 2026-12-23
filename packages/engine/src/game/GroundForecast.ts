@@ -13,6 +13,7 @@ import {
 } from "../configuration/EngineConfig";
 import { attackLogicInput } from "./AttackInput";
 import type { Game, Player } from "./Game";
+import { seaFire } from "./SeaFire";
 
 const TICKS_PER_SECOND = 10;
 
@@ -39,6 +40,7 @@ export function groundForecast(
     Math.max(1, troops),
     tile,
     front,
+    seaFire(mg, player, defender, true),
     true,
   );
   const hardships = hardshipsOf(mg, input);
@@ -99,6 +101,14 @@ function hardshipsOf(mg: Game, input: AttackLogicInput): Hardship[] {
   if (input.falloutRatio !== null) {
     const times = config.falloutDefenseModifier(input.falloutRatio);
     out.push({ what: "fallout", loss: times, slow: times });
+  }
+  if (input.seaPercent !== undefined && input.seaPercent !== 100) {
+    const times = input.seaPercent / 100;
+    out.push({
+      what: times < 1 ? "ships" : "held_ships",
+      loss: times,
+      slow: times,
+    });
   }
   if (input.defender?.isTraitor === true) {
     out.push({

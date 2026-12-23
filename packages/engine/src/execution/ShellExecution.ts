@@ -1,6 +1,15 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  MessageType,
+  Structures,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import {
+  DEPTH_CHARGE_FACTOR,
+  DUEL_DAMAGE_PERCENT,
+  WARSHIP_SONAR_RANGE,
+} from "@sovnation/engine-lib/game/Balance";
 import { COASTAL_BATTERY_BOAT_LOSS } from "@sovnation/engine-lib/game/CoastalBattery";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -25,6 +34,11 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { shellBuilding } from "./strike/ShoreFire";
+import { shipSeed } from "./utils/NavalFormation";
+
+/** How far short of the merchant a warning shot falls (tiles). */
+const WARNING_SHORT = 5;
 
 export class ShellExecution implements Execution {
   private active = true;
@@ -33,6 +47,8 @@ export class ShellExecution implements Execution {
   private mg: Game;
   private destroyAtTick: number = -1;
   private random: PseudoRandom;
+  /** Where its target was last seen: a submarine that dived is lost there. */
+  private lostAt: TileRef | null = null;
 
   constructor(
     private spawn: TileRef,
@@ -44,12 +60,18 @@ export class ShellExecution implements Execution {
      * coastal battery's shell) instead of the rolled shell damage.
      */
     private damage?: number,
+    /**
+     * SovNation: a shot across the bow of a merchant. It falls in the water
+     * just short of it and hurts nobody.
+     */
+    private isWarning = false,
   ) {}
 
   init(mg: Game, ticks: number): void {
     this.pathFinder = PathFinding.Air(mg);
     this.mg = mg;
-    this.random = new PseudoRandom(mg.ticks());
+    // Shells of the same moment roll apart, or every duel would be a draw.
+    this.random = new PseudoRandom(shipSeed(mg.ticks(), this.ownerUnit.id()));
   }
 
   tick(ticks: number): void {
@@ -61,6 +83,7 @@ export class ShellExecution implements Execution {
     if (
       !this.target.isActive() ||
       this.target.owner() === this.shell.owner() ||
+      this.isShooterSunk() ||
       (this.destroyAtTick !== -1 && this.mg.ticks() >= this.destroyAtTick)
     ) {
       this.shell.delete(false);
@@ -72,16 +95,36 @@ export class ShellExecution implements Execution {
       this.destroyAtTick = this.mg.ticks() + this.mg.config().shellLifetime();
     }
 
+    if (
+      this.target.type() === UnitType.Submarine &&
+      !this.target.isTargetable()
+    ) {
+      this.lostAt ??= this.target.tile();
+    } else {
+      this.lostAt = null;
+    }
     for (let i = 0; i < 3; i++) {
+      if (this.isWarning && this.isAcrossItsBow()) {
+        this.shell.delete(false);
+        this.active = false;
+        return;
+      }
       const result = this.pathFinder.next(
         this.shell.tile(),
-        this.target.tile(),
+        this.lostAt ?? this.target.tile(),
       );
       if (result.status === PathStatus.COMPLETE) {
         this.active = false;
+        if (this.lostAt !== null) {
+          // Into the water.
+          this.shell.delete(false);
+          return;
+        }
         const targetType = this.target.type();
         const targetWasActive = this.target.isActive();
-        if (
+        if (Structures.has(targetType)) {
+          shellBuilding(this.mg, this.target);
+        } else if (
           targetType === UnitType.TransportShip &&
           this.ownerUnit.type() === UnitType.CoastalBattery
         ) {
@@ -93,6 +136,7 @@ export class ShellExecution implements Execution {
             this.ownerUnit,
           );
         }
+        this.keepsWarGoing();
         // Award veterancy to the firing warship when this shell lands the
         // killing blow on an enemy warship or transport ship.
         if (
@@ -109,6 +153,35 @@ export class ShellExecution implements Execution {
       } else if (result.status === PathStatus.NEXT) {
         this.shell.move(result.node);
       }
+    }
+  }
+
+  private isAcrossItsBow(): boolean {
+    const d = this.mg.euclideanDistSquared(
+      this.shell!.tile(),
+      this.target.tile(),
+    );
+    return d <= WARNING_SHORT * WARNING_SHORT;
+  }
+
+  /**
+   * Between warships, the one that sinks takes its last shells with it: the
+   * other has won. They used to sink each other almost every time.
+   */
+  private isShooterSunk(): boolean {
+    return (
+      this.ownerUnit.type() === UnitType.Warship &&
+      this.target.type() === UnitType.Warship &&
+      !this.ownerUnit.isActive()
+    );
+  }
+
+  /** A hit in a war keeps it going; alone, it starts none. */
+  private keepsWarGoing(): void {
+    const wars = this.mg.wars();
+    const victim = this.target.owner();
+    if (wars.atWar(this._owner, victim)) {
+      wars.hostile(this._owner, victim, this.mg.ticks());
     }
   }
 
@@ -154,7 +227,27 @@ export class ShellExecution implements Execution {
       );
     }
 
-    return Math.round((baseDamage / 250) * damageMultiplier);
+    const hit = Math.round((baseDamage / 250) * damageMultiplier);
+    return Math.round((hit * this.duelPercent()) / 100);
+  }
+
+  /** Between warships, and on submarines, a fight lasts (Balance.ts). */
+  private duelPercent(): number {
+    if (this.ownerUnit.type() !== UnitType.Warship) return 100;
+    switch (this.target.type()) {
+      case UnitType.Warship:
+        return DUEL_DAMAGE_PERCENT;
+      case UnitType.Submarine:
+        return this.mg.euclideanDistSquared(
+          this.ownerUnit.tile(),
+          this.target.tile(),
+        ) <=
+          WARSHIP_SONAR_RANGE * WARSHIP_SONAR_RANGE
+          ? DUEL_DAMAGE_PERCENT * DEPTH_CHARGE_FACTOR
+          : DUEL_DAMAGE_PERCENT;
+      default:
+        return 100;
+    }
   }
 
   public getEffectOnTargetForTesting(): number {
@@ -186,6 +279,8 @@ export class ShellExecution implements Execution {
       ownerUnit: w.unit(this.ownerUnit),
       target: w.unit(this.target),
       damage: this.damage ?? null,
+      ...(this.lostAt === null ? {} : { lostAt: this.lostAt }),
+      ...(this.isWarning ? { isWarning: true } : {}),
     });
   }
 
@@ -203,6 +298,8 @@ export class ShellExecution implements Execution {
     this.ownerUnit = r.unit(s.ownerUnit);
     this.target = r.unit(s.target);
     this.damage = s.damage ?? undefined;
+    this.lostAt = s.lostAt ?? null;
+    this.isWarning = s.isWarning ?? false;
   }
 }
 
@@ -219,6 +316,8 @@ const ShellStateSchema = z.object({
   target: zRef(),
   /** Absent in snapshots from before fixed hits existed. */
   damage: zInt().nullable().optional(),
+  lostAt: zTile().optional(),
+  isWarning: z.boolean().optional(),
 });
 type ShellState = z.infer<typeof ShellStateSchema>;
 

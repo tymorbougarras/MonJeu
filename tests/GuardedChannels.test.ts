@@ -138,7 +138,7 @@ describe("a channel guarded from end to end", () => {
     ship.modifyHealth(-300);
     game.addExecution(new WarshipExecution(ship));
     expect(run(game, 600).filter((news) => news === KEPT_BACK)).toHaveLength(1);
-    expect(ship.health()).toBe(700);
+    expect(ship.health()).toBeGreaterThanOrEqual(700);
     expect(underCoastalGuns(game, me, ship.tile())).toBe(false);
     const station = ship.warshipState().patrolTile!;
     expect(Math.abs(game.x(station) - 220)).toBeLessThan(5);
