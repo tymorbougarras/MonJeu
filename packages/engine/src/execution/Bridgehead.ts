@@ -163,11 +163,17 @@ export function bridgeheadStands(
 }
 
 /** Forgets the bridgeheads past their time that no longer hold anything:
- * lost, or joined up with the rest of the country. */
+ * lost, or joined up with the rest of the country. During a peace nobody
+ * around takes them, so nothing asks whether they hold: they are kept until
+ * the war is on again. */
 export function forgetBridgeheads(game: Game, owner: Player): void {
   if (owner.bridgeheads.length === 0) return;
   const now = game.ticks();
+  const isAtPeace = game.wars().peacesOf(owner).length > 0;
   owner.bridgeheads = owner.bridgeheads.filter(
-    (b) => isFresh(b, now) || b.heldAt === now,
+    (b) =>
+      isFresh(b, now) ||
+      b.heldAt === now ||
+      (isAtPeace && game.owner(b.tile) === owner),
   );
 }

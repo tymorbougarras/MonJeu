@@ -269,6 +269,24 @@ describe("air power", () => {
     expect(game.ownerID(drop)).toBe(me.smallID());
   });
 
+  test("a drop zone outlives a peace, then holds as it did before", () => {
+    game.addExecution(new ArmyFieldExecution());
+    facingCountry(0);
+    airlift(110, 35, AIRLIFT_TROOPS_PER_LEVEL);
+    executeTicks(game, 20);
+    for (const attack of me.outgoingAttacks()) attack.delete();
+    const now = game.ticks();
+    game.wars().sign(me, them, now, now + BRIDGEHEAD_TICKS * 2);
+    executeTicks(game, BRIDGEHEAD_TICKS * 2);
+    expect(me.bridgeheads).toHaveLength(1);
+    game.wars().tearUp(me, them);
+    // Something moves elsewhere: both look at their land again.
+    me.conquer(game.ref(62, 30));
+    executeTicks(game, 200);
+    expect(me.bridgeheads).toHaveLength(1);
+    expect(game.ownerID(game.ref(110, 35))).toBe(me.smallID());
+  });
+
   test("a defense post holds a drop zone past its minute", () => {
     facingCountry(AIRLIFT_TROOPS_PER_LEVEL * 40);
     const drop = game.ref(110, 35);
