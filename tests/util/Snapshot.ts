@@ -4,6 +4,7 @@ import { genTerrainFromBin } from "@sovnation/engine-lib/game/TerrainMapLoader";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
 import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
 import { FlatBinaryHeap } from "@sovnation/engine/execution/utils/FlatBinaryHeap";
+import { ArmyField } from "@sovnation/engine/game/ArmyField";
 import { Game } from "@sovnation/engine/game/Game";
 import { AStar } from "@sovnation/engine/pathfinding/algorithms/AStar";
 import { AbstractGraphAStar } from "@sovnation/engine/pathfinding/algorithms/AStar.AbstractGraph";
@@ -201,6 +202,21 @@ const DERIVED_FIELDS = new Set<string>([
   "tilesToDestroyCache", // NukeExecution: filled and read in the detonation tick only
   // executions: attacks, ships and trains
   "nbuf2", // AttackExecution scratch neighbor buffer (nbuf is above)
+  // AttackExecution: the battle is made again at its first tick, from what
+  // was saved of it
+  "battle",
+  "battleSaved",
+  "_column", // AttackImpl: found again on demand
+  // ArmyFieldExecution: what it has told so far; a restore tells all again
+  "gathered",
+  "hadMarching",
+  "pulled",
+  // Column: the way to its front, and what the last count said of it
+  "dist",
+  "distVersion",
+  "distLoss",
+  "fights",
+  "way",
   // executions: nations and tribes
   // NationStructurePlacement: both reset at the start of doHandleStructures
   // and only read inside it. (AiAttackBehavior.nbuf is covered above.)
@@ -274,6 +290,11 @@ export function diffGraphs(
     if (OPAQUE_CLASSES.some((C) => x instanceof C)) return;
     if (x instanceof TileSet) {
       walk([...x], [...(y as TileSet)], `${p}<TileSet>`);
+      return;
+    }
+    if (x instanceof ArmyField) {
+      // Its grids are built again from the land, on demand.
+      walk(x.toState(), (y as ArmyField).toState(), `${p}<ArmyField>`);
       return;
     }
     if (x instanceof FlatBinaryHeap) {

@@ -271,6 +271,12 @@ export class AttackExecution implements Execution {
       if (foe !== null) {
         this.battle = this.newBattle(field);
         this.battle.moved = ticks;
+        this.battle.gather(this.attack, column, ticks);
+        if (this.battle.shut()) {
+          this.tellClosedGround();
+          this.retreat();
+          return;
+        }
         if (plan !== null) this.warn(foe, front);
       } else {
         if (this.sourceTile !== null) this.addNeighbors(this.sourceTile);
@@ -565,6 +571,7 @@ export class AttackExecution implements Execution {
     if (this.battle === null || this.battle.won.size === 0) {
       this.active = false;
     } else {
+      this.battle.over();
       this.afterUntil = this.mg.ticks() + PUSH_BACK_TICKS;
     }
   }
@@ -706,8 +713,12 @@ export class AttackExecution implements Execution {
       this.end();
       return;
     }
-    if (column.gone) {
+    if (battle.shut()) {
       this.tellClosedGround();
+      this.retreat();
+      return;
+    }
+    if (column.gone) {
       this.tellEnd("events_display.attack_front_gone", column.total());
       this.retreat();
       return;
@@ -1109,6 +1120,7 @@ const AttackExecutionStateSchema = z.object({
       looks: zInt(),
       moved: zInt(),
       dead: zFinite(),
+      closed: z.boolean(),
       places: z.array(
         z.object({
           cell: zInt(),

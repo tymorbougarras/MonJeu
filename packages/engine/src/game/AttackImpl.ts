@@ -236,7 +236,7 @@ export class AttackImpl implements Attack {
       id: this._id,
       target: w.owner(this._target),
       attacker: w.player(this._attacker),
-      troops: this.troops(),
+      troops: this._troops,
       sourceTile: this._sourceTile,
       frontTile: this._frontTile,
       border: w.tiles(this._border),

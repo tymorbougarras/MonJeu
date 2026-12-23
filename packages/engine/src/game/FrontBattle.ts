@@ -56,6 +56,7 @@ export interface BattleSave {
   looks: number;
   moved: number;
   dead: number;
+  closed: boolean;
   places: Place[];
   won: Uint32Array;
   taken: number[];
@@ -84,6 +85,8 @@ export class FrontBattle {
   /** What both sides lost since last told. */
   lost = 0;
   killed = 0;
+  /** Some of its front lies on ground closed to every attack. */
+  private closed = false;
   /** Column.looks its places were gathered at. */
   private looks = -1;
   private readonly me: number;
@@ -102,9 +105,17 @@ export class FrontBattle {
     this.foe = target.smallID();
   }
 
-  /** Nothing left to take, nothing left to lose. */
-  empty(): boolean {
-    return this.places.length === 0;
+  /** Its whole front is on ground closed to every attack. */
+  shut(): boolean {
+    return this.closed && !this.places.some((p) => p.open);
+  }
+
+  /** The attack is over: it takes nothing more, it can only lose. */
+  over(): void {
+    for (const p of this.places) {
+      p.open = false;
+      if (p.speed > 0) p.speed = p.credit = 0;
+    }
   }
 
   /** Whether `ticks` is one where its places are counted. */
@@ -132,6 +143,7 @@ export class FrontBattle {
     for (const p of before)
       p.tiles.forEach((t, i) => orders.set(t, p.order[i]));
     this.places = [];
+    this.closed = false;
     attack.clearBorder();
     const { ours, theirs, cells } = af.columns.touch(this.owner, this.foe);
     for (let i = 0; i < theirs.length; i++) {
@@ -142,7 +154,8 @@ export class FrontBattle {
       if (map.ownerID(t) !== this.foe || map.ownerID(ours[i]) !== this.me) {
         continue;
       }
-      if (!this.host.isShut(t)) this.add(attack, t, open, orders.get(t));
+      if (this.host.isShut(t)) this.closed ||= open;
+      else this.add(attack, t, open, orders.get(t));
     }
     for (const p of this.places) {
       const old = before.find((x) => x.cell === p.cell);
@@ -235,13 +248,15 @@ export class FrontBattle {
         if (place.order[k] < place.order[i]) i = k;
       }
       const t = place.tiles[i];
-      const by =
+      let by: ReturnType<FrontBattle["touching"]> = null;
+      if (
         map.ownerID(t) === this.foe &&
         map.isLand(t) &&
-        !map.isImpassable(t) &&
-        !this.host.isShut(t)
-          ? this.touching(t)
-          : null;
+        !map.isImpassable(t)
+      ) {
+        if (this.host.isShut(t)) this.closed ||= place.open;
+        else by = this.touching(t);
+      }
       if (by !== null) return { i, ...by };
       this.remove(attack, place, i);
     }
@@ -600,6 +615,7 @@ export class FrontBattle {
       looks: this.looks,
       moved: this.moved,
       dead: this.dead,
+      closed: this.closed,
       places: this.places.map((p) => ({
         ...p,
         tiles: [...p.tiles],
@@ -614,6 +630,7 @@ export class FrontBattle {
     this.looks = s.looks;
     this.moved = s.moved;
     this.dead = s.dead;
+    this.closed = s.closed;
     this.places = s.places.map((p) => ({
       ...p,
       tiles: [...p.tiles],
