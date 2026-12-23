@@ -2114,7 +2114,7 @@
       "emp": "Un missile IEM se passe de silo : n'importe quel bâtiment le lance, à {range} cases au plus. Il ne casse rien, mais le bâtiment touché s'arrête {seconds} secondes.",
       "use": "Une bombe atomique ouvre une brèche : attaquez juste derrière. Une bombe à hydrogène estropie un grand pays.",
       "own": "Le souffle n'épargne personne, vous compris : un avertissement s'affiche si vos terres sont dedans.",
-      "sam": "Les batteries antimissiles les abattent, une à la fois : lancées ensemble, plusieurs bombes passent. Placez les vôtres près de vos villes avant la minute {minute}."
+      "sam": "Les batteries antimissiles les abattent, une à la fois : lancées ensemble, plusieurs bombes passent. Un pays en a une, deux s'il est grand, trois au plus : placez-la sur ce qui compte le plus pour vous avant la minute {minute}."
     },
     "keys": {
       "click": "Clic gauche",
@@ -2147,7 +2147,7 @@
       "secret": "Ce que vous commandez ici frappe un pays sans déclarer la guerre, et personne ne sait jamais que c'est vous. Les autres peuvent aussi vous le faire.",
       "bounty": "Mettez un pays à prix : ceux qui prennent ses terres se partagent l'or. Le classement montre toutes les primes et permet d'en poser une.",
       "home": "Envahi ? La mobilisation générale vous donne des soldats pendant {levy} secondes. La guérilla reprend les terres perdues depuis moins de {minutes} minutes, sauf là où l'ennemi a laissé des soldats.",
-      "attack": "Avant une attaque : des mercenaires ouvrent un second front, une cyberattaque éteint les bâtiments ennemis {seconds} secondes, un embargo coupe son commerce.",
+      "attack": "Avant une attaque : des mercenaires ouvrent un second front, une cyberattaque éteint les bâtiments ennemis {seconds} secondes, un embargo coupe son commerce. Deux au plus sur un même pays, et chacune y est plus chère que la précédente.",
       "guard": "Pour s'en protéger : laissez des soldats sur les terres prises, gardez un puits de pétrole pour qu'un embargo ne cloue pas votre flotte, et frappez les mercenaires dès qu'ils débarquent."
     }
   },
@@ -5003,7 +5003,7 @@
       "bombers": "{count, plural, one {# bombardier} other {# bombardiers}} sur {name}",
       "bombers_detail": "Sur place dans {seconds} s",
       "saturation": "{count} bombes A sur {name}",
-      "saturation_detail": "{gold} d'or. {stopped, plural, =0 {Aucune batterie ici : toutes touchent} other {{stopped} abattues au plus, {through} passent}}",
+      "saturation_detail": "{gold} d'or. {stopped, plural, =0 {Aucune batterie ici : toutes touchent} other {{stopped, plural, one {1 abattue} other {# abattues}} au plus, {through, plural, =0 {aucune ne passe} one {1 passe} other {# passent}}}}",
       "saturation_short": "Les batteries peuvent toutes les abattre : il en faut {need}",
       "saturation_hopeless": "Les batteries peuvent en abattre {stopped} : plus que vous ne pouvez en envoyer",
       "gold": "{gold} d'or",

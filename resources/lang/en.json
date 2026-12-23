@@ -2703,7 +2703,7 @@
     "bombs": {
       "emp": "An EMP missile needs no silo: any building launches it, up to {range} tiles away. It breaks nothing, but the building it hits stops for {seconds} seconds.",
       "own": "The blast spares nobody, you included: a warning shows when your own land is in it.",
-      "sam": "Anti-missile batteries shoot them down, one at a time: bombs sent together get through. Place yours by your cities before minute {minute}.",
+      "sam": "Anti-missile batteries shoot them down, one at a time: bombs sent together get through. A country has one, two when it is big, three at most: put yours over what matters most to you before minute {minute}.",
       "silo": "Nuclear bombs need a missile silo. It takes {seconds} seconds to reload.",
       "title": "Bombs",
       "use": "An atom bomb opens a hole to rush into: attack right behind it. A hydrogen bomb cripples a big country."
@@ -2733,7 +2733,7 @@
     "icon_alt_team_leaderboard": "Team Leaderboard",
     "in_game_tutorial_start": "Start tutorial",
     "influence": {
-      "attack": "Before an attack: mercenaries open a second front, a cyberattack turns the enemy's buildings off for {seconds} seconds, an embargo cuts its trade.",
+      "attack": "Before an attack: mercenaries open a second front, a cyberattack turns the enemy's buildings off for {seconds} seconds, an embargo cuts its trade. Two at most on one country, each dearer than the last.",
       "bounty": "Put a bounty on a country: whoever takes its land shares the gold. The ranking shows every bounty, and lets you put one.",
       "guard": "Against it: keep soldiers on the land you take, own an oil well so that no embargo holds your fleet, and strike mercenaries as soon as they land.",
       "home": "Invaded? The general mobilization gives you soldiers for {levy} seconds. A guerrilla takes back land lost less than {minutes} minutes ago, unless the enemy left soldiers there.",
