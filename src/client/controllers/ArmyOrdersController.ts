@@ -33,6 +33,7 @@ import { MarchSound } from "../sound/MarchSound";
 import { SendArmyIntentEvent } from "../Transport";
 import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
+import { setText } from "../utilities/SetText";
 import { formatKeyForDisplay, renderPercent, translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
 import { roughly } from "./AttackingTroopsController";
@@ -189,8 +190,9 @@ export class ArmyOrdersController implements Controller {
     const g = this.ensureGauge();
     g.root.className = "sov-army-gauge";
     g.root.dataset.kind = "absorb";
-    g.label.textContent = translateText("army_orders.gather");
-    g.odds.textContent = g.come.textContent = "";
+    setText(g.label, translateText("army_orders.gather"));
+    setText(g.odds, "");
+    setText(g.come, "");
     this.draw();
     this.place();
     void g.root.offsetWidth;
@@ -269,8 +271,8 @@ export class ArmyOrdersController implements Controller {
       label = translateText("army_orders.gather");
     }
     g.root.dataset.kind = kind;
-    if (g.label.textContent !== label) g.label.textContent = label;
-    if (g.odds.textContent !== odds) g.odds.textContent = odds;
+    setText(g.label, label);
+    setText(g.odds, odds);
     // How many of them have come, and how many are still on the way.
     const coming = h.troops - h.here;
     const come =
@@ -280,7 +282,7 @@ export class ArmyOrdersController implements Controller {
             coming: roughly(coming),
           })
         : "";
-    if (g.come.textContent !== come) g.come.textContent = come;
+    setText(g.come, come);
   }
 
   /** Why those let go here attack nobody although it is someone else's land:
@@ -316,7 +318,7 @@ export class ArmyOrdersController implements Controller {
     const g = this.gauge;
     if (g === null) return;
     const text = `${renderPercent(this.share * 100)} · ${roughly(this.troops)}`;
-    if (g.share.textContent !== text) g.share.textContent = text;
+    setText(g.share, text);
     g.ring.style.strokeDashoffset = (RING_LENGTH * (1 - this.share)).toFixed(1);
   }
 

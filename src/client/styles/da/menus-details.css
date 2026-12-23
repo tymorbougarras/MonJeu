@@ -1129,7 +1129,7 @@ lobby-player-view .host-badge {
 }
 
 /* Over the result of "Test my PC", which covers everything else. */
-body:has(sov-pc-test) heads-up-message .sov-flash {
+body.with-pc-test heads-up-message .sov-flash {
   z-index: 100001;
 }
 

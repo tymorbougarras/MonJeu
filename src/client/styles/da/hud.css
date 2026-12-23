@@ -199,7 +199,7 @@ body.in-game {
     --sov-rank-bottom: 16px;
   }
   /* The full leaderboard is too wide for that: over the bar again. */
-  :root:not(.hud-lt1570) body.in-game:has(.sov-rank.is-table) {
+  :root:not(.hud-lt1570) body.in-game.with-rank-table {
     --sov-bar-right: 14px;
     --sov-rank-bottom: calc(122px + var(--sov-hint-h, 0px));
   }
@@ -380,11 +380,11 @@ body.in-game [class*="bg-malibu-blue"]:not([class*="bg-malibu-blue/"]) {
 
   /* The game's speed opens at the top of the right column: your wars and
      the messages move down for it. */
-  body.in-game:has(replay-panel > div) {
+  body.in-game.with-speed {
     --sov-speed-h: 62px;
   }
   /* The Sudden death card, when that rule is on, stands over them all. */
-  body.in-game:has(doomsday-clock-panel > div) {
+  body.in-game.with-doom-clock {
     --sov-doom-h: 104px;
   }
 
@@ -399,7 +399,7 @@ body.in-game [class*="bg-malibu-blue"]:not([class*="bg-malibu-blue/"]) {
     zoom: var(--hud-scale, 1);
   }
   /* Glass lets it show through the list: it waits for the list to close. */
-  body.in-game:has(.sov-build.is-open) game-health-indicators {
+  :root body.in-game.with-build-list game-health-indicators {
     visibility: hidden;
   }
   body.in-game game-health-indicators {
@@ -1968,7 +1968,7 @@ body.in-game .sov-fly-more:hover {
   transform: var(--da-hover);
 }
 /* The open list stands where the hover card shows: one at a time. */
-body.in-game:has(.sov-build.is-open) player-info-overlay .sov-hc {
+:root body.in-game.with-build-list player-info-overlay .sov-hc {
   display: none;
 }
 body.in-game .sov-fly-list {
@@ -2414,23 +2414,24 @@ body.in-game :is(unit-display, .sov-fly-list) [data-unit-count][data-empty] {
    and below 1200px the ranking gives them its place. */
 @media (min-width: 64rem) {
   :root.hud-lt1401
-    body.in-game:has(.sov-build.is-open)
+    body.in-game.with-build-list
     :is(tutorial-panel:not(.hidden), attacks-display) {
     left: 474px;
   }
 }
 @media (min-width: 64rem) and (max-width: 1600px) {
-  body.in-game:has(.sov-build.is-open) heads-up-message .sov-banner {
+  :root body.in-game.with-build-list heads-up-message .sov-banner {
     left: 474px;
     right: 368px;
     max-width: none;
   }
 }
 @media (min-width: 64rem) and (max-width: 1200px) {
-  body.in-game:has(.sov-build.is-open) sov-ranking {
+  :root body.in-game.with-build-list sov-ranking {
     display: none;
   }
-  body.in-game:has(.sov-build.is-open)
+  :root
+    body.in-game.with-build-list
     :is(tutorial-panel:not(.hidden), attacks-display) {
     right: 16px;
   }

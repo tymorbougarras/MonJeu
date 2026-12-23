@@ -31,4 +31,16 @@ describe("rules with :has()", () => {
     );
     expect(users).toEqual([]);
   });
+
+  // Asked of the page itself, everything on it is "under what they watch".
+  // PageClass.ts says the same with a class. The test panel's own two rules
+  // only count while it is open: its class stands before them.
+  it("are never asked of the page itself", () => {
+    const users = files(/\.css$/).flatMap(([name, text]) =>
+      (text.match(/(?:\bbody|:root|\bhtml)[^\s,{}>+~]*:has\(/g) ?? [])
+        .filter((rule) => !rule.includes(".sov-cheats-docked:has("))
+        .map((rule) => `${name}: ${rule}`),
+    );
+    expect(users).toEqual([]);
+  });
 });

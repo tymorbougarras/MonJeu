@@ -127,6 +127,7 @@ import { GameView, PlayerView } from "../../view";
 import { endScreenStats, type EndScreenStats } from "../EndScreenStats";
 import { armyKeys } from "../HudKeys";
 import { HUD_BUTTON_MAIN, HUD_BUTTON_QUIET } from "../HudModal";
+import { PageClass } from "../PageClass";
 import type { EndCardClan, EndCardMode } from "./EndCardSection";
 import {
   eliminatedByCard,
@@ -240,6 +241,9 @@ function offerKey(resolved: ResolvedCosmetic): string {
 
 @customElement("win-modal")
 export class WinModal extends LitElement implements Controller {
+  /** The card about the map gives way to it. */
+  readonly pageClass = new PageClass(this, "with-sheet", () => this.isVisible);
+
   public game: GameView;
   public eventBus: EventBus;
 

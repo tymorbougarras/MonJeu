@@ -5,6 +5,7 @@ vi.mock("lit", () => ({
   }),
   LitElement: class extends EventTarget {
     requestUpdate() {}
+    addController() {}
   },
 }));
 

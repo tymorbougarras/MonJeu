@@ -21,6 +21,7 @@ import { renderPercent, showToast, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { armInfluence, influenceStatus, statusReason } from "../Influence";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import { PageClass } from "../PageClass";
 import { refusalText } from "../Refusal";
 import type { ColumnPicker } from "./ColumnPicker";
 import "./ColumnPicker";
@@ -69,6 +70,13 @@ const TABLES: StatsTableKind[] = ["player"];
  */
 @customElement("sov-ranking")
 export class SovRanking extends LitElement implements Controller {
+  /** The table is too wide for the end of the bar. */
+  readonly pageClass = new PageClass(
+    this,
+    "with-rank-table",
+    () => this.querySelector(".sov-rank.is-table") !== null,
+  );
+
   public game: GameView | undefined;
   public eventBus: EventBus | undefined;
   public uiState: UIState | undefined;

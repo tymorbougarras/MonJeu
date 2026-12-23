@@ -68,6 +68,7 @@ import { armInfluence } from "../Influence";
 import { cardBadgeRow, influenceBadges } from "../InfluenceBadges";
 import { type AttitudeTone, nationAttitude } from "../NationAttitude";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import { PageClass } from "../PageClass";
 import { giftRefusal, hasOtherPeople, refusalText } from "../Refusal";
 import "./PlayerModerationModal";
 import "./PlayerReportModal";
@@ -108,6 +109,13 @@ export function ownLevelBadgeFrom(
 
 @customElement("player-panel")
 export class PlayerPanel extends LitElement implements Controller {
+  /** The card about the map gives way to it. */
+  readonly pageClass = new PageClass(
+    this,
+    "with-sheet",
+    () => this.querySelector(".hud-modal") !== null,
+  );
+
   public g: GameView;
   public eventBus: EventBus;
   public transformHandler: TransformHandler;

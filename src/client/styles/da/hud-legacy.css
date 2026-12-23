@@ -218,8 +218,7 @@ body.in-game .fronts-list {
    front at least, so the card under it shows its buttons whole. 190px is a
    card of two lines and the gaps round it. */
 @media (min-width: 64rem) {
-  body.in-game:has(actionable-events [data-event-card]:not([data-answered]))
-    .fronts-list {
+  body.in-game.with-question .fronts-list {
     max-height: max(
       48px,
       min(

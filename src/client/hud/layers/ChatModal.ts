@@ -18,6 +18,7 @@ import {
   hudModalHeader,
   hudSwitch,
 } from "../HudModal";
+import { PageClass } from "../PageClass";
 import { showRefusal } from "../Refusal";
 import { ghostLeave, veilLeave } from "./lib/ghostLeave";
 
@@ -102,6 +103,13 @@ type PhraseEntry = { category: string; phrase: QuickChatPhrase };
 
 @customElement("chat-modal")
 export class ChatModal extends LitElement {
+  /** The card about the map gives way to it. */
+  readonly pageClass = new PageClass(
+    this,
+    "with-sheet",
+    () => this.querySelector(".hud-modal") !== null,
+  );
+
   @state() public isOpen = false;
   /** A picked phrase that names a player, waiting for that player. */
   @state() private pending: {
