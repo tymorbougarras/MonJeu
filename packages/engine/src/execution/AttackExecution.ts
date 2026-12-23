@@ -278,6 +278,7 @@ export class AttackExecution implements Execution {
           return;
         }
         if (plan !== null) this.warn(foe, front);
+        foe.stirLand();
       } else {
         if (this.sourceTile !== null) this.addNeighbors(this.sourceTile);
         else if (this.frontTile !== null) this.seedFront(sharedStart);
@@ -354,7 +355,7 @@ export class AttackExecution implements Execution {
       p,
       this.targetSmallID,
       front,
-      Math.min(p.troops(), this.startTroops!),
+      Math.floor(Math.min(p.troops(), this.startTroops!)),
       foe === null,
       crowd,
     );

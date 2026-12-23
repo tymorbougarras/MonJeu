@@ -103,7 +103,7 @@ describe("AttackStats", () => {
     expect(attacks?.[ATTACK_INDEX_MAX_RECV]).toBe(60n);
   });
 
-  test("records no maximum for an attack that is cancelled out on arrival", () => {
+  test("an attack met by another is an attack all the same", () => {
     player1.addTroops(1000);
     player2.addTroops(1000);
     game.addExecution(new AttackExecution(50, player2, player1.id()));
@@ -113,9 +113,8 @@ describe("AttackStats", () => {
     game.executeNextTick();
 
     const attacks = game.stats().stats()[player2.clientID()!]?.attacks;
-    // The pre-existing RECV accounting still counts the launch, unchanged.
     expect(attacks?.[ATTACK_INDEX_RECV]).toBe(20n);
-    expect(attacks?.[ATTACK_INDEX_MAX_RECV]).toBeUndefined();
+    expect(attacks?.[ATTACK_INDEX_MAX_RECV]).toBe(20n);
   });
 });
 
@@ -140,6 +139,8 @@ function expectWarGoldStatIsIncreasedAfterKill(
 }
 
 function performAttack(game: Game, attacker: Player, defender: Player) {
+  // As many on both sides: nobody would win.
+  defender.setTroops(100);
   // Execute the attack
   game.addExecution(
     new AttackExecution(attacker.troops(), attacker, defender.id()),

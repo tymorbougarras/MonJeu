@@ -1,5 +1,9 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { TerrainType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  PlayerType,
+  TerrainType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import { MILITIA, PUSH_BACK_SECONDS } from "@sovnation/engine-lib/game/Balance";
 import {
   contactLosses,
@@ -427,7 +431,11 @@ export class FrontBattle {
     const f = af.field(owner);
     let all = owner.troops();
     for (const c of f.columns) all += c.total();
-    const each = garrisonOf(all, owner.numTilesOwned());
+    const each = garrisonOf(
+      all,
+      owner.numTilesOwned(),
+      this.target.type() === PlayerType.Bot,
+    );
     let staying = 0;
     for (const [cell, tiles] of this.taken) {
       if (!f.land.has(cell)) continue;

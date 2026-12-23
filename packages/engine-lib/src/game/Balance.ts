@@ -65,11 +65,14 @@ export const LOSS_CAP = 2;
 /** What the inhabitants of a tile are worth to defend it: never empty, never
  *  enough to hide the soldiers put there or taken away. */
 export const MILITIA = 5;
-/** Soldiers a tile just taken keeps: twice what the country has on each of its
- *  own, on average, and no more than that many. The land won is held, and a
- *  column wears out as it goes. */
-export const GARRISON = 2;
-export const GARRISON_MOST = 100;
+/** Soldiers a tile just taken keeps: so many times what the country has on each
+ *  of its own, on average, and no more than that many. The land won is held,
+ *  and a column wears out as it goes. */
+export const GARRISON = 4;
+export const GARRISON_MOST = 200;
+/** The same on a tribe's land: nobody comes to take it back. */
+export const TRIBE_GARRISON = 1;
+export const TRIBE_GARRISON_MOST = 30;
 /** The ground never makes a defender worth more than this many. */
 export const GROUND_MOST = 3;
 /** A defence post: its country's soldiers around count double. */

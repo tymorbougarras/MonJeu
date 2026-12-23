@@ -80,13 +80,15 @@ describe("single-front attack", () => {
     expect(ownedDefenderTilesTakenIn(50, 90)).toBe(0);
   });
 
-  test("a whole-border attack still hits every front", () => {
+  test("an attack that names no front fights on one", () => {
     game.addExecution(
       new AttackExecution(20_000, attacker, defender.id(), null, true),
     );
     run(30);
-    expect(ownedDefenderTilesTakenIn(0, 40)).toBeGreaterThan(0);
-    expect(ownedDefenderTilesTakenIn(50, 90)).toBeGreaterThan(0);
+    const north = ownedDefenderTilesTakenIn(0, 40);
+    const south = ownedDefenderTilesTakenIn(50, 90);
+    expect(Math.max(north, south)).toBeGreaterThan(0);
+    expect(Math.min(north, south)).toBe(0);
   });
 
   test("pressing the same front again reinforces it", () => {
@@ -147,7 +149,7 @@ describe("single-front attack", () => {
     expect(ownedDefenderTilesTakenIn(50, 90)).toBeGreaterThan(0);
   });
 
-  test("a front press far from any shared border attacks along all of it", () => {
+  test("a press far from any shared border fights on the nearest front", () => {
     game.addExecution(
       new AttackExecution(
         5_000,
@@ -159,13 +161,13 @@ describe("single-front attack", () => {
       ),
     );
     run(30);
-    expect(ownedDefenderTilesTakenIn(0, 40)).toBeGreaterThan(0);
+    expect(ownedDefenderTilesTakenIn(0, 40)).toBe(0);
     expect(ownedDefenderTilesTakenIn(50, 90)).toBeGreaterThan(0);
   });
 });
 
-describe("opposing attacks cancel only where they meet", () => {
-  test("a landing from the sea doesn't cancel against an attack elsewhere", () => {
+describe("opposing attacks", () => {
+  test("a landing from the sea leaves alone an attack elsewhere", () => {
     defender.addTroops(50_000);
     game.addExecution(
       new AttackExecution(10_000, defender, attacker.id(), null, true),
@@ -215,8 +217,11 @@ describe("opposing attacks cancel only where they meet", () => {
     expect(attacker.outgoingAttacks()).toHaveLength(1);
   });
 
-  test("two fronts on the same stretch cancel out", () => {
+  test("two attacks on the same stretch are both fought: the more numerous gains", () => {
+    // Everyone has a fifth of the other's soldiers at home there.
     defender.addTroops(50_000);
+    const his = () => attacker.incomingAttacks()[0];
+    const land = attacker.numTilesOwned();
     game.addExecution(
       new AttackExecution(
         10_000,
@@ -230,7 +235,7 @@ describe("opposing attacks cancel only where they meet", () => {
     game.executeNextTick();
     game.addExecution(
       new AttackExecution(
-        4_000,
+        100_000,
         attacker,
         defender.id(),
         null,
@@ -238,8 +243,10 @@ describe("opposing attacks cancel only where they meet", () => {
         game.ref(25, 10),
       ),
     );
-    game.executeNextTick();
-    expect(attacker.outgoingAttacks()).toHaveLength(0);
-    expect(defender.outgoingAttacks()[0].troops()).toBeLessThan(10_000);
+    run(10);
+    expect(his().troops()).toBeLessThan(10_000);
+    expect(his().isActive()).toBe(true);
+    run(40);
+    expect(attacker.numTilesOwned()).toBeGreaterThan(land);
   });
 });

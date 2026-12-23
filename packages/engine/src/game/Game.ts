@@ -467,6 +467,8 @@ export interface Player extends PlayerLike {
   setLanding(landing: LandingStatus | null): void;
   readonly landing: LandingStatus | null;
   lastTileChange(): Tick;
+  /** Has its land looked at again: an attack may find it walled in. */
+  stirLand(): void;
   /** Counter bumped on every ownership change of one of this player's tiles (also when its border set can change). */
   tileChangeVersion(): number;
   /** Whether its structures may have lost their land since this was asked. */

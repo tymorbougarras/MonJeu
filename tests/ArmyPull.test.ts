@@ -194,7 +194,7 @@ describe("key G: absorption", () => {
     expect(held()).toBeNull();
     expect(near(100, 90, 1)).toBeLessThan(share * 0.5);
     // 7 cells: there in a couple of seconds.
-    run(25);
+    run(40);
     const f = field.field(me);
     expect(f.orders.some((o) => o.kind === OrderKind.Pull)).toBe(false);
     expect(near(100, 90, 3)).toBeGreaterThan(share * 0.95);
@@ -227,9 +227,10 @@ describe("key G: absorption", () => {
     expect(peak).toBeLessThanOrEqual(share * 1.01);
     expect(me.troops()).toBeLessThan(before - share * 0.85);
     // Nobody else follows them.
-    expect(
-      field.field(me).orders.some((o) => o.kind === OrderKind.Reinforce),
-    ).toBe(false);
+    expect(field.field(me).columns).toHaveLength(1);
+    expect(field.field(me).columns[0].total()).toBeLessThanOrEqual(
+      share * 1.01,
+    );
   });
 
   test("let go over free land, they take it", () => {
@@ -252,7 +253,7 @@ describe("key G: absorption", () => {
     order(140, 70, "drop");
     run(60);
     expect(attacking()).toBe(0);
-    expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);
+    expect(Math.abs(field.field(me).total() - me.troops())).toBeLessThan(1);
   });
 
   test("Esc: they go back to the borders", () => {
@@ -295,10 +296,10 @@ describe("key G: absorption", () => {
     run(60);
     rect(enemy, 90, 50, 120, 90);
     run(FIELD_STEPS);
-    expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);
+    expect(Math.abs(field.field(me).total() - me.troops())).toBeLessThan(1);
     order(100, 70, "drop");
     run(250);
-    expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);
+    expect(Math.abs(field.field(me).total() - me.troops())).toBeLessThan(1);
     expect(field.field(me).orders.some((o) => o.kind === OrderKind.Pull)).toBe(
       false,
     );

@@ -127,5 +127,9 @@ describe("the width of a front", () => {
   it("leaves on the land taken a few times what the country has elsewhere", () => {
     expect(garrisonOf(60_000, 10_000)).toBe(6 * GARRISON);
     expect(garrisonOf(6_000_000, 10_000)).toBe(GARRISON_MOST);
+    // Few on a tribe's: nobody takes that back.
+    expect(garrisonOf(60_000, 10_000, true)).toBeLessThan(
+      garrisonOf(60_000, 10_000),
+    );
   });
 });

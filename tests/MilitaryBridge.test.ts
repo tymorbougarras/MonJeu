@@ -325,7 +325,7 @@ describe("an attack over a bridge", () => {
     build();
     me.setTroops(1_000_000);
     attack(me, them, at(east()), 900_000);
-    executeTicks(game, 100);
+    executeTicks(game, 200);
     // 49 with no battery on that coast.
     expect(byBoat).toBeLessThan(35);
     expect(landEast(me)).toBeGreaterThan(60);

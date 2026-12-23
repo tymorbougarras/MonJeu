@@ -10,6 +10,8 @@ import {
   GROUND_MOST,
   KILL,
   LOSS_CAP,
+  TRIBE_GARRISON,
+  TRIBE_GARRISON_MOST,
   POST_WEIGHT,
 } from "./Balance";
 import { GROUND_RULES } from "./Climate";
@@ -65,8 +67,15 @@ export function frontCells(tiles: number): number {
 }
 
 /** How many stay on each tile taken by a country with that army and land. */
-export function garrisonOf(troops: number, tiles: number): number {
-  return Math.min(GARRISON_MOST, (GARRISON * troops) / Math.max(1, tiles));
+export function garrisonOf(
+  troops: number,
+  tiles: number,
+  fromTribe = false,
+): number {
+  const average = troops / Math.max(1, tiles);
+  return fromTribe
+    ? Math.min(TRIBE_GARRISON_MOST, TRIBE_GARRISON * average)
+    : Math.min(GARRISON_MOST, GARRISON * average);
 }
 
 /** What the ground of a tile does to a battle, for those who hold it. */
