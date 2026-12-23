@@ -20,6 +20,8 @@ import shadeSrc from "../shaders/army-tint/army-shade.glsl?raw";
 import fragSrc from "../shaders/army-tint/army-tint.frag.glsl?raw";
 import vertSrc from "../shaders/army-tint/army-tint.vert.glsl?raw";
 
+/** The shade follows the troops and the land that often, thirty times a second. */
+const STEP_MS = 33;
 /** The smallest a pixel of dust gets on screen (px). */
 const BLOCK_PX = 3;
 /** A landing's ring runs at least this far on screen (px). */
@@ -112,7 +114,7 @@ export class ArmyTintPass {
     this.uBlock = gl.getUniformLocation(this.program, "uBlock");
     this.uRings = gl.getUniformLocation(this.program, "uRings");
     this.uRingCount = gl.getUniformLocation(this.program, "uRingCount");
-    this.kept = new KeptPicture(gl, mapW, mapH, "ArmyTintPass.kept");
+    this.kept = new KeptPicture(gl, mapW, mapH, "ArmyTintPass.kept", STEP_MS);
     this.vao = gl.createVertexArray()!;
     gl.bindVertexArray(this.vao);
     this.quad = gl.createBuffer()!;

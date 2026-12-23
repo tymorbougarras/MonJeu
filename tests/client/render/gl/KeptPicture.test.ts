@@ -12,7 +12,7 @@ function sight(x: number, y: number, zoom: number) {
   return { camera, width, height };
 }
 
-function kept() {
+function kept(atLeast = 0) {
   const windows: Float32Array[] = [];
   const viewports: number[][] = [];
   const laid: number[][] = [];
@@ -28,7 +28,7 @@ function kept() {
       return () => ({});
     },
   }) as unknown as WebGL2RenderingContext;
-  const picture = new KeptPicture(gl, W, H, "test");
+  const picture = new KeptPicture(gl, W, H, "test", atLeast);
   const paint = (camera: Float32Array) => windows.push(camera);
   return { picture, windows, viewports, laid, paint };
 }
@@ -118,5 +118,17 @@ describe("a layer painted aside", () => {
     expect(windows[0]).toBe(at.camera);
     expect(viewports[0]).toEqual([0, 0, 400, 200]);
     expect(laid[0][2]).toBe(0);
+  });
+
+  it("doesn't follow what changes for ever faster than asked", () => {
+    const clock = vi.spyOn(performance, "now");
+    const { picture, windows, paint } = kept(30);
+    const at = sight(500, 250, 4);
+    for (let ms = 0; ms <= 100; ms += 10) {
+      clock.mockReturnValue(1000 + ms);
+      picture.prepare(at, 1, `${ms}`, paint);
+    }
+    expect(windows).toHaveLength(4);
+    clock.mockRestore();
   });
 });

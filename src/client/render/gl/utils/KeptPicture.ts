@@ -50,12 +50,17 @@ export class KeptPicture {
   /** ... and how many the look before that one lasted. */
   private usual = 0;
   private shown = false;
+  /** The look it was last asked for, and since when. */
+  private key = "";
+  private since = -Infinity;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly mapW: number,
     private readonly mapH: number,
     name: string,
+    /** Milliseconds a look lasts at least, for one that changes for ever. */
+    private readonly atLeast = 0,
   ) {
     this.program = createProgram(gl, vertSrc, fragSrc, name);
     this.uCamera = gl.getUniformLocation(this.program, "uCamera");
@@ -70,16 +75,17 @@ export class KeptPicture {
    * screen. To be called before anything is drawn there.
    *
    * @param fine its pixels across a tile up close, where it has no smaller
-   * @param key changes whenever its look does, the camera aside
+   * @param look changes whenever it does, the camera aside
    * @param paint draws it for a camera, on what is bound, with no blending
    */
   prepare(
     sight: Sight,
     fine: number,
-    key: string,
+    look: string,
     paint: (camera: Float32Array) => void,
   ): void {
     const { camera, width, height } = sight;
+    const key = this.unhurried(look);
     const perTile = (Math.abs(camera[0]) * width) / 2;
     if (perTile * perTile >= WORTH * fine * fine) {
       this.countFrames(`${key} ${fine}`);
@@ -95,13 +101,13 @@ export class KeptPicture {
     }
     // From afar its pixels are those of the screen: worth it only for those
     // that see it again.
-    const look = `${key} ${camera.join()} ${width} ${height}`;
-    this.countFrames(look);
+    const seen = `${key} ${camera.join()} ${width} ${height}`;
+    this.countFrames(seen);
     this.shown = this.lasted > 1 || this.usual > 2;
-    if (!this.shown || this.held?.key === look) return;
+    if (!this.shown || this.held?.key === seen) return;
     this.onTarget(width, height, () => paint(camera));
     const nowhere = { x0: 0, y0: 0, x1: 0, y1: 0 };
-    this.held = { key: look, fine: 0, window: nowhere };
+    this.held = { key: seen, fine: 0, window: nowhere };
   }
 
   /** Lays it on what is bound; false when the layer has to draw itself. */
@@ -121,6 +127,16 @@ export class KeptPicture {
   /** Whatever it shows has to be painted again. */
   forget(): void {
     this.held = null;
+  }
+
+  /** `look`, or the one before as long as it has to last. */
+  private unhurried(look: string): string {
+    const now = performance.now();
+    if (look !== this.key && now - this.since >= this.atLeast) {
+      this.key = look;
+      this.since = now;
+    }
+    return this.key;
   }
 
   private countFrames(look: string): void {
