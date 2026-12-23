@@ -75,6 +75,7 @@ import "./SendResourceModal";
 import { EmojiTable, ShowPlayerEmojiMenuEvent } from "./EmojiTable";
 import { ghostLeave } from "./lib/ghostLeave";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
+import { peaceItem } from "./WheelItems";
 
 /** The pill's colour for each tone of a nation's attitude. */
 const TONE_RELATION: Record<AttitudeTone, Relation> = {
@@ -470,14 +471,16 @@ export class PlayerPanel extends LitElement implements Controller {
 
   private handleChat(e: Event, sender: PlayerView, other: PlayerView) {
     e.stopPropagation();
+    this.openChat(sender, other);
+    this.hide();
+  }
 
+  public openChat(sender: PlayerView, other: PlayerView) {
     if (!this.ctModal) {
       console.warn("ChatModal element not found in DOM");
       return;
     }
-
     this.ctModal.open(sender, other);
-    this.hide();
   }
 
   private handleTargetClick(e: Event, other: PlayerView) {
@@ -714,20 +717,65 @@ export class PlayerPanel extends LitElement implements Controller {
     `;
   }
 
-  private renderRelationPillIfNation(other: PlayerView, my: PlayerView) {
-    if (other.type() !== PlayerType.Nation) return html``;
-    if (other.isTraitor()) return html``;
-    if (my?.isAlliedWith && my.isAlliedWith(other)) return html``;
-    if (!this.otherProfile || !my) return html``;
+  /** "En paix · 3min 20s", "En guerre", or null: neither. */
+  private warOrPeace(other: PlayerView, my: PlayerView): string | null {
+    const left = my.peaceUntil(other) - this.g.ticks();
+    if (left > 0) {
+      const time = renderDuration(Math.ceil(ticksToSeconds(left)));
+      return `${translateText("unit_info.at_peace")} · ${time}`;
+    }
+    return my.isAtWarWith(other) ? translateText("unit_info.at_war") : null;
+  }
+
+  /** Offering peace, or saying yes to it, as on the wheel. */
+  private renderPeaceButton(my: PlayerView, other: PlayerView) {
+    const peace = this.actions?.interaction?.peace;
+    if (peace === undefined || (peace.war === null && !peace.offered)) {
+      return "";
+    }
+    if (this.g.myPlayer() !== my || my.isFriendly(other)) return "";
+    const { title, detail, off, run } = peaceItem(
+      { game: this.g, eventBus: this.eventBus },
+      other,
+      peace,
+    );
+    return actionButton({
+      onClick: (e: MouseEvent) => {
+        e.stopPropagation();
+        run?.();
+        this.hide();
+      },
+      icon: "peace",
+      title: off ?? (detail === undefined ? title : `${title} : ${detail}`),
+      label: title,
+      type: "green",
+      disabled: off !== undefined,
+    });
+  }
+
+  private renderRelationPill(other: PlayerView, my: PlayerView) {
+    const nation = other.type() === PlayerType.Nation;
+    if (!nation && other.type() !== PlayerType.Human) return html``;
+    if (!my || other === my || this.g.myPlayer() !== my) return html``;
+    if (my.isAlliedWith(other)) return html``;
+    const between = this.warOrPeace(other, my);
+    // Nobody can tell the mood of a person.
+    if (between === null && !nation) return html``;
+    if (between === null && other.isTraitor()) return html``;
+    if (nation && !this.otherProfile) return html``;
 
     // The words of the hover card: the peace, the war, or its mood.
     const attitude = nationAttitude(this.g, other, this.otherProfile);
     const relation =
       attitude !== null
         ? TONE_RELATION[attitude.tone]
-        : (this.otherProfile.relations?.[my.smallID()] ?? Relation.Neutral);
+        : between !== null
+          ? my.isAtWarWith(other)
+            ? Relation.Hostile
+            : Relation.Friendly
+          : (this.otherProfile?.relations?.[my.smallID()] ?? Relation.Neutral);
     const cls = this.getRelationClass(relation);
-    const name = attitude?.word ?? this.getRelationName(relation);
+    const name = between ?? attitude?.word ?? this.getRelationName(relation);
 
     return html`
       <div class="mt-1">
@@ -845,8 +893,7 @@ export class PlayerPanel extends LitElement implements Controller {
           ></player-card>
           ${this.renderCloseButton()}
         </div>
-        ${this.renderTraitorBadge(other)}
-        ${this.renderRelationPillIfNation(other, my)}
+        ${this.renderTraitorBadge(other)} ${this.renderRelationPill(other, my)}
       `;
     }
     const flagPath = other.cosmetics.flag;
@@ -918,8 +965,7 @@ export class PlayerPanel extends LitElement implements Controller {
         }
         ${this.renderCloseButton()}
       </div>
-      ${this.renderTraitorBadge(other)}
-      ${this.renderRelationPillIfNation(other, my)}
+      ${this.renderTraitorBadge(other)} ${this.renderRelationPill(other, my)}
     `;
   }
 
@@ -991,7 +1037,25 @@ export class PlayerPanel extends LitElement implements Controller {
     `;
   }
 
+  /** Why the two of them don't trade, or null when they do. */
+  private tradeStopped(other: PlayerView, my: PlayerView): string | null {
+    // Either side's embargo stops the trade; say when it is mine.
+    if (other.hasEmbargo(my)) {
+      return translateText(
+        other.hasEmbargoAgainst(my)
+          ? "player_panel.stopped"
+          : "player_panel.stopped_by_you",
+      );
+    }
+    // SovNation: the whole world left one of them (Influence).
+    if (other.influenceOf?.("embargo") || my.influenceOf?.("embargo")) {
+      return translateText("player_panel.stopped_by_world");
+    }
+    return null;
+  }
+
   private renderStats(other: PlayerView, my: PlayerView) {
+    const stopped = this.tradeStopped(other, my);
     return html`
       <!-- Betrayals -->
       <div class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
@@ -1008,31 +1072,6 @@ export class PlayerPanel extends LitElement implements Controller {
         </div>
       </div>
 
-      ${
-        other.bounty() > 0
-          ? html`<div class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-              <div
-                class="flex items-center gap-2 text-[15px] font-medium text-zinc-100 leading-snug"
-              >
-                <span class="grid size-5 place-items-center">
-                  <of-icon
-                    name="inf-bounty"
-                    size="16"
-                    class="text-white/70"
-                  ></of-icon>
-                </span>
-                <span>${translateText("influence.name.bounty")}</span>
-              </div>
-              <div
-                class="text-end text-[14px] font-bold tabular-nums"
-                translate="no"
-              >
-                ${renderNumber(other.bounty())}
-              </div>
-            </div>`
-          : ""
-      }
-
       <!-- Trading / Embargo -->
       <div class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
         <div
@@ -1046,20 +1085,9 @@ export class PlayerPanel extends LitElement implements Controller {
         <div
           class="flex items-center justify-end gap-2 text-[14px] font-semibold"
         >
-          ${
-            // Either side's embargo stops the trade; say when it is mine.
-            other.hasEmbargo(my)
-              ? html`<span class="text-amber-400"
-                  >${translateText(
-                    other.hasEmbargoAgainst(my)
-                      ? "player_panel.stopped"
-                      : "player_panel.stopped_by_you",
-                  )}</span
-                >`
-              : html`<span class="text-blue-400"
-                  >${translateText("player_panel.active")}</span
-                >`
-          }
+          <span class=${stopped === null ? "text-blue-400" : "text-amber-400"}
+            >${stopped ?? translateText("player_panel.active")}</span
+          >
         </div>
       </div>
     `;
@@ -1333,6 +1361,7 @@ export class PlayerPanel extends LitElement implements Controller {
                         })
                       : ""
                   }
+                  ${this.renderPeaceButton(my, other)}
                   ${
                     this.canPutBounty(my, other)
                       ? actionButton({
@@ -1526,7 +1555,10 @@ export class PlayerPanel extends LitElement implements Controller {
               }
 
               <!-- What the country is under -->
-              ${cardBadgeRow(influenceBadges(this.g, other), true)}
+              ${cardBadgeRow(
+                influenceBadges(this.g, other),
+                other === my ? "me" : "them",
+              )}
 
               <!-- Alliances list -->
               ${

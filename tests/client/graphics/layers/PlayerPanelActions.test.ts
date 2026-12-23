@@ -62,6 +62,8 @@ import {
 import {
   SendEmbargoIntentEvent,
   SendEmojiIntentEvent,
+  SendPeaceOfferIntentEvent,
+  SendPeaceReplyIntentEvent,
 } from "../../../../src/client/Transport";
 import { PlayerView } from "../../../../src/client/view";
 
@@ -276,6 +278,36 @@ describe("PlayerPanel - action buttons follow PlayerActions capability flags", (
     });
     // The game's settings close the other one: it stays away.
     expect(renderedLabels()).not.toContain("player_panel.troops");
+  });
+
+  test("at war, peace is offered there, answered there, or says why not", () => {
+    const eventBus = new EventBus();
+    const sent: unknown[] = [];
+    eventBus.on(SendPeaceOfferIntentEvent, (e) => sent.push(e));
+    eventBus.on(SendPeaceReplyIntentEvent, (e) => sent.push(e));
+    panel.eventBus = eventBus;
+    (panel as any).g = { ...makeGame(), ticks: () => 100 };
+    const war = { since: 0, startedByMe: true, taken: 0, lost: 0 };
+    const shown = (peace: object) => {
+      mockActionButton.mockClear();
+      (panel as any).actions = { interaction: { peace } };
+      (panel as any).renderActions(my, other);
+      return mockActionButton.mock.calls
+        .map((c) => c[0])
+        .find((b) => b.icon === "peace");
+    };
+    const none = { peaceUntil: 0, offered: false, block: null, blockUntil: 0 };
+    expect(shown({ ...none, war: null, block: "not_at_war" })).toBeUndefined();
+
+    shown({ ...none, war }).onClick(new Event("click"));
+    expect(sent[0]).toBeInstanceOf(SendPeaceOfferIntentEvent);
+    expect((panel as any).isVisible).toBe(false);
+
+    shown({ ...none, war, offered: true }).onClick(new Event("click"));
+    expect(sent[1]).toBeInstanceOf(SendPeaceReplyIntentEvent);
+
+    const refused = { block: "refused", blockUntil: 400 };
+    expect(shown({ ...none, war, ...refused }).disabled).toBe(true);
   });
 
   test("no capability flags renders only chat and the start-trade toggle", () => {

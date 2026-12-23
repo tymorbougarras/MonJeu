@@ -9,6 +9,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { UnitUpdate } from "@sovnation/engine-api/game/GameUpdates";
 import { UnitLike } from "@sovnation/engine-api/game/ReadViews";
+import { struckEnd } from "@sovnation/engine-lib/game/StrikeRules";
 import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import type { UnitState } from "../render/types";
 import { TrainType as RendererTrainType } from "../render/types";
@@ -211,9 +212,14 @@ export class UnitView implements UnitLike {
     );
     return Math.max(0, Math.ceil((end - this.gameView.ticks()) / 10));
   }
-  /** When its last stop ends or ended, 0 if it had none lately. */
-  conversionEnd(): number {
-    return this.state.conversionEnd ?? 0;
+  /** When its last stop by a strike ends or ended, 0 if it had none lately. */
+  struckEnd(): number {
+    return struckEnd({
+      captured: this.state.lastOwnerID !== null,
+      start: this.state.conversionStart ?? 0,
+      end: this.state.conversionEnd ?? 0,
+      level: this.state.level,
+    });
   }
   /** Conversion progress 0..1 (1 when not converting). */
   conversionProgress(): number {

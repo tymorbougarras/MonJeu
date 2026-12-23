@@ -66,6 +66,7 @@ import type { Daylight } from "../utils/SunPosition";
 import { TILE_DEFINES } from "../utils/TileCodec";
 import type { EffectLevel } from "./EffectsPass";
 import { RoadLayer } from "./RoadLayer";
+import type { LaidPicture } from "./SeasonsPass";
 
 import groundFragSrc from "../shaders/places/ground.frag.glsl?raw";
 import groundVertSrc from "../shaders/places/ground.vert.glsl?raw";
@@ -473,6 +474,11 @@ export class PlacesPass {
     this.map.ravages.struck(x, y, far);
   }
 
+  /** The woods burn there: so do the houses beside them, a little. */
+  singed(x: number, y: number): void {
+    this.map.ravages.singed(x, y);
+  }
+
   /** What war has done so far: it outlives the pass. */
   setRavages(ravages: Ravages): void {
     this.map.ravages = ravages;
@@ -656,11 +662,12 @@ export class PlacesPass {
     light: Daylight,
     game: number,
     influences: InfluenceBoard,
+    laid: LaidPicture | null,
   ): void {
     const { roads, scenery, zoom } = this;
     roads.drawBridges(camera, this.now(), zoom, game, light);
     if (zoom > scenery.cars) {
-      roads.drawCars(camera, this.now(), zoom, game, light);
+      roads.drawCars(camera, this.now(), zoom, game, light, laid);
     }
     this.drawThings(camera, light, game, influences);
     if (zoom > scenery.cables) {

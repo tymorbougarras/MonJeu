@@ -13,6 +13,7 @@ import {
   WORLD_EVENTS,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import type { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { bridges } from "../../game/Bridges";
 import { underCoastalGuns } from "../../game/CoastalToll";
 import type { Game, Player, Unit } from "../../game/Game";
 import { worldEvents } from "../../game/WorldEventState";
@@ -88,11 +89,15 @@ const dialsOf = (mg: Game) => SEASON_DIALS[mg.config().gameConfig().difficulty];
 
 /**
  * Whether an attack from `ours` may take `theirs`, across the border from it:
- * no flood, fire or sandstorm there, and time enough before the water between
- * the two opens again.
+ * no flood, fire or sandstorm on either, and time enough before the water
+ * between the two opens again.
  */
 export function isFrontOpen(mg: Game, ours: TileRef, theirs: TileRef): boolean {
-  return mg.closedGround(theirs) === null && crossingHolds(mg, ours, theirs);
+  return (
+    mg.closedGround(theirs) === null &&
+    mg.closedGround(ours) === null &&
+    crossingHolds(mg, ours, theirs)
+  );
 }
 
 /** Whether an army still walks from bank to bank for as long as it wants;
@@ -103,6 +108,8 @@ function crossingHolds(mg: Game, ours: TileRef, theirs: TileRef): boolean {
   const to = Math.max(ours, theirs);
   const w = mg.width();
   if (crossingLead === 0 || to - from === 1 || to - from === w) return true;
+  // A bridge stays, whatever the water under it does.
+  if (bridges(mg).joins(ours, theirs)) return true;
   // Ways over the water are straight (FootWays.ts).
   const step = to - from < w ? 1 : w;
   if ((to - from) % step !== 0) return true;
@@ -110,7 +117,6 @@ function crossingHolds(mg: Game, ours: TileRef, theirs: TileRef): boolean {
   const season = mg.config().seasonAt(then);
   if (season === null) return true;
   for (let t = from + step; t < to; t += step) {
-    // A bridge goes over open water.
     if (!mg.isWater(t) || !mg.isClosedWater(t)) return true;
     if (isIce(mg.map(), t, season)) continue;
     // Frost and drought out of season last as long as they rage.

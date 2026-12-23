@@ -24,13 +24,11 @@ import {
 import {
   CancelAttackIntentEvent,
   CancelBoatIntentEvent,
-  counterAttackTroops,
-  SendAttackIntentEvent,
 } from "../../Transport";
 import { UIState } from "../../UIState";
 import { translateText } from "../../Utils";
 import { GameView, PlayerView, UnitView } from "../../view";
-import { invasionTile } from "../FrontTile";
+import { repelAttack } from "../CounterAttack";
 import { getColoredSprite } from "../SpriteLoader";
 
 // Look. Sizes, colours, radii and spacing of each part live here, so a
@@ -288,21 +286,10 @@ export class AttacksDisplay extends LitElement implements Controller {
   }
 
   private handleRetaliate(attack: AttackUpdate) {
-    const attacker = this.game.playerBySmallID(attack.attackerID) as PlayerView;
-    if (!attacker) return;
-
-    const myPlayer = this.game.myPlayer();
-    if (!myPlayer) return;
-
-    const counterTroops = counterAttackTroops(
-      attack.troops,
-      this.uiState.attackRatio * myPlayer.troops(),
-    );
-    void invasionTile(this.game, attack).then((front) =>
-      this.eventBus.emit(
-        new SendAttackIntentEvent(attacker.id(), counterTroops, front),
-      ),
-    );
+    const me = this.game.myPlayer();
+    if (!me || !this.game.playerBySmallID(attack.attackerID)) return;
+    const { game, eventBus, uiState: ui } = this;
+    repelAttack({ game, me, ui, eventBus }, attack);
   }
 
   private getBoatTargetName(boat: UnitView): string {

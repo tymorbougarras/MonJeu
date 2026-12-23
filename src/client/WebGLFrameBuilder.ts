@@ -2,7 +2,10 @@ import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import { wonderTiles } from "@sovnation/engine-lib/game/Wonders";
-import { WorldEventPhase } from "@sovnation/engine-lib/game/WorldEvents";
+import {
+  WorldEventKind,
+  WorldEventPhase,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   type EffectAttributesFor,
@@ -70,6 +73,15 @@ const STEERED_SHIPS = [
   UnitType.Submarine,
   UnitType.TransportShip,
 ];
+
+/** What shakes the houses, as far as that share of its reach, and only when it
+ *  has begun less than so many ticks ago. */
+const SHAKES: ReadonlySet<number> = new Set([
+  WorldEventKind.Earthquake,
+  WorldEventKind.Tsunami,
+]);
+const FELT = 0.6;
+const JUST = 10;
 
 // Attribute → render-param mappings:
 //   size      = the ring's final WIDTH (diameter) in world tiles when it fades
@@ -474,6 +486,7 @@ export class WebGLFrameBuilder {
       events: gameView.worldEvents.all(),
       dry: gameView.seaIce.dryCells(),
       dryVersion: gameView.seaIce.closedVersion(),
+      kept: gameView.causewayTiles,
       farms: () => gameView.units(UnitType.Farm).map((u) => u.tile()),
     });
     if (picture !== null) this.view.setSeasonPicture(picture);
@@ -596,7 +609,13 @@ export class WebGLFrameBuilder {
         };
         this.worldEventVisuals.set(u.id, visual);
       }
-      if (u.phase === WorldEventPhase.Strike) visual.struckAt = now;
+      if (u.phase === WorldEventPhase.Strike) {
+        visual.struckAt = now;
+        // Not those that a game which resumes tells again.
+        if (SHAKES.has(u.kind) && gameView.ticks() - u.startAt < JUST) {
+          this.view.shakeHouses(visual.x, visual.y, u.radius * FELT);
+        }
+      }
       if (u.phase === WorldEventPhase.End) {
         visual.struckAt ??= now;
         visual.endedAt = now;

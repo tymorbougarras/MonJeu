@@ -94,6 +94,8 @@ export const SPREAD_STRETCHES = 12;
 export const STRETCH_CELLS = 8;
 /** H: a cell on a border with a country weighs this much more than wilderness. */
 export const ENEMY_BORDER_WEIGHT = 2;
+/** The army is back in force on a border at peace this long before the end. */
+const PEACE_WATCH_TICKS = 300;
 /**
  * A river or a strait this narrow (water tiles, straight across) is a border
  * too when the other bank is not ours: the army lines it, lightly.
@@ -139,6 +141,8 @@ export const POSTURE_REFRESH = 10;
  * target's border; farther, the front is gone and they stop.
  */
 export const LAUNCH_SEARCH_RADIUS = 2 * CELL;
+/** Tiles between an attack's front and what is still about that front. */
+const SAME_FRONT_REACH = 40;
 
 export enum OrderKind {
   Move = 0,
@@ -269,6 +273,7 @@ export function armyField(mg: Game): ArmyField | null {
 
 /** What a border cell faces (bits: often several at once). */
 const Facing = { Enemy: 1, Wild: 2, Ally: 4, Coast: 8, Bank: 16 } as const;
+type Side = typeof Facing.Enemy | typeof Facing.Wild | typeof Facing.Ally;
 
 /** The 8 neighbour offsets, in a fixed order. */
 const NX = [1, -1, 0, 0, 1, 1, -1, -1];
@@ -1654,24 +1659,23 @@ export class ArmyField {
   private facingAcross(
     over: readonly TileRef[],
     me: number,
-    isFriend: (other: number) => boolean,
+    sideOf: (other: number) => Side,
   ): number {
     let seen = 0;
     for (const far of over) {
       const o = this.mg.map().ownerID(far);
       if (o === me) continue;
-      if (o === 0) seen |= Facing.Wild;
-      else if (isFriend(o)) seen |= Facing.Ally;
-      else seen |= Facing.Enemy;
+      seen |= o === 0 ? Facing.Wild : sideOf(o);
     }
     return seen;
   }
 
   /**
    * The cells of `p`'s land on its edge, by what they face: a country
-   * (`enemy`), land of no one (`wild`), an ally, the water (`coast`), and,
-   * among those, the `bank` of a river or a strait whose other side, at
-   * most BANK_REACH tiles away, is neither its own nor an ally's.
+   * (`enemy`), land of no one or of a country at peace with it (`wild`), an
+   * ally, the water (`coast`), and, among those, the `bank` of a river or a
+   * strait whose other side, at most BANK_REACH tiles away, is neither its
+   * own nor an ally's.
    */
   borderCells(p: Player): {
     enemy: number[];
@@ -1692,15 +1696,14 @@ export class ArmyField {
     const facing = (this.facing ??= new Uint8Array(cw * this.ch));
     const cells: number[] = [];
     // A border faces few neighbours: each is looked up once.
-    const friendly = new Map<number, boolean>();
-    const isFriend = (o: number): boolean => {
-      let friend = friendly.get(o);
-      if (friend === undefined) {
-        const other = this.mg.playerBySmallID(o);
-        friend = other.isPlayer() && p.isFriendly(other as Player);
-        friendly.set(o, friend);
+    const sides = new Map<number, Side>();
+    const sideOf = (o: number): Side => {
+      let side = sides.get(o);
+      if (side === undefined) {
+        side = this.sideOf(p, o);
+        sides.set(o, side);
       }
-      return friend;
+      return side;
     };
     for (const t of p.borderTiles().toArray()) {
       const x = t % width;
@@ -1725,19 +1728,17 @@ export class ArmyField {
           // One tile of the cell facing another bank is enough.
           if ((seen & Facing.Bank) !== 0) continue;
           const across = this.acrossWater(t, t + step, me);
-          if (across === 0 || (across > 0 && !isFriend(across))) {
+          if (across === 0 || (across > 0 && sideOf(across) !== Facing.Ally)) {
             seen |= Facing.Bank;
           }
           continue;
         }
         if ((byte & IMPASSABLE_BITS) === IMPASSABLE_BITS) continue;
-        if (o === 0) seen |= Facing.Wild;
-        else if (isFriend(o)) seen |= Facing.Ally;
-        else seen |= Facing.Enemy;
+        seen |= o === 0 ? Facing.Wild : sideOf(o);
       }
       // Over a bridge or the ice, there is another border.
       const over = map.frontsAcross(t);
-      if (over.length > 0) seen |= this.facingAcross(over, me, isFriend);
+      if (over.length > 0) seen |= this.facingAcross(over, me, sideOf);
       if (seen === before) continue;
       if (before === 0) cells.push(c);
       facing[c] = seen;
@@ -1758,6 +1759,18 @@ export class ArmyField {
       if ((seen & Facing.Bank) !== 0) bank.push(c);
     }
     return { enemy, wild, ally, coast, bank };
+  }
+
+  /** What the border with the country of small id `o` is to `p`. */
+  private sideOf(p: Player, o: number): Side {
+    const other = this.mg.playerBySmallID(o);
+    if (!other.isPlayer()) return Facing.Enemy;
+    if (p.isFriendly(other as Player)) return Facing.Ally;
+    // Nobody can attack over it: it holds as few men as one with free land,
+    // and they come back before the peace runs out.
+    const left =
+      this.mg.wars().peaceUntil(p, other as Player) - this.mg.ticks();
+    return left > PEACE_WATCH_TICKS ? Facing.Wild : Facing.Enemy;
   }
 
   /**
@@ -2355,32 +2368,37 @@ export class ArmyField {
     | ((p: Player, tile: TileRef, troops: number, from: TileRef) => void)
     | null = null;
 
-  /** Reinforcements on their way to an attack on `targetSmallID` stop. */
-  cancelReinforcements(p: Player, targetSmallID: number): void {
+  /** Reinforcements on their way to an attack on `targetSmallID` stop: all of
+   *  them, or those whose front lies about `near`. */
+  cancelReinforcements(
+    p: Player,
+    targetSmallID: number,
+    near: TileRef | null = null,
+  ): void {
     const f = this.field(p);
     for (const o of f.orders) {
       if (o.kind !== OrderKind.Reinforce || o.targetSmallID !== targetSmallID)
         continue;
+      if (
+        near !== null &&
+        this.mg.manhattanDist(near, o.target) > SAME_FRONT_REACH
+      ) {
+        continue;
+      }
       this.stop(f, o);
     }
     f.orders = f.orders.filter((o) => o.carried.size > 0);
   }
 
   private findAttack(p: Player, o: FieldOrder) {
-    const fx = this.mg.x(o.target);
-    const fy = this.mg.y(o.target);
     for (const a of p.outgoingAttacks()) {
       if (!a.isActive() || a.retreating() || a.sourceTile() !== null) continue;
       if (a.target().smallID() !== o.targetSmallID) continue;
       const ft = a.frontTile();
       if (ft === null) return a;
-      if (Math.abs(this.mg.x(ft) - fx) + Math.abs(this.mg.y(ft) - fy) <= 40) {
-        return a;
-      }
+      if (this.mg.manhattanDist(ft, o.target) <= SAME_FRONT_REACH) return a;
       for (const t of a.borderTiles()) {
-        if (Math.abs(this.mg.x(t) - fx) + Math.abs(this.mg.y(t) - fy) <= 40) {
-          return a;
-        }
+        if (this.mg.manhattanDist(t, o.target) <= SAME_FRONT_REACH) return a;
       }
     }
     return null;

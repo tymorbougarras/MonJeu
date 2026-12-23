@@ -2,6 +2,7 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { WarshipSelectionController } from "../../../src/client/controllers/WarshipSelectionController";
 import {
   MouseUpEvent,
+  SeaClickEvent,
   UnitSelectionEvent,
 } from "../../../src/client/InputHandler";
 import { MoveWarshipIntentEvent } from "../../../src/client/Transport";
@@ -155,6 +156,21 @@ describe("WarshipSelectionController", () => {
       armOrder(ui, null);
       click();
       expect(moves.map((m) => m.unitIds)).toEqual([[7]]);
+    });
+
+    it("hands over a click on the water that no ship has a use for", () => {
+      const seaClicks = (ships?: ReturnType<typeof ship>[]) => {
+        const { bus, click } = atSea({ ghostStructure: null }, ships);
+        const tiles: number[] = [];
+        bus.on(SeaClickEvent, (e) => tiles.push(e.tile));
+        click();
+        return { bus, click, tiles };
+      };
+      expect(seaClicks([]).tiles).toEqual([5]);
+      // The first click takes the ship, the second one sends it there.
+      const { click, tiles } = seaClicks();
+      click();
+      expect(tiles).toEqual([]);
     });
 
     it("lets go of the selection when its last ship sinks", () => {

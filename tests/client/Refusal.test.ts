@@ -8,10 +8,14 @@ import {
   AIRLIFT_TROOPS_PER_LEVEL,
   isAirBase,
 } from "@sovnation/engine-lib/game/Airlift";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
+import { AirliftExecution } from "@sovnation/engine/execution/air/AirliftExecution";
 import type { Game, Player } from "@sovnation/engine/game/Game";
+import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { planAirlift } from "../../src/client/hud/Refusal";
 import type { GameView, PlayerView } from "../../src/client/view";
+import { rageAt } from "../util/Events";
 import { setup } from "../util/Setup";
 
 /** The real engine objects, with the one read of the client's own view. */
@@ -21,7 +25,9 @@ describe("planAirlift", () => {
   let them: Player;
   const plan = (x: number, y: number, troops: number) =>
     planAirlift(
-      game as unknown as GameView,
+      Object.assign(game, {
+        worldEvents: { all: () => worldEvents(game) },
+      }) as unknown as GameView,
       Object.assign(me, {
         peaceUntil: (other: PlayerView) =>
           game.wars().peaceUntil(me, other as unknown as Player),
@@ -101,5 +107,57 @@ describe("planAirlift", () => {
     vi.spyOn(game, "isSpawnImmunityActive").mockReturnValue(true);
     expect(plan(110, 20, 50_000)).toHaveProperty("key");
     expect(plan(60, 60, 50_000)).toEqual({ troops: 50_000, full: false });
+  });
+
+  describe("in bad weather", () => {
+    const ash = (x: number, y: number) =>
+      rageAt(game, WorldEventKind.Volcano, game.ref(x, y), 8, 300);
+    /** The order given to the engine: where the plane takes off, or null. */
+    const flies = (x: number, y: number) => {
+      const airlift = new AirliftExecution(me, game.ref(x, y), 50_000);
+      airlift.init(game, game.ticks());
+      const planes = me.units(UnitType.TransportPlane);
+      return airlift.isActive()
+        ? game.x(planes[planes.length - 1].tile())
+        : null;
+    };
+
+    test("it says when planes fly there again, as the engine sees it", () => {
+      me.buildUnit(UnitType.Airport, game.ref(20, 20), {});
+      ash(110, 20);
+      expect(plan(110, 20, 50_000)).toEqual({
+        key: "sky_shut_there",
+        params: { seconds: 30 },
+      });
+      expect(flies(110, 20)).toBeNull();
+      expect(plan(130, 20, 50_000)).toEqual({ troops: 50_000, full: false });
+      expect(flies(130, 20)).toBe(20);
+    });
+
+    test("another base takes over from the one under the storm", () => {
+      me.buildUnit(UnitType.Airport, game.ref(39, 20), {});
+      ash(39, 20);
+      expect(plan(110, 20, 50_000)).toEqual({
+        key: "sky_shut_base",
+        params: { seconds: 30 },
+      });
+      expect(flies(110, 20)).toBeNull();
+      me.buildUnit(UnitType.Airport, game.ref(12, 20), {});
+      expect(plan(110, 20, 50_000)).toEqual({ troops: 50_000, full: false });
+      expect(flies(110, 20)).toBe(12);
+    });
+  });
+
+  test("without oil under an embargo, it says so", () => {
+    me.buildUnit(UnitType.Airport, game.ref(20, 20), {});
+    const embargo = { progress: 1000, until: game.ticks() + 420 };
+    Object.assign(me, { influenceOf: () => embargo });
+    expect(plan(110, 20, 50_000)).toEqual({
+      key: "no_fuel",
+      params: { seconds: 42 },
+    });
+    // A well at work: its planes fly.
+    embargo.progress = 0;
+    expect(plan(110, 20, 50_000)).toEqual({ troops: 50_000, full: false });
   });
 });

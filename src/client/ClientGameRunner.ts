@@ -74,6 +74,7 @@ import {
   placeOrder,
   refusalAction,
 } from "./hud/MapOrders";
+import { clickedLand, isIslet, reachedOnFoot } from "./hud/Overseas";
 import {
   attackRefusal,
   boatsOutRefusal,
@@ -94,8 +95,10 @@ import {
   InputHandler,
   MouseMoveEvent,
   MouseUpEvent,
+  SeaClickEvent,
   SpreadArmyEvent,
   TickMetricsEvent,
+  RefreshGraphicsEvent,
   ToggleRenderDebugGuiEvent,
 } from "./InputHandler";
 import { rememberLobbyPublicGameType } from "./LobbyPublicGameType";
@@ -173,7 +176,7 @@ import {
   UserSettings,
 } from "./UserSettings";
 import { type ClickAt, isDouble } from "./utilities/DoubleClick";
-import { createCanvas, formatKeyForDisplay } from "./Utils";
+import { createCanvas, formatKeyForDisplay, showToast } from "./Utils";
 import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
 import { WorkerClient } from "./WorkerClient";
@@ -1164,6 +1167,13 @@ async function createClientGame(
       { signal: graphicsListenerAbort.signal },
     );
 
+    // A map that shows wrong is drawn again from nothing.
+    eventBus.on(RefreshGraphicsEvent, () => {
+      if (view.refresh()) {
+        showToast(translateText("sovnation.hud.map_redrawn"), "green");
+      }
+    });
+
     // Loaded on demand so lil-gui and the debug GUI stay out of the main bundle.
     // Two folders: "Effect Editor" and "Render Settings".
     let debugGui: { open(): void; destroy(): void } | null = null;
@@ -1484,6 +1494,7 @@ export class ClientGameRunner {
     }, 20000);
 
     this.onBus(MouseUpEvent, (e) => this.inputEvent(e));
+    this.onBus(SeaClickEvent, (e) => this.seaClick(e.tile));
     this.onBus(MouseMoveEvent, (e) => this.onMouseMove(e));
     this.onBus(AutoUpgradeEvent, (e) => this.autoUpgradeEvent(e));
     this.onBus(DoBoatAttackEvent, (e) => this.doBoatAttackUnderCursor(e));
@@ -1868,10 +1879,33 @@ export class ClientGameRunner {
         return;
       }
     }
-    this.myPlayer
-      .actions(tile, [UnitType.TransportShip])
+    this.goFor(tile);
+  }
+
+  /**
+   * SovNation: a click on the water right beside a small island means the
+   * island: it is a few pixels wide, and nothing answered beside it.
+   */
+  private seaClick(tile: TileRef): void {
+    if (!this.isActive || this.gameView.inSpawnPhase()) return;
+    if (this.clientID) {
+      this.myPlayer ??= this.gameView.playerByClientID(this.clientID);
+    }
+    const me = this.myPlayer;
+    if (me === null) return;
+    const scale = this.renderer.transformHandler.scale;
+    const land = clickedLand(this.gameView, me.smallID(), tile, scale);
+    if (land !== tile) this.goFor(land);
+  }
+
+  /** Sends my soldiers to the land at `tile`: on foot, or else by boat. */
+  private goFor(tile: TileRef): void {
+    const me = this.myPlayer;
+    if (me === null) return;
+    me.actions(tile, [UnitType.TransportShip])
       .then((actions) => {
-        if (actions.canAttack) {
+        const boat = this.canAutoBoat(actions.buildableUnits, tile);
+        if (actions.canAttack && !this.wantsBoat(tile, boat)) {
           const owner = this.gameView.owner(tile);
           withFront(
             this.gameView,
@@ -1888,7 +1922,7 @@ export class ClientGameRunner {
                 ),
               ),
           );
-        } else if (this.canAutoBoat(actions.buildableUnits, tile)) {
+        } else if (boat) {
           this.sendBoatAttackIntent(tile);
         } else {
           this.refuseAttack(
@@ -1900,6 +1934,21 @@ export class ClientGameRunner {
       .catch((error) => {
         console.warn("Failed to check boat attack actions:", error);
       });
+  }
+
+  /**
+   * Whether the land clicked is overseas although its owner borders us: an
+   * attack would open on that border, not here. A boat goes, or we say why
+   * none can to a small island; a big country is attacked where we touch it.
+   */
+  private wantsBoat(tile: TileRef, boat: boolean): boolean {
+    const me = this.myPlayer;
+    return (
+      me !== null &&
+      this.gameView.hasOwner(tile) &&
+      !reachedOnFoot(this.gameView, me.smallID(), tile) &&
+      (boat || isIslet(this.gameView, tile))
+    );
   }
 
   /** Choosing a start: why nobody settles at `tile`. */

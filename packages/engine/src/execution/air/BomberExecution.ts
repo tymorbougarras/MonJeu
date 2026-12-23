@@ -27,7 +27,7 @@ import type {
 import {
   bombImpact,
   noToll,
-  tollParams,
+  reportBombs,
   resentStrike,
   strikeTarget,
   strikeTargets,
@@ -49,6 +49,8 @@ export class BomberExecution implements Execution {
   private bomber: Unit | null = null;
   private flight = new Flight(0, 0);
   private phase: "parked" | "out" | "back" = "parked";
+  /** Whose land it left to bomb (small id); null for the ice. */
+  private aimedAt: number | null | undefined;
   /** Its load, one tick in the air: what the screen shows of the impact. */
   private load: Unit | null = null;
 
@@ -113,6 +115,9 @@ export class BomberExecution implements Execution {
       return;
     }
     this.phase = "out";
+    this.aimedAt =
+      strikeTarget(this.mg, bomber.owner(), bomber.targetTile()!)?.smallID() ??
+      null;
     this.flight = Flight.from(this.mg, home);
     bomber.launch();
     bomber.setTargetable(true);
@@ -129,6 +134,8 @@ export class BomberExecution implements Execution {
           strikeTarget(this.mg, bomber.owner(), target) === null))
     ) {
       // Nothing to bomb any more: a friend now, or our own land.
+      this.turnHome(bomber);
+    } else if (this.phase === "out" && this.takenByAnother(bomber, target!)) {
       this.turnHome(bomber);
     }
     const dst = this.phase === "out" ? target! : bomber.targetUnit()!.tile();
@@ -151,6 +158,34 @@ export class BomberExecution implements Execution {
     while (bomber.missileTimerQueue().length > 0) bomber.reloadMissile();
     bomber.launch();
     bomber.setTargetable(false);
+  }
+
+  /** A country it did not leave to bomb, and is not at war with us, holds the
+   *  target now: whether it is so, and says it. */
+  private takenByAnother(bomber: Unit, target: TileRef): boolean {
+    if (typeof this.aimedAt !== "number") return false;
+    const owner = bomber.owner();
+    const holder = strikeTarget(this.mg, owner, target);
+    if (
+      holder === null ||
+      holder.smallID() === this.aimedAt ||
+      this.mg.wars().atWar(owner, holder)
+    ) {
+      return false;
+    }
+    if (owner.type() === PlayerType.Human) {
+      this.mg.displayMessage(
+        "events_display.bomber_target_taken",
+        MessageType.ATTACK_CANCELLED,
+        owner.id(),
+        undefined,
+        { name: holder.displayName(), count: 1 },
+        undefined,
+        holder.id(),
+        target,
+      );
+    }
+    return true;
   }
 
   private turnHome(bomber: Unit): void {
@@ -179,31 +214,7 @@ export class BomberExecution implements Execution {
     this.load = by.buildUnit(UnitType.CruiseMissile, dst, { targetTile: dst });
     bombImpact(mg, by, dst, building, toll);
     resentStrike(victim, by);
-    const params = tollParams(toll);
-    if (by.type() === PlayerType.Human) {
-      mg.displayMessage(
-        "events_display.bomb_report",
-        MessageType.CAPTURED_ENEMY_UNIT,
-        by.id(),
-        undefined,
-        { ...params, name: victim.displayName() },
-        undefined,
-        victim.id(),
-        dst,
-      );
-    }
-    if (victim.type() === PlayerType.Human) {
-      mg.displayMessage(
-        "events_display.bomb_suffered",
-        MessageType.UNIT_DESTROYED,
-        victim.id(),
-        undefined,
-        { ...params, name: by.displayName() },
-        undefined,
-        by.id(),
-        dst,
-      );
-    }
+    reportBombs(mg, by, victim, toll, dst);
   }
 
   /** Its base is gone: another one with room, or it is lost. */
@@ -249,6 +260,7 @@ export class BomberExecution implements Execution {
       hx: this.flight.hx,
       hy: this.flight.hy,
       phase: this.phase,
+      aimedAt: this.aimedAt,
       load: this.load === null ? null : w.unit(this.load),
     });
   }
@@ -262,6 +274,7 @@ export class BomberExecution implements Execution {
     this.bomber = s.bomber === null ? null : r.unit(s.bomber);
     this.flight = new Flight(s.x, s.y, s.hx ?? 0, s.hy ?? 0);
     this.phase = s.phase;
+    this.aimedAt = s.aimedAt;
     this.load = s.load === null ? null : r.unit(s.load);
   }
 }
@@ -280,6 +293,8 @@ const BomberStateSchema = z.object({
   hx: zFinite().optional(),
   hy: zFinite().optional(),
   phase: z.enum(["parked", "out", "back"]),
+  // Absent in older snapshots: it bombs whoever holds the target.
+  aimedAt: zInt().nullable().optional(),
   load: zRef().nullable(),
 });
 type BomberState = z.infer<typeof BomberStateSchema>;

@@ -44,7 +44,36 @@ export const BOMB_RADIUS = 6;
 export const STRIKE_KNOCKOUT_TICKS = 450;
 /** Back in service, a building is safe from missiles and bombs (2 min). */
 export const STRIKE_SHELTER_TICKS = 1200;
-/** Ticks a building is still safe, `end` being when its last stop ended. */
+/** Ticks a captured structure takes to serve its new owner (30 s + 10 s
+ * per level, at most 2.5 min). */
+export const CAPTURE_CONVERSION_BASE_TICKS = 300;
+export const CAPTURE_CONVERSION_TICKS_PER_LEVEL = 100;
+export const CAPTURE_CONVERSION_MAX_TICKS = 1500;
+
+export function captureConversionTicks(level: number): number {
+  return Math.min(
+    CAPTURE_CONVERSION_MAX_TICKS,
+    CAPTURE_CONVERSION_BASE_TICKS + CAPTURE_CONVERSION_TICKS_PER_LEVEL * level,
+  );
+}
+
+/**
+ * When the last stop of a building that a strike caused ends or ended; 0 when
+ * it only changed hands, which shelters it from nothing. A hit forgets whose
+ * it was, or lasts longer than the capture it falls in.
+ */
+export function struckEnd(stop: {
+  captured: boolean;
+  start: number;
+  end: number;
+  level: number;
+}): number {
+  const { captured, start, end, level } = stop;
+  return captured && end - start <= captureConversionTicks(level) ? 0 : end;
+}
+
+/** Ticks a building is still safe, `end` being when its last stop by a strike
+ *  ended (struckEnd). */
 export function shelterLeft(end: number, now: number): number {
   if (end <= 0 || end > now) return 0;
   return Math.max(0, end + STRIKE_SHELTER_TICKS - now);

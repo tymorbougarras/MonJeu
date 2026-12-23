@@ -20,8 +20,10 @@ import {
 import { ENDGAME_UNITS, MAX_BOATS } from "@sovnation/engine-lib/game/Balance";
 import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
+import { CLOSED_NAMES } from "@sovnation/engine-lib/game/ClosedGround";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { EMP_LAUNCHERS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
+import { frontSegment } from "@sovnation/engine-lib/game/Front";
 import {
   fullResourceRegions,
   hasLevels,
@@ -30,7 +32,9 @@ import {
   RESOURCES,
   type ResourceType,
 } from "@sovnation/engine-lib/game/Resources";
+import { shutFront } from "@sovnation/engine-lib/game/ShutFront";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
+import { ClosedBy, skyShutFor } from "@sovnation/engine-lib/game/WorldEvents";
 import {
   renderClock,
   renderDuration,
@@ -419,6 +423,12 @@ export function buildRefusal(
     return { key: "needs_coast" };
   }
   if (!game.isLand(tile)) return { key: "not_yours" };
+  // (A post is dug anywhere: PlayerImpl.driestOf.)
+  if (type !== UnitType.DefensePost) {
+    const closed = game.closedGround(tile);
+    if (closed === ClosedBy.Flood) return { key: "under_water" };
+    if (closed === ClosedBy.Fire) return { key: "on_fire" };
+  }
   if (isResourceType(type)) {
     return siteRefusal(game, me, type, tile) ?? { key: "resource_region" };
   }
@@ -535,6 +545,50 @@ export function attackRefusal(
 }
 
 /**
+ * The flood, the fire or the sandstorm that closes all of my border a press
+ * at `tile` attacks over, or null when some of it is open.
+ */
+export function closedFront(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): (typeof CLOSED_NAMES)[ClosedBy] | null {
+  if (!mayClose(game)) return null;
+  const map = game as unknown as GameMap;
+  const target = game.ownerID(tile);
+  const front = frontSegment(map, me.smallID(), target, tile, target === 0);
+  const shut = shutFront(
+    map,
+    (t) => game.closedGround(t) !== null,
+    front,
+    target,
+  );
+  return shut === null ? null : CLOSED_NAMES[game.closedGround(shut)!];
+}
+
+/** Whether anything may close some ground now, before any is looked at. */
+export function mayClose(game: GameView): boolean {
+  return (
+    game.worldEvents.all().length > 0 ||
+    (game
+      .config()
+      .seasonAt(game.ticks())
+      ?.flood.some((rank) => rank > 0) ??
+      false)
+  );
+}
+
+/** The same as a refusal. */
+export function closedRefusal(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): Refusal | null {
+  const by = closedFront(game, me, tile);
+  return by === null ? null : { key: `closed_${by}` };
+}
+
+/**
  * Why no plane of mine reaches `tile`: too far, or the carrier that is close
  * enough is being repaired (saying "too far" next to it reads like a bug).
  */
@@ -554,6 +608,39 @@ export function airliftFar(
   return repaired
     ? { key: "airlift_carrier_repair" }
     : { key: "airlift_far", params: { range: AIRLIFT_RANGE } };
+}
+
+/**
+ * Seconds before my fleet and my planes have oil again, or null when they do:
+ * an embargo, and no well at work. The engine says so itself (`progress`).
+ */
+export function noFuel(game: GameView, me: PlayerView): number | null {
+  const embargo = me.influenceOf?.("embargo") ?? null;
+  if (embargo === null || embargo.progress <= 0) return null;
+  return Math.max(1, Math.ceil((embargo.until - game.ticks()) / 10));
+}
+
+/** Whether planes fly at `tile` in this weather. */
+export function skyOpen(game: GameView, tile: TileRef): boolean {
+  return skyShutFor(game, game.worldEvents.all(), tile, game.ticks()) === 0;
+}
+
+/** Why the weather keeps planes from `tile`, or from leaving any of `bases`
+ *  for it: those that would, if they could. */
+export function skyRefusal(
+  game: GameView,
+  tile: TileRef,
+  bases: readonly UnitView[],
+): Refusal | null {
+  const seconds = (at: TileRef) =>
+    Math.ceil(skyShutFor(game, game.worldEvents.all(), at, game.ticks()) / 10);
+  const there = seconds(tile);
+  if (there > 0) return { key: "sky_shut_there", params: { seconds: there } };
+  if (bases.length === 0) return null;
+  const first = Math.min(...bases.map((b) => seconds(b.tile())));
+  return first > 0
+    ? { key: "sky_shut_base", params: { seconds: first } }
+    : null;
 }
 
 /** An airlift about to leave, or why none can. */
@@ -581,8 +668,15 @@ export function planAirlift(
       return truceRefusal(game) ?? { key: "airlift_far" };
     }
   }
+  const dry = noFuel(game, me);
+  if (dry !== null) return { key: "no_fuel", params: { seconds: dry } };
   const bases = me.units(UnitType.Airport, UnitType.AircraftCarrier);
-  const base = nearestAirBaseOf(game, bases, tile);
+  const base =
+    nearestAirBaseOf(
+      game,
+      bases.filter((b) => skyOpen(game, b.tile())),
+      tile,
+    ) ?? nearestAirBaseOf(game, bases, tile);
   if (base === null) {
     const far = airliftFar(game, me, tile);
     return far.key === "airlift_far" && !bases.some(isAirBase)
@@ -593,6 +687,8 @@ export function planAirlift(
     const sea = continentRefusal(game, me, tile);
     if (sea !== null) return sea;
   }
+  const sky = skyRefusal(game, tile, [base]);
+  if (sky !== null) return sky;
   // Fewer than one troop as the player counts them.
   if (Math.min(troops, me.troops()) < 10) return { key: "no_troops" };
   const cap = airliftCapacity(base);

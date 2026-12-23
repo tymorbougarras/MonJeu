@@ -46,9 +46,9 @@ export class AllianceRequestImpl implements AllianceRequest {
     this.status_ = "accepted";
     this.game.acceptAllianceRequest(this);
   }
-  reject(): void {
+  reject(unanswered = false): void {
     this.status_ = "rejected";
-    this.game.rejectAllianceRequest(this);
+    this.game.rejectAllianceRequest(this, unanswered);
   }
 
   toUpdate(): AllianceRequestUpdate {

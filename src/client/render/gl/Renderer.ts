@@ -20,7 +20,7 @@ import {
 import { translateText } from "../../Utils";
 import type { GunSquare } from "../frame/derive/GunWaters";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
-import { unitsOfType } from "../frame/UnitStates";
+import { unitsOfType, worksAt } from "../frame/UnitStates";
 import type {
   AttackRingInput,
   BonusEvent,
@@ -611,6 +611,7 @@ export class GPURenderer {
       fronts: () => this.effects.director.stretches,
       torn: () => this.tracesPass.torn(),
       wooded: (x, y) => this.naturePass?.living?.wooded(x, y) ?? false,
+      laid: (x, y) => this.seasonsPass.at(x, y),
     });
     this.bridgePass = new BridgePass(
       gl,
@@ -687,6 +688,10 @@ export class GPURenderer {
       {
         isLand: (x, y) => this.isLand(x, y),
         ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+        iceNow: () => {
+          const { ice } = this.seasons();
+          return (x, y) => this.frost?.isIce(x, y, ice) ?? false;
+        },
       },
       mapW,
     );
@@ -711,6 +716,7 @@ export class GPURenderer {
       this.res.paletteTex,
       () => this.terrainPass.brokenIce.texture(),
       mapW,
+      mapH,
     );
     this.risingPass = new RisingPass(
       gl,
@@ -851,8 +857,15 @@ export class GPURenderer {
       {
         // Nothing but grass where no tree is known.
         burnable: (x, y) => this.naturePass?.burnable(x, y) ?? 0,
-        burn: (x, y, radius, at) =>
-          this.naturePass?.living?.harms.burn(x, y, radius, at),
+        burn: (x, y, radius, at) => {
+          this.naturePass?.living?.harms.burn(x, y, radius, at);
+          // A game taken up again tells its old fires anew: the houses have
+          // kept theirs.
+          const fresh = this.gameSeconds() - at < 10;
+          if (fresh && (this.naturePass?.burnable(x, y) ?? 0) > 0.3) {
+            this.placesPass.singed(x, y);
+          }
+        },
       },
     );
     this.tracesPass = new TracesPass(
@@ -1323,7 +1336,11 @@ export class GPURenderer {
       this.globePass?.tick(units);
     }
     this.samRadiusPass.setTick(gameTick);
-    const switched = this.structurePass.turnRings(units, gameTick);
+    const { switched, served } = this.structurePass.turnRings(units, gameTick);
+    if (served) {
+      this.samRadiusPass.updateStructures(units);
+      this.stampPosts(units, gameTick);
+    }
     if (switched || this.placesPass.isLevyNews(gameTick)) {
       this.placesPass.update(units, gameTick);
     }
@@ -1374,10 +1391,15 @@ export class GPURenderer {
     this.samRadiusPass.updateStructures(units);
     this.seaPass.updateStructures(units);
     this.unitPass.setStructures(units);
+    this.stampPosts(units, this.sunTick);
+  }
+
+  /** The borders the defence posts hold: those that work. */
+  private stampPosts(units: Map<number, UnitState>, tick: number): void {
     const posts: { x: number; y: number; ownerID: number }[] = [];
     const w = this.mapW;
     for (const u of unitsOfType(units, UT_DEFENSE_POST)) {
-      if (!u.underConstruction && u.isActive) {
+      if (worksAt(u, tick)) {
         posts.push({
           x: u.pos % w,
           y: (u.pos - (u.pos % w)) / w,
@@ -1419,6 +1441,11 @@ export class GPURenderer {
     return this.seaPass.at(x, y, this.screenZoom());
   }
 
+  /** An earthquake, or a great wave: the houses feel it that far. */
+  shakeHouses(x: number, y: number, far: number): void {
+    this.placesPass.struck(x, y, far);
+  }
+
   /** The houses around feel a bomb, and a missile a little. */
   private shakes({ unitType, reachedTarget, pos }: DeadUnitFx): void {
     if (!reachedTarget) return;
@@ -1430,6 +1457,7 @@ export class GPURenderer {
     this.placesPass.struck(x, y, far);
     // What the great bombs burn is told tile by tile (blast).
     if (unitType === UT_CRUISE_MISSILE) this.naturePass?.struck(x, y, far);
+    else this.beastsPass.burnt(x, y, far);
   }
 
   applyRailroadDust(tileRefs: number[]): void {
@@ -1640,8 +1668,11 @@ export class GPURenderer {
   }
 
   /** What the season's events do to the map, all of it each time. */
-  setSeasonPicture({ storms, areas, fires }: SeasonPicture): void {
+  setSeasonPicture(picture: SeasonPicture): void {
+    const { storms, areas, fires, kept, dry } = picture;
+    this.skyPass.spells = dry;
     this.stormsPass.set(storms);
+    this.seasonsPass.keep(kept);
     this.seasonsPass.set(areas, fires, this.gameSeconds());
   }
 
@@ -2403,10 +2434,6 @@ export class GPURenderer {
       this.naturePass?.draw(cam);
       this.placesPass.drawGround(cam);
     }
-    if (this.skinZoom === null && !this.altView) {
-      const now = this.gameSeconds();
-      this.iceMarchPass.draw(cam, this.screenZoom(), this.inView(), now);
-    }
     if (!this.altView) {
       this.influencePass.drawLand(
         cam,
@@ -2446,6 +2473,14 @@ export class GPURenderer {
             : null,
         this.nightCompositePass.daylight(this.isLightCompositingActive()),
       );
+      // Over the bed of the rivers that have run dry.
+      this.iceMarchPass.draw(
+        cam,
+        this.screenZoom(),
+        this.inView(),
+        seconds,
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
     }
     this.spawnOverlayPass.draw(cam);
     // World events tint the land under the borders and units.
@@ -2470,6 +2505,7 @@ export class GPURenderer {
         this.screenZoom(),
         this.effectsTick,
         this.nightCompositePass.daylight(this.lit),
+        this.seasonsPass.laidOver(this.screenZoom(), this.gameSeconds()),
       );
     }
     if (!this.altView) {
@@ -2519,6 +2555,9 @@ export class GPURenderer {
       this.nightCompositePass.daylight(this.lit),
       this.gameSeconds(),
       this.influences,
+      this.altView
+        ? null
+        : this.seasonsPass.laidOver(this.screenZoom(), this.gameSeconds()),
     );
     if (this.skinZoom === null && !this.altView) {
       this.countriesPass.draw(

@@ -1,6 +1,7 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
+import { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -120,6 +121,7 @@ describe("BuildPreviewController nuke range warning", () => {
       forEachTileInCircle: () => {},
       x: () => 0,
       y: () => 0,
+      closedGround: () => null,
       isValidCoord: () => false,
     };
     const controller = new BuildPreviewController(
@@ -167,6 +169,7 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
       isLand: () => true,
       owner: () => null,
       isImpassable: () => false,
+      closedGround: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < width && y < height,
       ref: (x: number, y: number) => {
@@ -235,6 +238,20 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
     expect([data.tileX, data.tileY]).toEqual([3, 4]);
     expect([data.radiusTileX, data.radiusTileY]).toEqual([3, 4]);
     expect(data.snapToPlacement).toBe(false);
+  });
+
+  test("over flooded land the preview always shows where it will stand", () => {
+    const { controller } = makeController(3, 4);
+    const c = controller as any;
+    c.game.closedGround = (t: number) => (t === 43 ? ClosedBy.Flood : null);
+    const buildable = c.ghostUnit.buildableUnit;
+    Object.assign(buildable, { type: UnitType.City, canBuild: 0, cost: 1n });
+    const data = c.buildGhostPreviewData(43, "none");
+    expect([data.tileX, data.tileY]).toEqual([0, 0]);
+    expect(data.snapToPlacement).toBe(true);
+    // Nowhere to build: under the cursor, with the reason.
+    buildable.canBuild = false;
+    expect(c.buildGhostPreviewData(43, "none").snapToPlacement).toBe(false);
   });
 
   test.each([false, true])(
@@ -629,6 +646,7 @@ describe("BuildPreviewController idle diffing optimization", () => {
 
     const game = {
       owner: () => null,
+      closedGround: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < 20 && y < 20,
       ref: (x: number, y: number) => y * 20 + x,
@@ -651,7 +669,11 @@ describe("BuildPreviewController idle diffing optimization", () => {
         nukeAllianceBreakThreshold: () => 100,
         trainStationMaxRange: () => 10,
         defensePostRange: () => 10,
+        nukeSpeed: () => 10,
       }),
+      euclideanDistSquared: (a: number, b: number) =>
+        ((a % 20) - (b % 20)) ** 2 +
+        (Math.floor(a / 20) - Math.floor(b / 20)) ** 2,
     };
 
     const transformHandler = {
@@ -807,7 +829,9 @@ describe("BuildPreviewController idle diffing optimization", () => {
       owner: () => ({ smallID: () => 99 }),
       tile: () => 50,
       level: () => 1,
+      secondsOff: () => off,
     });
+    let off = 0;
     (controller as any).updateNukeTrajectoryPreview(101);
     const traj4 = (controller as any).nukeTrajectoryStatic;
     expect(traj4).not.toBe(traj3);
@@ -817,6 +841,14 @@ describe("BuildPreviewController idle diffing optimization", () => {
     (controller as any).updateNukeTrajectoryPreview(101);
     const traj5 = (controller as any).nukeTrajectoryStatic;
     expect(traj5).toBe(traj4);
+
+    // Off until the bomb is through, it stops nothing; back before, it does.
+    off = 30;
+    (controller as any).updateNukeTrajectoryPreview(101);
+    expect((controller as any).nukeTrajectoryStatic.sams).toEqual([]);
+    off = 1;
+    (controller as any).updateNukeTrajectoryPreview(101);
+    expect((controller as any).nukeTrajectoryStatic.sams).toHaveLength(1);
   });
 
   test.each([UnitType.AtomBomb, UnitType.HydrogenBomb, UnitType.MIRV])(
@@ -958,6 +990,7 @@ describe("BuildPreviewController idle diffing optimization", () => {
       owner: () => ({ smallID: () => 42 }),
       tile: () => 25,
       level: () => 1,
+      secondsOff: () => 0,
     });
     (controller as any).updateNukeTrajectoryPreview(100);
 
@@ -1125,6 +1158,7 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
 
     const game = {
       owner: () => null,
+      closedGround: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < 20 && y < 20,
       ref: (x: number, y: number) => y * 20 + x,
@@ -1143,7 +1177,11 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
         nukeAllianceBreakThreshold: () => 100,
         trainStationMaxRange: () => 10,
         defensePostRange: () => 10,
+        nukeSpeed: () => 10,
       }),
+      euclideanDistSquared: (a: number, b: number) =>
+        ((a % 20) - (b % 20)) ** 2 +
+        (Math.floor(a / 20) - Math.floor(b / 20)) ** 2,
     };
 
     const transformHandler = {
@@ -1400,6 +1438,7 @@ describe("BuildPreviewController Single-Flight Coalescing Guard with Tile-Change
 
     const game = {
       owner: () => null,
+      closedGround: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < width && y < height,
       ref: (x: number, y: number) => y * width + x,
@@ -1879,6 +1918,7 @@ describe("BuildPreviewController touch preview", () => {
         players: () => [player],
         units: () => [],
         unit: () => null,
+        closedGround: () => null,
         isValidCoord: () => true,
         isImpassable: () => false,
         ref: (x: number, y: number) => x * 100 + y,
@@ -2799,6 +2839,7 @@ describe("BuildPreviewController touch preview", () => {
     const controller = new BuildPreviewController(
       {
         myPlayer: () => ({ buildables, isAlive: () => true, units: () => [] }),
+        closedGround: () => null,
         isValidCoord: () => true,
         ref: (x: number, y: number) => x * 100 + y,
         x: (ref: number) => Math.floor(ref / 100),
@@ -3036,6 +3077,7 @@ describe("BuildPreviewController synchronous rangeWarning, allowBetrayal, and Nu
       ownerID: () => 0,
       isLand: () => true,
       ticks: () => currentTick,
+      closedGround: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < width && y < width,
       ref: (x: number, y: number) => y * width + x,

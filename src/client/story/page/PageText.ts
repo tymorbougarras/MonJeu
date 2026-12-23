@@ -5,17 +5,25 @@ import {
 import { WONDERS } from "@sovnation/engine-lib/game/Wonders";
 import { renderPercent, translateText } from "../../Utils";
 import {
+  type BattleMoment,
   type BombMoment,
   type Chronicle,
   countOf,
+  type DisasterMoment,
   type Hero,
   type Moment,
 } from "../Chronicle";
-import { agreement, capital, ofCountry, theCountry } from "../Countries";
+import {
+  agreement,
+  capital,
+  inCountry,
+  ofCountry,
+  theCountry,
+} from "../Countries";
 import type { FilmWords } from "../film/FilmPainter";
-import type { FilmScript, Star } from "../film/FilmScript";
+import { burns, type FilmScript, type Star } from "../film/FilmScript";
 import { many, ranked } from "../film/FilmWords";
-import { battleName, type Place, type StoryLang } from "../Places";
+import { atPlace, battleName, type Place, type StoryLang } from "../Places";
 import { shipLabel } from "../ShipNames";
 
 /**
@@ -25,7 +33,17 @@ import { shipLabel } from "../ShipNames";
  */
 
 export interface PageStory {
-  kind: "battle" | "bomb" | "fall" | "ship" | "wonder" | "betrayal" | "peace";
+  kind:
+    | "battle"
+    | "bomb"
+    | "landing"
+    | "disaster"
+    | "secret"
+    | "fall"
+    | "ship"
+    | "wonder"
+    | "betrayal"
+    | "peace";
   /** "Bataille", "En mer". */
   label: string;
   title: string;
@@ -180,7 +198,7 @@ export function frontPage(of: PageSubject): FrontPage {
 function photographed(stars: readonly Star[]): Star | null {
   let best: Star | null = null;
   for (const s of stars) {
-    if (s.moment.k === "fall") continue;
+    if (!burns(s.moment)) continue;
     if (best === null || s.weight > best.weight) best = s;
   }
   return best;
@@ -192,13 +210,13 @@ function lead(
   w: Writer,
   minutes: number,
 ): Pick<FrontPage, "headline" | "deck"> {
-  const { me, winner, result, nameOf, world: all, chronicle, lang } = w.of;
-  const name = nameOf(me);
+  const { me, winner, result, world: all, chronicle, lang } = w.of;
+  const I = { name: w.The(me), many: w.many(me) };
   const mine: Said =
     result === null
-      ? { name }
+      ? I
       : {
-          name,
+          ...I,
           rank: ranked(result.rank, lang),
           land: w.share(result.share),
           minutes,
@@ -207,7 +225,7 @@ function lead(
   if (winner !== 0 && winner === me && result !== null) {
     const rival = all.find((c) => c.id !== me);
     return {
-      headline: translateText("front_page.won", { name }),
+      headline: translateText("front_page.won", I),
       deck: joined(
         translateText("front_page.won_deck", mine),
         rival === undefined
@@ -224,7 +242,7 @@ function lead(
     fell === undefined
       ? ""
       : translateText("front_page.held", {
-          name,
+          ...I,
           n: Math.max(1, w.minute(fell.t) - 1),
         });
   if (winner !== 0) {
@@ -262,7 +280,7 @@ function lead(
   }
   if (first.id === me) {
     return {
-      headline: translateText("front_page.leads", { name }),
+      headline: translateText("front_page.leads", I),
       deck: translateText("front_page.leads_deck", mine),
     };
   }
@@ -291,7 +309,8 @@ function caption(
       line:
         w.of.me !== 0 && w.of.result === null
           ? translateText("front_page.lost_land", {
-              name: w.of.nameOf(w.of.me),
+              name: w.the(w.of.me),
+              many: w.many(w.of.me),
             })
           : "",
     };
@@ -304,8 +323,22 @@ function caption(
   }
   return {
     title: battleName(place, m.nth, w.of.lang),
-    line: `${when}. ${said.title}. ${said.line}.`,
+    line: joined(`${when}. ${said.title}. ${said.line}.`, crossed(m)),
   };
+}
+
+/** How its soldiers got over the water, when they did on foot. */
+function crossed({ way }: BattleMoment): string {
+  switch (way) {
+    case "bridge":
+      return translateText("front_page.battle_bridge");
+    case "ice":
+      return translateText("front_page.battle_ice");
+    case "river":
+      return translateText("front_page.battle_river");
+    case undefined:
+      return "";
+  }
 }
 
 // ------------------------------------------------------------- the stories
@@ -314,6 +347,9 @@ function stories(w: Writer, shown: Moment | null): PageStory[] {
   const all = [
     ...battles(w, shown),
     ...bombs(w, shown),
+    ...landings(w),
+    ...disasters(w),
+    ...secrets(w),
     ...falls(w),
     ...ships(w),
     ...wonders(w),
@@ -370,7 +406,7 @@ function* battles(w: Writer, shown: Moment | null): Generator<PageStory> {
       kind: "battle",
       label: translateText("front_page.label_battle"),
       title: battleName(place, m.nth, lang),
-      text: joined(translateText("front_page.battle", both), end),
+      text: joined(translateText("front_page.battle", both), crossed(m), end),
       mine,
       weight: 2 + Math.min(3, m.weight / 2) + (mine ? 2.5 : 0),
     };
@@ -426,6 +462,94 @@ function* bombs(w: Writer, shown: Moment | null): Generator<PageStory> {
       ),
       mine,
       weight: { atom: 3.2, hydrogen: 4, mirv: 6 }[m.kind] + (mine ? 1.8 : 0),
+    };
+  }
+}
+
+function* landings(w: Writer): Generator<PageStory> {
+  const { chronicle, lang, nameOf, placeOf } = w.of;
+  for (const m of chronicle.moments) {
+    if (m.k !== "landing") continue;
+    const near = placeOf({ place: m.place, sea: false });
+    const mine = w.isMe(m.by, m.on);
+    yield {
+      kind: "landing",
+      label: translateText("front_page.label_landing"),
+      title: translateText("front_page.landing", {
+        where:
+          near === undefined
+            ? inCountry(nameOf(m.on), lang)
+            : atPlace(near, m.far, lang),
+      }),
+      text: translateText("front_page.landing_text", {
+        who: w.The(m.by),
+        many: w.many(m.by),
+        where: inCountry(nameOf(m.on), lang),
+        when: w.when(m.t),
+      }),
+      mine,
+      weight: 2.4 + (mine ? 2.4 : 0),
+    };
+  }
+}
+
+/** The title and the sentence of each: whole keys, that the tests of the
+ *  language files find. */
+const DISASTER: Record<DisasterMoment["what"], [title: string, text: string]> =
+  {
+    drought: ["front_page.drought", "front_page.drought_text"],
+    flood: ["front_page.flood", "front_page.flood_text"],
+    fire: ["front_page.fire", "front_page.fire_text"],
+    locusts: ["front_page.locusts", "front_page.locusts_text"],
+    quake: ["front_page.quake", "front_page.quake_text"],
+    tsunami: ["front_page.tsunami", "front_page.tsunami_text"],
+  };
+
+function* disasters(w: Writer): Generator<PageStory> {
+  for (const m of w.of.chronicle.moments) {
+    if (m.k !== "disaster") continue;
+    const mine = w.isMe(m.on);
+    const [title, text] = DISASTER[m.what];
+    yield {
+      kind: "disaster",
+      label: translateText("front_page.label_disaster"),
+      title: translateText(title),
+      text: translateText(text, {
+        n: m.lost,
+        of: w.from(m.on),
+        when: w.when(m.t),
+      }),
+      mine,
+      weight: 1.2 + Math.min(1.5, m.lost / 4) + (mine ? 1.8 : 0),
+    };
+  }
+}
+
+function* secrets(w: Writer): Generator<PageStory> {
+  for (const m of w.of.chronicle.moments) {
+    if (m.k !== "secret") continue;
+    const mine = w.isMe(m.on, m.by ?? 0);
+    const said: Said = {
+      who: w.the(m.on),
+      of: w.from(m.on),
+      n: m.n ?? 0,
+      when: w.when(m.t),
+      loser: w.from(m.on),
+      winner: w.from(m.by ?? 0),
+    };
+    const [title, text, weight] = {
+      cyberattack: ["front_page.cyberattack", "front_page.cyberattack_text", 2],
+      embargo: ["front_page.embargo", "front_page.embargo_text", 1.6],
+      bounty: ["front_page.bounty", "front_page.bounty_text", 1.8],
+      guerrilla: ["front_page.guerrilla", "front_page.guerrilla_text", 1.8],
+    }[m.what] as [string, string, number];
+    yield {
+      kind: "secret",
+      label: translateText("front_page.label_secret"),
+      title: translateText(title),
+      text: translateText(text, said),
+      mine,
+      weight: weight + (mine ? 1.5 : 0),
     };
   }
 }

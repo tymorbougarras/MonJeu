@@ -30,6 +30,7 @@ import { WORLD_EVENTS } from "@sovnation/engine-lib/game/WorldEvents";
 import type { OfIconName } from "../../components/OfIcon";
 import { renderDecimal, renderPercent } from "../../Utils";
 import type { GameView, PlayerView, UnitView } from "../../view";
+import { BRIDGE_HALF, bridgeAt } from "../BridgeAt";
 import { BUILD_CATEGORIES, unitTypeName } from "../BuildCategories";
 import { roundNumber } from "../BuildFacts";
 import { beingBuilt, iceAround } from "../Refusal";
@@ -66,7 +67,8 @@ function buildingUnder(look: Look): UnitView | null {
   const drawn = id === null ? undefined : game.unit(id);
   if (drawn?.isActive()) return drawn;
   // A bridge has no token: it is what it is drawn as, from bank to bank.
-  const bridge = bridgeUnder(look);
+  const wide = Math.max(BRIDGE_HALF, 8 / Math.max(scale, 1e-3));
+  const bridge = bridgeAt(game, x, y, wide);
   if (bridge !== null) return bridge;
   // Its own tile counts even before its picture is there; where nothing tells
   // what is drawn, whatever stands a few pixels away.
@@ -87,28 +89,6 @@ function buildingUnder(look: Look): UnitView | null {
     }
   }
   return best;
-}
-
-/** How far from the line between its banks one is on a bridge (tiles). */
-const BRIDGE_HALF = 2.5;
-
-function bridgeUnder({ game, x, y, scale }: Look): UnitView | null {
-  const reach = Math.max(BRIDGE_HALF, 8 / Math.max(scale, 1e-3));
-  for (const unit of game.units(UnitType.MilitaryBridge)) {
-    const far = unit.targetTile();
-    if (!unit.isActive() || far === undefined) continue;
-    const ax = game.x(unit.tile()) + 0.5;
-    const ay = game.y(unit.tile()) + 0.5;
-    const dx = game.x(far) + 0.5 - ax;
-    const dy = game.y(far) + 0.5 - ay;
-    const long = dx * dx + dy * dy;
-    const t =
-      long === 0
-        ? 0
-        : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / long));
-    if (Math.hypot(ax + dx * t - x, ay + dy * t - y) <= reach) return unit;
-  }
-  return null;
 }
 
 /** The card of a building. */
@@ -145,6 +125,9 @@ function stopLine(game: GameView, unit: UnitView): Line | null {
   }
   const off = unit.secondsOff();
   if (off <= 0) return null;
+  if (unit.owner().isMercenary()) {
+    return line("warning", "building.unmanned", {}, { tone: "bad" });
+  }
   // Without power (an EMP missile, a cyberattack), or struck, or just taken.
   return line(
     unit.isDisabled() ? "bolt" : "warning",
@@ -327,7 +310,7 @@ function tell(unit: UnitView, look: Look): { now: Line[]; more: Line[] } {
       };
     case UnitType.MilitaryBridge:
       return {
-        now: works ? [line("swap", "bridge.joins")] : [],
+        now: works ? [crossing(game, unit)] : [],
         more: [
           line("team", "bridge.both"),
           line("warship", "bridge.ships_pass"),
@@ -336,6 +319,30 @@ function tell(unit: UnitView, look: Look): { now: Line[]; more: Line[] } {
     default:
       return { now: [], more: [] };
   }
+}
+
+/** Who gets over a bridge now: nobody while the two banks are friends or at
+ *  peace, nor when a fire or a sandstorm closes one of them. */
+function crossing(game: GameView, bridge: UnitView): Line {
+  const ends = [bridge.tile(), bridge.targetTile() ?? bridge.tile()];
+  const [a, b] = ends.map((t) => game.owner(t));
+  if (a !== b && a.isPlayer() && b.isPlayer()) {
+    const [one, other] = [a as PlayerView, b as PlayerView];
+    if (one.isFriendly(other)) return line("alliance", "bridge.friends");
+    const left = Math.ceil((one.peaceUntil(other) - game.ticks()) / 10);
+    if (left > 0) return line("peace", "bridge.barred", {}, { left });
+  }
+  for (const end of ends) {
+    if (game.closedGround(end) === null) continue;
+    const event = game.seasonEventAt(end);
+    const left =
+      event === null ? null : Math.ceil((event.until - game.ticks()) / 10);
+    return line("lock", "bridge.shut", {}, { tone: "warn", left });
+  }
+  return line(
+    "swap",
+    ends.some((t) => game.isKeptDry(t)) ? "bridge.dry" : "bridge.joins",
+  );
 }
 
 /** Missiles ready to go, and when the next one is. */

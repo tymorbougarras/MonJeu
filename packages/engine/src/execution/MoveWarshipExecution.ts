@@ -37,6 +37,8 @@ export class MoveWarshipExecution implements Execution {
     // spot itself) instead of piling onto one tile.
     let slot = 0;
     let elsewhere = false;
+    // Submarines sail without oil.
+    let burnsOil = false;
     for (const unitId of new Set(this.unitIds)) {
       const warship = warshipMap.get(unitId);
       if (!warship) {
@@ -63,11 +65,12 @@ export class MoveWarshipExecution implements Execution {
         slot++,
         formationSpacing(warship.type()),
       );
+      burnsOil ||= warship.type() !== UnitType.Submarine;
       warship.updateWarshipState({ patrolTile });
       warship.setTargetTile(undefined);
     }
     // SovNation: the order stands, for when there is fuel again.
-    if (slot > 0 && isGrounded(mg, this.owner)) {
+    if (burnsOil && isGrounded(mg, this.owner)) {
       mg.displayMessage(
         "events_display.grounded_fleet",
         MessageType.ATTACK_FAILED,

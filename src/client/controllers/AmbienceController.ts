@@ -236,12 +236,15 @@ export class AmbienceController implements Controller {
         const x = Math.floor(left + u * (right - left));
         const y = Math.floor(top + ((j + 0.5) / LOOK) * (bottom - top));
         if (!this.game.isValidCoord(x, y)) continue;
-        if (this.game.isWater(this.game.ref(x, y))) {
+        const tile = this.game.ref(x, y);
+        const frozen = this.game.isSolidIce(tile);
+        if (this.game.isWater(tile) && !frozen && !this.game.isDryRiver(tile)) {
           sea++;
           seaSide += u * 2 - 1;
         } else {
+          // One walks there: no waves on the ice, nor on the bed of a river.
           land++;
-          const here = this.landAt(x, y, season);
+          const here = frozen ? "amb/cold" : this.landAt(x, y, season);
           lands.set(here, (lands.get(here) ?? 0) + 1);
         }
       }

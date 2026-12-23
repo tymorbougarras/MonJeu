@@ -1,10 +1,15 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  MessageType,
+  TerraNullius,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { worldEventFlagAt } from "@sovnation/engine-lib/game/WorldEvents";
 import {
   zFinite,
+  zInt,
   zPlayerRef,
   zRef,
   zTile,
@@ -12,6 +17,7 @@ import {
 import { z } from "zod";
 import { returnTroopsAt } from "../../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import { worldEvents } from "../../game/WorldEventState";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
@@ -51,6 +57,9 @@ export class AirliftExecution implements Execution {
     private troops: number,
     /** The base it takes off from; the nearest one by default. */
     private from: Unit | null = null,
+    /** Whose land it is for (small id): whoever holds the spot as it leaves,
+     *  by default. */
+    private aimedAt?: number,
   ) {}
 
   init(mg: Game, _ticks: number): void {
@@ -69,6 +78,12 @@ export class AirliftExecution implements Execution {
       this.active = false;
       return;
     }
+    this.aimedAt ??= target.isPlayer() ? (target as Player).smallID() : 0;
+    if (this.takenByAnother(target)) {
+      this.sayTaken(target as Player, this.troops);
+      this.active = false;
+      return;
+    }
     if (target !== this.owner_ && !canLandOn(mg, this.owner_, this.dst)) {
       mg.displayMessage(
         "events_display.needs_carrier",
@@ -78,22 +93,36 @@ export class AirliftExecution implements Execution {
       this.active = false;
       return;
     }
-    const base =
-      this.from !== null &&
-      isAirBase(this.from) &&
-      this.from.owner() === this.owner_
-        ? this.from
-        : nearestAirBase(mg, this.owner_, this.dst);
-    if (base === null) {
+    // The planes of an assault were let go together (AirAssaultExecution).
+    if (this.from === null && isGrounded(mg, this.owner_)) {
+      mg.displayMessage(
+        "events_display.grounded_planes",
+        MessageType.ATTACK_FAILED,
+        this.owner_.id(),
+      );
       this.active = false;
       return;
     }
     // Volcanic ash: no drop into the cloud, no take-off from under it.
     const events = worldEvents(mg);
-    if (
-      worldEventFlagAt(mg, events, this.dst, mg.ticks(), "groundsAir") ||
-      worldEventFlagAt(mg, events, base.tile(), mg.ticks(), "groundsAir")
-    ) {
+    const shut = (tile: TileRef) =>
+      worldEventFlagAt(mg, events, tile, mg.ticks(), "groundsAir");
+    const own =
+      this.from !== null &&
+      isAirBase(this.from) &&
+      this.from.owner() === this.owner_
+        ? this.from
+        : null;
+    const base =
+      (own !== null && !shut(own.tile()) ? own : null) ??
+      nearestAirBase(mg, this.owner_, this.dst, shut) ??
+      own ??
+      nearestAirBase(mg, this.owner_, this.dst);
+    if (base === null) {
+      this.active = false;
+      return;
+    }
+    if (shut(this.dst) || shut(base.tile())) {
       mg.displayMessage(
         "events_display.airlift_grounded",
         MessageType.ATTACK_CANCELLED,
@@ -111,12 +140,22 @@ export class AirliftExecution implements Execution {
       this.active = false;
       return;
     }
-    this.troops = this.owner_.removeTroops(troops);
+    // buildUnit takes them from the army: they were taken twice before.
+    this.troops = Math.floor(troops);
     this.plane = this.owner_.buildUnit(UnitType.TransportPlane, base.tile(), {
       troops: this.troops,
       targetTile: this.dst,
     });
     this.flight = Flight.from(mg, base.tile());
+    // The planes of an assault are announced together (AirAssaultExecution).
+    if (this.from === null && target.isPlayer() && target !== this.owner_) {
+      mg.displayIncomingUnit(
+        this.plane.id(),
+        "events_display.airlift_incoming",
+        MessageType.NAVAL_INVASION_INBOUND,
+        (target as Player).id(),
+      );
+    }
   }
 
   tick(_ticks: number): void {
@@ -159,6 +198,11 @@ export class AirliftExecution implements Execution {
       this.flyHome(owner, troops, "events_display.airlift_returned");
       return;
     }
+    if (this.takenByAnother(target)) {
+      owner.addTroops(troops);
+      this.sayTaken(target as Player, troops);
+      return;
+    }
     if (!canLandOn(this.mg, owner, this.dst)) {
       this.flyHome(owner, troops, "events_display.airlift_carrier_gone");
       return;
@@ -176,6 +220,36 @@ export class AirliftExecution implements Execution {
       troops,
       AIRDROP_RADIUS,
       AIRDROP_HOLD,
+    );
+  }
+
+  /**
+   * Whether a country the order was not for holds the spot now, one not at war
+   * with us: like boats, a plane starts no war nobody asked for. For our own
+   * land, lost meanwhile, it fights.
+   */
+  private takenByAnother(holder: Player | TerraNullius): boolean {
+    const owner = this.owner_;
+    return (
+      holder.isPlayer() &&
+      this.aimedAt !== undefined &&
+      holder.smallID() !== this.aimedAt &&
+      owner.smallID() !== this.aimedAt &&
+      holder !== owner &&
+      !this.mg.wars().atWar(owner, holder as Player)
+    );
+  }
+
+  private sayTaken(holder: Player, troops: number): void {
+    this.mg.displayMessage(
+      "events_display.airlift_taken",
+      MessageType.ATTACK_CANCELLED,
+      this.owner_.id(),
+      undefined,
+      { name: holder.displayName(), troops: renderTroops(troops) },
+      undefined,
+      holder.id(),
+      this.dst,
     );
   }
 
@@ -205,6 +279,7 @@ export class AirliftExecution implements Execution {
       dst: this.dst,
       troops: this.troops,
       from: this.from === null ? undefined : w.unit(this.from),
+      aimedAt: this.aimedAt,
       init:
         this.mg === undefined
           ? null
@@ -222,6 +297,7 @@ export class AirliftExecution implements Execution {
     this.dst = s.dst;
     this.troops = s.troops;
     this.from = s.from === undefined ? null : r.unit(s.from);
+    this.aimedAt = s.aimedAt;
     if (s.init !== null) {
       this.mg = r.game;
       this.plane = s.init.plane === null ? null : r.unit(s.init.plane);
@@ -237,6 +313,8 @@ const AirliftStateSchema = z.object({
   troops: zFinite(),
   /** Absent for the nearest base, and in older snapshots. */
   from: zRef().optional(),
+  /** Absent in older snapshots: it lands whoever holds the spot. */
+  aimedAt: zInt().optional(),
   init: z
     .object({
       plane: zRef().nullable(),

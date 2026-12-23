@@ -113,6 +113,7 @@ export const CITIES = `
 43.8 11.3 Florence
 40.9 14.3 Naples
 41.1 16.9 Bari
+40.4 18.2 Lecce
 38.1 13.4 Palermo/Palerme
 37.5 15.1 Catania/Catane
 39.2 9.1 Cagliari
@@ -427,6 +428,8 @@ export const CITIES = `
 31.6 -8.0 Marrakesh/Marrakech
 34.0 -5.0 Fez/Fès
 35.8 -5.8 Tangier/Tanger
+35.2 -3.9 Al Hoceima
+35.2 -2.9 Nador
 30.4 -9.6 Agadir
 27.2 -13.2 Laayoune/Laâyoune
 23.7 -15.9 Dakhla

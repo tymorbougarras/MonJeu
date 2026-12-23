@@ -470,38 +470,81 @@ def chott(g):
     g.lit -= 0.2 * (cracks & (e < 0.88) & ~pool)
 
 
-# In the sea, bigger than it is so as to be seen. The two tiles of land that the
-# map has there are its way to the coast; ships keep east of it by themselves.
-@sight("djerba", 2050, 659.5, 10, 11)
+# Its shore, from a map: 20.8 of these to a kilometre, north up. From the tip of
+# the northern spit, round by the east.
+DJERBA = (
+    (442, 34), (507, 73), (537, 110), (579, 135), (623, 185), (661, 187), (683, 195), (688, 238), (694, 246),
+    (687, 262), (689, 285), (651, 299), (632, 321), (616, 323), (598, 335), (585, 371), (582, 434), (573, 443),
+    (571, 404), (567, 446), (558, 462), (545, 462), (557, 454), (549, 436), (557, 410), (553, 378), (536, 382),
+    (524, 399), (512, 439), (501, 440), (480, 462), (450, 470), (439, 483), (431, 552), (411, 537), (404, 511),
+    (420, 471), (419, 450), (341, 357), (322, 361), (296, 379), (284, 410), (287, 430), (276, 436), (246, 430),
+    (212, 398), (201, 346), (191, 334), (191, 310), (203, 283), (224, 245), (224, 172), (214, 140), (224, 137),
+    (217, 122), (212, 102), (217, 84), (290, 66), (299, 62), (339, 68), (382, 87), (410, 102), (446, 109),
+    (499, 109), (506, 94), (492, 67), (437, 41),
+)
+
+
+def inside(g, shore):
+    """The samples of the ground within that line of pixels."""
+    out = np.zeros(g.x.shape, bool)
+    for (x0, y0), (x1, y1) in zip(shore, shore[1:] + shore[:1]):
+        if y0 != y1:
+            cut = (y0 <= g.y) != (y1 <= g.y)
+            out ^= cut & (g.x < x0 + (g.y - y0) / (y1 - y0) * (x1 - x0))
+    return out
+
+
+# In the sea, four times bigger than it is so that its shape is seen. The two
+# tiles of land that the map has there are its way to the coast; ships keep east
+# of it by themselves.
+@sight("djerba", 2050.5, 657, 15, 14)
 def djerba(g):
-    """The island of palms: flat pale sand in turquoise shallows, white farms
-    under their domes, a white mosque, the causeway of the Romans."""
+    """The island of palms: flat pale sand in turquoise shallows, the long spit
+    of the flamingos, white farms under their domes, a mosque in the north, the
+    lighthouse in the east, the causeway of the Romans."""
     sea = wet(g)
-    sq = (np.abs((g.x - 29) / 18.5) ** 2.6 + np.abs((g.y - 28) / 14) ** 2.6) ** (1 / 2.6)
-    # Its south-east goes down towards the mainland.
-    foot = np.hypot((g.x - 39) / 7, (g.y - 40) / 7.5)
-    isle = np.minimum(sq, foot) * (1 + 0.12 * g.noise(7)) + 0.03 * g.noise(3)
-    land = isle < 1
+    size = 0.116
+
+    def at(x, y):
+        return 48 + (x - 477) * size, 60 + (y - 462) * size
+
+    shore = [at(x, y) for x, y in DJERBA]
+    land = inside(g, shore) | (np.hypot(*(p - q for p, q in zip((g.x, g.y), at(171, 368)))) < 1.7)
+    # The spit is a thread of sand: two pixels of it at least.
+    x0, y0 = at(445, 40)
+    x1, y1 = at(520, 98)
+    t = np.clip(((g.x - x0) * (x1 - x0) + (g.y - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2), 0, 1)
+    land |= np.hypot(g.x - x0 - t * (x1 - x0), g.y - y0 - t * (y1 - y0) + 2.2 * np.sin(t * np.pi)) < 1.25
+    off = far_from(land, g)
+    edge = far_from(~land, g)
     # The shallows are the clearer the nearer, and end nowhere in particular.
-    bank = isle + 0.1 * g.noise(6, 4) + 0.07 * g.grain()
-    g.paint((bank < 1.4) & sea, "turq", 0.0)
-    g.paint((bank < 1.3) & sea, "turq", 0.12)
-    g.paint((bank < 1.14) & sea, "turq", 0.3)
-    way = np.abs(g.x - 39) < 1.1
-    g.paint(way & (g.y > 44) & (g.y < 63), "cream", -0.05)
+    bank = off + 1.5 * g.noise(6, 4) + 0.9 * g.grain()
+    g.paint((bank < 7.5) & sea, "turq", 0.0)
+    g.paint((bank < 5.2) & sea, "turq", 0.12)
+    g.paint((bank < 2.6) & sea, "turq", 0.3)
+    way = np.abs(g.x - 48 - np.clip((g.y - 60) / 12, 0, 1) * 3) < 1.1
+    g.paint(way & (g.y > 58), "cream", -0.05)
     g.paint(land, "sand", 0.24)
-    inner = land & (isle < 0.86)
+    inner = land & (edge > 1.6)
     g.paint(inner, "sand", 0.02)
     g.lit += 0.1 * g.noise(5, 3) * inner
-    for x, y, r in ((17, 35, 5), (38, 20, 5), (40, 34, 4)):
+    for (x, y), r in ((at(300, 250), 7), (at(470, 180), 6), (at(560, 300), 6), (at(400, 330), 5)):
         grove = np.hypot(g.x - x, (g.y - y) * 1.5) * (1 + 0.3 * g.noise(3)) < r
         g.paint(inner & grove, "olive", 0.1)
     g.z = np.where(land, 1.2, 0)
-    stamp(g, 26, 30, MOSQUE)
-    for x, y, art in ((16, 22, MENZEL), (25, 39, FARM), (42, 26, FARM), (40, 43, MENZEL)):
-        stamp(g, x, y, art)
-    for x, y in ((26, 18), (35, 19), (41, 20), (14, 32), (19, 35), (15, 38), (35, 33), (40, 35), (34, 40)):
-        stamp(g, x, y, PALM)
+    for a, b in (((477, 452), (400, 180)), ((477, 452), (590, 240)), ((400, 180), (590, 240))):
+        (x0, y0), (x1, y1) = at(*a), at(*b)
+        for t in np.linspace(0, 1, 60):
+            bend = 1.6 * np.sin(t * np.pi)
+            g.over.append((x0 + (x1 - x0) * t + bend, y0 + (y1 - y0) * t, "sand", 0.28))
+    for x, y, art in ((290, 175, MENZEL), (392, 175, MOSQUE), (585, 245, FARM), (345, 325, MENZEL), (490, 335, MENZEL), (425, 440, MENZEL)):
+        stamp(g, *map(round, at(x, y)), art)
+    stamp(g, *map(round, at(662, 262)), LIGHTHOUSE)
+    for x, y in ((255, 255), (300, 280), (240, 365), (470, 195), (515, 215), (560, 330), (415, 275), (262, 425)):
+        stamp(g, *map(round, at(x, y)), PALM)
+    # Flamingos in the still water behind the spit.
+    for x, y in ((440, 82), (462, 92), (478, 84), (455, 72)):
+        g.over.append((*at(x, y), "bloomr", 0.95))
 
 
 @sight("richat", 1797, 812, 11, 9)
@@ -898,6 +941,15 @@ WWWWWWWWWWWg
 wwwbwwbwwbgg
 wwwbwwbwwbgg
 """
+LIGHTHOUSE = """
+.n..
+.Wg.
+.rR.
+.Wg.
+.rR.
+.Wg.
+WWwg
+"""
 PALM = """
 ..p.PP.
 .pPPPpp
@@ -907,7 +959,7 @@ p..t..p
 ...t...
 """
 INKS = {"W": ("salt", 0.95), "w": ("salt", 0.62), "g": ("salt", 0.1), "b": ("deep", 0.2),
-        "n": ("algae", 0.6), "P": ("palm", 0.8), "p": ("palm", 0.4), "t": ("barkpale", 0.25)}
+        "n": ("algae", 0.6), "r": ("bloomr", 0.5), "R": ("bloomr", 0.2), "P": ("palm", 0.8), "p": ("palm", 0.4), "t": ("barkpale", 0.25)}
 
 
 def stamp(g, x, y, art):

@@ -276,11 +276,14 @@ const ALARMS: Readonly<Record<DangerKind, SoundEffect>> = {
   betrayal: "state/betrayed",
 };
 /** Two dangers can share a drawing, never a sound. */
-const FINER: Readonly<Record<string, SoundEffect>> = {
+const FINER: Readonly<Record<string, SoundEffect | null>> = {
   salvo_incoming: "alert/salvo",
   hydrogen_bomb_inbound: "alert/nuclear-hydrogen",
   enemy_carrier_near: "alert/carrier-near",
   mercenaries_on_you: "alert/mercenaries",
+  bridge_toward_you: "alert/bridge",
+  // Heard with the other influences (InfluenceSoundController).
+  guerrilla_on_you: null,
 };
 /** A danger on the edge of the screen isn't all in one ear. */
 const ALARM_WIDEST = 0.6;
@@ -289,7 +292,6 @@ const key = (message: string) => message.replace("events_display.", "");
 
 /** News of the engine that has a sound of its own, by its key. */
 export const NEWS: Readonly<Record<string, SoundEffect>> = {
-  bridge_toward_you: "alert/bridge",
   bridgehead_lost: "alert/bad-news",
   carrier_out_of_service: "alert/bad-news",
   trade_ship_captured: "alert/bad-news",
@@ -316,11 +318,21 @@ export const NEWS: Readonly<Record<string, SoundEffect>> = {
   river_front_ends: "alert/notice",
   boat_river_dry: "alert/bad-news",
   harvest: "world/harvest",
+  buildings_flooded: "alert/bad-news",
+  buildings_shaken: "alert/bad-news",
   harvest_ruined_drought: "alert/bad-news",
   harvest_ruined_flood: "alert/bad-news",
   harvest_ruined_forest_fire: "alert/bad-news",
+  harvest_ruined_locusts: "alert/bad-news",
+  sites_stopped_drought: "alert/bad-news",
+  sites_stopped_flood: "alert/bad-news",
+  sites_stopped_forest_fire: "alert/bad-news",
+  sites_stopped_locusts: "alert/bad-news",
+  coup_lost: "alert/bad-news",
   monsoon: "world/monsoon",
   monsoon_ends: "world/monsoon-ends",
+  monsoon_soon_asia: "alert/notice",
+  monsoon_soon_amazon: "alert/notice",
   bounty_won: "influence/bounty-paid",
   bounty_unclaimed: "alert/notice",
   embargo_well_lost: "alert/bad-news",
@@ -481,8 +493,9 @@ export class SoundEffectController implements Controller {
   };
 
   private onDanger = ({ threat, side }: DangerEvent): void => {
-    const cue = FINER[key(threat.said ?? "")] ?? ALARMS[threat.kind];
-    this.emit(cue, { pan: side * ALARM_WIDEST });
+    const finer = FINER[key(threat.said ?? "")];
+    if (finer === null) return;
+    this.emit(finer ?? ALARMS[threat.kind], { pan: side * ALARM_WIDEST });
   };
 
   tick(): void {

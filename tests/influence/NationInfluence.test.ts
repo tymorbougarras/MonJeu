@@ -16,6 +16,7 @@ import {
 } from "@sovnation/engine/execution/nation/NationInfluence";
 import type { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationStrikeBehavior } from "@sovnation/engine/execution/nation/NationStrikeBehavior";
+import { bridges } from "@sovnation/engine/game/Bridges";
 import type { Player } from "@sovnation/engine/game/Game";
 import { world, World } from "./InfluenceSetup";
 
@@ -209,6 +210,26 @@ test("it marches on mercenaries who land on its ground", async () => {
   );
 });
 
+test("a bridge is a front: its mercenaries land at the end of it", async () => {
+  await start(Difficulty.Impossible);
+  // A river between the two.
+  for (let y = 0; y < w.game.height(); y++) {
+    for (let x = 74; x < 87; x++) {
+      const owner = w.game.owner(at(x, y));
+      if (owner.isPlayer()) (owner as Player).relinquish(at(x, y));
+    }
+  }
+  const front = () => mind()["frontWith"](them);
+  expect(front()).toBeNull();
+  const [near, far] = [at(73, 100), at(87, 100)];
+  const site = { lanes: [], cells: [], holder: 0, since: 0 };
+  bridges(w.game).set(1, { near, far, ...site });
+  expect(front()).toBe(far);
+  // Whoever threw it.
+  bridges(w.game).set(1, { near: far, far: near, ...site });
+  expect(front()).toBe(far);
+});
+
 test("mercenaries are for who can pay a minute of them", async () => {
   await start(Difficulty.Impossible);
   const { price } = w.aim(us, "mercenaries", { on: them, tile: at(82, 100) });
@@ -238,7 +259,7 @@ test("it sends its mercenaries away before its last coin", async () => {
   expect(Number(us.gold())).toBeGreaterThan(0);
 });
 
-test("without oil under an embargo, it plans no bombing and no landing", async () => {
+test("without oil under an embargo, it plans no bombing, landing nor airlift", async () => {
   await start(Difficulty.Impossible);
   us.buildUnit(UnitType.Port, at(40, 50), {}, true);
   w.order(them, "embargo", { on: us });
@@ -251,8 +272,11 @@ test("without oil under an embargo, it plans no bombing and no landing", async (
   );
   const bombers = vi.spyOn(us, "units");
   const looked = () =>
-    bombers.mock.calls.some(([type]) => type === UnitType.Bomber);
+    bombers.mock.calls.some(
+      ([type]) => type === UnitType.Bomber || type === UnitType.Airport,
+    );
   strikes["bomb"]({} as never);
   strikes["land"]({} as never);
+  strikes["airlift"]({} as never);
   expect(looked()).toBe(false);
 });

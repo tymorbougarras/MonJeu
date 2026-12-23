@@ -19,12 +19,14 @@ import {
   DEFENSE_POST_LOSS_MULT,
   DEFENSE_POST_SLOW_MULT,
 } from "@sovnation/engine-lib/game/Balance";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { armyField } from "@sovnation/engine/game/ArmyField";
 import type { Game, Player } from "@sovnation/engine/game/Game";
 import { groundForecast } from "@sovnation/engine/game/GroundForecast";
+import { rageAt } from "./util/Events";
 import { setup } from "./util/Setup";
 
 let game: Game;
@@ -62,6 +64,19 @@ const at = (x: number, y: number): TileRef => game.ref(x, y);
 
 describe("groundForecast", () => {
   beforeEach(plain);
+
+  test("says when the sand closes the whole border, not a part of it", () => {
+    const front = at(60, 50);
+    const shut = () => groundForecast(game, me, front, 60_000)!.shut;
+    expect(shut()).toBe(null);
+    const part = rageAt(game, WorldEventKind.Sandstorm, front, 10);
+    expect(shut()).toBe(null);
+    part.radius = 60;
+    expect(groundForecast(game, me, front, 60_000)).toMatchObject({
+      open: false,
+      shut: "sandstorm",
+    });
+  });
 
   test("says what the attack then costs both sides, tile for tile", () => {
     const front = at(60, 50);

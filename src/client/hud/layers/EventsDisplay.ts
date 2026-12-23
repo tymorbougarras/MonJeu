@@ -14,6 +14,7 @@ import {
   UnitIncomingUpdate,
   WorldEventUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
+import type { InfluenceKind } from "@sovnation/engine-api/game/Influences";
 import {
   WORLD_EVENTS,
   WorldEventKind,
@@ -59,6 +60,7 @@ import {
   severityColors,
   translateText,
 } from "../../Utils";
+import { influenceIcon } from "../BuildCategories";
 import { requestTicksLeft, ticksToSeconds } from "../GameTicks";
 import { armyKeys, keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
 import { peaceReason } from "../PeaceText";
@@ -77,6 +79,8 @@ interface GameEvent {
   highlight?: boolean;
   /** Show in the small feed even if the type is normally tier 1. */
   minor?: boolean;
+  /** Show among the important events though the type is routine. */
+  major?: boolean;
   createdAt: number;
   onDelete?: () => void;
   focusID?: number;
@@ -91,10 +95,15 @@ interface GameEvent {
   missileGroup?: InboundMissileGroup;
   /** Set on the line that stands for every trade ship of mine captured lately. */
   captureGroup?: CapturedShipsGroup;
+  /** Buildings that changed hands with their land: the next one adds up. */
+  buildingsMoved?: { key: string; count: number };
   /** Set on a strike's report: the next bomber of the wing adds to it. */
   strikeReport?: StrikeReport;
-  /** The warheads of my MIRVs one country shot down: the next one adds up. */
-  warheadsLost?: number;
+  /** What was shot down, mine by one country or theirs by me: the next one of
+   *  the kind adds up. */
+  shotDown?: { of: string; count: number };
+  /** The countries the ice, or a dry river, joins to me or no longer will. */
+  fronts?: { key: string; ids: number[] };
   /** How many of my soldiers march to a front: the next order updates it. */
   marching?: boolean;
   /**
@@ -151,9 +160,34 @@ const STRIKE_REPORTS: Readonly<Record<string, string>> = {
   "events_display.bomb_suffered": "events_display.bomb_suffered_none",
 };
 
-// The capture line names this many capturers. With more, it names the two
-// that took the most and counts the rest.
-const CAPTURERS_NAMED = 3;
+// Buildings that changed hands with their land, and the line for several.
+const BUILDINGS_MOVED: Readonly<Record<string, string>> = {
+  "events_display.building_lost": "events_display.buildings_lost",
+  "events_display.building_taken": "events_display.buildings_taken",
+};
+
+/** One shot down after the other: a wing, a salvo, a MIRV's warheads. */
+const SHOT_DOWN_KEYS: ReadonlySet<string> = new Set([
+  "events_display.bomber_shot_down",
+  "events_display.transport_plane_shot_down",
+  "events_display.atom_bomb_shot_down",
+  "events_display.hydrogen_bomb_shot_down",
+  "events_display.emp_missile_shot_down",
+  "events_display.mirv_warhead_shot_down",
+  "events_display.missile_intercepted",
+]);
+
+/** The ice reaches several neighbours at once: one line names them all. */
+const FRONT_KEYS: ReadonlySet<string> = new Set([
+  "events_display.ice_front",
+  "events_display.ice_front_ends",
+  "events_display.river_front",
+  "events_display.river_front_ends",
+]);
+
+// A line names this many countries. With more, it names the first two (for
+// ships taken, those that took the most) and counts the rest.
+const COUNTRIES_NAMED = 3;
 /** The messages that name the army's keys, G and H. */
 const NAMES_ARMY_KEYS: ReadonlySet<string> = new Set([
   "events_display.army_massing",
@@ -203,7 +237,7 @@ const TIER_1_TYPES: ReadonlySet<MessageType> = new Set([
 ]);
 
 const isImportant = (event: GameEvent): boolean =>
-  TIER_1_TYPES.has(event.type) && !event.minor;
+  (TIER_1_TYPES.has(event.type) || event.major === true) && !event.minor;
 
 const byAge = (a: GameEvent, b: GameEvent) => a.createdAt - b.createdAt;
 
@@ -232,6 +266,32 @@ const COMING_FOR_ME: ReadonlySet<MessageType> = new Set([
   MessageType.UNDER_ATTACK,
   MessageType.NAVAL_INVASION_INBOUND,
 ]);
+
+/**
+ * What somebody's influence does to me, by the kind that did it: the line
+ * says what to do about it, so it doesn't wait among the routine news. All
+ * the rest of the category (what I did, how it ended) stays there.
+ */
+const DONE_TO_ME: Readonly<
+  Record<string, { kind: InfluenceKind; attack?: true }>
+> = {
+  "events_display.guerrilla_on_you": { kind: "guerrilla", attack: true },
+  "events_display.mercenaries_on_you": { kind: "mercenaries", attack: true },
+  "events_display.embargo_on_you": { kind: "embargo" },
+  "events_display.embargo_on_you_oil": { kind: "embargo" },
+  "events_display.embargo_well_lost": { kind: "embargo" },
+  "events_display.cyberattack_on_you": { kind: "cyberattack" },
+  "events_display.bounty_on_you": { kind: "bounty" },
+};
+
+/** The icon of a line whose type alone does not say enough. */
+function iconOf(key: string): OfIconName | undefined {
+  const suffered = DONE_TO_ME[key];
+  if (suffered !== undefined) return influenceIcon(suffered.kind);
+  if (key.startsWith("events_display.emp_missile_")) return "emp-missile";
+  if (key === "events_display.bridge_toward_you") return "military-bridge";
+  return undefined;
+}
 
 const PEACE_SOUNDS: Partial<Record<PeaceUpdate["event"], SoundEffect>> = {
   offer: "state/peace-sent",
@@ -976,24 +1036,65 @@ export class EventsDisplay extends LitElement implements Controller {
     });
   }
 
-  // A MIRV loses its warheads by the dozen: one line per country counts them.
-  private addWarheadLost(event: DisplayMessageUpdate) {
+  // A wing falls one plane after the other, and a MIRV loses its warheads by
+  // the dozen: one line per country and per kind counts them.
+  private addShotDown(event: DisplayMessageUpdate) {
     const now = this.game.ticks();
+    const params = this.resolveParams(event);
+    const of = `${event.message} ${params.unit ?? ""}`;
     const existing = this.events.find((e) => {
       const age = now - e.createdAt;
       return (
-        e.warheadsLost !== undefined &&
+        e.shotDown?.of === of &&
         e.focusID === event.focusPlayerID &&
         age >= 0 &&
         age < 80
       );
     });
-    const count = (existing?.warheadsLost ?? 0) + 1;
-    const { name } = this.resolveParams(event);
+    const count = (existing?.shotDown?.count ?? 0) + 1;
     const line = {
-      ...sentence(event.message, { name, count }, ["name"]),
+      ...sentence(event.message, { ...params, count }, Object.keys(params)),
       createdAt: now,
-      warheadsLost: count,
+      shotDown: { of, count },
+    };
+    if (existing) {
+      Object.assign(existing, line);
+      this.events = [...this.events];
+      this.requestUpdate();
+      return;
+    }
+    this.addEvent({
+      ...line,
+      type: event.messageType,
+      highlight: true,
+      icon: iconOf(event.message),
+      focusID: event.focusPlayerID,
+    });
+  }
+
+  // An advance takes one building after the other: one line per country says
+  // which one, then how many.
+  private addBuildingMoved(event: DisplayMessageUpdate, many: string) {
+    const now = this.game.ticks();
+    const existing = this.events.find((e) => {
+      const age = now - e.createdAt;
+      return (
+        e.buildingsMoved?.key === event.message &&
+        e.focusID === event.focusPlayerID &&
+        age >= 0 &&
+        age < 80
+      );
+    });
+    const count = (existing?.buildingsMoved?.count ?? 0) + 1;
+    const { name, unit } = this.resolveParams(event);
+    const line = {
+      ...(count === 1
+        ? sentence(event.message, { name, unit }, ["name", "unit"])
+        : sentence(many, { name, count }, ["name"])),
+      createdAt: now,
+      // A click goes to the last one.
+      focusTile: event.focusTile,
+      buildingsMoved: { key: event.message, count },
     };
     if (existing) {
       Object.assign(existing, line);
@@ -1025,22 +1126,60 @@ export class EventsDisplay extends LitElement implements Controller {
         ["name"],
       );
     }
-    const named =
-      names.length <= CAPTURERS_NAMED
-        ? names
-        : names.slice(0, CAPTURERS_NAMED - 1);
-    // "2 others" stays on one line.
-    const rest =
-      named.length < names.length
-        ? translateText("events_display.other_players_count", {
-            count: names.length - named.length,
-          }).replace(/ /g, "\u00a0")
-        : undefined;
     return sentence(
       "events_display.trade_ships_captured",
-      { count: group.count, names: { values: named, rest } },
+      { count: group.count, names: this.shortList(names) },
       ["names"],
     );
+  }
+
+  private shortList(names: string[]): { values: string[]; rest?: string } {
+    if (names.length <= COUNTRIES_NAMED) return { values: names };
+    const values = names.slice(0, COUNTRIES_NAMED - 1);
+    // "2 others" stays on one line.
+    const rest = translateText("events_display.other_players_count", {
+      count: names.length - values.length,
+    }).replace(/ /g, "\u00a0");
+    return { values, rest };
+  }
+
+  // The ice moves by steps: several neighbours are joined, or parted, on the
+  // same day.
+  private addFront(event: DisplayMessageUpdate, id: number) {
+    const now = this.game.ticks();
+    const existing = this.events.find((e) => {
+      const age = now - e.createdAt;
+      return e.fronts?.key === event.message && age >= 0 && age < 80;
+    });
+    const fronts = existing?.fronts ?? { key: event.message, ids: [] };
+    if (!fronts.ids.includes(id)) fronts.ids.push(id);
+    const names = fronts.ids.map((other) =>
+      (this.game.playerBySmallID(other) as PlayerView).displayName(),
+    );
+    const line = {
+      ...sentence(
+        event.message,
+        { ...event.params, name: this.shortList(names) },
+        ["name"],
+      ),
+      createdAt: now,
+      focusID: id,
+      // A click goes to the last crossing.
+      focusTile: event.focusTile,
+    };
+    if (existing) {
+      Object.assign(existing, line);
+      this.events = [...this.events];
+      this.requestUpdate();
+      return;
+    }
+    this.addEvent({
+      ...line,
+      type: event.messageType,
+      highlight: true,
+      icon: iconOf(event.message),
+      fronts,
+    });
   }
 
   // The core simulation runs identically for every client and has no notion
@@ -1099,7 +1238,8 @@ export class EventsDisplay extends LitElement implements Controller {
     }
 
     if (
-      event.message === "events_display.unit_destroyed" &&
+      (event.message === "events_display.unit_destroyed" ||
+        event.message === "events_display.boat_sunk_with") &&
       event.unitID !== undefined &&
       this.toldLosses.delete(event.unitID)
     ) {
@@ -1128,8 +1268,19 @@ export class EventsDisplay extends LitElement implements Controller {
       return;
     }
 
-    if (event.message === "events_display.mirv_warhead_shot_down") {
-      this.addWarheadLost(event);
+    const moved = BUILDINGS_MOVED[event.message];
+    if (moved !== undefined) {
+      this.addBuildingMoved(event, moved);
+      return;
+    }
+
+    if (SHOT_DOWN_KEYS.has(event.message)) {
+      this.addShotDown(event);
+      return;
+    }
+
+    if (FRONT_KEYS.has(event.message) && event.focusPlayerID !== undefined) {
+      this.addFront(event, event.focusPlayerID);
       return;
     }
 
@@ -1177,24 +1328,23 @@ export class EventsDisplay extends LitElement implements Controller {
 
     const unitView =
       event.unitID !== undefined ? this.game.unit(event.unitID) : undefined;
+    const suffered = DONE_TO_ME[event.message];
+    const type = suffered?.attack
+      ? MessageType.UNDER_ATTACK
+      : event.messageType;
     this.addEvent({
       ...text,
       marching,
       createdAt: this.game.ticks(),
       highlight: true,
-      type: event.messageType,
+      type,
+      major: suffered !== undefined,
       unsafeDescription: true,
-      icon: event.message.startsWith("events_display.emp_missile_")
-        ? "emp-missile"
-        : event.message === "events_display.bridge_toward_you"
-          ? "military-bridge"
-          : undefined,
+      icon: iconOf(event.message),
       unitView: unitView,
       focusID: event.focusPlayerID,
       focusTile: event.focusTile,
-      threatFrom: COMING_FOR_ME.has(event.messageType)
-        ? event.focusPlayerID
-        : undefined,
+      threatFrom: COMING_FOR_ME.has(type) ? event.focusPlayerID : undefined,
     });
   }
 
@@ -1313,7 +1463,9 @@ export class EventsDisplay extends LitElement implements Controller {
           name: recipient.displayName(),
           status: update.accepted
             ? translateText("events_display.alliance_accepted")
-            : translateText("events_display.alliance_rejected"),
+            : update.unanswered
+              ? translateText("events_display.alliance_unanswered")
+              : translateText("events_display.alliance_rejected"),
         },
         ["name"],
       ),
