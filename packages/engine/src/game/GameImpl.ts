@@ -158,6 +158,14 @@ export function createGame(
 
 export type CellString = string;
 
+/** What the executions at rest wait for (Game.rest). */
+const WAKING: ReadonlySet<UnitType> = new Set([
+  ...Structures.types,
+  UnitType.AtomBomb,
+  UnitType.HydrogenBomb,
+  UnitType.MIRVWarhead,
+]);
+
 export class GameImpl implements Game {
   private _ticks = 0;
   private startTick: number | null = null;
@@ -354,6 +362,7 @@ export class GameImpl implements Game {
     this._territoryVersion++;
     // Rail paths route around water, so a rail plan must be redone too.
     this._structureVersion++;
+    this.wakeExecutions();
     this._map.setWater(tile);
     this.recordTileUpdate(tile);
   }
@@ -380,6 +389,7 @@ export class GameImpl implements Game {
     this._territoryVersion++;
     // Rail paths route around water, so a rail plan must be redone too.
     this._structureVersion++;
+    this.wakeExecutions();
   }
 
   queueWaterConversion(tile: TileRef): void {
@@ -691,14 +701,20 @@ export class GameImpl implements Game {
       this.addViewResync();
     }
     surveyTollWaters(this);
-    const { execs } = this;
+    this.makeRoomForRests();
+    const { execs, rests, _ticks: now } = this;
     for (let i = 0, n = execs.length; i < n; i++) {
+      if (rests[i] > now) continue;
       const e = execs[i];
       if (
         (!this.inSpawnPhase() || e.activeDuringSpawnPhase()) &&
         e.isActive()
       ) {
-        e.tick(this._ticks);
+        e.tick(now);
+        if (this.resting === e) {
+          rests[i] = this.restUntil;
+          this.resting = null;
+        }
       }
     }
     if (this.unInitExecs.length > 0) {
@@ -753,7 +769,10 @@ export class GameImpl implements Game {
       this.recordTileUpdate(tile);
     }
     // Queued conversions write the map directly, bypassing setWater.
-    if (waterChangedTiles.length > 0) this._structureVersion++;
+    if (waterChangedTiles.length > 0) {
+      this._structureVersion++;
+      this.wakeExecutions();
+    }
     this._ticks++;
     return this.updates;
   }
@@ -874,18 +893,25 @@ export class GameImpl implements Game {
   removeInactiveExecutions(): void {
     // Compact in place to avoid reallocating the (large) executions array
     // every tick.
-    const execs = this.execs;
+    this.makeRoomForRests();
+    const { execs, rests, _ticks: now } = this;
     const inSpawnPhase = this.inSpawnPhase();
+    const before = execs.length;
     let w = 0;
-    for (let i = 0; i < execs.length; i++) {
+    for (let i = 0; i < before; i++) {
       const exec = execs[i];
-      const keep = inSpawnPhase
-        ? !exec.activeDuringSpawnPhase() || exec.isActive()
-        : exec.isActive();
-      if (keep) {
-        execs[w++] = exec;
+      const keep =
+        rests[i] > now ||
+        (inSpawnPhase && !exec.activeDuringSpawnPhase()) ||
+        exec.isActive();
+      if (!keep) continue;
+      if (w !== i) {
+        execs[w] = exec;
+        rests[w] = rests[i];
       }
+      w++;
     }
+    rests.fill(0, w, before);
     // Setting the length made V8 throw this loop's compiled code away nearly
     // every tick.
     while (execs.length > w) execs.pop();
@@ -907,7 +933,38 @@ export class GameImpl implements Game {
     this.unInitExecs.push(...exec);
   }
 
+  /**
+   * By place in `execs`: the tick before which it has nothing to do, 0 for
+   * one that ticks. Two thirds of a late game's executions are buildings
+   * that wait: they aren't even fetched from memory. Not saved: they all tick
+   * once after a restore.
+   */
+  private rests = new Int32Array(0);
+  private resting: Execution | null = null;
+  private restUntil = 0;
+
+  rest(exec: Execution, until: Tick): void {
+    this.resting = exec;
+    this.restUntil = Math.min(until, 0x7fffffff);
+  }
+
+  wakeExecutions(): void {
+    this.resting = null;
+    this.rests.fill(0);
+  }
+
+  private makeRoomForRests(): void {
+    if (this.rests.length >= this.execs.length) return;
+    const rests = new Int32Array(2 * this.execs.length);
+    rests.set(this.rests);
+    this.rests = rests;
+  }
+
   removeExecution(exec: Execution) {
+    // Their places change, maybe in the middle of a tick, which goes on with
+    // the old list: all awake.
+    this.wakeExecutions();
+    this.rests = new Int32Array(0);
     this.execs = this.execs.filter((execution) => execution !== exec);
     this.unInitExecs = this.unInitExecs.filter(
       (execution) => execution !== exec,
@@ -1592,11 +1649,13 @@ export class GameImpl implements Game {
   private readonly unitsByTypeMemo = new Map<UnitType, Unit[]>();
   bumpUnitsVersion(): void {
     this._unitsVersion++;
+    this.wakeExecutions();
   }
   /** Call when a unit changed hands. */
   noteNewOwner(u: Unit): void {
     this._unitsVersion++;
     this.unitsByTypeMemo.delete(u.type());
+    if (WAKING.has(u.type())) this.wakeExecutions();
   }
 
   // Bumped when a City, Port or Factory is added or removed (the structures
@@ -1610,6 +1669,7 @@ export class GameImpl implements Game {
   /** Call when a unit the rail network cares about appears, vanishes or changes visibility. */
   noteStructureChange(u: Unit): void {
     const type = u.type();
+    if (WAKING.has(type)) this.wakeExecutions();
     if (
       type === UnitType.City ||
       type === UnitType.Port ||

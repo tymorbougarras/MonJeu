@@ -782,6 +782,7 @@ export class UnitImpl implements Unit {
 
   launch(): void {
     this._missileTimerQueue.push(this.mg.ticks());
+    this.mg.wakeExecutions();
     this.mg.addUpdate(this.toUpdate());
   }
 

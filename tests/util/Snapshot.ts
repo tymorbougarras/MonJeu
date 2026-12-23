@@ -162,6 +162,10 @@ const DERIVED_FIELDS = new Set<string>([
   "noFactoryAt", // PortExecution: a restored port looks for one again
   "_mayBeUnsettled", // a restore has the structures looked over once more
   "_leftBehind", // told by that same look
+  // GameImpl: a restored game's executions all tick once, then rest again
+  "rests",
+  "resting",
+  "restUntil",
   "builtOn", // GameImpl: marked again from the structures that stand
   "unitsByType",
   "myUnitCountMemo",

@@ -769,6 +769,14 @@ export interface Game extends GameLike {
   addExecution(...exec: Execution[]): void;
   executions(): Execution[];
   removeExecution(exec: Execution): void;
+  /**
+   * SovNation: said by an execution at the end of its tick: until that tick
+   * the only thing left for it to do is to end with its building. It isn't
+   * ticked again before, unless a building or a nuke comes, goes, changes
+   * hands or changes in any way: then all are, once (wakeExecutions).
+   */
+  rest(exec: Execution, until: Tick): void;
+  wakeExecutions(): void;
   takeoverPlayer(
     player: Player | PlayerID,
     localClientID: ClientID,

@@ -606,6 +606,8 @@ describe("the harvest", () => {
   function wait(day: number, before: number) {
     const config = game.config() as CalendarConfig;
     config.shift += day - before - yearTickAt(game.ticks(), config.shift);
+    // As the test panel does when it moves the calendar.
+    game.wakeExecutions();
   }
   const gained = (p: Player, ticks: number) => {
     const before = p.gold();

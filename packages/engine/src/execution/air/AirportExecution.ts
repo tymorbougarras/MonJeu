@@ -53,7 +53,9 @@ export class AirportExecution implements Execution {
       return;
     }
     if (this.airport.isUnderConstruction()) return;
-    if ((ticks + this.checkOffset) % 10 !== 0) return;
+    const since = (ticks + this.checkOffset) % 10;
+    this.mg.rest(this, ticks + 10 - since);
+    if (since !== 0) return;
 
     // Volcanic ash grounds cargo flights.
     if (

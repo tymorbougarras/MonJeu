@@ -1,5 +1,5 @@
 import { HARVEST_GOLD, harvestDay } from "@sovnation/engine-lib/game/Harvest";
-import { yearTickAt } from "@sovnation/engine-lib/game/Seasons";
+import { YEAR_TICKS, yearTickAt } from "@sovnation/engine-lib/game/Seasons";
 import { zRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Unit } from "../game/Game";
@@ -34,9 +34,17 @@ export class FarmExecution implements Execution {
       this.active = false;
       return;
     }
-    if (mg === null || !mg.config().seasons()) return;
+    if (mg === null) return;
+    if (!mg.config().seasons()) {
+      mg.rest(this, Infinity);
+      return;
+    }
     if (this.day < 0) this.day = harvestDay(mg.map(), farm.tile(), farm.id());
-    if (yearTickAt(ticks, mg.config().seasonShift()) !== this.day) return;
+    const wait = this.day - yearTickAt(ticks, mg.config().seasonShift());
+    if (wait !== 0) {
+      mg.rest(this, ticks + (wait < 0 ? wait + YEAR_TICKS : wait));
+      return;
+    }
     // Ruined this year, it grows again for the next.
     if (ruinedHarvests(mg).delete(farm.id())) return;
     if (farm.isUnderConstruction() || farm.isDisabled()) return;

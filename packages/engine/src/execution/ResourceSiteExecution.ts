@@ -15,13 +15,17 @@ import type {
  */
 export class ResourceSiteExecution implements Execution {
   private active = true;
+  private mg: Game | null = null;
 
   constructor(private site: Unit) {}
 
-  init(_mg: Game, _ticks: number): void {}
+  init(mg: Game, _ticks: number): void {
+    this.mg = mg;
+  }
 
   tick(_ticks: number): void {
-    if (!this.site.isActive()) this.active = false;
+    if (this.site.isActive()) this.mg?.rest(this, Infinity);
+    else this.active = false;
   }
 
   isActive(): boolean {
@@ -41,6 +45,7 @@ export class ResourceSiteExecution implements Execution {
 
   restoreSnapshot(s: ResourceSiteState, r: SnapshotReader): void {
     this.active = s.active;
+    this.mg = r.game;
     this.site = r.unit(s.site);
   }
 }
