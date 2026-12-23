@@ -77,6 +77,7 @@ describe("MotionPlanResolver", () => {
         speed: 2,
         spacing: 2,
         path,
+        stops: [path.length],
       },
     ]);
     expect(r.plannedUnitIds()).toEqual([1, 2, 3]);

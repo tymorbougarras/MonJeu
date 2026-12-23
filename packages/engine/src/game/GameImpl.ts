@@ -635,9 +635,14 @@ export class GameImpl implements Game {
         this.recordTileUpdate(tile);
       }
     }
-    // The view never got the motion plans of moves already under way, so
-    // those units report each step instead, as unplanned units do.
+    // The view never got the motion plans of moves already under way. Those
+    // that can be told again are; the other units report each step instead,
+    // as unplanned units do.
     this.planDrivenUnitIds.clear();
+    for (const exec of this.execs) {
+      const plan = exec.motionPlanAt?.(this._ticks) ?? null;
+      if (plan !== null) this.recordMotionPlan(plan);
+    }
     for (const unit of this._unitMap.values()) {
       this.addUpdate(unit.toUpdate());
     }
