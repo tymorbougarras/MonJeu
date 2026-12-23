@@ -1812,12 +1812,22 @@ export class GPURenderer {
     // The multiplier badge (x5) rides on the cost label but must show even
     // when there is no cost line — e.g. infinite gold (cost 0) or the
     // cursor-cost-label setting turned off.
-    const topText =
+    const times =
       data?.multiplier && data.multiplier > 1
         ? translateText("build_menu.upgrade_amount", {
             amount: data.multiplier.toString(),
           })
         : undefined;
+    // Beside a building of its kind, a new one makes that one larger.
+    const enlarges = data?.canUpgrade
+      ? data.becomes === undefined
+        ? translateText("build_menu.enlarge")
+        : translateText("build_menu.enlarge_to", { name: data.becomes })
+      : undefined;
+    const topText =
+      enlarges === undefined || times === undefined
+        ? (enlarges ?? times)
+        : `${enlarges} ${times}`;
     const showCost = data !== null && data.showCost && data.cost > 0;
     this.worldTextPass.setGhostCostLabel(
       data && (showCost || topText !== undefined)

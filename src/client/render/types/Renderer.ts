@@ -408,6 +408,8 @@ export interface GhostPreviewData {
   radiusTileY: number;
   canBuild: boolean; // Valid placement?
   canUpgrade: boolean; // Upgrading existing structure?
+  /** The new name of the building enlarged; none when it keeps its own. */
+  becomes?: string;
   cost: number; // Gold cost
   multiplier?: number; // Upgrade multiplier (e.g., 5 for x5)
   /** Whether to render the cost label under the ghost (user setting). */

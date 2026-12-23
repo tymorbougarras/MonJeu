@@ -359,6 +359,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
 
   private onCornerMove(x: number, y: number) {
     this.cursor = { x, y };
+    // The arrow that enlarges a building leaves the card on that building.
+    if (document.elementFromPoint(x, y)?.closest(".sov-grow-arrow")) return;
     if (!PlayerInfoOverlay.overMap(x, y)) {
       if (this.trailing !== null) clearTimeout(this.trailing);
       this.trailing = null;

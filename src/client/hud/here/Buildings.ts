@@ -1,6 +1,6 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { Structures, UnitType } from "@sovnation/engine-api/game/GameTypes";
-import { renderTroops } from "@sovnation/engine-lib/Format";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import {
   AIRLIFT_RANGE,
   airliftCapacity,
@@ -31,8 +31,10 @@ import type { OfIconName } from "../../components/OfIcon";
 import { renderDecimal, renderPercent } from "../../Utils";
 import type { GameView, PlayerView, UnitView } from "../../view";
 import { BRIDGE_HALF, bridgeAt } from "../BridgeAt";
-import { BUILD_CATEGORIES, unitTypeName } from "../BuildCategories";
+import { BUILD_CATEGORIES } from "../BuildCategories";
 import { roundNumber } from "../BuildFacts";
+import { canGrow, growthGain, nextStage, stageName } from "../BuildingGrowth";
+import { growthPrice } from "../GrowthPrice";
 import { beingBuilt, iceAround } from "../Refusal";
 import { harvestLine } from "./Harvest";
 import {
@@ -97,15 +99,53 @@ export function buildingSheet(unit: UnitView, look: Look): Sheet {
   const type = unit.type();
   const stopped = stopLine(game, unit);
   const { now, more } = tell(unit, look);
+  const grows = growthLines(unit, look);
   return {
     key: `b${unit.id()}`,
     icon: ICONS.get(type) ?? "build",
-    title: unitTypeName(type),
+    title: stageName(type, unit.level()),
     kind: hasLevels(type) ? say("level", { n: unit.level() }) : undefined,
     owner: unit.owner(),
     where: whereIs(game, unit.tile()),
-    lines: stopped === null ? now : [stopped, ...now],
-    more,
+    lines: [...(stopped === null ? [] : [stopped]), ...now, ...grows.now],
+    more: [...grows.more, ...more],
+  };
+}
+
+/** What it costs me to make it larger; then what that brings, and the name it
+ *  is on its way to. */
+function growthLines(
+  unit: UnitView,
+  { game, me }: Look,
+): { now: Line[]; more: Line[] } {
+  const none = { now: [], more: [] };
+  if (me === null || unit.owner() !== me || !canGrow(unit)) return none;
+  const price = growthPrice(me, unit);
+  if (price === null) return none;
+  const next = nextStage(unit.type(), unit.level());
+  const pays = me.gold() >= price;
+  return {
+    now: [
+      line(
+        "upgrade",
+        "building.grow",
+        { price: renderNumber(price) },
+        { tone: pays ? "gold" : "quiet" },
+      ),
+    ],
+    more: [
+      line("plus", "building.grow_gives", {
+        gain: growthGain(game, me, unit, 1),
+      }),
+      ...(next === null
+        ? []
+        : [
+            line("upgrade", "building.grow_next", {
+              name: next.name,
+              n: next.steps,
+            }),
+          ]),
+    ],
   };
 }
 
