@@ -424,8 +424,20 @@ class SourceResolver {
     return this.getClusterNode(target);
   }
 
+  /** The last list of sources asked for (see MiniMapTransformer). */
+  private sources: TileRef[] | null = null;
+  private sourceNodes: ReadonlyMap<number, TileRef> = new Map();
+
   // Maps sources → abstract nodes, returns Map<nodeId, sourceTile>
-  resolveSourcesToNodes(sources: TileRef[]): Map<number, TileRef> {
+  resolveSourcesToNodes(sources: TileRef[]): ReadonlyMap<number, TileRef> {
+    if (sources !== this.sources) {
+      this.sources = sources;
+      this.sourceNodes = this.nodesOf(sources);
+    }
+    return this.sourceNodes;
+  }
+
+  private nodesOf(sources: TileRef[]): Map<number, TileRef> {
     const nodeToSource = new Map<number, TileRef>();
     const nodeToDist = new Map<number, number>();
 

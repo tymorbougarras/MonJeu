@@ -1,6 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { TerraNullius } from "@sovnation/engine-api/game/GameTypes";
 import { Game, Player } from "../../game/Game";
+import { shoresByWater, shoresTowards } from "../../game/Shores";
 import {
   bumpTraversalGeneration,
   tileTraversalScratch,
@@ -254,12 +255,7 @@ export class SpatialQuery {
     ) {
       return cached.components;
     }
-    const components = new Set<number>();
-    attacker.borderTiles().forEach((t) => {
-      if (!gm.isShore(t) || !gm.isLand(t)) return;
-      const component = gm.getWaterComponent(t);
-      if (component !== null) components.add(component);
-    });
+    const components = new Set(shoresByWater(gm, attacker).keys());
     reachableComponents.set(attacker, {
       tileVersion,
       waterVersion,
@@ -316,31 +312,18 @@ export class SpatialQuery {
   private findShoreByWater(
     player: Player,
     target: TileRef,
-    accept: (shore: TileRef) => boolean = () => true,
+    accept?: (shore: TileRef) => boolean,
   ): TileRef | null {
     const gm = this.game;
 
     // Target must be water or shore (land adjacent to water)
     if (!gm.isWater(target) && !gm.isShore(target)) return null;
 
-    const targetComponent = gm.getWaterComponent(target);
-    if (targetComponent === null) return null;
-
-    const isValidTile = (t: TileRef) => {
-      if (!gm.isShore(t) || !gm.isLand(t)) return false;
-      const tComponent = gm.getWaterComponent(t);
-      return tComponent === targetComponent;
-    };
-
-    // Single pass over the border set (Array.from + filter walked it twice
-    // and allocated a full copy).
-    const shores: TileRef[] = [];
-    player.borderTiles().forEach((t) => {
-      if (isValidTile(t) && accept(t)) shores.push(t);
-    });
+    const all = shoresTowards(gm, player, target);
+    const shores = accept === undefined ? all : all.filter(accept);
     if (shores.length === 0) return null;
 
-    const path = PathFinding.Water(gm).findPath(shores, target);
+    const path = PathFinding.Water(gm).findPath(shores as TileRef[], target);
     if (!path || path.length === 0) return null;
 
     return DebugSpan.wrap("SpatialQuery.refineStartTile", () =>
@@ -350,7 +333,7 @@ export class SpatialQuery {
 
   private refineStartTile(
     path: TileRef[],
-    shores: TileRef[],
+    shores: readonly TileRef[],
     gm: Game,
   ): TileRef {
     const CANDIDATE_RADIUS = 20;

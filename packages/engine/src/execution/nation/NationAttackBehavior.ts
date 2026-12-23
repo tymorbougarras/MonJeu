@@ -25,6 +25,7 @@ import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
 import { armyField, LOCAL_RADIUS, type Landmasses } from "../../game/ArmyField";
 import { contactsOf } from "../../game/Contacts";
 import { Attack, Game, Player, Unit } from "../../game/Game";
+import { shoresTowards } from "../../game/Shores";
 import {
   canBuildTransportShip,
   targetTransportTile,
@@ -541,7 +542,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       return;
     }
 
-    const src = this.random.randElement(shore);
+    const src = this.random.randElement(shore as TileRef[]);
 
     // First look for high-interest targets (unowned or bot-owned). Mainly relevant for earlygame
     let found = this.findRandomBoatTarget(src, borderingEnemies, true);
@@ -1675,10 +1676,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     // Check if we have any shore tiles to launch from
-    const hasShore = Array.from(this.player.borderTiles()).some((t) =>
-      this.game.isShore(t),
-    );
-    if (!hasShore) return null;
+    if (this.shoreTiles(this.player).length === 0) return null;
 
     const filteredPlayers = this.game.players().filter((p) => {
       if (p === this.player) return false;
@@ -2399,8 +2397,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
     const dst = targetTransportTile(this.game, this.player, landing);
     if (dst === null) return false;
-    const component = this.game.getWaterComponent(dst);
-    if (component === null) return false;
+    if (this.game.getWaterComponent(dst) === null) return false;
     // Only the ships near enough to our land or the landing can block a route
     const { min, max } = borderBoundingBox(this.game, this.player);
     const range = this.dangerRange();
@@ -2417,14 +2414,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       );
     });
     // The shores closestShoreByWater launches from
-    for (const t of this.player.borderTiles()) {
-      if (
-        !this.game.isShore(t) ||
-        !this.game.isLand(t) ||
-        this.game.getWaterComponent(t) !== component
-      ) {
-        continue;
-      }
+    for (const t of shoresTowards(this.game, this.player, dst)) {
       const direct = this.game.manhattanDist(t, dst);
       if (this.blockerOn([t, dst], direct, false, near) === null) {
         return false;

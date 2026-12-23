@@ -18,6 +18,7 @@ import {
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { Attack, Execution, Game, Player, Unit } from "../../game/Game";
+import { shoresOf } from "../../game/Shores";
 import {
   canBuildTransportShip,
   launchShore,
@@ -334,14 +335,9 @@ export abstract class AiAttackBehavior {
 
   protected nbuf: TileRef[] = [0, 0, 0, 0];
 
-  /** The player's shore border tiles, in border-set order (one pass, no copy of the whole set). */
-  protected shoreTiles(player: Player): TileRef[] {
-    const game = this.game;
-    const out: TileRef[] = [];
-    player.borderTiles().forEach((t) => {
-      if (game.isShore(t)) out.push(t);
-    });
-    return out;
+  /** The player's shore border tiles, in border-set order. */
+  protected shoreTiles(player: Player): readonly TileRef[] {
+    return shoresOf(this.game, player);
   }
 
   // Scans shore border tiles (every 10th) for unowned land within 5 water tiles
@@ -480,8 +476,8 @@ export abstract class AiAttackBehavior {
   // Landing spots on their coast apart from `tried` and clear of hostile warships, nearest to
   // our coast first: Medium tries 1, Hard 2, Impossible 4
   private otherLandings(
-    ours: TileRef[],
-    theirs: TileRef[],
+    ours: readonly TileRef[],
+    theirs: readonly TileRef[],
     tried: TileRef,
     warships: Unit[],
   ): TileRef[] {

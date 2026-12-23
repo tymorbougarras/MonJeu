@@ -78,6 +78,7 @@ import { humanDisconnects, humanStatsSnapshot } from "./game/HumanStats";
 import { aimInfluence } from "./game/influence/Influence";
 import { placeName, placeSpawnName } from "./game/NameBoxCalculator";
 import { createNationsForGame } from "./game/NationCreation";
+import { prepareRailSearches } from "./pathfinding/PathFinder";
 import {
   readSnapshotHeader,
   restoreGame,
@@ -138,7 +139,10 @@ export async function createGameRunner(
     callBack,
     editor ? map.manifest : null,
   );
-  if (!editor) gr.init(playerHomes(gameStart, humans, gameMap));
+  if (!editor) {
+    gr.init(playerHomes(gameStart, humans, gameMap));
+    prepareRailSearches(game);
+  }
   return gr;
 }
 
@@ -234,6 +238,7 @@ export async function createGameRunnerFromSnapshot(
   ) {
     game.addExecution(new WorldEventsExecution(simpleHash(gameStart.gameID)));
   }
+  prepareRailSearches(game);
   return new GameRunner(
     game,
     new Executor(
