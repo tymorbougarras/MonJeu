@@ -5,6 +5,7 @@
  * one behind another keeps its distance.
  */
 
+import { cos, hypot, sin } from "../DetMath";
 import type { Helm } from "./Helm";
 
 /** Tiles across a square of the sea where ships look for each other. */
@@ -34,6 +35,9 @@ export interface Room {
   most: number;
 }
 
+/** Whether a ship keeps out of the water at (x, y), as if it were land. */
+export type Bars = (x: number, y: number) => boolean;
+
 export class SeaLanes {
   private isLand: (x: number, y: number) => boolean = () => false;
   /** Who was where in the tick before, and who is where in this one. */
@@ -51,11 +55,19 @@ export class SeaLanes {
 
   /** Whether water alone lies between two places, but for the last step: a
    *  port is on the shore. */
-  isClear(x0: number, y0: number, x1: number, y1: number): boolean {
-    const far = Math.hypot(x1 - x0, y1 - y0);
+  isClear(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    bars: Bars | null = null,
+  ): boolean {
+    const far = hypot(x1 - x0, y1 - y0);
     for (let d = 1.5; d < far - 1.5; d += 1.5) {
       const k = d / far;
-      if (!this.isWater(x0 + (x1 - x0) * k, y0 + (y1 - y0) * k)) return false;
+      const x = x0 + (x1 - x0) * k;
+      const y = y0 + (y1 - y0) * k;
+      if (!this.isWater(x, y) || bars?.(x, y)) return false;
     }
     return true;
   }
@@ -80,27 +92,33 @@ export class SeaLanes {
     else there.push(ship);
   }
 
+  /** It is gone, before anybody has moved in this tick. */
+  forget(ship: Helm): void {
+    const there = this.now.get(squareOf(ship.x, ship.y));
+    const at = there?.indexOf(ship) ?? -1;
+    if (at >= 0) there!.splice(at, 1);
+  }
+
   room(ship: Helm, tick: number): Room {
     this.begin(tick);
-    const { hull, speed, heading } = ship;
-    const cos = Math.cos(heading);
-    const sin = Math.sin(heading);
+    const { hull, speed, cosine, sine } = ship;
     let right = 0;
     let upTo = Infinity;
     for (let i = -1; i <= 1; i++) {
       for (let j = -1; j <= 1; j++) {
         const key = squareOf(ship.x + i * SQUARE, ship.y + j * SQUARE);
         for (const other of this.before.get(key) ?? []) {
-          if (other === ship) continue;
+          // Those she leads keep out of her way.
+          if (other === ship || other.leader === ship) continue;
           const dx = other.x - ship.x;
           const dy = other.y - ship.y;
-          const along = dx * cos + dy * sin;
+          const along = dx * cosine + dy * sine;
           const long = (hull.length + other.hull.length) / 2;
           if (along < -long || along > long + speed * FORESEES) continue;
-          const across = dy * cos - dx * sin;
+          const across = dy * cosine - dx * sine;
           const room = (hull.width + other.hull.width) / 2 + ROOM;
           if (Math.abs(across) >= room) continue;
-          const together = Math.cos(other.heading - heading);
+          const together = cosine * other.cosine + sine * other.sine;
           if (along > long * 0.6 && together > 0.7 && other.speed > 0.1) {
             // In its wake: it keeps its distance, or swings out to pass one
             // that is much slower.
@@ -148,7 +166,7 @@ export class SeaLanes {
             if (
               ship.hull.isSmall &&
               other.hull.isSmall &&
-              Math.cos(heading - other.heading) < 0 &&
+              cos(heading - other.heading) < 0 &&
               this.isTight(x, y)
             ) {
               continue;
@@ -182,24 +200,24 @@ export class SeaLanes {
     const lb = (b.length - b.width) / 2;
     const px = ship.x - x;
     const py = ship.y - y;
-    const cos = Math.cos(heading);
-    const sin = Math.sin(heading);
-    const ax = Math.cos(ship.heading) * la;
-    const ay = Math.sin(ship.heading) * la;
+    const c = cos(heading);
+    const s = sin(heading);
+    const ax = ship.cosine * la;
+    const ay = ship.sine * la;
     // Abeam of the other, on the side it is on, or past its nearer end.
-    const side = py * cos - px * sin < 0 ? -1 : 1;
+    const side = py * c - px * s < 0 ? -1 : 1;
     let need = 0;
     let past = 0;
-    const end = px * cos + py * sin < 0 ? -1 : 1;
+    const end = px * c + py * s < 0 ? -1 : 1;
     for (const k of [-1, 1]) {
       const ex = px + ax * k;
       const ey = py + ay * k;
-      need = Math.max(need, wide - (ey * cos - ex * sin) * side);
-      past = Math.max(past, wide + lb - (ex * cos + ey * sin) * end);
+      need = Math.max(need, wide - (ey * c - ex * s) * side);
+      past = Math.max(past, wide + lb - (ex * c + ey * s) * end);
     }
     return need <= past
-      ? { dx: -sin * side * need, dy: cos * side * need }
-      : { dx: cos * end * past, dy: sin * end * past };
+      ? { dx: -s * side * need, dy: c * side * need }
+      : { dx: c * end * past, dy: s * end * past };
   }
 
   /** A ship it touches where it is, or null. */
@@ -231,7 +249,7 @@ export class SeaLanes {
         const key = squareOf(ship.x + i * SQUARE, ship.y + j * SQUARE);
         for (const other of this.before.get(key) ?? []) {
           if (other === ship || Math.abs(other.yaw) < TURNS) continue;
-          const d = Math.hypot(other.x - ship.x, other.y - ship.y);
+          const d = hypot(other.x - ship.x, other.y - ship.y);
           const near = Math.max(0, 1 - d / TOGETHER);
           sum += Math.sign(other.yaw) * other.hull.length * near;
         }
@@ -266,10 +284,11 @@ function overlap(
   if (dx * dx + dy * dy >= far * far) return 0;
   const la = (a.length - a.width) / 2;
   const lb = (b.length - b.width) / 2;
-  const ax = Math.cos(heading) * la;
-  const ay = Math.sin(heading) * la;
-  const bx = Math.cos(other.heading) * lb;
-  const by = Math.sin(other.heading) * lb;
+  const isAsItIs = heading === ship.heading;
+  const ax = (isAsItIs ? ship.cosine : cos(heading)) * la;
+  const ay = (isAsItIs ? ship.sine : sin(heading)) * la;
+  const bx = other.cosine * lb;
+  const by = other.sine * lb;
   // Two keels that cross.
   const side1 = ax * (dy - by) - ay * (dx - bx);
   const side2 = ax * (dy + by) - ay * (dx + bx);
@@ -292,7 +311,7 @@ function toKeel(px: number, py: number, kx: number, ky: number): number {
   const long = kx * kx + ky * ky;
   const t =
     long === 0 ? 0 : Math.max(-1, Math.min(1, (px * kx + py * ky) / long));
-  return Math.hypot(px - kx * t, py - ky * t);
+  return hypot(px - kx * t, py - ky * t);
 }
 
 function squareOf(x: number, y: number): number {

@@ -34,6 +34,7 @@ import {
   GameUpdate,
   PlayerUpdate,
   UnitUpdate,
+  ShipHull,
 } from "@sovnation/engine-api/game/GameUpdates";
 import {
   GameLike,
@@ -60,6 +61,7 @@ import type { FleetMission } from "./Fleet";
 import type { InfluenceBook } from "./influence/InfluenceBook";
 import { RailNetwork } from "./RailNetwork";
 import type { ClosedWater } from "./SeaChart";
+import type { SeaTraffic } from "./SeaTraffic";
 import { Stats } from "./Stats";
 import type { WarLedger } from "./WarLedger";
 
@@ -298,6 +300,8 @@ export interface Unit extends UnitLike {
   isActive(): boolean;
   setOwner(owner: Player): void;
   touch(): void;
+  /** SovNation: where the hull of a ship of a fleet is, and heads. */
+  setHull(hull: ShipHull): void;
   hash(): number;
   toUpdate(): UnitUpdate;
   hasTrainStation(): boolean;
@@ -894,6 +898,8 @@ export interface Game extends GameLike {
   wars(): WarLedger;
   /** SovNation: what is done in the shadows, and by whom. */
   influences(): InfluenceBook;
+  /** SovNation: the ships of the fleets on the water. */
+  sea(): SeaTraffic;
   conquerPlayer(conqueror: Player, conquered: Player): void;
   miniWaterHPA(): PathFinder<number> | null;
   miniWaterGraph(): AbstractGraph | null;

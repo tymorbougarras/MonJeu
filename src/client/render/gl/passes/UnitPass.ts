@@ -23,6 +23,7 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { CARRIER_SERVICE_HEALTH } from "@sovnation/engine-lib/game/Balance";
+import { FLEET } from "@sovnation/engine-lib/sea/Hulls";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { moversOf, unitsOfType } from "../../frame/UnitStates";
 import type { RendererConfig, UnitState } from "../../types";
@@ -49,7 +50,7 @@ import type { Guest } from "../influence/convoy";
 import type { RenderSettings } from "../RenderSettings";
 import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
-import { type Course, Courses, FLEET } from "../units/Courses";
+import { type Course, Courses } from "../units/Courses";
 import { drawnSize, headingByte, UNIT_LOOKS } from "../units/UnitLooks";
 import { healthLeft, wearOf } from "../units/Wear";
 import { Ending, type Wreck, Wrecks } from "../units/Wrecks";

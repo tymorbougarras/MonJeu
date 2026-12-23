@@ -74,9 +74,11 @@ const EVADE_TICKS = 120;
 const EVADE_CLEARANCE = 45;
 /** It leaves alone a warship with this many beside it, itself included. */
 const PACK = 3;
-const PACK_RANGE = 30;
+const PACK_RANGE = 60;
 /** Tiles it makes in a tick when it slips away, or runs to a prey far off. */
 const RUSH = 2;
+/** ...and running from a pack. */
+const FLIGHT = 3;
 /** No merchant is worth a torpedo with a hostile warship this close. */
 const QUIET_RANGE = 60;
 /** Below this share of its hull it goes home to mend, up to the second. */
@@ -289,9 +291,7 @@ export class SubmarineExecution implements Execution {
     if (!this.underWay) return;
     const station = this.station(sub);
     this.underWay =
-      station !== null &&
-      this.mg.euclideanDistSquared(sub.tile(), station) >
-        ARRIVED_DIST * ARRIVED_DIST;
+      station !== null && !this.mg.sea().hasCome(sub, station, ARRIVED_DIST);
   }
 
   /**
@@ -365,11 +365,19 @@ export class SubmarineExecution implements Execution {
 
   /** Under way to `dst`: as many tiles as its pace allows. */
   private sailTo(sub: Unit, dst: TileRef | null) {
-    let at = sub.tile();
+    const sea = this.mg.sea();
+    let at = sea.pilotOf(sub);
     if (dst === null || dst === at) {
       this.cruise.slow();
       return;
     }
+    const isBound = dst === sub.warshipState().patrolTile;
+    const company = isBound ? this.cruise.inCompany() : null;
+    if (company !== null) {
+      sea.sail(sub, company.tile, { passage: true, guide: company.guide });
+      return;
+    }
+    if (!sea.isClose(sub)) return;
     const tiles = this.cruise.tiles(this.mg.manhattanDist(at, dst));
     for (let i = 0; i < tiles; i++) {
       // Unseen or not, it keeps clear of the guns of foreign coasts.
@@ -388,7 +396,7 @@ export class SubmarineExecution implements Execution {
       if (i > 0 && this.mg.isSolidIce(result.node)) break;
       at = result.node;
     }
-    if (at !== sub.tile()) sub.move(at);
+    sea.sail(sub, at, { passage: isBound });
   }
 
   // ---- Repairs -------------------------------------------------------------
@@ -403,8 +411,7 @@ export class SubmarineExecution implements Execution {
     if (hull >= 1 || sub.owner().inDoomsdayClock()) return;
     const isBerthed =
       this.refuge !== null &&
-      this.mg.euclideanDistSquared(sub.tile(), this.refuge) <=
-        BERTH_RANGE * BERTH_RANGE;
+      this.mg.sea().hasCome(sub, this.refuge, BERTH_RANGE);
     if (isBerthed) {
       sub.modifyHealth(PORT_REPAIR);
     } else if (
@@ -552,7 +559,7 @@ export class SubmarineExecution implements Execution {
     const hunter = this.nearestHostileWarship(sub);
     if (hunter !== null && !this.carrierInSights(sub)) {
       const hunted = hunter === this.prey;
-      this.evadeFrom = hunter.tile();
+      this.evadeFrom = hunted ? hunter.tile() : this.middleOfPack(sub);
       this.evadeUntil = ticks + (hunted ? BACK_OFF_TICKS : EVADE_TICKS);
       if (!hunted) this.prey = null;
     }
@@ -566,15 +573,17 @@ export class SubmarineExecution implements Execution {
       // Those it fled from are still there: it waits for them to go.
       return this.prey === null && this.waitsOffStation(sub, ticks);
     }
-    let at = sub.tile();
-    for (let i = 0; i < RUSH; i++) {
+    const sea = this.mg.sea();
+    let at = sea.pilotOf(sub);
+    const steps = !sea.isClose(sub) ? 0 : this.prey === null ? FLIGHT : RUSH;
+    for (let i = 0; i < steps; i++) {
       // Cornered in a bay, it lies still: sailing back to its station would
       // take it to the warship, then away again, and so on.
       const away = this.stepAwayFrom(at, this.evadeFrom);
       if (away === null) break;
       at = away;
     }
-    if (at !== sub.tile()) sub.move(at);
+    sea.sail(sub, at);
     return true;
   }
 
@@ -609,6 +618,27 @@ export class SubmarineExecution implements Execution {
     );
   }
 
+  /**
+   * The middle of the warships around it. Running from the nearest one, it
+   * would turn back and forth between them.
+   */
+  private middleOfPack(sub: Unit): TileRef {
+    const mg = this.mg;
+    let [n, x, y] = [0, 0, 0];
+    for (const { unit } of mg.nearbyUnits(
+      sub.tile(),
+      EVADE_CLEARANCE,
+      UnitType.Warship,
+    )) {
+      if (unit.warshipState().state === "docked") continue;
+      if (!this.hostile(sub, unit)) continue;
+      n++;
+      x += mg.x(unit.tile());
+      y += mg.y(unit.tile());
+    }
+    return mg.ref(Math.round(x / n), Math.round(y / n));
+  }
+
   /** The nearest hostile warship too close to it, or null. */
   private nearestHostileWarship(sub: Unit): Unit | null {
     let best: Unit | null = null;
@@ -640,22 +670,25 @@ export class SubmarineExecution implements Execution {
     }
     if (this.prey === null) return false;
     const d2 = this.mg.euclideanDistSquared(sub.tile(), this.prey.tile());
+    const sea = this.mg.sea();
     // Close enough to fire: hold still, it's quieter.
     if (
       d2 <= FIRING_DISTANCE * FIRING_DISTANCE &&
       hasWaterLineOfSight(this.mg, sub.tile(), this.prey.tile())
     ) {
+      sea.hold(sub);
       return true;
     }
-    let at = sub.tile();
+    if (!sea.isClose(sub)) return true;
+    let at = sea.pilotOf(sub);
     const tiles = d2 > (TORPEDO_RANGE + RUSH) ** 2 ? RUSH : 1;
     for (let i = 0; i < tiles; i++) {
       const step = this.stalk(at, this.prey.tile(), ticks);
       if (step === null) break;
       at = step;
     }
-    if (at === sub.tile()) return false;
-    sub.move(at);
+    if (at === sea.pilotOf(sub)) return false;
+    sea.sail(sub, at);
     return true;
   }
 
@@ -790,7 +823,7 @@ export class SubmarineExecution implements Execution {
       stalkAt: this.stalkAt,
       evadeFrom: this.evadeFrom,
       evadeUntil: this.evadeUntil,
-      ...cruiseState(this.cruise),
+      ...cruiseState(this.cruise, w),
       ...(Number.isFinite(this.seenOrder) ? { seenOrder: this.seenOrder } : {}),
       ...(this.underWay ? { underWay: true } : {}),
       ...(this.detour === null ? {} : { detour: this.detour }),
@@ -822,7 +855,7 @@ export class SubmarineExecution implements Execution {
     if (s.sub !== null) {
       this.sub = r.unit(s.sub);
       this.input = this.sub;
-      this.cruise = new Cruise(r.game, this.sub).restore(s.cruise);
+      this.cruise = new Cruise(r.game, this.sub).restore(s.cruise, r);
       this.mg = r.game;
       this.pathfinder =
         s.pathfinder !== null

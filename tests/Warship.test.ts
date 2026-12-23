@@ -674,7 +674,7 @@ describe("Warship", () => {
     });
 
     execution.tick(game.ticks());
-    expect(warship.tile()).toBe(movedTile);
+    expect(game.sea().pilotOf(warship)).toBe(movedTile);
 
     execution.tick(game.ticks());
     expect(warship.targetUnit()).toBeUndefined();
@@ -1027,7 +1027,7 @@ describe("Warship", () => {
     expect(warship.targetUnit()).toBe(enemyTransport);
 
     // Warship should still be moving (not frozen at tileBeforeCombat)
-    game.executeNextTick();
+    executeTicks(game, 5);
     expect(warship.tile()).not.toBe(tileBeforeCombat);
   });
 
@@ -1063,8 +1063,7 @@ describe("Warship", () => {
   });
 
   test("Warship uses greedy pursuit to capture trade ship within 20 tiles", async () => {
-    // Trade ship is within the 20-tile greedy range but outside the 5-tile instant-capture
-    // range. The warship should use direct neighbor movement (not minimap pathfinding)
+    // Trade ship is within the 20-tile greedy range but out of boarding range. The warship should use direct neighbor movement (not minimap pathfinding)
     // and close the gap cleanly.
     player1.buildUnit(UnitType.Port, game.ref(coastX, 3), {});
     const warship = player1.buildUnit(
@@ -1090,9 +1089,9 @@ describe("Warship", () => {
     vi.spyOn(executionInternals, "findTargetUnit").mockReturnValue(tradeShip);
 
     expect(tradeShip.owner().id()).toBe(player2.id());
-    // 10 tiles at 2 steps/tick = 5 ticks minimum
     for (let i = 0; i < 10; i++) {
       execution.tick(game.ticks());
+      game.sea().tick();
       if (tradeShip.owner() === player1) break;
     }
     expect(tradeShip.owner()).toBe(player1);

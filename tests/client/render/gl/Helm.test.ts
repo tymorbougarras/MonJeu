@@ -2,13 +2,13 @@
  * How ships are steered on the screen: like ships.
  */
 
+import { Helm, type Hull } from "@sovnation/engine-lib/sea/Helm";
+import { SeaLanes } from "@sovnation/engine-lib/sea/SeaLanes";
 import { describe, expect, it } from "vitest";
 import {
   layRibbon,
   REACH,
 } from "../../../../src/client/render/gl/passes/WakePass";
-import { Helm, type Hull } from "../../../../src/client/render/gl/units/Helm";
-import { SeaLanes } from "../../../../src/client/render/gl/units/SeaLanes";
 
 const DESTROYER: Hull = {
   length: 14.2,

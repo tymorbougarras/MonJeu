@@ -118,6 +118,7 @@ describe("TradeShipExecution", () => {
       touch: vi.fn(),
       delete: vi.fn(),
       tile: vi.fn(() => 32),
+      cargoLeft: vi.fn(() => 1000),
     } as any;
 
     tradeShipExecution = new TradeShipExecution(origOwner, srcPort, dstPort);

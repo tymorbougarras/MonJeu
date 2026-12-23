@@ -280,6 +280,18 @@ export interface UnitUpdate {
   trainType?: TrainType; // Only for trains
   loaded?: boolean; // Only for trains
   samUpgrade?: SamLauncherState;
+  /** SovNation: ships of a fleet under way. */
+  hull?: ShipHull;
+}
+
+/**
+ * SovNation: where the hull of a ship lies, in tiles, and the way it heads, in
+ * radians from the east, clockwise. `pos` is the tile it is on.
+ */
+export interface ShipHull {
+  x: number;
+  y: number;
+  heading: number;
 }
 
 export interface AttackUpdate {
