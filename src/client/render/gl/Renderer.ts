@@ -679,6 +679,8 @@ export class GPURenderer {
       mapW,
       mapH,
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+      ownersAlong: (y, stride, into) =>
+        this.territoryPass.ownersAlong(y, stride, into),
       me: () => this.localPlayerID,
     });
     this.convoys = new Convoys(

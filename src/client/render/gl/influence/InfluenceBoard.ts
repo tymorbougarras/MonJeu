@@ -55,6 +55,8 @@ export interface Lands {
   mapW: number;
   mapH: number;
   ownerAt(x: number, y: number): number;
+  /** ... of one tile in `stride` along the row `y`, from its first. */
+  ownersAlong(y: number, stride: number, into: Uint16Array): void;
   /** The player's small id, 0 when nobody plays. */
   me(): number;
 }
@@ -249,7 +251,7 @@ export class InfluenceBoard {
   private measure(fresh: readonly InfluenceVisual[]): Map<number, Shown> {
     const found = new Map<number, Shown>();
     if (fresh.length === 0) return found;
-    const { mapW, mapH, ownerAt } = this.lands;
+    const { mapW, mapH } = this.lands;
     const { stride } = this;
     const targets: Measured[] = [];
     /** By small id: the place of a country in `targets`, plus one. */
@@ -264,10 +266,13 @@ export class InfluenceBoard {
       } else if (v.kind === "cyberattack") same.heart = heart;
     }
     const me = this.lands.me();
+    const owners = new Uint16Array(Math.ceil(mapW / stride));
     for (let y = 0; y < mapH; y += stride) {
-      for (let x = 0; x < mapW; x += stride) {
-        const n = known[ownerAt(x, y)];
+      this.lands.ownersAlong(y, stride, owners);
+      for (let i = 0; i < owners.length; i++) {
+        const n = known[owners[i]];
         if (!n) continue;
+        const x = i * stride;
         const t = targets[n - 1];
         if (x < t.minX) t.minX = x;
         if (x > t.maxX) t.maxX = x;
