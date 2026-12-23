@@ -104,10 +104,10 @@ for name, blown in WHISTLES.items():
         wheels = spot("train", 2.4, 5.0) * env([(0, 0), (0.6, 1), (2.4, 0)], 2.4)[:, None]
         return reverb(far(mix(2.8, (blown(rng), 0, 1), (wheels, 0.2, 0.35)), 0.3), "field", 0.6)
 
-    cue(f"whistle-{name}", -35, "life", low=-1.0, air=1.0)(whistle)
+    cue(f"whistle-{name}", -32, "life", low=-1.0, air=1.0)(whistle)
 
 
-@cue("crossing", -36, "life", low=-1.0, air=1.0)
+@cue("crossing", -33, "life", low=-1.0, air=1.0)
 def crossing(rng, i):
     """The bell of a level crossing, the bar that comes down."""
     ding = lambda g: lp(brass(A5 if g else 783.99, rng, 0.5, 0.35, 0.4), 3600)

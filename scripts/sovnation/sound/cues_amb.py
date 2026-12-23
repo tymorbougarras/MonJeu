@@ -135,18 +135,18 @@ def space(rng, i):
     return turn(18.0, make, 3.0)
 
 
-@cue("sea", -36, **L)
+@cue("sea", -32, **L)
 def sea(rng, i):
     """Real waves; our swell only breathes under them."""
     return turn(24.0, lambda d: lay(rng, d, (place("waves", d, 12), 1.0), (surf(rng, d), 0.3)), 3.5)
 
 
-@cue("land", -40, **L)
+@cue("land", -36, **L)
 def land(rng, i):
     return turn(24.0, lambda d: lay(rng, d, (hp(place("birds", d, 16), 700), 0.55), (air(rng, d), 0.42), (wide(rustle(rng, d, 1400, 4800, 2.2), rng, 0.8), 0.12)), 3.0)
 
 
-@cue("desert", -40, **L)
+@cue("desert", -36, **L)
 def desert(rng, i):
     """Nothing but wind, and the sand it carries."""
 
@@ -159,7 +159,7 @@ def desert(rng, i):
     return turn(17.0, make, 3.0)
 
 
-@cue("cold", -40, **L)
+@cue("cold", -36, **L)
 def cold(rng, i):
     """Snow and bare rock: a wind with an edge, that whistles far off."""
 
@@ -171,7 +171,7 @@ def cold(rng, i):
     return turn(17.0, make, 3.0)
 
 
-@cue("jungle", -39, **L)
+@cue("jungle", -35, **L)
 def jungle(rng, i):
     """Insects like a held breath, drops from leaf to leaf, birds that answer
     each other."""
@@ -188,14 +188,14 @@ def jungle(rng, i):
     return turn(24.0, make, 3.0)
 
 
-@cue("savanna", -40, **L)
+@cue("savanna", -36, **L)
 def savanna(rng, i):
     """High dry grass, insects, a dove, and open air."""
     dove = lambda: far(mix(0.8, (sine(520, 0.16) * np.hanning(n_of(0.16)), 0, 0.7), (sine(590, 0.24) * np.hanning(n_of(0.24)), 0.2, 1), (sine(520, 0.2) * np.hanning(n_of(0.2)), 0.5, 0.6)), 0.2)
     return turn(24.0, lambda d: lay(rng, d, (air(rng, d, 0.4), 0.5), (crickets(rng, d, 0.9, 20), 0.26), (wide(rustle(rng, d, 1800, 5000, 3.4), rng, 0.9), 0.26), (hp(place("birds", d, 2), 900), 0.22), (scatter(rng, d - 1, 0.16, dove, 0.2), 0.08)), 3.0)
 
 
-@cue("south", -40, **L)
+@cue("south", -36, **L)
 def south(rng, i):
     """Warm stone and pines: cicadas, not too close."""
 
@@ -212,7 +212,7 @@ def south(rng, i):
     return turn(24.0, make, 3.0)
 
 
-@cue("rain", -39, **L)
+@cue("rain", -35, **L)
 def rain(rng, i):
     """On leaves and roofs, seen from above: soft, with nearer drops."""
 
@@ -223,7 +223,7 @@ def rain(rng, i):
     return turn(22.0, make, 3.0)
 
 
-@cue("storm", -37, **L)
+@cue("storm", -33, **L)
 def storm(rng, i):
     """The same, driven by the wind in sheets."""
 
@@ -235,7 +235,7 @@ def storm(rng, i):
     return turn(22.0, make, 3.0)
 
 
-@cue("flood", -38, **L)
+@cue("flood", -34, **L)
 def flood(rng, i):
     """A river out of its bed: wide brown water that slides by, turns behind
     the walls and gurgles into the cellars. No wave ever breaks."""
@@ -249,7 +249,7 @@ def flood(rng, i):
     return turn(16.0, make, 2.5)
 
 
-@cue("night", -40, **L)
+@cue("night", -34, **L)
 def night(rng, i):
     """Fields asleep: crickets, an owl, a dog three farms away."""
 
@@ -259,7 +259,7 @@ def night(rng, i):
     return turn(26.0, make, 3.0)
 
 
-@cue("night-south", -40, **L)
+@cue("night-south", -34, **L)
 def night_south(rng, i):
     """The coast after dark: warm air, crickets in the pines, the scops owl
     that counts the seconds."""
@@ -271,7 +271,7 @@ def night_south(rng, i):
     return turn(26.0, make, 3.0)
 
 
-@cue("night-savanna", -40, **L)
+@cue("night-savanna", -34, **L)
 def night_savanna(rng, i):
     """The insects never stop, frogs at the pond; far away, someone hunts."""
 
@@ -285,7 +285,7 @@ def night_savanna(rng, i):
     return turn(26.0, make, 3.0)
 
 
-@cue("night-jungle", -39, **L)
+@cue("night-jungle", -33, **L)
 def night_jungle(rng, i):
     """Louder than the day: frogs from leaf to leaf, drops, a night bird."""
 
@@ -296,7 +296,7 @@ def night_jungle(rng, i):
     return turn(26.0, make, 3.0)
 
 
-@cue("night-desert", -41, **L)
+@cue("night-desert", -35, **L)
 def night_desert(rng, i):
     """Cold sand, one cricket, and so much room."""
 
@@ -306,7 +306,7 @@ def night_desert(rng, i):
     return turn(26.0, make, 3.0)
 
 
-@cue("night-cold", -41, **L)
+@cue("night-cold", -35, **L)
 def night_cold(rng, i):
     """Under the snow nothing sings: the wind, a tree that cracks, a wolf."""
 
@@ -318,7 +318,7 @@ def night_cold(rng, i):
     return turn(26.0, make, 3.0)
 
 
-@cue("night-sea", -39, **L)
+@cue("night-sea", -33, **L)
 def night_sea(rng, i):
     """Slow swell, a buoy's bell when it leans, rope."""
 
@@ -329,7 +329,7 @@ def night_sea(rng, i):
     return turn(26.0, make, 3.0)
 
 
-@cue("night-city", -39, **L)
+@cue("night-city", -33, **L)
 def night_city(rng, i):
     """The hum behind the windows, a late train, a tower clock."""
 
@@ -339,7 +339,7 @@ def night_city(rng, i):
     return turn(26.0, make, 3.0)
 
 
-@cue("city", -37, **L)
+@cue("city", -34, **L)
 def city(rng, i):
     def horn():
         k = rng.uniform(0.12, 0.3)
@@ -349,7 +349,7 @@ def city(rng, i):
     return turn(20.0, lambda d: lay(rng, d, (place("city", d), 0.62), (hp(place("coffee-shop", d), 300), 0.34), (scatter(rng, d, 0.14, horn, 0.2), 0.04), (scatter(rng, d, 0.05, lambda: strike(rng, 440), 0.5), 0.04)), 2.5)
 
 
-@cue("factory", -36, **L)
+@cue("factory", -33, **L)
 def factory(rng, i):
     """The station: wheels over the points, an engine that breathes at the
     platform, its bell, people."""
@@ -363,19 +363,19 @@ def factory(rng, i):
     return turn(20.0, make, 2.5)
 
 
-@cue("train", -37, **L)
+@cue("train", -34, **L)
 def train(rng, i):
     """One that goes by, under the eye."""
     return turn(14.0, lambda d: lay(rng, d, (place("train", d), 1.0), (wide(rumble(rng, d, 170, None, 1.4), rng, 0.6), 0.16)), 2.0)
 
 
-@cue("port", -36, **L)
+@cue("port", -33, **L)
 def port(rng, i):
     bell = lambda: norm(brass(880, rng, 1.2, 1.0, 0.3))
     return turn(24.0, lambda d: lay(rng, d, (place("boat", d, 3), 0.85), (wide(lapping(rng, d, 1.1, 1500), rng, 0.8), 0.4), (scatter(rng, d, 0.16, lambda: creak(rng, 0.7, rng.uniform(170, 260)), 0.3), 0.1), (scatter(rng, d - 1, 0.07, bell, 0.3), 0.04)), 3.0)
 
 
-@cue("fishery", -37, **L)
+@cue("fishery", -34, **L)
 def fishery(rng, i):
     """Smaller boats: a winch, crates, nets that drip."""
     winch = lambda: far(servo(rng, 1.6, 120, 170), 0.2)
@@ -383,7 +383,7 @@ def fishery(rng, i):
     return turn(22.0, lambda d: lay(rng, d, (place("boat", d, 14), 0.8), (wide(lapping(rng, d, 1.6, 1700), rng, 0.8), 0.35), (scatter(rng, d - 2, 0.12, winch, 0.4), 0.1), (scatter(rng, d, 0.2, crate, 0.3), 0.12), (scatter(rng, d - 1, 0.12, lambda: far(take("duck", 0, 1.2, 0.7), 0.3), 0.3), 0.06)), 3.0)
 
 
-@cue("ship", -38, **L)
+@cue("ship", -35, **L)
 def ship(rng, i):
     """Leaning over a ship under way: the engine under the deck, the water her
     bow turns over."""
@@ -397,7 +397,7 @@ def ship(rng, i):
     return turn(18.0, make, 2.5)
 
 
-@cue("deep", -39, **L)
+@cue("deep", -36, **L)
 def deep(rng, i):
     """A submarine under water: a hull that hums, one ping, then its echo."""
 
@@ -410,7 +410,7 @@ def deep(rng, i):
     return turn(18.0, make, 1.0)
 
 
-@cue("plane", -38, **L)
+@cue("plane", -35, **L)
 def plane(rng, i):
     """Leaning over a plane: propellers, and the air they cut."""
 
@@ -421,7 +421,7 @@ def plane(rng, i):
     return turn(14.0, make, 2.5)
 
 
-@cue("jet", -38, **L)
+@cue("jet", -35, **L)
 def jet_bed(rng, i):
     """A fighter on patrol, a bomber under way."""
 
@@ -434,20 +434,20 @@ def jet_bed(rng, i):
     return turn(14.0, make, 2.5)
 
 
-@cue("airport", -37, **L)
+@cue("airport", -34, **L)
 def airport(rng, i):
     chime = lambda: lp(mix(1.4, (glass(698.46, rng, 0.9, 0.7, 0.3), 0, 0.8), (glass(523.25, rng, 1.0, 0.8, 0.3), 0.3, 0.9)), 3000)
     return turn(22.0, lambda d: lay(rng, d, (air(rng, d), 0.36), (scatter(rng, d - 5, 0.15, lambda: far(jet(rng, 5.0, 0.45, 760, 0.5), 0.2), 0.5), 0.6), (lp(place("coffee-shop", d, 2), 1500), 0.14), (scatter(rng, d - 2, 0.05, chime, 0.6), 0.05)), 2.5)
 
 
-@cue("farm", -39, **L)
+@cue("farm", -36, **L)
 def farm(rng, i):
     bell = lambda: lp(norm(modal([523 * r, 791 * r, 1180 * r], [0.3, 0.2, 0.12], [1, 0.8, 0.3], 0.5, rng)), 2300) if (r := rng.uniform(0.94, 1.06)) else 0
     hens = lambda: far(take("hen", pitch=rng.uniform(0.96, 1.05)), 0.2)
     return turn(24.0, lambda d: lay(rng, d, (hp(place("birds", d, 24), 700), 0.45), (air(rng, d), 0.3), (scatter(rng, d - 2, 0.2, hens, 0.3), 0.2), (scatter(rng, d, 0.4, bell, 0.2), 0.1), (mix(d, (far(take("cow_white"), 0.5), 6, 1, -0.5), (far(take("rooster"), 0.45), 17, 0.8, 0.5)), 0.13)), 3.0)
 
 
-@cue("grain", -39, **L)
+@cue("grain", -36, **L)
 def grain(rng, i):
     """Wheat as far as the eye goes, a reaper at the other end."""
 
@@ -459,7 +459,7 @@ def grain(rng, i):
     return turn(22.0, make, 2.5)
 
 
-@cue("plantation", -39, **L)
+@cue("plantation", -36, **L)
 def plantation(rng, i):
     """Large leaves, baskets, birds that don't mind."""
     basket = lambda: paper(0.35, rng, 700, 3600, 70) * np.hanning(n_of(0.35))
@@ -467,12 +467,12 @@ def plantation(rng, i):
     return turn(22.0, lambda d: lay(rng, d, (hp(place("birds", d, 36), 800), 0.45), (wide(rustle(rng, d, 800, 3400, 1.5), rng, 0.8), 0.4), (crickets(rng, d, 1.05, 4), 0.14), (scatter(rng, d, 0.3, basket, 0.3), 0.12), (scatter(rng, d, 0.45, knife, 0.3), 0.1)), 2.5)
 
 
-@cue("silo", -38, **L)
+@cue("silo", -35, **L)
 def silo(rng, i):
     return turn(14.0, lambda d: lay(rng, d, (wide(lp(harmonics(73.42, [1, 0.8, 0.6, 0.5, 0.4, 0.3, 0.2], d, 0.0007, rng), 560) * (0.8 + 0.2 * wander(d, 0.5, rng)), rng, 0.5), 0.45), (air(rng, d, 0.6), 0.36), (scatter(rng, d - 1, 0.12, lambda: reverb(clank(rng, 170, 1.0, 0.7, 0.6), "hall", 0.4), 0.3), 0.14), (scatter(rng, d - 1, 0.1, lambda: steam(rng, 0.9, 900, 3600), 0.4), 0.09)))
 
 
-@cue("radar", -39, **L)
+@cue("radar", -36, **L)
 def radar(rng, i):
     ping = lambda: sine(698.46, 1.3) * perc(1.3, 0.02, 1.1)
 
@@ -490,7 +490,7 @@ def radar(rng, i):
     return turn(14.0, make, 1.75)
 
 
-@cue("pump", -38, **L)
+@cue("pump", -35, **L)
 def pump(rng, i):
     """An oil field: the horse nods, its gears tick, oil runs in the pipe."""
 
@@ -509,7 +509,7 @@ def pump(rng, i):
     return turn(14.0, make, 2.0)
 
 
-@cue("gas", -39, **L)
+@cue("gas", -36, **L)
 def gas(rng, i):
     """The flame at the top of its mast, valves below."""
 
@@ -521,7 +521,7 @@ def gas(rng, i):
     return turn(18.0, make, 2.5)
 
 
-@cue("mine", -38, **L)
+@cue("mine", -35, **L)
 def mine(rng, i):
     """Gold: picks under the earth, a cart, water that drips."""
     pick = lambda: reverb(far(norm(metal(rng.uniform(820, 1150), rng, 0.3, 0.16, 0.45)), 0.25), "hall", 0.35)
@@ -530,7 +530,7 @@ def mine(rng, i):
     return turn(18.0, lambda d: lay(rng, d, (wide(lp(air(rng, d, 1), 500), rng, 0.6), 0.34), (scatter(rng, d - 1, 1.0, pick, 0.2), 0.28), (scatter(rng, d - 1, 0.6, drip, 0.2), 0.08), (scatter(rng, d, 0.4, lambda: norm(crackle(0.4, rng, 90, 260, 1500)), 0.2), 0.12), (scatter(rng, d - 3, 0.08, cart, 0.6), 0.2)), 2.5)
 
 
-@cue("quarry", -38, **L)
+@cue("quarry", -35, **L)
 def quarry(rng, i):
     """Rare earths: a belt that runs, gravel that falls off its end."""
 
@@ -542,7 +542,7 @@ def quarry(rng, i):
     return turn(18.0, make, 2.5)
 
 
-@cue("uranium", -40, **L)
+@cue("uranium", -37, **L)
 def uranium(rng, i):
     """Everything is covered up: a fan, a lamp that hums, a counter that
     ticks now and then."""
@@ -555,7 +555,7 @@ def uranium(rng, i):
     return turn(18.0, make, 2.5)
 
 
-@cue("forest", -39, **L)
+@cue("forest", -36, **L)
 def forest(rng, i):
     """The lumber camp: a saw, an axe, and once a tree that comes down."""
     axe = lambda: reverb(far(wood(340, rng, 0.25, 0.6, 0.1), 0.25), "field", 0.3)
@@ -564,7 +564,7 @@ def forest(rng, i):
     return turn(24.0, lambda d: lay(rng, d, (hp(place("birds", d, 14), 800), 0.45), (wide(rustle(rng, d, 900, 4200, 1.6), rng, 0.8), 0.3), (air(rng, d, 0.3), 0.2), (scatter(rng, d - 1, 0.4, axe, 0.4), 0.14), (scatter(rng, d - 3, 0.1, saw, 0.5), 0.14), (mix(d, (far(fall(), 0.3), 15, 1, 0.4)), 0.14)), 3.0)
 
 
-@cue("woods", -40, **L)
+@cue("woods", -37, **L)
 def woods(rng, i):
     """A forest nobody works in: leaves, birds one behind the other, a
     woodpecker."""
@@ -577,7 +577,7 @@ def woods(rng, i):
     return turn(28.0, lambda d: lay(rng, d, (hp(place("birds", d, 30), 700), 0.5), (wide(rustle(rng, d, 800, 4200, 1.3), rng, 0.8), 0.42), (air(rng, d, 0.4), 0.2), (mix(d, (peck(), 4, 1, -0.4), (peck(), 18.5, 0.7, -0.4), (cuckoo(), 10, 0.6, 0.5), (cuckoo(), 11.3, 0.6, 0.5), (black(), 21, 0.8, 0.2)), 0.12)), 3.0)
 
 
-@cue("falls", -36, **L)
+@cue("falls", -34, **L)
 def falls(rng, i):
     """A great waterfall: Niagara, Iguazú, Victoria, Salto Ángel."""
 
@@ -588,13 +588,13 @@ def falls(rng, i):
     return turn(16.0, make, 2.5)
 
 
-@cue("river", -39, **L)
+@cue("river", -36, **L)
 def river(rng, i):
     """Rapids, a mountain river."""
     return turn(24.0, lambda d: lay(rng, d, (place("stream", d, 2), 1.0), (hp(place("birds", d, 6), 900), 0.12)), 3.0)
 
 
-@cue("volcano", -38, **L)
+@cue("volcano", -35, **L)
 def volcano(rng, i):
     """It sleeps badly: a low breath, gas between the stones."""
 
@@ -605,13 +605,13 @@ def volcano(rng, i):
     return turn(18.0, make, 3.0)
 
 
-@cue("spring", -39, **L)
+@cue("spring", -36, **L)
 def spring(rng, i):
     """Hot water that boils out of the ground: Prismatic, Pamukkale."""
     return turn(18.0, lambda d: lay(rng, d, (wide(bubbles(d, rng, 34, 200, 900), rng, 0.9), 0.5), (place("stream", d, 20), 0.4), (scatter(rng, d - 2, 0.25, lambda: steam(rng, 1.6, 900, 4200), 0.3), 0.18), (air(rng, d), 0.24)), 2.5)
 
 
-@cue("reef", -39, **L)
+@cue("reef", -36, **L)
 def reef(rng, i):
     """Under a coral reef: thousands of tiny snaps, and the swell above."""
 
@@ -622,7 +622,7 @@ def reef(rng, i):
     return turn(18.0, make, 2.5)
 
 
-@cue("village", -39, **L)
+@cue("village", -36, **L)
 def village(rng, i):
     """Houses among the fields: a door, hens, someone calls, a bench saw."""
     door = lambda: mix(0.8, (creak(rng, 0.45, 260, 1.2), 0, 0.5), (wood(180, rng, 0.25, 0.3, 0.09), 0.45, 1))
@@ -630,7 +630,7 @@ def village(rng, i):
     return turn(24.0, lambda d: lay(rng, d, (hp(place("birds", d, 34), 800), 0.4), (air(rng, d), 0.24), (hp(lp(place("coffee-shop", d, 9), 1900), 350), 0.16), (scatter(rng, d - 1, 0.1, door, 0.4), 0.12), (scatter(rng, d - 1, 0.09, nail, 0.4), 0.1), (mix(d, (far(take("hen"), 0.25), 4, 1, -0.4), (far(take("hen", pitch=1.07), 0.25), 13, 0.8, 0.4), (hound(rng), 19, 0.7, 0.5)), 0.12)), 3.0)
 
 
-@cue("works", -36, **L)
+@cue("works", -33, **L)
 def works(rng, i):
     """A building site: hammers that never fall together, a saw, planks."""
 
@@ -643,7 +643,7 @@ def works(rng, i):
     return turn(18.0, make, 2.0)
 
 
-@cue("post", -39, **L)
+@cue("post", -36, **L)
 def post(rng, i):
     """A defence post: a flag, a sentry who walks up and down."""
 
@@ -654,21 +654,21 @@ def post(rng, i):
     return turn(18.0, make, 2.0)
 
 
-@cue("battery", -38, **L)
+@cue("battery", -35, **L)
 def battery(rng, i):
     """Guns that watch the sea: waves below, chains, a flag."""
     chain = lambda: mix(0.7, *[(lp(metal(rng.uniform(700, 1000), rng, 0.15, 0.07, 0.5), 4200), 0.06 * k, rng.uniform(0.4, 1)) for k in range(7)])
     return turn(22.0, lambda d: lay(rng, d, (place("waves", d, 20), 0.75), (air(rng, d), 0.4), (scatter(rng, d - 1, 0.35, lambda: lp(flag(rng, 0.9, 4), 2600), 0.3), 0.12), (scatter(rng, d - 1, 0.14, chain, 0.4), 0.1)), 3.0)
 
 
-@cue("bridge", -38, **L)
+@cue("bridge", -35, **L)
 def bridge(rng, i):
     """A bridge of boats: water between the hulls, planks, ropes."""
     plank = lambda: far(wood(rng.uniform(170, 240), rng, 0.3, 0.2, 0.1), 0.15)
     return turn(20.0, lambda d: lay(rng, d, (place("boat", d, 6), 0.7), (place("stream", d, 16), 0.35), (scatter(rng, d, 0.5, plank, 0.3), 0.16), (scatter(rng, d - 1, 0.25, lambda: creak(rng, 0.9, rng.uniform(130, 210)), 0.3), 0.14)), 3.0)
 
 
-@cue("snow", -42, **L)
+@cue("snow", -38, **L)
 def snow(rng, i):
     """Snow has no sound: the air loses its echo, and tiny things touch."""
 
@@ -680,7 +680,7 @@ def snow(rng, i):
     return turn(18.0, make, 2.5)
 
 
-@cue("aurora", -41, **L)
+@cue("aurora", -37, **L)
 def aurora(rng, i):
     """Curtains of light: glass that breathes, in the key of the game."""
 
@@ -691,7 +691,7 @@ def aurora(rng, i):
     return turn(18.0, make, 3.0)
 
 
-@cue("locusts", -38, **L)
+@cue("locusts", -35, **L)
 def locusts(rng, i):
     """The swarm, while it stays: a dry cloud of wings."""
 

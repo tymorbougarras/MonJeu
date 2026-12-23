@@ -171,7 +171,7 @@ def main(old, out):
 def louder(key):
     """Bed and small voices are made to lie under a game: alone, nobody would
     hear them."""
-    return 12 if key.startswith("amb/") else 9 if key.startswith("life/") else 4 if key.startswith("ui/") else 6 if key == "war/burning" else 0
+    return 7 if key.startswith(("amb/", "life/")) else 4 if key.startswith("ui/") else 6 if key == "war/burning" else 0
 
 
 def moments(out, live="7ff8ec5d"):
