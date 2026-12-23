@@ -9,6 +9,7 @@ import { BuildPreviewController } from "../controllers/BuildPreviewController";
 import { BurningGroundController } from "../controllers/BurningGroundController";
 import { CalendarSoundController } from "../controllers/CalendarSoundController";
 import { FamousShipController } from "../controllers/FamousShipController";
+import { FleetMapController } from "../controllers/FleetMapController";
 import { FrontHoverController } from "../controllers/FrontHoverController";
 import { FrontSoundController } from "../controllers/FrontSoundController";
 import { GlobeSoundController } from "../controllers/GlobeSoundController";
@@ -59,6 +60,7 @@ import { type CheatGame, CheatPanel } from "./layers/CheatPanel";
 import { ControlPanel } from "./layers/ControlPanel";
 import { EmojiTable } from "./layers/EmojiTable";
 import { EventsDisplay } from "./layers/EventsDisplay";
+import { FleetPanel } from "./layers/FleetPanel";
 import { FrontsPanel } from "./layers/FrontsPanel";
 import { GameLeftSidebar } from "./layers/GameLeftSidebar";
 import { GameRightSidebar } from "./layers/GameRightSidebar";
@@ -219,6 +221,13 @@ export function createRenderer(
   }
   frontsPanel.eventBus = eventBus;
   frontsPanel.game = game;
+  const fleetPanel = document.querySelector("fleet-panel") as FleetPanel;
+  if (!(fleetPanel instanceof FleetPanel)) {
+    console.error("fleet panel not found");
+  }
+  fleetPanel.eventBus = eventBus;
+  fleetPanel.game = game;
+  fleetPanel.uiState = uiState;
   // SovNation: the solo cheat panel (typed cheat code).
   const cheatPanel = document.querySelector("cheat-panel") as CheatPanel;
   if (!(cheatPanel instanceof CheatPanel)) {
@@ -462,6 +471,7 @@ export function createRenderer(
     new StoryNewsController(game, eventBus),
     new StoryShowController(game, eventBus, view),
     new ReachController(game, eventBus, transformHandler, view, uiState),
+    new FleetMapController(game, eventBus, transformHandler, view),
     new GrowthArrowController(game, eventBus, transformHandler, view, uiState),
     new GrowthTipController(game, eventBus, uiState),
     new HullController(game, eventBus, transformHandler, view),
@@ -494,6 +504,7 @@ export function createRenderer(
     operationsPanel,
     operationsBoard,
     frontsPanel,
+    fleetPanel,
     cheatPanel,
     chatDisplay,
     new MainRadialMenu(eventBus, game, transformHandler, uiState, playerPanel),
@@ -530,6 +541,7 @@ export function createRenderer(
     operationsPanel,
     operationsBoard,
     frontsPanel,
+    fleetPanel,
     cheatPanel,
     chatDisplay,
     spawnTimer,

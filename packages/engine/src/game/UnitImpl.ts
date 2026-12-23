@@ -1212,7 +1212,7 @@ export class UnitImpl implements Unit {
       conversionEnd: this._conversionEnd,
       disabledStart: this._disabledStart,
       disabledEnd: this._disabledEnd,
-      ...(this.heldBy() === null ? {} : { heldBy: w.player(this._heldBy!) }),
+      ...(this._heldBy === null ? {} : { heldBy: w.player(this._heldBy) }),
       ...(this._siege === null
         ? {}
         : {

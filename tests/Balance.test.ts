@@ -109,6 +109,18 @@ describe("in a game", () => {
     expect(sam).toBeLessThanOrEqual(atom);
   });
 
+  it("a second and a third ship cost little more than the first", async () => {
+    await start();
+    const price = (type: UnitType, owned: number) =>
+      Number(game.config().unitInfo(type).cost(game, me, owned));
+    const fleet = [0, 1, 2, 9].map((n) => price(UnitType.Warship, n));
+    expect(fleet).toEqual([250_000, 350_000, 450_000, 1_000_000]);
+    const subs = [0, 1, 2, 9].map((n) => price(UnitType.Submarine, n));
+    expect(subs).toEqual([2_000_000, 3_000_000, 4_000_000, 5_000_000]);
+    const carriers = [0, 1, 9].map((n) => price(UnitType.AircraftCarrier, n));
+    expect(carriers).toEqual([4_000_000, 6_000_000, 10_000_000]);
+  });
+
   it("conquest takes 30% of the loser's gold", async () => {
     await start();
     me.addGold(1_000_000n);

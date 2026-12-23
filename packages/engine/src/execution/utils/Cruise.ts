@@ -259,7 +259,7 @@ export class Cruise {
       top: this.top,
       lookAt: this.lookAt,
       ...(this.bound === null ? {} : { bound: this.bound }),
-      ...(this.guide?.isActive()
+      ...(this.guide !== null
         ? {
             guide: w.unit(this.guide),
             ...(this.place !== null ? { place: this.place } : {}),

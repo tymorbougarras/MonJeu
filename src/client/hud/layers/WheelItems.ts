@@ -48,6 +48,7 @@ import {
 } from "../BuildCategories";
 import { buildFact } from "../BuildFacts";
 import { canGrow, growthGain, nextStage, stageName } from "../BuildingGrowth";
+import type { FleetPlan } from "../FleetShares";
 import { withFront } from "../FrontTile";
 import { ticksToSeconds } from "../GameTicks";
 import {
@@ -114,6 +115,7 @@ export type WheelTone =
   | "peace"
   | "build"
   | "sea"
+  | "sail"
   | "air"
   | "gold"
   | "info";
@@ -155,6 +157,8 @@ export interface WheelItem {
   why?: string;
   /** What it takes, when that isn't what the rest of the wheel does. */
   share?: WheelShare;
+  /** The order to the fleet it gives, shown by "Ma flotte" and on the map. */
+  plan?: FleetPlan;
 }
 
 /** How much of my forces the orders of the wheel take, set on its rim. */

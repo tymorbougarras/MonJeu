@@ -19,8 +19,9 @@ import {
 import { SendFleetIntentEvent } from "../Transport";
 import { DEFAULT_FLEET_ORDER, UIState } from "../UIState";
 import { renderDecimal, renderDuration, translateText } from "../Utils";
-import type { GameView, PlayerView, UnitView } from "../view";
+import type { GameView, PlayerView } from "../view";
 import { EngineDesk } from "./EngineDesk";
+import { apportion, changeEvent, CREWS, fleetOf, shipsIn } from "./FleetShares";
 import { ticksToSeconds } from "./GameTicks";
 import type { OrderContext } from "./MapOrders";
 import type { Refusal } from "./Refusal";
@@ -35,23 +36,7 @@ import { shareOfTroops } from "./Strikes";
 
 // ---- Who goes ------------------------------------------------------------
 
-/** The ships that are of use to each order, warships first. */
-const CREWS: Record<FleetOrder, readonly UnitType[]> = {
-  send: FLEET_TYPES,
-  support: FLEET_TYPES,
-  land: FLEET_TYPES,
-  // From under the water, nobody stops merchants.
-  hold: [UnitType.Warship, UnitType.AircraftCarrier],
-  hunt: [UnitType.Warship, UnitType.Submarine],
-};
 const CARRIER = FLEET_TYPES.indexOf(UnitType.AircraftCarrier);
-
-/** All my ships that take orders. */
-export function fleetOf(me: PlayerView): UnitView[] {
-  return me
-    .units(...FLEET_TYPES)
-    .filter((ship) => ship.isActive() && !ship.isUnderConstruction());
-}
 
 /** How many ships the share picked is, one at least. */
 export function shipsPicked(me: PlayerView, ui: UIState): number {
@@ -63,24 +48,10 @@ export function shipsPicked(me: PlayerView, ui: UIState): number {
 /** The ships `order` asks for: that many, of each kind as many as its due. */
 function crewFor(me: PlayerView, ui: UIState, order: FleetOrder): FleetCount {
   const fleet = fleetOf(me);
-  const has = FLEET_TYPES.map((type) =>
-    CREWS[order].includes(type)
-      ? fleet.filter((ship) => ship.type() === type).length
-      : 0,
+  const has = FLEET_TYPES.map((type, i) =>
+    CREWS[order][i] ? fleet.filter((ship) => ship.type() === type).length : 0,
   );
-  const useful = has.reduce((a, b) => a + b, 0);
-  const wanted = Math.min(useful, shipsPicked(me, ui));
-  if (wanted === 0) return [0, 0, 0];
-  const due = has.map((n) => (n * wanted) / useful);
-  const crew = due.map(Math.floor);
-  const left = wanted - crew.reduce((a, b) => a + b, 0);
-  // What is left goes to the largest remainders, warships first when equal.
-  due
-    .map((n, i) => ({ i, rest: n - crew[i] }))
-    .sort((a, b) => b.rest - a.rest || a.i - b.i)
-    .slice(0, left)
-    .forEach(({ i }) => crew[i]++);
-  return crew as FleetCount;
+  return apportion(has, shipsPicked(me, ui));
 }
 
 /** `order` at `tile`, with the share of the fleet in hand. */
@@ -101,10 +72,6 @@ export function fleetAsk(
     ships[0] = Math.max(0, ships[0] - 1);
   }
   return { order, tile, ships };
-}
-
-export function shipsIn(count: FleetCount): number {
-  return count[0] + count[1] + count[2];
 }
 
 // ---- What the engine says ------------------------------------------------
@@ -265,12 +232,43 @@ function fireText(fire: FleetForecast["fire"]): string {
 const decimal = (n: number) =>
   renderDecimal(n, Math.abs(n - Math.round(n)) < 0.05 ? 0 : 1);
 
+/** The drawing of each order and its colour (WheelTone), the same in the wheel
+ *  and in "Ma flotte". */
+export const FLEET_LOOKS = {
+  send: { icon: "fleet-order", tone: "sail" },
+  support: { icon: "war-support", tone: "war" },
+  land: { icon: "landing", tone: "build" },
+  hold: { icon: "strait", tone: "air" },
+  hunt: { icon: "hunt", tone: "sea" },
+} as const satisfies Record<FleetOrder, { icon: string; tone: string }>;
+
+/** The name of a mission: what for, and against whom or where. */
+export function missionTitle(
+  game: GameView,
+  { order, place, target }: FleetMissionStatus,
+): string {
+  const foe = target === 0 ? null : game.playerBySmallID(target);
+  const name = foe?.isPlayer() ? (foe as PlayerView).displayName() : undefined;
+  const passage = order === "hold" ? passageAt(game, place) : null;
+  const about = passage !== null ? passageName(passage) : name;
+  const what = translateText(`fleet_panel.${order}`);
+  return about === undefined ? what : `${what} · ${about}`;
+}
+
 /** What the ships of a mission are doing. */
 export function missionText(
   game: GameView,
-  { order, place, gold, stage }: FleetMissionStatus,
+  { order, place, gold, stage, holding = [] }: FleetMissionStatus,
 ): string {
-  if (stage === "waiting") return translateText("fleet_mission.waiting");
+  const now = (key: string, count = 0) =>
+    translateText(`fleet_mission.${key}`, { count });
+  if (stage === "waiting" || stage === "silencing" || stage === "boats") {
+    return now(stage);
+  }
+  const shut = holding.filter((id) => game.unit(id)?.type() === UnitType.Port);
+  if (shut.length > 0) return now("ports", shut.length);
+  if (holding.length > 0) return now("guns", holding.length);
+  if (stage === "sailing") return now(stage);
   const passage = order === "hold" ? passageAt(game, place) : null;
   return translateText(
     `fleet_mission.${order}${passage !== null && gold > 0 ? "_gold" : ""}`,
@@ -311,13 +309,5 @@ export function callOff(
   { eventBus }: Pick<OrderContext, "eventBus">,
   id: number,
 ) {
-  eventBus.emit(
-    new SendFleetIntentEvent({
-      type: "fleet_change",
-      id,
-      warships: 0,
-      submarines: 0,
-      carriers: 0,
-    }),
-  );
+  eventBus.emit(changeEvent({ id, ships: [0, 0, 0] }));
 }

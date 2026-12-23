@@ -10,37 +10,41 @@
 
 /* ----------------------------------------------------------------- tones */
 
-.sov-wheel {
+/* "Ma flotte" (hud-fleet.css) paints a mission as the wheel does its order. */
+:is(.sov-wheel, .fleet-panel, .fleet-tokens) {
   --w-war: #f2352a;
   --w-peace: #1b9e49;
   --w-build: #e07a00;
   --w-sea: #0a84ff;
+  --w-sail: #0b8f9e;
   --w-air: #5e5ce6;
   --w-gold: #b88700;
   --w-info: #55657f;
   --w-on: #ffffff;
 }
-:root[data-da="dossier"] .sov-wheel {
+:root[data-da="dossier"] :is(.sov-wheel, .fleet-panel, .fleet-tokens) {
   --w-war: #9b1c24;
   --w-peace: #3f5f22;
   --w-build: #8a4b0c;
   --w-sea: #1f4c66;
+  --w-sail: #2a655c;
   --w-air: #4d3a6e;
   --w-gold: #7a5512;
   --w-info: #5a4426;
   --w-on: #f8e9d3;
 }
-:root[data-da="crise"] .sov-wheel {
+:root[data-da="crise"] :is(.sov-wheel, .fleet-panel, .fleet-tokens) {
   --w-war: #ff5a6e;
   --w-peace: #43dfae;
   --w-build: #ffb547;
   --w-sea: #5bb8ff;
+  --w-sail: #4fdbe0;
   --w-air: #b79bff;
   --w-gold: #f2c64e;
   --w-info: #a9b6c9;
   --w-on: #0a0e16;
 }
-.sov-wheel [data-tone="war"],
+:is(.sov-wheel, .fleet-panel, .fleet-tokens) [data-tone="war"],
 .sov-wheel[data-aim="war"] {
   --tone: var(--w-war);
 }
@@ -48,15 +52,19 @@
 .sov-wheel[data-aim="peace"] {
   --tone: var(--w-peace);
 }
-.sov-wheel [data-tone="build"],
+:is(.sov-wheel, .fleet-panel, .fleet-tokens) [data-tone="build"],
 .sov-wheel[data-aim="build"] {
   --tone: var(--w-build);
 }
-.sov-wheel [data-tone="sea"],
+:is(.sov-wheel, .fleet-panel, .fleet-tokens) [data-tone="sea"],
 .sov-wheel[data-aim="sea"] {
   --tone: var(--w-sea);
 }
-.sov-wheel [data-tone="air"],
+:is(.sov-wheel, .fleet-panel, .fleet-tokens) [data-tone="sail"],
+.sov-wheel[data-aim="sail"] {
+  --tone: var(--w-sail);
+}
+:is(.sov-wheel, .fleet-panel, .fleet-tokens) [data-tone="air"],
 .sov-wheel[data-aim="air"] {
   --tone: var(--w-air);
 }
@@ -64,7 +72,7 @@
 .sov-wheel[data-aim="gold"] {
   --tone: var(--w-gold);
 }
-.sov-wheel [data-tone="info"],
+:is(.sov-wheel, .fleet-panel, .fleet-tokens) [data-tone="info"],
 .sov-wheel[data-aim="info"] {
   --tone: var(--w-info);
 }

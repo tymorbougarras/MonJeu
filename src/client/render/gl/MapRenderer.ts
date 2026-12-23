@@ -626,7 +626,7 @@ export class MapRenderer {
 
   /** SovNation: how far what is asked about reaches, and an armed order. */
   setZones(
-    layer: "reach" | "aim" | "eyes" | "tool",
+    layer: "reach" | "aim" | "eyes" | "tool" | "fleet",
     zones: readonly Zone[],
   ): void {
     this.keep(`setZones ${layer}`, (r) => r.setZones(layer, zones));

@@ -21,10 +21,6 @@ import {
   BOMBER_PRICE_BASE,
   BOMBER_PRICE_MAX,
   BOMBER_PRICE_STEP,
-  CARRIER_PRICE_BASE,
-  CARRIER_PRICE_MAX,
-  CARRIER_PRICE_STEP,
-  SUBMARINE_PRICE,
   CHEAPEST_TROOP_RATIO as BALANCE_CHEAPEST_TROOP_RATIO,
   CONQUEST_GOLD_SHARE_PERMILLE,
   DEFENDER_ADVANTAGE,
@@ -65,6 +61,7 @@ import {
   RESOURCES,
   resourceIncome,
 } from "@sovnation/engine-lib/game/Resources";
+import { shipPrice } from "@sovnation/engine-lib/game/SeaRules";
 import type { Ground } from "@sovnation/engine-lib/game/Seasons";
 import { SALVO_PRICE } from "@sovnation/engine-lib/game/StrikeRules";
 import {
@@ -448,10 +445,9 @@ export class EngineConfig extends Config {
       // SovNation balance: prices double up to OpenFront's cap, then keep
       // rising by a step instead of staying flat (doublingThenSteps).
       case UnitType.Warship:
-        return this.costWrapper(
-          (numUnits: number) => Math.min(2_000_000, (numUnits + 1) * 250_000),
-          UnitType.Warship,
-        );
+      case UnitType.Submarine:
+      case UnitType.AircraftCarrier:
+        return this.costWrapper((owned) => shipPrice(type, owned), type);
       case UnitType.Port:
         return this.costWrapper(
           (numUnits: number) =>
@@ -549,21 +545,6 @@ export class EngineConfig extends Config {
           (numUnits: number) =>
             doublingThenSteps(numUnits, 100_000, 800_000, 400_000),
           UnitType.Farm,
-        );
-      case UnitType.AircraftCarrier:
-        return this.costWrapper(
-          (numUnits: number) =>
-            Math.min(
-              CARRIER_PRICE_MAX,
-              CARRIER_PRICE_BASE + numUnits * CARRIER_PRICE_STEP,
-            ),
-          UnitType.AircraftCarrier,
-        );
-      case UnitType.Submarine:
-        return this.costWrapper(
-          (numUnits: number) =>
-            Math.min(9_000_000, SUBMARINE_PRICE + numUnits * 2_000_000),
-          UnitType.Submarine,
         );
       case UnitType.Bomber:
         return this.costWrapper(

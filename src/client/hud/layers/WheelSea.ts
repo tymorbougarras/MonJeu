@@ -9,21 +9,21 @@ import { DEFAULT_FLEET_ORDER } from "../../UIState";
 import { translateText } from "../../Utils";
 import type { PlayerView, UnitView } from "../../view";
 import { BuildBarChangedEvent } from "../BuildCategories";
+import { fleetOf, shipsIn } from "../FleetShares";
 import { aimedTile, lookAt } from "../MapOrders";
 import { type Refusal, truceRefusal } from "../Refusal";
 import {
   aboutOrder,
   callOff,
+  FLEET_LOOKS,
   fleetAsk,
   fleetDesk,
-  fleetOf,
   fleetRefusal,
   forecastText,
   missionText,
   nearestPassage,
   orderFleet,
   passageName,
-  shipsIn,
   shipsPicked,
   trip,
   tripTime,
@@ -48,15 +48,6 @@ import { newSpot, type SeaSpot } from "./WheelSpot";
  * enemy ship. Each says beforehand which ships go, how long they take and
  * what it brings, or in a word under its icon why it can't be given.
  */
-const ICONS: Record<FleetOrder | "sink", string> = {
-  send: "fleet-order",
-  support: "war-support",
-  land: "landing",
-  hold: "strait",
-  hunt: "hunt",
-  sink: "sink",
-};
-
 /** The rim at sea: how many of my ships the orders take. */
 export function fleetShare(p: WheelParams): WheelShare | undefined {
   const { myPlayer: me, uiState: ui } = p;
@@ -93,8 +84,8 @@ export function fleetItem(
   const ask = { ...fleetAsk(ctx, order, tile), prey: prey?.id() };
   const item: WheelItem = {
     id: `fleet_${what}`,
-    icon: drawing(ICONS[what]),
-    tone: prey === undefined ? "sea" : "war",
+    icon: drawing(prey === undefined ? FLEET_LOOKS[order].icon : "sink"),
+    tone: prey === undefined ? FLEET_LOOKS[order].tone : "war",
     label: text(`fleet_${what}`),
     title: titleOf(p, what, tile, prey),
     detail: aboutOrder(what),
@@ -115,8 +106,10 @@ export function fleetItem(
   if (forecast.refusal !== null) {
     return stopped(p, item, forecast.refusal, tile);
   }
+  const { place, ships } = forecast;
   return {
     ...item,
+    plan: { order, place, ships },
     note: tripTime(forecast.ticks) ?? undefined,
     detail:
       prey === undefined
@@ -390,7 +383,7 @@ const MISSION_RANGE = 30;
 export function missionLines(p: WheelParams): WheelItem[] {
   return missionsAt(p).map((mission) => ({
     id: `now_call_off_${mission.id}`,
-    icon: drawing(ICONS[mission.order]),
+    icon: drawing(FLEET_LOOKS[mission.order].icon),
     tone: "info",
     label: "",
     title: translateText("wheel_now.call_off", {

@@ -3013,9 +3013,7 @@ export class WarshipExecution implements Execution {
           ? {}
           : { breakOffUntil: this.breakOffUntil }),
         ...(this.warned === null ? {} : { warned: this.warned }),
-        ...(this.ashore?.isActive() === true
-          ? { ashore: w.unit(this.ashore) }
-          : {}),
+        ...(this.ashore === null ? {} : { ashore: w.unit(this.ashore) }),
         ...(Number.isFinite(this.seenOrder)
           ? { seenOrder: this.seenOrder }
           : {}),

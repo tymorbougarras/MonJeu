@@ -22,6 +22,29 @@ const SEA_FIRE_PERCENT = [150, 135, 120, 100, 80, 65, 50] as const;
 /** Under this share of its hull a ship counts for nothing: it goes home. */
 export const SHIP_SERVICE_HULL = 0.3;
 
+/** The first ship of a kind costs `base`, each one owned adds `step` to the
+ *  next, up to `max`. The second and third warships used to cost more than they
+ *  ever brought back, and so did the submarines. */
+const SHIP_PRICES: Partial<
+  Record<UnitType, { base: number; step: number; max: number }>
+> = {
+  [UnitType.Warship]: { base: 250_000, step: 100_000, max: 1_000_000 },
+  [UnitType.Submarine]: { base: 2_000_000, step: 1_000_000, max: 5_000_000 },
+  // It opens oceans and stops cities.
+  [UnitType.AircraftCarrier]: {
+    base: 4_000_000,
+    step: 2_000_000,
+    max: 10_000_000,
+  },
+};
+
+/** What the next ship of that kind costs to who owns `owned` of them. */
+export function shipPrice(type: UnitType, owned: number): number {
+  const price = SHIP_PRICES[type];
+  if (price === undefined) throw new Error(`${type} is no ship for sale`);
+  return Math.min(price.max, price.base + owned * price.step);
+}
+
 /** What a ship of this kind counts for. */
 export function shipWeight(type: UnitType): number {
   if (type === UnitType.Warship) return 1;

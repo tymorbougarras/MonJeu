@@ -11,6 +11,7 @@ import { uiIconUrl } from "../../sovnation/DaIcons";
 import { clickAt, ClickAt, isSecondClick } from "../../utilities/DoubleClick";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
 import { renderPercent, translateText } from "../../Utils";
+import { FleetPlannedEvent, type FleetPlan } from "../FleetShares";
 import type {
   WheelHead,
   WheelItem,
@@ -649,6 +650,7 @@ export class RadialMenu implements Controller {
     if (slot.why !== undefined && slot.item.detail === undefined) {
       if (slot.item.off === undefined) slot = this.centre;
     }
+    this.showPlan(slot.item.plan ?? null);
     const { title, detail, off, calm, fix } = slot.item;
     // The button is only within reach once the refusal was clicked: on the
     // way to it, the cursor crosses other items.
@@ -677,6 +679,15 @@ export class RadialMenu implements Controller {
       });
     }
   }
+
+  /** "Ma flotte" and the map show the order aimed at, for as long as it is. */
+  private showPlan(plan: FleetPlan | null) {
+    const key = plan === null ? "" : JSON.stringify(plan);
+    if (key === this.planned) return;
+    this.planned = key;
+    this.eventBus.emit(new FleetPlannedEvent(plan));
+  }
+  private planned = "";
 
   private hover(slot: Slot | null) {
     if (
@@ -775,6 +786,7 @@ export class RadialMenu implements Controller {
     this.visible = false;
     this.lastHideTime = performance.now();
     this.eventBus.emit(new CloseRadialMenuEvent());
+    this.showPlan(null);
     this.wheel.classList.remove("is-opening", "is-aiming");
     const gone = () => {
       this.leaving = null;

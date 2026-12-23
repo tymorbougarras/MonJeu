@@ -33,6 +33,7 @@ const PANELS = [
   ".sov-goal-panel",
   ".ops-board",
   ".fronts-panel",
+  ".fleet-panel:not(.is-closed)",
 ].join(",");
 const NO_PANELS =
   ".unit-display-tooltip, player-info-overlay *, [data-fx=none]";

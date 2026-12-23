@@ -178,11 +178,6 @@ export const SUBMARINE_RELOAD_SECONDS = 60;
 // - two submarines, ten warships or another carrier sink it, in
 //   CARRIER_SINK_SECONDS at the very least.
 
-/** The n-th carrier (0-based) costs BASE + n x STEP, up to MAX (was 2.5M). */
-export const CARRIER_PRICE_BASE = 4_000_000;
-export const CARRIER_PRICE_STEP = 2_000_000;
-export const CARRIER_PRICE_MAX = 10_000_000;
-export const SUBMARINE_PRICE = 3_000_000;
 /** The n-th bomber costs BASE + n x STEP, up to MAX. */
 export const BOMBER_PRICE_BASE = 1_000_000;
 export const BOMBER_PRICE_STEP = 500_000;
