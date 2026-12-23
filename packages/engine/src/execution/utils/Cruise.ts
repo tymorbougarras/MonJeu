@@ -9,7 +9,7 @@ import {
 import { zInt } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Game, Unit } from "../../game/Game";
-import { sameSide } from "./NavalCombat";
+import { engages } from "./NavalCombat";
 
 /** It looks around it this often (ticks). */
 const LOOK_TICKS = 10;
@@ -79,8 +79,7 @@ export class Cruise {
         if (
           state.state !== "docked" &&
           (unit.type() !== UnitType.Submarine || unit.isTargetable()) &&
-          !sameSide(unit.owner(), owner) &&
-          owner.canAttackPlayer(unit.owner(), true)
+          engages(mg, owner, unit)
         ) {
           return own.company;
         }

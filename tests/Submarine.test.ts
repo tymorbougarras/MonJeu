@@ -12,7 +12,7 @@ import {
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 /**
  * The SovNation nuclear submarine on half_land_half_ocean (16×16, land on
@@ -55,6 +55,7 @@ describe("nuclear submarine", () => {
     own(me, 0, 8, 0, 8);
     own(them, 0, 8, 8, 16);
     me.buildUnit(UnitType.Port, game.ref(7, 4), {});
+    declareWar(game, me, them);
     executeTicks(game, 50);
   });
 

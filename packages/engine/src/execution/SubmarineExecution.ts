@@ -43,7 +43,7 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
 import { Cruise, CruiseStateSchema, cruiseState } from "./utils/Cruise";
-import { sameSide } from "./utils/NavalCombat";
+import { areFoesAtSea, firesAt, sameSide } from "./utils/NavalCombat";
 import { keepStationAfloat, launchTile } from "./utils/NavalFormation";
 import { roadsteadOff } from "./utils/Seamanship";
 import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
@@ -453,11 +453,7 @@ export class SubmarineExecution implements Execution {
   // ---- Hunting -------------------------------------------------------------
 
   private hostile(sub: Unit, unit: Unit): boolean {
-    return (
-      unit.isActive() &&
-      !sameSide(unit.owner(), sub.owner()) &&
-      sub.owner().canAttackPlayer(unit.owner(), true)
-    );
+    return unit.isActive() && firesAt(this.mg, sub.owner(), unit);
   }
 
   /** Whether that warship has too many others beside it to be attacked. */
@@ -621,6 +617,8 @@ export class SubmarineExecution implements Execution {
       KEEP_OFF,
       UnitType.Warship,
     )) {
+      // Tied up at the quay, it neither listens nor fires.
+      if (unit.warshipState().state === "docked") continue;
       if (!this.hostile(sub, unit)) continue;
       if (
         distSquared < bestD ||
@@ -843,7 +841,10 @@ function lexLess(a: readonly number[], b: readonly number[]): boolean {
   return false;
 }
 
-/** The enemy warship, port or airport that hears it at `tile`, or null. */
+/**
+ * The port or airport of a country it is not at peace with, or the warship
+ * that fights it, that hears it at `tile`; or null.
+ */
 function whoHears(mg: Game, tile: TileRef, sub: Unit): Unit | null {
   const owner = sub.owner();
   let ear: Unit | null = null;
@@ -854,6 +855,7 @@ function whoHears(mg: Game, tile: TileRef, sub: Unit): Unit | null {
       u.isUnderConstruction() ||
       u.owner() === owner ||
       u.owner().isPeacefulWith(owner) ||
+      (u.type() === UnitType.Warship && !areFoesAtSea(mg, u.owner(), owner)) ||
       mg.euclideanDistSquared(tile, u.tile()) > range * range
     ) {
       return false;

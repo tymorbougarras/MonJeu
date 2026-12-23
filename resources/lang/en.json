@@ -2099,7 +2099,7 @@
     "bridgehead_opened": "Beachhead taken: it holds for {seconds} seconds. Then keep it with a defense post, an attack or many troops.",
     "cargo_plane_captured": "{name}'s fighters captured one of your cargo planes",
     "carrier_back_in_service": "Your carrier is repaired: its air zone is open again.",
-    "carrier_driven_back": "Your carrier was driven back by a coastal battery: once repaired, it waits for your orders off its port.",
+    "carrier_driven_back": "Your carrier was driven back by a coastal battery: once repaired, it holds its post a little further out, beyond the reach of the guns.",
     "carrier_out_of_service": "Your carrier is badly hit: its air zone is closed until it is repaired.",
     "conquered_no_gold": "Conquered {name} (didn't play, no gold awarded)",
     "cyberattack_on_you": "Cyberattack: {count, plural, one {# of your buildings is} other {# of your buildings are}} off for {seconds} s.",
@@ -2232,7 +2232,7 @@
     "unit_destroyed_by": "{name} sank your {unit}",
     "unit_voluntarily_deleted": "Unit voluntarily deleted",
     "wants_to_renew_alliance": "{name} wants to renew your alliance",
-    "warship_driven_back": "Your warship was driven back by a coastal battery: it is under repair and waits for your orders at its port.",
+    "warship_driven_back": "Your warship was driven back by a coastal battery: it goes to be repaired, then holds its post a little further out, beyond the reach of the guns.",
     "warship_goes_to_mend": "Your damaged warship makes for port to repair, then sails back to its post.",
     "warship_kept_back": "Coastal batteries would sink your warship on its way to its post: it stays on this side. Order it there again to send it all the same.",
     "warship_repairs_first": "Your warship is too damaged to go on: it makes for port, then sails where you sent it.",
@@ -2775,7 +2775,7 @@
       "title": "The other countries"
     },
     "sea": {
-      "blockade": "{ships} warships off an enemy port close it: its trade ships stay at the quay, and half of their gold goes to you. Break such a fleet, or trade by plane.",
+      "blockade": "In a war, {ships} destroyers off an enemy port close it: its trade ships stay at the quay, and half of their gold goes to you. Break such a fleet, or trade by plane.",
       "continent": "A sea is open to all: from one of its shores, boats and planes reach every coast and island around it, such as Sardinia from Tunis. An ocean is not: on a continent that shares no sea with you, nobody lands or sends bombers without a carrier close to that coast.",
       "move": "Click a ship, then the sea, to move it. {key} selects all your warships.",
       "orders": "The Operations panel ({key}) gives orders to the whole fleet, and starts everything below.",

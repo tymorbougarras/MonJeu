@@ -13,7 +13,7 @@ import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { setup } from "./util/Setup";
 import { roundTrip } from "./util/Snapshot";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 /**
  * SovNation: a ship told to go somewhere goes there, whatever it was doing,
@@ -39,6 +39,7 @@ beforeEach(async () => {
   for (let i = 0; i < game.width() * game.height() && k < 40; i += 997) {
     if (game.isLand(i) && !game.hasOwner(i)) [me, them][k++ % 2].conquer(i);
   }
+  declareWar(game, me, them);
 });
 
 type Sailor = UnitType.Warship | UnitType.AircraftCarrier | UnitType.Submarine;

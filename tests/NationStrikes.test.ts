@@ -28,7 +28,7 @@ import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { underCoastalGuns } from "@sovnation/engine/game/CoastalToll";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 /**
  * SovNation: nations buy and use bombers, submarines, carriers, airlifts and
@@ -247,6 +247,9 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     });
     executeTicks(game, 2);
     const keepFighting = war();
+    // They live on elsewhere, whatever lands on them.
+    land(them, 3000, 350, 6);
+    declareWar(game, them, nation);
     const random = new PseudoRandom(11);
     const fleet = new NationWarshipBehavior(
       random,
@@ -451,7 +454,10 @@ test.each([
     const carrier = them.buildUnit(UnitType.AircraftCarrier, at, {
       patrolTile: at,
     });
+    // No concern of theirs, without a war.
     executeTicks(game, 1);
+    expect(weight()).toBe(before);
+    declareWar(game, them, nation);
     if (pressing) expect(weight()).toBeGreaterThan(Math.max(before * 1.9, 0.5));
     else expect(weight()).toBe(before);
     // Two are enough to sink it.

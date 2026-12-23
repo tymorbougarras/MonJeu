@@ -28,7 +28,7 @@ import { OpenWaterTransformer } from "@sovnation/engine/pathfinding/transformers
 import { holdCoast } from "./util/Coast";
 import { setup } from "./util/Setup";
 import { roundTrip } from "./util/Snapshot";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 /**
  * SovNation: how ships and planes move, on the test world map. They used to
@@ -703,10 +703,17 @@ describe("under a coastal battery's guns", () => {
     expect(s.tile()).toBe(to);
   });
 
-  test("a carrier sunk to half its hull under guns waits off its port, for good", () => {
+  /** The post kept after having been driven back from `post`. */
+  function expectPostNear(station: TileRef, post: TileRef) {
+    expect(game.isWater(station)).toBe(true);
+    expect(clearOfGuns(station)).toBe(true);
+    expect(nearby(station, post, 30)).toBe(true);
+  }
+
+  test("a carrier sunk to half its hull under guns holds its post further out, for good", () => {
     executeTicks(game, 60);
     armTheCoast();
-    const port = me.buildUnit(UnitType.Port, shoreNear(868, 330), {});
+    me.buildUnit(UnitType.Port, shoreNear(868, 330), {});
     const post = at(879, 270);
     const c = me.buildUnit(UnitType.AircraftCarrier, post, {
       patrolTile: post,
@@ -723,15 +730,16 @@ describe("under a coastal battery's guns", () => {
     }
     expect(told).toBe(1);
     expect(c.health()).toBe(c.maxHealth());
-    expect(game.manhattanDist(c.tile(), port.tile())).toBeLessThanOrEqual(18);
+    expect(c.tile()).toBe(c.warshipState().patrolTile);
+    expectPostNear(c.tile(), post);
   });
 
-  test("driven back once, a ship guards its port instead of going back for ever", () => {
+  test("driven back once, a ship holds its post further out instead of going back for ever", () => {
     // Past the start, when retreats are allowed.
     executeTicks(game, 60);
     armTheCoast();
     // Beyond its guns, far down the coast of Africa.
-    const port = me.buildUnit(UnitType.Port, shoreNear(868, 330), {});
+    me.buildUnit(UnitType.Port, shoreNear(868, 330), {});
     const post = at(879, 270);
     expect(clearOfGuns(post)).toBe(false);
     const w = warship(me, post);
@@ -753,9 +761,8 @@ describe("under a coastal battery's guns", () => {
     expect(w.isActive()).toBe(true);
     expect(trips).toBe(1);
     expect(told).toBe(1);
-    const station = w.warshipState().patrolTile!;
-    expect(game.isWater(station)).toBe(true);
-    expect(game.manhattanDist(station, port.tile())).toBeLessThanOrEqual(18);
+    expect(w.health()).toBe(w.maxHealth());
+    expectPostNear(w.warshipState().patrolTile!, post);
   });
 });
 
@@ -825,6 +832,9 @@ describe("submarines and planes", () => {
     });
     s.setTargetable(false);
     game.addExecution(new SubmarineExecution(s));
+    me.conquer(shoreNear(868, 330));
+    them.conquer(shoreNear(884, 262));
+    declareWar(game, me, them);
     const wake = sail(s, 900, () => c.health() < c.maxHealth());
     expect(c.health()).toBeLessThan(c.maxHealth());
     expect(stepsBack(wake)).toBe(0);
@@ -871,6 +881,7 @@ describe("submarines and planes", () => {
       patrolTile: at(820, 268),
     });
     for (let i = 0; i < 6; i++) warship(them, at(845, 258 + 4 * i));
+    declareWar(game, me, them);
     const wing = Array.from({ length: 4 }, () => {
       const exec = new FighterJetExecution(me, c);
       game.addExecution(exec);

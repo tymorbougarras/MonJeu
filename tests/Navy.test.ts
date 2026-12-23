@@ -24,7 +24,7 @@ import { TradeShipExecution } from "@sovnation/engine/execution/TradeShipExecuti
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 /**
  * SovNation navy: ships spread out, warships fight as squadrons, carriers
@@ -59,6 +59,7 @@ async function smallSea(extra: PlayerInfo[] = []) {
   );
   me = game.player("me_id");
   them = game.player("them_id");
+  declareWar(game, me, them);
   // Land is x <= 7; open water x >= 8.
   for (let y = 0; y < 8; y++) me.conquer(game.ref(0, y));
   for (let y = 8; y < 16; y++) them.conquer(game.ref(0, y));
@@ -76,6 +77,7 @@ async function openSea() {
   ]);
   me = game.player("me_id");
   them = game.player("them_id");
+  declareWar(game, me, them);
   giveLand([me, them]);
   for (let dx = -110; dx <= 110; dx += 10) {
     for (let dy = -110; dy <= 110; dy += 10) {
@@ -481,7 +483,8 @@ describe("warship tactics", () => {
   test("an outnumbered warship falls back on its squadron", async () => {
     const [lone, ex] = warship(me, at(-40));
     warship(me, at(-100));
-    for (let i = 0; i < 3; i++) warship(them, at(60, i * 4));
+    // Two against four.
+    for (let i = 0; i < 4; i++) warship(them, at(60, i * 4));
     runUntil(20, () => ex.tactic() === "regroup");
     expect(ex.tactic()).toBe("regroup");
     const d0 = game.euclideanDistSquared(lone.tile(), at(-100));

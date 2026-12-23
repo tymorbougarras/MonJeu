@@ -12,7 +12,7 @@ import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { setup } from "./util/Setup";
 import { roundTrip } from "./util/Snapshot";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 /**
  * SovNation: a submarine that fires from further than it is heard, keeps out
@@ -37,6 +37,7 @@ beforeEach(async () => {
   for (let i = 0; i < game.width() * game.height() && k < 40; i += 997) {
     if (game.isLand(i) && !game.hasOwner(i)) [me, them][k++ % 2].conquer(i);
   }
+  declareWar(game, me, them);
 });
 
 function submarine(p: Player, tile: TileRef): Unit {
@@ -85,6 +86,7 @@ describe("a submarine on the hunt", () => {
   });
 
   test("touches the merchants of a country at war only", () => {
+    game.wars()["wars"].clear();
     submarine(me, at(0));
     const port = them.buildUnit(UnitType.Port, [...them.tiles()][0], {});
     const merchant = them.buildUnit(UnitType.TradeShip, at(20), {
@@ -92,7 +94,7 @@ describe("a submarine on the hunt", () => {
     });
     executeTicks(game, 60);
     expect(merchant.isActive()).toBe(true);
-    game.wars().hostile(them, me, game.ticks());
+    declareWar(game, me, them);
     executeTicks(game, 60);
     expect(merchant.isActive()).toBe(false);
   });

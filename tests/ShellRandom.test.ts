@@ -9,6 +9,7 @@ import { ShellExecution } from "@sovnation/engine/execution/ShellExecution";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
+import { declareWar } from "./util/utils";
 
 const coastX = 7;
 let game: Game;
@@ -28,6 +29,10 @@ describe("Shell Random Damage", () => {
 
     player1 = game.player("player_1_id");
     player2 = game.player("player_2_id");
+    // Alive, or their war would be over.
+    player1.conquer(game.ref(0, 0));
+    player2.conquer(game.ref(0, 15));
+    declareWar(game, player1, player2);
   });
 
   test("Shell damage varies randomly between 200-300 base damage", () => {
@@ -251,7 +256,7 @@ describe("Shell Random Damage", () => {
     expect(maxCount - minCount).toBeLessThan(damages.length * 0.8);
   });
 
-  test("Shell damage is consistent with same random seed", () => {
+  test("Shell damage is consistent for one ship at one moment", () => {
     const target = player2.buildUnit(
       UnitType.Warship,
       game.ref(coastX + 5, 10),
@@ -261,23 +266,13 @@ describe("Shell Random Damage", () => {
     );
     const initialHealth = target.health();
 
-    const shell1 = new ShellExecution(
-      game.ref(coastX, 10),
-      player1,
-      player1.buildUnit(UnitType.Warship, game.ref(coastX, 10), {
-        patrolTile: game.ref(coastX, 10),
-      }),
-      target,
-    );
-
-    const shell2 = new ShellExecution(
-      game.ref(coastX, 10),
-      player1,
-      player1.buildUnit(UnitType.Warship, game.ref(coastX, 10), {
-        patrolTile: game.ref(coastX, 10),
-      }),
-      target,
-    );
+    const shooter = player1.buildUnit(UnitType.Warship, game.ref(coastX, 10), {
+      patrolTile: game.ref(coastX, 10),
+    });
+    const shell = () =>
+      new ShellExecution(game.ref(coastX, 10), player1, shooter, target);
+    const shell1 = shell();
+    const shell2 = shell();
 
     game.executeNextTick();
     const currentTicks = game.ticks();
@@ -296,5 +291,22 @@ describe("Shell Random Damage", () => {
     const damage2 = healthBefore2 - target.health();
 
     expect(damage1).toBe(damage2);
+  });
+
+  test("ships that fire at the same moment don't all hit alike", () => {
+    const target = player2.buildUnit(
+      UnitType.Warship,
+      game.ref(coastX + 5, 10),
+      { patrolTile: game.ref(coastX + 5, 10) },
+    );
+    const hits = new Set<number>();
+    for (let i = 0; i < 12; i++) {
+      const at = game.ref(coastX + 1, i);
+      const ship = player1.buildUnit(UnitType.Warship, at, { patrolTile: at });
+      const shell = new ShellExecution(at, player1, ship, target);
+      shell.init(game, game.ticks());
+      hits.add(shell.getEffectOnTargetForTesting());
+    }
+    expect(hits.size).toBeGreaterThan(2);
   });
 });

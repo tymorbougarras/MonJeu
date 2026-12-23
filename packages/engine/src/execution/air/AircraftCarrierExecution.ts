@@ -46,9 +46,9 @@ import type {
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
 import { Cruise, CruiseStateSchema, cruiseState } from "../utils/Cruise";
-import { sameSide } from "../utils/NavalCombat";
+import { engages, sameSide } from "../utils/NavalCombat";
 import { keepStationAfloat, launchTile } from "../utils/NavalFormation";
-import { roadsteadOff } from "../utils/Seamanship";
+import { GUNS_MARGIN, roadsteadOff, waterClearOf } from "../utils/Seamanship";
 import { breakTheWay, CARRIER_ICE_RADIUS, cutOffByIce } from "../utils/Winter";
 import {
   CARRIER_AIR_ZONE,
@@ -382,10 +382,8 @@ export class AircraftCarrierExecution implements Execution {
       CARRIER_THREAT_RANGE,
       UnitType.Warship,
     )) {
-      if (!unit.isActive() || sameSide(unit.owner(), owner)) continue;
-      if (unit.warshipState().state === "docked") continue;
-      if (!owner.canAttackPlayer(unit.owner(), true)) continue;
-      hostile++;
+      if (!unit.isActive() || unit.warshipState().state === "docked") continue;
+      if (engages(this.mg, owner, unit)) hostile++;
     }
     let escort = 0;
     if (hostile > 0) {
@@ -416,8 +414,8 @@ export class AircraftCarrierExecution implements Execution {
   }
 
   /**
-   * Badly hit on a station under the guns of a coast, it waits for orders off
-   * its port once mended, like a warship, instead of going back for more.
+   * Badly hit on a station under the guns of a coast, once mended it lies in
+   * the closest water that they don't reach, like a warship.
    */
   private giveUpBarredStation(carrier: Unit) {
     const owner = carrier.owner();
@@ -431,8 +429,13 @@ export class AircraftCarrierExecution implements Execution {
     ) {
       return;
     }
-    carrier.updateWarshipState({ patrolTile: this.refuge });
-    this.lastStation = this.refuge;
+    const { mg } = this;
+    const post =
+      waterClearOf(mg, station, mg.getWaterComponent(carrier.tile()), (tile) =>
+        underCoastalGuns(mg, owner, tile, GUNS_MARGIN),
+      ) ?? this.refuge;
+    carrier.updateWarshipState({ patrolTile: post });
+    this.lastStation = post;
     this.mg.displayMessage(
       "events_display.carrier_driven_back",
       MessageType.UNIT_DESTROYED,

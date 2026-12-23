@@ -9,7 +9,7 @@ import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { PathStatus } from "@sovnation/engine/pathfinding/types";
 import { setup } from "./util/Setup";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 const coastX = 7;
 let game: Game;
@@ -40,6 +40,10 @@ describe("Warship", () => {
 
     player1 = game.player("player_1_id");
     player2 = game.player("player_2_id");
+    // Alive, or their war would be over.
+    player1.conquer(game.ref(0, 0));
+    player2.conquer(game.ref(0, 15));
+    declareWar(game, player1, player2);
 
     // Advance past the manualMoveRetreatDisabledDuration window.
     executeTicks(game, 50);

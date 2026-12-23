@@ -29,6 +29,7 @@ import type {
 import { ConstructionExecution } from "../ConstructionExecution";
 import { MoveWarshipExecution } from "../MoveWarshipExecution";
 import { portBlockader } from "../PortBlockade";
+import { areFoesAtSea, engages } from "../utils/NavalCombat";
 import { nearestWater } from "../utils/NavalFormation";
 import {
   EMOJI_WARSHIP_RETALIATION,
@@ -438,12 +439,13 @@ export class NationWarshipBehavior {
   }
 
   // Send a squad at the fleet blocking our boats, all at once or not at all:
-  // Hard as many ships as they have, Impossible one more
+  // Hard as many ships as they have, Impossible one more. That is war with its country.
   clearSeaLane(blocker: Unit): void {
     if (this.game.config().isUnitDisabled(UnitType.Warship)) return;
     const { difficulty } = this.game.config().gameConfig();
     const target = blocker.tile();
-    const fleet = this.hostileWarshipsNear(target);
+    const enemy = blocker.owner();
+    const fleet = this.hostileWarshipsNear(target, enemy);
     let wanted: number;
     switch (difficulty) {
       case Difficulty.Easy:
@@ -459,6 +461,9 @@ export class NationWarshipBehavior {
         assertNever(difficulty);
     }
     this.sendSquad(target, wanted, this.spareGold());
+    if (this.warshipsCovering(target).length > 0) {
+      this.game.wars().hostile(this.player, enemy, this.game.ticks());
+    }
   }
 
   /**
@@ -549,15 +554,18 @@ export class NationWarshipBehavior {
     }
   }
 
-  private hostileWarshipsNear(tile: TileRef): number {
+  /** The warships around `tile` that fight it, and those of `enemy`. */
+  private hostileWarshipsNear(tile: TileRef, enemy?: Player): number {
     return this.game
       .nearbyUnits(
         tile,
         this.game.config().warshipTargettingRange(),
         UnitType.Warship,
       )
-      .filter(({ unit }) => unit.owner().canAttackPlayer(this.player, true))
-      .length;
+      .filter(
+        ({ unit }) =>
+          unit.owner() === enemy || engages(this.game, this.player, unit),
+      ).length;
   }
 
   // Our warships on the same water whose patrol area includes `tile`
@@ -746,7 +754,9 @@ export class NationWarshipBehavior {
     const enemies = this.game
       .players()
       .filter(
-        (p) => !this.player.isPeacefulWith(p) && p.id() !== this.player.id(),
+        (p) =>
+          !this.player.isPeacefulWith(p) &&
+          areFoesAtSea(this.game, this.player, p),
       );
 
     for (const enemy of enemies) {
@@ -843,7 +853,7 @@ export class NationWarshipBehavior {
       CARRIER_AIR_ZONE,
       UnitType.AircraftCarrier,
     )) {
-      if (isHostileCarrier(this.player, unit)) return unit;
+      if (isHostileCarrier(this.game, this.player, unit)) return unit;
     }
     return null;
   }
@@ -1033,7 +1043,7 @@ export function threateningCarrier(game: Game, player: Player): Unit | null {
   let best: Unit | null = null;
   let bestDist = Infinity;
   for (const carrier of game.units(UnitType.AircraftCarrier)) {
-    if (!isHostileCarrier(player, carrier)) continue;
+    if (!isHostileCarrier(game, player, carrier)) continue;
     for (const { unit, distSquared } of game.nearbyUnits(
       carrier.tile(),
       reach,
@@ -1047,14 +1057,8 @@ export function threateningCarrier(game: Game, player: Player): Unit | null {
   return best;
 }
 
-function isHostileCarrier(player: Player, carrier: Unit): boolean {
-  const enemy = carrier.owner();
-  return (
-    carrier.isActive() &&
-    enemy !== player &&
-    !enemy.isPeacefulWith(player) &&
-    enemy.canAttackPlayer(player, true)
-  );
+function isHostileCarrier(game: Game, player: Player, carrier: Unit): boolean {
+  return carrier.isActive() && areFoesAtSea(game, carrier.owner(), player);
 }
 
 export const NationWarshipBehaviorSnapshot = snapshotType({

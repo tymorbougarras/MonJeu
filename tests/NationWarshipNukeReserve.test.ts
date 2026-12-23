@@ -11,7 +11,7 @@ import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/Nation
 import { portBlockader } from "@sovnation/engine/execution/PortBlockade";
 import { createGame, L, W } from "./core/pathfinding/_fixtures";
 import { setup } from "./util/Setup";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 // 60x10: `nation` owns the land at x < 5, `navy` the land at x >= 55, open water between
 describe("Nation warships keep gold for nukes", () => {
@@ -255,8 +255,11 @@ test.each([
   },
 );
 
-/** A nation on the coast of Portugal, whose port three ships of `navy` close. */
-async function closedPort(difficulty: Difficulty) {
+/**
+ * A nation on the coast of Portugal, three ships of `navy` off its port: at
+ * war with it, they close it.
+ */
+async function closedPort(difficulty: Difficulty, atWar = true) {
   const game = await setup("world", { instantBuild: true, difficulty }, [
     new PlayerInfo("nation", PlayerType.Nation, null, "n_id"),
     new PlayerInfo("navy", PlayerType.Human, null, "navy_id"),
@@ -272,8 +275,9 @@ async function closedPort(difficulty: Difficulty) {
     const tile = game.ref(x - 50, 260 + dy);
     navy.buildUnit(UnitType.Warship, tile, { patrolTile: tile });
   }
+  if (atWar) declareWar(game, navy, nation);
   executeTicks(game, 1);
-  expect(portBlockader(game, port)).toBe(navy);
+  expect(portBlockader(game, port)).toBe(atWar ? navy : null);
   const price = (count: number) =>
     Array.from({ length: count }, (_, i) =>
       game.unitInfo(UnitType.Warship).cost(game, nation, i),
@@ -375,10 +379,7 @@ test.each([Difficulty.Hard, Difficulty.Impossible])(
 );
 
 test("only with half of its ports closed does it spend its savings on them", async () => {
-  const { game, nation, navy, port, price, play } = await closedPort(
-    Difficulty.Hard,
-  );
-  game.wars().hostile(navy, nation, game.ticks());
+  const { game, nation, port, price, play } = await closedPort(Difficulty.Hard);
   // Two more ports, out of their reach.
   const others = [150, 170].map((dy) => {
     const y = 260 + dy;
@@ -395,11 +396,8 @@ test("only with half of its ports closed does it spend its savings on them", asy
   expect(play(saved)).toBe(3);
 });
 
-test("a fleet that only lies off its port doesn't cost a nation its savings", async () => {
-  const { nation, price, play } = await closedPort(Difficulty.Hard);
-  const saved = price(3);
-  nation.addGold(saved);
-  expect(play(saved)).toBe(0);
+test("the fleet of a country it isn't at war with closes nothing, and costs it nothing", async () => {
+  const { nation, price, play } = await closedPort(Difficulty.Hard, false);
   nation.addGold(price(3));
-  expect(play(saved)).toBe(3);
+  expect(play(0n)).toBe(0);
 });

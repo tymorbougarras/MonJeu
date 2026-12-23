@@ -49,6 +49,8 @@ import { ShellExecution } from "./ShellExecution";
 import { Cruise, CruiseStateSchema, cruiseState } from "./utils/Cruise";
 import {
   CONVOY_ESCORT_RADIUS,
+  engages,
+  firesAt,
   isEscorted,
   sameSide,
   underCarrierCover,
@@ -62,9 +64,11 @@ import {
 import {
   berthAt,
   firstWaterClearOf,
+  GUNS_MARGIN,
   isNarrowWater,
   riverBeat,
   roadsteadOff,
+  waterClearOf,
   steadiestCourse,
 } from "./utils/Seamanship";
 import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
@@ -176,8 +180,6 @@ const GUNS_STEP = 4;
 const MIN_CUT_LEG = 12;
 /** On a river, a ship takes at least this long from one leg to the next. */
 const RIVER_WATCH = 60;
-/** How far out of a coastal battery's reach a ship keeps. */
-const GUNS_MARGIN = 4;
 /** On a routine course it runs no guns that would leave it less than this. */
 const PASSAGE_HULL_FLOOR = 0.3;
 /** Ports it looks at, nearest first, for one it can reach past no guns... */
@@ -613,37 +615,34 @@ export class WarshipExecution implements Execution {
       [UnitType.Warship],
       (w) =>
         w.isActive() &&
-        !sameSide(w.owner(), owner) &&
         w.warshipState().state !== "docked" &&
-        owner.canAttackPlayer(w.owner(), true) &&
+        engages(this.mg, owner, w) &&
         !this.isPrey(w),
     );
   }
 
-  /** Hostile warships in gun range against its side's warships close by. */
+  /** The warships that fight it against its side's, all those in gun range. */
   private outnumbered(): boolean {
     const owner = this.warship.owner();
     let hostile = 0;
-    for (const { unit } of this.mg.nearbyUnits(
-      this.warship.tile(),
-      this.mg.config().warshipTargettingRange(),
-      UnitType.Warship,
-    )) {
-      if (!unit.isActive() || sameSide(unit.owner(), owner)) continue;
-      if (unit.warshipState().state === "docked") continue;
-      if (!owner.canAttackPlayer(unit.owner(), true)) continue;
-      hostile++;
-    }
-    if (hostile < 1 + OUTNUMBERED_MARGIN) return false;
     let friends = 0;
     for (const { unit } of this.mg.nearbyUnits(
       this.warship.tile(),
-      SUPPORT_RANGE,
+      this.mg.config().warshipTargettingRange(),
       [UnitType.Warship, UnitType.AircraftCarrier],
     )) {
-      if (unit.isActive() && sameSide(unit.owner(), owner)) friends++;
+      if (!unit.isActive() || unit.warshipState().state === "docked") continue;
+      if (sameSide(unit.owner(), owner)) friends++;
+      else if (
+        unit.type() === UnitType.Warship &&
+        engages(this.mg, owner, unit)
+      ) {
+        hostile++;
+      }
     }
-    return hostile >= friends + OUTNUMBERED_MARGIN;
+    return (
+      hostile > OUTNUMBERED_MARGIN && hostile >= friends + OUTNUMBERED_MARGIN
+    );
   }
 
   /**
@@ -769,7 +768,7 @@ export class WarshipExecution implements Execution {
         base === undefined ||
         !base.isActive() ||
         base.type() !== UnitType.AircraftCarrier ||
-        !owner.canAttackPlayer(base.owner(), true) ||
+        !engages(this.mg, owner, base) ||
         !this.onLeash(base.tile())
       ) {
         continue;
@@ -1443,8 +1442,7 @@ export class WarshipExecution implements Execution {
     for (const { unit, distSquared } of ships) {
       if (
         unit === this.warship ||
-        unit.owner() === owner ||
-        !owner.canAttackPlayer(unit.owner(), true) ||
+        !firesAt(mg, owner, unit) ||
         this.alreadySentShell.has(unit) ||
         (unit.type() === UnitType.Warship &&
           unit.warshipState().state === "docked")
@@ -1679,17 +1677,17 @@ export class WarshipExecution implements Execution {
   /**
    * Driven back from a station under the guns of a coast: mended, it would
    * sail back there, be driven back again, and so on for the rest of the
-   * game. It guards the waters of its port instead, until sent elsewhere.
+   * game. Its post becomes the closest water that they don't reach.
    */
   private giveUpBarredStation(port: TileRef): void {
     if (!this.isStationShelled()) return;
+    const { mg } = this;
+    const owner = this.warship.owner();
+    const sea = mg.getWaterComponent(this.warship.tile());
     this.moveStation(
-      roadsteadOff(
-        this.mg,
-        port,
-        this.mg.getWaterComponent(this.warship.tile()),
-        ROADSTEAD_RADIUS,
-      ),
+      waterClearOf(mg, this.warship.warshipState().patrolTile!, sea, (tile) =>
+        underCoastalGuns(mg, owner, tile, GUNS_MARGIN),
+      ) ?? roadsteadOff(mg, port, sea, ROADSTEAD_RADIUS),
     );
   }
 
@@ -1825,12 +1823,7 @@ export class WarshipExecution implements Execution {
           UnitType.AircraftCarrier,
           UnitType.Submarine,
         ])
-        .filter(
-          ({ unit }) =>
-            unit.isActive() &&
-            !sameSide(unit.owner(), owner) &&
-            owner.canAttackPlayer(unit.owner(), true),
-        ),
+        .filter(({ unit }) => unit.isActive() && engages(mg, owner, unit)),
       ({ distSquared }) => distSquared,
     );
     return (

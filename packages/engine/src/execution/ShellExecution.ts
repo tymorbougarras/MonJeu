@@ -30,6 +30,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { shipSeed } from "./utils/NavalFormation";
 
 export class ShellExecution implements Execution {
   private active = true;
@@ -56,7 +57,8 @@ export class ShellExecution implements Execution {
   init(mg: Game, ticks: number): void {
     this.pathFinder = PathFinding.Air(mg);
     this.mg = mg;
-    this.random = new PseudoRandom(mg.ticks());
+    // Shells of the same moment roll apart, or every duel would be a draw.
+    this.random = new PseudoRandom(shipSeed(mg.ticks(), this.ownerUnit.id()));
   }
 
   tick(ticks: number): void {
@@ -68,6 +70,7 @@ export class ShellExecution implements Execution {
     if (
       !this.target.isActive() ||
       this.target.owner() === this.shell.owner() ||
+      this.isShooterSunk() ||
       (this.destroyAtTick !== -1 && this.mg.ticks() >= this.destroyAtTick)
     ) {
       this.shell.delete(false);
@@ -113,6 +116,7 @@ export class ShellExecution implements Execution {
             this.ownerUnit,
           );
         }
+        this.keepsWarGoing();
         // Award veterancy to the firing warship when this shell lands the
         // killing blow on an enemy warship or transport ship.
         if (
@@ -129,6 +133,27 @@ export class ShellExecution implements Execution {
       } else if (result.status === PathStatus.NEXT) {
         this.shell.move(result.node);
       }
+    }
+  }
+
+  /**
+   * Between warships, the one that sinks takes its last shells with it: the
+   * other has won. They used to sink each other almost every time.
+   */
+  private isShooterSunk(): boolean {
+    return (
+      this.ownerUnit.type() === UnitType.Warship &&
+      this.target.type() === UnitType.Warship &&
+      !this.ownerUnit.isActive()
+    );
+  }
+
+  /** A hit in a war keeps it going; alone, it starts none. */
+  private keepsWarGoing(): void {
+    const wars = this.mg.wars();
+    const victim = this.target.owner();
+    if (wars.atWar(this._owner, victim)) {
+      wars.hostile(this._owner, victim, this.mg.ticks());
     }
   }
 
