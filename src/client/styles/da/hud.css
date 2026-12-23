@@ -259,17 +259,6 @@ body.in-game [class*="bg-malibu-blue"]:not([class*="bg-malibu-blue/"]) {
   color: var(--da-acc-ink);
 }
 
-/* The onboarding cards are dark with yellow buttons in every direction:
-   the grey mapped above to a trace of ink left both without a colour. */
-onboarding-overlay {
-  --color-gray-900: #171a21;
-  --color-gray-700: #3a404d;
-  --color-gray-600: #4a5160;
-  --color-white: #fff;
-  --color-yellow-300: #ffd84a;
-  --color-yellow-400: #ffc928;
-}
-
 /* An island of the wide-screen layout. */
 .sov-island {
   position: relative;

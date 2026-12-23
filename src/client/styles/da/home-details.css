@@ -3,6 +3,11 @@
  * gesture each: Atlas draws a line and lets light run on glass, Dossier lays
  * a sheet and stamps it, Salle de crise reads a screen and blinks. */
 
+/* The direction's red, dark enough on light paper to be read small. */
+:root {
+  --home-red: color-mix(in srgb, var(--da-bad) 74%, var(--da-ink));
+}
+
 /* ------------------------------------------------------- shared gestures */
 
 /* A button whose window still loads (SovHome.launch): light runs through it,
@@ -927,8 +932,6 @@ sov-da-chooser.is-leaving {
    It was drawn with greys that the directions turn over: black on black in
    two of them. The red of each one, on its own paper, under a red veil. */
 .tab-veil {
-  /* The direction's red, dark enough on light paper to be read small. */
-  --tab-red: color-mix(in srgb, var(--da-bad) 74%, var(--da-ink));
   position: fixed;
   inset: 0;
   z-index: 10010;
@@ -937,9 +940,6 @@ sov-da-chooser.is-leaving {
   overflow: auto;
   background: color-mix(in srgb, var(--da-bad) 30%, var(--da-ask-veil));
   animation: da-fade 160ms ease-out backwards;
-}
-.sov-ghost.tab-card {
-  --tab-red: color-mix(in srgb, var(--da-bad) 74%, var(--da-ink));
 }
 .tab-card.da-panel {
   width: 100%;
@@ -969,7 +969,7 @@ sov-da-chooser.is-leaving {
   margin: 0;
   font-size: 24px;
   line-height: 32px;
-  color: var(--tab-red);
+  color: var(--home-red);
   text-wrap: balance;
 }
 /* Recording: a red light on glass, a red stamp, a line that blinks. */
@@ -985,7 +985,7 @@ sov-da-chooser.is-leaving {
   line-height: 16px;
   text-transform: uppercase;
   letter-spacing: var(--da-label-tracking);
-  color: var(--tab-red);
+  color: var(--home-red);
   background: var(--da-bad-soft);
   border-radius: var(--da-radius-ctl);
 }
@@ -1055,7 +1055,7 @@ sov-da-chooser.is-leaving {
   margin: 0;
   text-align: end;
   overflow-wrap: anywhere;
-  color: var(--tab-red);
+  color: var(--home-red);
 }
 .tab-count {
   font-size: 20px;
@@ -1092,5 +1092,282 @@ sov-da-chooser.is-leaving {
   margin-top: 12px;
   font-size: 13px;
   font-weight: 650;
-  color: var(--tab-red);
+  color: var(--home-red);
+}
+
+/* ----------------------------------------------------- the first lessons */
+
+/* The lesson game (hud/layers/OnboardingOverlay.ts). Its cards were dark with
+   yellow buttons in every direction, as if from another game. */
+.onb-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--da-ask-veil);
+  animation: da-fade 200ms ease-out backwards;
+}
+.onb-card.da-panel,
+.onb-step.da-panel,
+.onb-low.da-panel {
+  text-align: center;
+  background: var(--da-surface-solid);
+  background-size: var(--da-surface-size);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: var(--da-anim-panel);
+}
+.onb-card.da-panel {
+  width: min(90vw, 480px);
+  padding: 24px;
+  border-radius: var(--da-radius-lg);
+}
+.onb-card h2 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 36px;
+}
+.onb-card p {
+  margin: 12px 0 0;
+  font-size: 18px;
+  line-height: 28px;
+  text-wrap: pretty;
+}
+.onb-card .da-btn {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 24px;
+  font-size: 18px;
+}
+.onb-card .onb-second {
+  min-height: 40px;
+  margin-top: 12px;
+  font-size: 16px;
+}
+/* Won: the title is the moment of the card, each direction marks it. */
+:root[data-da="atlas"] .is-won h2 {
+  color: #0060cc;
+}
+:root[data-da="dossier"] .is-won h2 {
+  --tilt: -2deg;
+  justify-self: center;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 2px 16px;
+  color: var(--da-acc);
+  box-shadow:
+    inset 0 0 0 2px currentColor,
+    inset 0 0 0 4px transparent,
+    0 0 0 2px var(--da-surface-color),
+    0 0 0 3px currentColor;
+  border-radius: 4px;
+  transform: rotate(var(--tilt));
+  animation: da-dossier-stamp 340ms cubic-bezier(0.3, 1.4, 0.5, 1) 280ms
+    backwards;
+}
+:root[data-da="crise"] .is-won h2 {
+  color: var(--da-acc);
+  animation: da-crise-swap 300ms steps(16) 260ms backwards;
+}
+
+/* The step, on top of the map. Held in the middle by its margins: its
+   transform is the entrance's and the nudge's. */
+.onb-step.da-panel {
+  position: fixed;
+  inset: 1cm 0 auto;
+  z-index: 1001;
+  width: min(92vw, 560px);
+  margin-inline: auto;
+  padding: 16px 20px;
+  pointer-events: none;
+  border-radius: var(--da-radius);
+}
+.onb-count {
+  font-family: var(--da-font-label);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--da-sel-ink, var(--da-acc));
+}
+:root[data-da="dossier"] .onb-count {
+  color: var(--da-acc);
+}
+.onb-say {
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.375;
+  text-wrap: balance;
+  animation: var(--da-anim-swap);
+}
+@media (min-width: 640px) {
+  .onb-say {
+    font-size: 20px;
+  }
+}
+.onb-got.da-btn {
+  margin-top: 12px;
+  padding: 0 24px;
+  font-size: 18px;
+  pointer-events: auto;
+}
+/* The click was not there: a ring of colour says it, and the card answers. */
+.onb-step.is-nudged {
+  box-shadow:
+    var(--da-surface-shadow),
+    0 0 0 4px var(--da-warn);
+}
+:root[data-da="atlas"] .onb-step.is-nudged {
+  animation: home-refuse-atlas 300ms ease-in-out;
+}
+:root[data-da="dossier"] .onb-step.is-nudged {
+  animation: onb-tap 260ms var(--da-ease);
+}
+:root[data-da="crise"] .onb-step.is-nudged {
+  animation: home-refuse-crise 300ms steps(2);
+}
+/* A sheet tapped by a finger. */
+@keyframes onb-tap {
+  30% {
+    transform: translateY(3px) rotate(-0.8deg);
+  }
+  65% {
+    transform: translateY(-1px) rotate(0.4deg);
+  }
+}
+.onb-low.da-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  width: min(88vw, 440px);
+  height: fit-content;
+  margin: auto;
+  padding: 16px 20px;
+  font-size: 18px;
+  line-height: 28px;
+  pointer-events: none;
+  border-radius: var(--da-radius);
+  box-shadow:
+    var(--da-surface-shadow),
+    inset 0 0 0 2px var(--da-bad),
+    0 0 0 4px rgb(from var(--da-bad) r g b / 0.28);
+}
+.onb-low-title {
+  font-size: 24px;
+  line-height: 32px;
+  color: var(--home-red);
+}
+:root[data-da="crise"] .onb-low-title {
+  animation: home-refuse-crise 420ms 260ms steps(2) backwards;
+}
+
+/* What shows where to click: the accent, cased so that it stands out on
+   land, sea and snow. */
+.onb-marks {
+  --onb-case: #fff;
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  pointer-events: none;
+}
+:root[data-da="dossier"] .onb-marks {
+  --onb-case: #f8ecce;
+}
+:root[data-da="crise"] .onb-marks {
+  --onb-case: #0a0e16;
+}
+.onb-ring,
+.onb-arrow {
+  position: absolute;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.4));
+}
+.onb-ring {
+  overflow: visible;
+}
+.onb-ring-case {
+  stroke: var(--onb-case);
+}
+.onb-ring-line {
+  stroke: var(--da-acc);
+}
+.onb-ring-dot {
+  fill: var(--da-acc);
+  stroke: var(--onb-case);
+}
+.onb-arrow {
+  width: 40px;
+  margin-left: -20px;
+}
+.onb-arrow svg {
+  display: block;
+}
+.onb-arrow path {
+  fill: var(--da-acc);
+  stroke: var(--onb-case);
+}
+/* The arrow points: a float on glass, two taps of a finger on paper, a
+   cursor that goes down by steps. */
+:root:not(.reduce-motion) .onb-arrow svg {
+  animation: onb-point-atlas 1.1s ease-in-out infinite;
+}
+:root[data-da="dossier"]:not(.reduce-motion) .onb-arrow svg {
+  animation: onb-point-dossier 1.5s var(--da-ease) infinite;
+}
+:root[data-da="crise"]:not(.reduce-motion) .onb-arrow svg {
+  animation: onb-point-crise 1s steps(4) infinite;
+}
+@keyframes onb-point-atlas {
+  50% {
+    transform: translateY(-11px);
+  }
+}
+@keyframes onb-point-dossier {
+  0%,
+  44%,
+  to {
+    transform: none;
+  }
+  12%,
+  34% {
+    transform: translateY(-9px) rotate(-3deg);
+  }
+  22% {
+    transform: translateY(1px);
+  }
+}
+@keyframes onb-point-crise {
+  from {
+    transform: translateY(-12px);
+  }
+}
+/* The ring: a ripple, a pencil that goes round again, a lock that blinks. */
+.onb-ring-line circle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+:root[data-da="atlas"]:not(.reduce-motion) .onb-ring-line circle:first-child {
+  animation: onb-ripple 1.6s ease-out infinite;
+}
+:root[data-da="dossier"]:not(.reduce-motion) .onb-ring {
+  animation: da-dossier-stamp 340ms cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+}
+:root[data-da="crise"]:not(.reduce-motion) .onb-ring-line circle:last-child {
+  animation: da-crise-blink 1s steps(1) infinite;
+}
+@keyframes onb-ripple {
+  from {
+    opacity: 1;
+    transform: scale(0.7);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35);
+  }
 }
