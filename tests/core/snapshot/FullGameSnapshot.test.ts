@@ -177,6 +177,8 @@ describe.each(VARIANTS)("full game snapshots: %s", (_, overrides) => {
         // stale graph, which a restore cannot reproduce. Restore once clean.
         if (restoreDue && !waterGraphDirty(runner.game)) {
           runner = await restoreScriptedRunner(MAP, start, runner.snapshot());
+          // The worker does while the page draws the game: it changes nothing.
+          runner.getReady();
           restoreDue = false;
         }
       }

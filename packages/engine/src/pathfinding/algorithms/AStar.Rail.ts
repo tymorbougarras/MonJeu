@@ -13,6 +13,10 @@ export class AStarRail implements PathFinder<number> {
     this.components = new RailComponents(gameMap);
   }
 
+  prepare(): void {
+    this.components.prepare();
+  }
+
   findPath(from: number | number[], to: number): number[] | null {
     // A search with no path explores everything the start reaches before it
     // fails: a few milliseconds each on a large map, and a scenario's first
@@ -48,9 +52,17 @@ class RailComponents {
   private runs: Int32Array | null = null;
   /** By run: another one of the same piece, itself for the piece's root. */
   private parents = new Int32Array(1 << 14);
+  /** By run: its last tile. */
+  private ends = new Int32Array(1 << 14);
+  private count = 0;
   private version = -1;
 
   constructor(private readonly gameMap: GameMap) {}
+
+  /** Labels the tiles now rather than for the first search. */
+  prepare(): void {
+    this.current();
+  }
 
   /** False only when the search would find no path. */
   mayConnect(from: number | number[], to: number): boolean {
@@ -101,6 +113,8 @@ class RailComponents {
   /**
    * Row by row rather than from tile to tile outwards, and in the terrain
    * itself: walking the whole Earth froze the game for a tenth of a second.
+   * Each row in a function of its own: V8 compiles that after a few rows,
+   * where it gave up on one loop over all the tiles again and again.
    */
   private label(reuse: Int32Array | null): Int32Array {
     const map = this.gameMap;
@@ -113,67 +127,88 @@ class RailComponents {
       terrain.byteOffset % 4 === 0
         ? new Uint32Array(terrain.buffer, terrain.byteOffset, numTiles >> 2)
         : null;
-
-    // Land and shorelines: a step joins any two of them side by side.
-    let count = 0;
-    let ends = new Int32Array(1 << 14);
+    this.count = 0;
     for (let row = 0; row < numTiles; row += width) {
-      const rowEnd = row + width;
-      let run = -1;
-      let above = -1;
-      for (let t = row; t < rowEnd; t++) {
-        if (
-          (t & 3) === 0 &&
-          fours !== null &&
-          t + 4 <= rowEnd &&
-          (fours[t >> 2] & OPEN_IN_FOUR) === 0
-        ) {
-          run = -1;
-          t += 3;
-          continue;
-        }
-        const byte = terrain[t];
-        if (byte < SHORELINE_BIT) {
-          run = -1;
-          continue;
-        }
-        if ((byte & IMPASSABLE_BITS) === IMPASSABLE_BITS) {
-          runs[t] = IMPASSABLE;
-          run = -1;
-          continue;
-        }
-        if (run < 0) {
-          run = count++;
-          if (run === this.parents.length) {
-            this.parents = doubled(this.parents);
-            ends = doubled(ends);
-          }
-          this.parents[run] = run;
-          above = -1;
-        }
-        runs[t] = run;
-        ends[run] = t;
-        const north = row === 0 ? -1 : runs[t - width];
-        if (north >= 0 && north !== above) {
-          this.join(run, north);
-          above = north;
-        }
-      }
+      this.labelRow(runs, terrain, fours, row, width);
     }
-    // Then the water beside each run, which joins all the runs it touches.
-    const lastRow = numTiles - width;
-    for (let run = 0; run < count; run++) {
-      const last = ends[run];
-      let t = last;
-      for (; ; t--) {
-        if (t >= width) this.reach(runs, t - width, run);
-        if (t < lastRow) this.reach(runs, t + width, run);
-        if (t % width === 0 || runs[t - 1] !== run) break;
-      }
-      if (t % width !== 0) this.reach(runs, t - 1, run);
-      if ((last + 1) % width !== 0) this.reach(runs, last + 1, run);
+    for (let run = 0; run < this.count; run++) {
+      this.joinAround(runs, run, width, numTiles - width);
     }
     return runs;
+  }
+
+  /** Land and shorelines: a step joins any two of them side by side. */
+  private labelRow(
+    runs: Int32Array,
+    terrain: Uint8Array,
+    fours: Uint32Array | null,
+    row: number,
+    width: number,
+  ): void {
+    const rowEnd = row + width;
+    let run = -1;
+    let above = -1;
+    for (let t = row; t < rowEnd; t++) {
+      if (
+        (t & 3) === 0 &&
+        fours !== null &&
+        t + 4 <= rowEnd &&
+        (fours[t >> 2] & OPEN_IN_FOUR) === 0
+      ) {
+        run = -1;
+        t += 3;
+        continue;
+      }
+      const byte = terrain[t];
+      if (byte < SHORELINE_BIT) {
+        run = -1;
+        continue;
+      }
+      if ((byte & IMPASSABLE_BITS) === IMPASSABLE_BITS) {
+        runs[t] = IMPASSABLE;
+        run = -1;
+        continue;
+      }
+      if (run < 0) {
+        run = this.newRun();
+        above = -1;
+      }
+      runs[t] = run;
+      this.ends[run] = t;
+      const north = row === 0 ? -1 : runs[t - width];
+      if (north >= 0 && north !== above) {
+        this.join(run, north);
+        above = north;
+      }
+    }
+  }
+
+  private newRun(): number {
+    const run = this.count++;
+    if (run === this.parents.length) {
+      this.parents = doubled(this.parents);
+      this.ends = doubled(this.ends);
+    }
+    this.parents[run] = run;
+    return run;
+  }
+
+  /** The water beside a run, which joins all the runs it touches. */
+  private joinAround(
+    runs: Int32Array,
+    run: number,
+    width: number,
+    lastRow: number,
+  ): void {
+    const last = this.ends[run];
+    let t = last;
+    for (; ; t--) {
+      if (t >= width) this.reach(runs, t - width, run);
+      if (t < lastRow) this.reach(runs, t + width, run);
+      if (t % width === 0 || runs[t - 1] !== run) break;
+    }
+    if (t % width !== 0) this.reach(runs, t - 1, run);
+    if ((last + 1) % width !== 0) this.reach(runs, last + 1, run);
   }
 
   /** `tile` is one step away from a tile of `run`. */

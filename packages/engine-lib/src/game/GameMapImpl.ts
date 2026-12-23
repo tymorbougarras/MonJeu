@@ -14,6 +14,7 @@ import {
 } from "../snapshot/SnapshotType";
 import { TileMarks } from "./TileMarks";
 import { TileSet } from "./TileSet";
+import { WalkMarks } from "./WalkMarks";
 
 /** Squares of the map 32 tiles wide, for waterVersionIn(). */
 const STAMP_SHIFT = 5;
@@ -21,9 +22,8 @@ const NO_CROSSING: readonly TileRef[] = [];
 
 export class GameMapImpl implements GameMap {
   private _numTilesWithFallout = 0;
-  private bfsVisited: Uint16Array | null = null;
+  private walks: WalkMarks | null = null;
   private bfsQueue: TileRef[] = [];
-  private bfsGen = 0;
   private inBfs = false;
 
   private readonly terrain: Uint8Array; // Immutable terrain data
@@ -267,7 +267,14 @@ export class GameMapImpl implements GameMap {
     return across.length === 0 ? over : [...over, ...across];
   }
 
+  private readonly crossingWatchers: ((bank: TileRef) => void)[] = [];
+  /** `fn` hears of every tile whose crossings() may have changed. */
+  watchCrossings(fn: (bank: TileRef) => void): void {
+    this.crossingWatchers.push(fn);
+  }
+
   private mark(bank: TileRef): void {
+    for (const tell of this.crossingWatchers) tell(bank);
     this.joined.set(bank, this.joinedTo(bank).length > 0);
     this.markApart(bank);
   }
@@ -287,9 +294,21 @@ export class GameMapImpl implements GameMap {
     for (const far of this.joinedTo(ref)) this.markApart(far);
   }
 
-  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
+  /** One set for each open bridge: few, and asked of flooded land only. */
+  private causeways: readonly ReadonlySet<TileRef>[] = [];
+
+  isCauseway(ref: TileRef): boolean {
+    for (const dry of this.causeways) if (dry.has(ref)) return true;
+    return false;
+  }
+
+  setCrossings(
+    links: ReadonlyMap<TileRef, readonly TileRef[]>,
+    causeways: readonly ReadonlySet<TileRef>[] = [],
+  ): void {
     const before = this.crossings_;
     this.crossings_ = links;
+    this.causeways = causeways;
     for (const bank of before.keys()) this.mark(bank);
     for (const bank of links.keys()) this.mark(bank);
     this.crossingVersion_++;
@@ -647,43 +666,37 @@ export class GameMapImpl implements GameMap {
     }
     return tiles;
   }
-  private bumpBfsGeneration(): number {
-    const totalTiles = this.width_ * this.height_;
-    if (!this.bfsVisited || this.bfsVisited.length < totalTiles) {
-      this.bfsVisited = new Uint16Array(totalTiles);
-      this.bfsGen = 0;
-    }
-    this.bfsGen++;
-    if (this.bfsGen === 0xffff) {
-      this.bfsVisited.fill(0);
-      this.bfsGen = 1;
-    }
-    return this.bfsGen;
+
+  /** The marks its walks share, bfs() and the engine's own. */
+  walkMarks(): WalkMarks {
+    return (this.walks ??= new WalkMarks(this.width_ * this.height_));
   }
 
   private tryPushNeighbor(
     n: TileRef,
+    seen: Uint16Array,
     gen: number,
     filter: (gm: GameMap, tile: TileRef) => boolean,
   ): void {
-    if (this.bfsVisited![n] !== gen && filter(this, n)) {
-      this.bfsVisited![n] = gen;
+    if (seen[n] !== gen && filter(this, n)) {
+      seen[n] = gen;
       this.bfsQueue.push(n);
     }
   }
 
   private expandNeighbors(
     curr: TileRef,
+    seen: Uint16Array,
     gen: number,
     filter: (gm: GameMap, tile: TileRef) => boolean,
   ): void {
     const w = this.width_;
     const x = curr % w;
-    if (curr >= w) this.tryPushNeighbor(curr - w, gen, filter);
+    if (curr >= w) this.tryPushNeighbor(curr - w, seen, gen, filter);
     if (curr < (this.height_ - 1) * w)
-      this.tryPushNeighbor(curr + w, gen, filter);
-    if (x !== 0) this.tryPushNeighbor(curr - 1, gen, filter);
-    if (x !== w - 1) this.tryPushNeighbor(curr + 1, gen, filter);
+      this.tryPushNeighbor(curr + w, seen, gen, filter);
+    if (x !== 0) this.tryPushNeighbor(curr - 1, seen, gen, filter);
+    if (x !== w - 1) this.tryPushNeighbor(curr + 1, seen, gen, filter);
   }
 
   bfsSearch(
@@ -697,17 +710,19 @@ export class GameMapImpl implements GameMap {
     this.inBfs = true;
     try {
       if (!filter(this, tile)) return true;
-      const gen = this.bumpBfsGeneration();
+      const marks = this.walkMarks();
+      const { seen } = marks;
+      const gen = marks.next();
       const q = this.bfsQueue;
       q.length = 0;
-      this.bfsVisited![tile] = gen;
+      seen[tile] = gen;
       q.push(tile);
 
       let head = 0;
       while (head < q.length) {
         const curr = q[head++];
         if (onVisit && onVisit(curr) === false) return false;
-        this.expandNeighbors(curr, gen, filter);
+        this.expandNeighbors(curr, seen, gen, filter);
       }
       return true;
     } finally {
@@ -774,11 +789,13 @@ export class GameMapImpl implements GameMap {
   }
 
   private computePristineHash(): number {
-    const mix = (i: number, b: number) =>
-      Math.imul(b + 1, Math.imul(i + 1, 0x9e3779b1) ^ 0x85ebca6b);
     let h = 0;
     const terrain = this.terrain;
-    for (let i = 0; i < terrain.length; i++) h = (h + mix(i, terrain[i])) | 0;
+    // Row by row, each in a call of its own: V8 runs one loop over the whole
+    // map several times slower.
+    for (let row = 0; row < terrain.length; row += this.width_) {
+      h = (h + hashOfRow(terrain, row, row + this.width_)) | 0;
+    }
     for (let i = 0; i < this.editCount; i++) {
       const ref = this.editTiles[i];
       h = (h - mix(ref, terrain[ref]) + mix(ref, this.editOriginal[i])) | 0;
@@ -797,18 +814,24 @@ export class GameMapImpl implements GameMap {
     for (let i = 0; i < editTiles.length; i++) {
       editCurrent[i] = this.terrain[editTiles[i]];
     }
-    const fallout: TileRef[] = [];
-    const defense: TileRef[] = [];
     const falloutMask = 1 << GameMapImpl.FALLOUT_BIT;
     const defenseMask = 1 << GameMapImpl.DEFENSE_BONUS_BIT;
-    const state = this.state;
-    const anyMask = falloutMask | defenseMask;
-    for (let i = 0; i < state.length; i++) {
-      const v = state[i];
-      // Most of the map has neither: one test per tile there.
-      if ((v & anyMask) === 0) continue;
-      if (v & falloutMask) fallout.push(i);
-      if (v & defenseMask) defense.push(i);
+    const fallout: TileRef[] = [];
+    const defense: TileRef[] = [];
+    // Most of the map has neither.
+    const either: TileRef[] = [];
+    for (let row = 0; row < this.state.length; row += this.width_) {
+      tilesWith(
+        this.state,
+        row,
+        row + this.width_,
+        falloutMask | defenseMask,
+        either,
+      );
+    }
+    for (const tile of either) {
+      if (this.state[tile] & falloutMask) fallout.push(tile);
+      if (this.state[tile] & defenseMask) defense.push(tile);
     }
     return {
       width: this.width_,
@@ -825,6 +848,14 @@ export class GameMapImpl implements GameMap {
     };
   }
 
+  /** Whether nobody owns anything on it yet, nor left any trace. */
+  private isUntouched(): boolean {
+    for (let row = 0; row < this.state.length; row += this.width_) {
+      if (!isRowEmpty(this.state, row, row + this.width_)) return false;
+    }
+    return true;
+  }
+
   /** Applies a snapshot to a map freshly loaded from the same map file. */
   restoreSnapshot(s: GameMapState): void {
     if (s.width !== this.width_ || s.height !== this.height_) {
@@ -832,7 +863,7 @@ export class GameMapImpl implements GameMap {
         `snapshot map is ${s.width}x${s.height}, loaded map is ${this.width_}x${this.height_}`,
       );
     }
-    if (this.editedMask !== null || this.state.some((v) => v !== 0)) {
+    if (this.editedMask !== null || !this.isUntouched()) {
       throw new Error("snapshot must be restored onto a freshly loaded map");
     }
     if (this.pristineHash() !== s.pristineHash) {
@@ -908,6 +939,56 @@ export const GameMapSnapshot = snapshotType({
 });
 
 export type GameMapState = z.infer<typeof GameMapSnapshot.schema>;
+
+function mix(tile: TileRef, byte: number): number {
+  return Math.imul(byte + 1, Math.imul(tile + 1, 0x9e3779b1) ^ 0x85ebca6b);
+}
+
+function hashOfRow(terrain: Uint8Array, from: TileRef, to: TileRef): number {
+  let h = 0;
+  for (let i = from; i < to; i++) h = (h + mix(i, terrain[i])) | 0;
+  return h;
+}
+
+/**
+ * Adds to `out` the tiles from `from` to `to` whose state has a bit of
+ * `bits`: eight at a time as long as none has. A row at a time, since V8
+ * keeps throwing away the fast code of one loop over the whole map.
+ */
+function tilesWith(
+  state: Uint16Array,
+  from: number,
+  to: number,
+  bits: number,
+  out: TileRef[],
+): void {
+  let tile = from;
+  while (tile < to) {
+    if (
+      tile + 8 <= to &&
+      ((state[tile] |
+        state[tile + 1] |
+        state[tile + 2] |
+        state[tile + 3] |
+        state[tile + 4] |
+        state[tile + 5] |
+        state[tile + 6] |
+        state[tile + 7]) &
+        bits) ===
+        0
+    ) {
+      tile += 8;
+      continue;
+    }
+    const end = Math.min(tile + 8, to);
+    for (; tile < end; tile++) if ((state[tile] & bits) !== 0) out.push(tile);
+  }
+}
+
+function isRowEmpty(state: Uint16Array, from: TileRef, to: TileRef): boolean {
+  for (let i = from; i < to; i++) if (state[i] !== 0) return false;
+  return true;
+}
 
 export function euclDistFN(
   root: TileRef,

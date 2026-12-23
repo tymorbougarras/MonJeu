@@ -30,6 +30,7 @@ export class FactoryExecution implements Execution {
       this.active = false;
       return;
     }
+    this.game.rest(this, Infinity);
   }
 
   isActive(): boolean {

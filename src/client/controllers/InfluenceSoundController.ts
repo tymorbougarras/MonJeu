@@ -17,6 +17,7 @@ import {
 } from "@sovnation/engine-lib/game/InfluenceRules";
 import type { EventBus } from "@sovnation/shared/EventBus";
 import type { Controller } from "../Controller";
+import { coinsDue } from "../sound/Coins";
 import { setBed } from "../sound/CuePlayer";
 import type { Ear, Heard, Source } from "../sound/Ear";
 import { PlaySoundEffectEvent, type SoundEffect } from "../sound/Sounds";
@@ -72,12 +73,12 @@ const ASHORE = Math.round(MERCENARY_NOTICE_TICKS * 0.84);
  *  its first shots are in the sound it starts with. */
 const RIFLES_AFTER = 40;
 
-/** What concerns the player is heard wherever they look; what doesn't, only
- *  where it is seen, and lower. */
+/** What concerns the player is heard wherever they look; what doesn't is a
+ *  murmur, close by. */
 const MINE: Source = { least: 0.8, always: 0.6 };
-/** A price on somebody else's head they could earn. */
-const TOLD: Source = { least: 0.6, always: 0.4 };
-const OTHERS = 0.5;
+/** A price on a neighbour's head they could earn. */
+const TOLD: Source = { least: 0.3, always: 0.25 };
+const OTHERS: Source = { others: true };
 
 /** Tiles each covers, as it is drawn. */
 const SIZE: Record<InfluenceKind, number> = {
@@ -89,9 +90,11 @@ const SIZE: Record<InfluenceKind, number> = {
   cyberattack: 40,
 };
 
-/** Ticks between two handfuls of the gold that taken land pays. */
-const COINS_EVERY = 24;
+/** The gold that taken land pays, a handful now and then (sound/Coins.ts). */
 const COINS = 0.45;
+/** Ticks before a price on another head is news again: rich countries put one
+ *  after the other. */
+const TOLD_EVERY = 900;
 
 interface Known {
   kind: InfluenceKind;
@@ -117,7 +120,7 @@ interface Known {
 export class InfluenceSoundController implements Controller {
   private readonly known = new Map<number, Known>();
   private rifles = false;
-  private coinsAt = -Infinity;
+  private toldAt = -Infinity;
 
   constructor(
     private readonly game: GameView,
@@ -182,7 +185,7 @@ export class InfluenceSoundController implements Controller {
     const cue = BEGINS[u.kind];
     if (cue === undefined || u.event === "running") return;
     const i = this.known.get(u.id)!;
-    this.play(cue, i, !i.mine && this.isTold(u, updates) ? TOLD : undefined);
+    this.play(cue, i, !i.mine && this.isTold(u, updates) ? TOLD : OTHERS);
   }
 
   /** What an influence does between its start and its end. */
@@ -212,13 +215,12 @@ export class InfluenceSoundController implements Controller {
     if (left === undefined || left === i.pot) return;
     const paid = left < i.pot;
     i.pot = left;
-    if (!paid || now - this.coinsAt < COINS_EVERY) return;
+    if (!paid) return;
     const me = this.game.myPlayer();
     const hunts = me
       ?.outgoingAttacks()
       .some((a) => a.targetID === i.target && !a.retreating);
-    if (hunts !== true) return;
-    this.coinsAt = now;
+    if (hunts !== true || !coinsDue(now)) return;
     this.emit("state/gold", { gain: COINS, pan: 0 });
   }
 
@@ -229,11 +231,13 @@ export class InfluenceSoundController implements Controller {
     for (const i of this.known.values()) {
       if (i.kind !== "guerrilla" || i.tile === null) continue;
       if (now < i.since + RIFLES_AFTER || now >= i.until) continue;
-      const at = this.ear.at(i.tile, { size: SIZE.guerrilla });
+      const at = this.ear.at(i.tile, {
+        size: SIZE.guerrilla,
+        others: !i.mine,
+      });
       if (at === null) continue;
-      const loud = at.gain * (i.mine ? 1 : OTHERS);
-      level += loud;
-      pan += loud * at.pan;
+      level += at.gain;
+      pan += at.gain * at.pan;
     }
     if (level === 0 || this.game.isCatchingUp()) return this.hush();
     setBed("influence/guerrilla", Math.min(1, level), pan / level);
@@ -264,21 +268,23 @@ export class InfluenceSoundController implements Controller {
   /** The news says so to me: they are at war with me, or next door. */
   private isTold(u: InfluenceUpdate, updates: GameUpdates): boolean {
     const me = this.game.myPlayer()?.smallID();
-    return (updates[GameUpdateType.DisplayEvent] ?? []).some(
+    const now = this.game.ticks();
+    if (now - this.toldAt < TOLD_EVERY) return false;
+    const told = (updates[GameUpdateType.DisplayEvent] ?? []).some(
       (d) =>
         d.playerID === me &&
         d.message === "events_display.bounty_posted" &&
         (d.focusPlayerID === undefined || d.focusPlayerID === u.target),
     );
+    if (told) this.toldAt = now;
+    return told;
   }
 
-  private play(cue: SoundEffect, i: Known, told?: Source): void {
+  private play(cue: SoundEffect, i: Known, told = OTHERS): void {
     const tile = this.placeOf(i);
     const source = { size: SIZE[i.kind], ...(i.mine ? MINE : told) };
     const at = tile === null ? null : this.ear.at(tile, source);
-    if (at === null) return;
-    const others = !i.mine && told === undefined;
-    this.emit(cue, others ? { ...at, gain: at.gain * OTHERS } : at);
+    if (at !== null) this.emit(cue, at);
   }
 
   /** Where it is heard from: where it is drawn, the nearest to the eye. */

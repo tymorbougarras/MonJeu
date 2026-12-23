@@ -153,11 +153,10 @@ describe("GameMap BFS & bfsSearch", () => {
 
   it("handles 16-bit generation wrap-around correctly", () => {
     const map = createMap();
-    // Warm up one search so bfsVisited buffer is initialized
-    map.bfsSearch(12, () => true);
+    const marks = map.walkMarks();
 
     // Simulate generation right before 0xffff
-    (map as unknown as { bfsGen: number }).bfsGen = 0xffff - 1;
+    marks.walk = 0xffff - 1;
 
     // Run BFS which increments to 0xffff, triggers fill(0), and wraps to 1
     const visited1: number[] = [];
@@ -169,7 +168,7 @@ describe("GameMap BFS & bfsSearch", () => {
       },
     );
     expect(visited1.length).toBe(25);
-    expect((map as unknown as { bfsGen: number }).bfsGen).toBe(1);
+    expect(marks.walk).toBe(1);
 
     // Run second BFS which advances to generation 2
     const visited2: number[] = [];
@@ -181,6 +180,18 @@ describe("GameMap BFS & bfsSearch", () => {
       },
     );
     expect(visited2.length).toBe(25);
-    expect((map as unknown as { bfsGen: number }).bfsGen).toBe(2);
+    expect(marks.walk).toBe(2);
+  });
+
+  it("shares its marks with the engine's own walks, and neither sees the other's", () => {
+    const map = createMap();
+    const marks = map.walkMarks();
+    const before = marks.next();
+    marks.seen[12] = before;
+    expect(map.bfs(12, () => true).size).toBe(25);
+    expect(map.walkMarks()).toBe(marks);
+    expect(marks.walk).toBe(before + 1);
+    expect(marks.next()).toBe(before + 2);
+    expect(marks.seen.includes(before + 2)).toBe(false);
   });
 });

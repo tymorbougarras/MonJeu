@@ -92,6 +92,9 @@ export class ShowEndScreenEvent implements GameEvent {}
 /** The end screen has been shown: it can be asked for again. */
 export class EndScreenShownEvent implements GameEvent {}
 
+/** The winner goes on with the game they have just won (WinModal). */
+export class KeepPlayingEvent implements GameEvent {}
+
 /** The film plays, with its own music, or no longer does. */
 export class FilmPlaysEvent implements GameEvent {
   constructor(readonly plays: boolean) {}

@@ -42,6 +42,8 @@ void main() {
   ivec2 tile = px / PX;
   int look = lookOf(northOf(float(px.y) / float(PX)), dice(px / 24));
   vec4 c = texelFetch(uPalette, ivec2(material * SHADES + light, look), 0);
+  // Its trees are part of the picture: in winter they keep their last leaves.
+  if (c.a < 0.5) c = texelFetch(uPalette, ivec2(material * SHADES + light, LATE), 0);
   if (material < M_WATER) {
     float deep = snowAt(tile);
     if (deep > 0.0) {

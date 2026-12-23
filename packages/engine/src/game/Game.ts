@@ -50,6 +50,7 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import type { Tiles } from "@sovnation/engine-lib/game/ShutFront";
 import type { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import type { Bridgehead } from "../execution/Bridgehead";
@@ -239,7 +240,8 @@ export interface Attack {
 
 export interface AllianceRequest {
   accept(): void;
-  reject(): void;
+  /** `unanswered`: nobody turned it down, its time ran out. */
+  reject(unanswered?: boolean): void;
   requestor(): Player;
   recipient(): Player;
   createdAt(): Tick;
@@ -363,6 +365,9 @@ export interface Unit extends UnitLike {
   knockOut(ticks: number): void;
   /** Tick at which the conversion ends (0 if never captured). */
   conversionEnd(): number;
+  /** Tick at which its last stop by a strike ends or ended (0 if it never was
+   *  struck, or was captured since). */
+  struckEnd(): number;
 
   // SovNation: EMP missiles (engine-lib/game/EmpRules.ts)
   /** Switches it off for at least `ticks` more; 0 switches it back on. */
@@ -499,6 +504,8 @@ export interface Player extends PlayerLike {
   tileChangeVersion(): number;
   /** Whether its structures may have lost their land since this was asked. */
   takeUnsettled(): boolean;
+  /** Whether some that did stayed its own: they are looked over again. */
+  structuresLeftBehind(some: boolean): void;
 
   isDisconnected(): boolean;
   markDisconnected(
@@ -688,6 +695,8 @@ export interface Game extends GameLike {
   height(): number;
   map(): GameMap;
   miniMap(): GameMap;
+  /** Bumped when a tile changes hands, or its fallout or its terrain does. */
+  territoryVersion(): number;
   forEachTile(fn: (tile: TileRef) => void): void;
   // Zero-allocation neighbor iteration (cardinal only), in the same N, S, W, E
   // order as neighbors().
@@ -800,6 +809,14 @@ export interface Game extends GameLike {
   addExecution(...exec: Execution[]): void;
   executions(): Execution[];
   removeExecution(exec: Execution): void;
+  /**
+   * SovNation: said by an execution at the end of its tick: until that tick
+   * the only thing left for it to do is to end with its building. It isn't
+   * ticked again before, unless a building or a nuke comes, goes, changes
+   * hands or changes in any way: then all are, once (wakeExecutions).
+   */
+  rest(exec: Execution, until: Tick): void;
+  wakeExecutions(): void;
   takeoverPlayer(
     player: Player | PlayerID,
     localClientID: ClientID,
@@ -911,6 +928,13 @@ export interface Game extends GameLike {
   /** SovNation: what keeps attacks on foot off that land now, a flood, a
    *  sandstorm or a fire (ClosedGround.ts); null almost everywhere. */
   closedGround(tile: TileRef): ClosedBy | null;
+  /** SovNation: what closes all of `front`, tiles of one country, to attacks
+   *  on `target` (its small id), or null (engine-lib's ShutFront). */
+  shutFront(
+    front: Tiles,
+    target: number,
+    about?: TileRef | null,
+  ): TileRef | null;
   /** SovNation: closes water to ships besides the winter's ice (WaterManager). */
   closeWater(closed: ClosedWater): void;
   /**

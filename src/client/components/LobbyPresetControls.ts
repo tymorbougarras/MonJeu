@@ -7,7 +7,8 @@ import "./baseComponents/Button";
 
 // The popover's width (24rem) in CSS pixels, and the gap it keeps from the
 // modal's edges.
-const POPOVER_WIDTH_PX = 384;
+// Wide enough for a whole name beside its buttons.
+const POPOVER_WIDTH_PX = 448;
 const EDGE_PX = 16;
 
 @customElement("lobby-preset-controls")
@@ -175,15 +176,10 @@ export class LobbyPresetControls extends LitElement {
           aria-expanded=${open}
           data-test-preset-toggle
           @click=${() => this.setOpen(!this.open)}
-          class="flex items-center gap-2 px-3 py-2 rounded-xl border transition-all ${
-            open
-              ? "bg-malibu-blue/20 border-malibu-blue/50 text-white"
-              : "border-white/10 bg-white/5 hover:bg-white/10 text-white/60"
-          }"
+          class="da-btn is-sm ${open ? "is-on" : ""}"
         >
           <of-icon name="file" size="14"></of-icon>
-          <span
-            class="text-xs font-bold uppercase tracking-wider whitespace-nowrap"
+          <span class="whitespace-nowrap"
             >${translateText("lobby_config.preset.title")}</span
           >
         </button>
@@ -194,7 +190,7 @@ export class LobbyPresetControls extends LitElement {
                 role="dialog"
                 aria-label=${translateText("lobby_config.preset.title")}
                 style="left: ${this.popoverLeft}px; width: ${this.popoverWidth}px"
-                class="absolute top-[calc(100%+8px)] z-50 rounded-xl border border-white/15 bg-zinc-900 p-4 shadow-[0_12px_32px_rgba(0,0,0,0.55)] ${
+                class="sn-pop absolute top-[calc(100%+8px)] z-50 p-4 ${
                   this.disabled ? "opacity-60" : ""
                 }"
               >
@@ -215,15 +211,13 @@ export class LobbyPresetControls extends LitElement {
       <div class="flex flex-col gap-4">
         <!-- Load / Delete Existing Preset -->
         <div class="flex flex-col gap-2">
-          <label
-            class="text-xs uppercase font-bold tracking-wider text-white/60"
-          >
+          <label class="da-lab">
             ${translateText("lobby_config.preset.select_label")}
           </label>
           <div class="flex gap-2 items-center">
             <select
               data-test-preset-select
-              class="flex-1 min-w-0 bg-black/60 border border-white/20 rounded-xl px-3 py-2 text-white text-sm font-semibold focus:outline-none focus:border-malibu-blue disabled:opacity-50 transition-colors"
+              class="flex-1 min-w-0 px-3 py-2 text-sm font-semibold text-ellipsis"
               .value=${this.selectedName}
               @change=${this.handleSelectChange}
               ?disabled=${this.disabled || !hasPresets}
@@ -267,12 +261,10 @@ export class LobbyPresetControls extends LitElement {
 
         <!-- Save Current Configuration -->
         <div class="flex flex-col gap-2">
-          <label
-            class="text-xs uppercase font-bold tracking-wider text-white/60"
-          >
+          <label class="da-lab">
             ${translateText("lobby_config.preset.save_label")}
           </label>
-          <div class="flex gap-2 items-center">
+          <div class="flex flex-wrap gap-2 items-center">
             <input
               data-test-preset-name-input
               type="text"
@@ -281,7 +273,7 @@ export class LobbyPresetControls extends LitElement {
               .value=${this.nameInput}
               @input=${this.handleNameInput}
               @keydown=${this.handleKeyDown}
-              class="flex-1 min-w-0 bg-black/60 border border-white/20 rounded-xl px-3 py-2 text-white text-sm font-semibold placeholder:text-white/40 focus:outline-none focus:border-malibu-blue disabled:opacity-50 transition-colors"
+              class="flex-1 min-w-44 px-3 py-2 text-sm font-semibold"
               ?disabled=${this.disabled}
             />
             <o-button

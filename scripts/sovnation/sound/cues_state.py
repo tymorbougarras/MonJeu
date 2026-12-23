@@ -35,7 +35,9 @@ def message(rng, i):
 
 @cue("emoji", -28, F, mono=True)
 def emoji(rng, i):
-    return bal(0.35, (glass(1046.5, rng, 0.25, 0.14, 0.2), 0, 0.5), (glass(1396.91, rng, 0.3, 0.2, 0.2), 0.06, 0.5), (thump(300, 0.05, rng), 0, 0.3))
+    """A folded note that slides over the table, two taps of a finger on it."""
+    slip = paper(0.16, rng, 1200, 4600, 60) * env([(0, 0), (0.05, 1), (0.16, 0)], 0.16, 1.5)
+    return bal(0.55, (slip, 0, 0.34), (wood(523.25, rng, 0.16, 0.3, 0.07), 0.13, 0.5), (wood(698.46, rng, 0.2, 0.3, 0.09), 0.22, 0.55))
 
 
 @cue("alliance-asked", -22, F)
@@ -92,14 +94,14 @@ def betrayed(rng, i):
 
 @cue("gold", -26, F, variants=3, mono=True)
 def gold(rng, i):
-    a, b = [(2093, 2637), (2349, 2793.8), (1975.5, 2489)][i]
-    return bal(0.45, (coin(rng, a), 0, 0.6), (coin(rng, b), 0.06 + 0.01 * i, 0.45))
+    """A few coins on the ledger: it pays all day long, so it hardly speaks."""
+    return bal(0.5, (purse(rng, (3, 4, 2)[i], (0.12, 0.16, 0.08)[i], (1, 0.92, 1.08)[i]), 0, 0.6))
 
 
 @cue("gift-in", -21.5, F)
 def gift_in(rng, i):
     h = play(HARP, [(0.05 * k, n, 1.4, 0.6) for k, n in enumerate(("C5", "F5", "A5", "C6"))], 2.4)
-    g = mix(0.9, (coin(rng, 2093), 0.2, 0.6), (coin(rng, 2637), 0.28, 0.5), (coin(rng, 2349), 0.4, 0.35))
+    g = mix(1.1, (thump(140, 0.16, rng), 0.2, 0.5), (purse(rng, 6, 0.36), 0.22, 0.6))
     return score(2.2, (h, 0.8), (g, 0.4))
 
 

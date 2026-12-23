@@ -3,12 +3,21 @@
  * game: the page asks it what a saved game is before it can start one.
  */
 
-import type { ReadSnapshotHeaderResultMessage } from "@sovnation/engine-api/worker/WorkerMessages";
+import type {
+  InitializedMessage,
+  InitMessage,
+  ReadSnapshotHeaderResultMessage,
+} from "@sovnation/engine-api/worker/WorkerMessages";
+import { loadMapFiles } from "@sovnation/shared/GameMapLoader";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { gunzipSync } from "zlib";
-import { SCRIPTED_HUMANS } from "../../util/ScriptedGame";
+import {
+  SCRIPTED_HUMANS,
+  scriptedGameStart,
+  TestDataMapLoader,
+} from "../../util/ScriptedGame";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(
@@ -61,4 +70,29 @@ test("answers bytes that aren't a snapshot with null and the reason", async () =
   expect(result.id).toBe("ask1");
   expect(result.header).toBeNull();
   expect(result.error).toMatch(/snapshot/);
+});
+
+test("starts the game it has just read, without its bytes", async () => {
+  const bytes = new Uint8Array(gunzipSync(fs.readFileSync(FIXTURE)));
+  const { header } = await ask(bytes);
+  const { gameMap, gameMapSize } = header!.gameConfig;
+  const init: InitMessage = {
+    type: "init",
+    id: "init1",
+    gameStartInfo: scriptedGameStart(),
+    clientID: undefined,
+    map: await loadMapFiles(
+      new TestDataMapLoader("world"),
+      gameMap,
+      gameMapSize,
+    ),
+    snapshot: "read",
+  };
+  self.dispatchEvent(new MessageEvent("message", { data: init }));
+  await vi.waitFor(() => expect(self.postMessage).toHaveBeenCalledTimes(2), {
+    timeout: 10_000,
+  });
+  const started = self.postMessage.mock.calls[1][0] as InitializedMessage;
+  expect(started.type).toBe("initialized");
+  expect(started.turnsPlayed).toBe(header!.tick);
 });

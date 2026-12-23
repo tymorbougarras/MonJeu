@@ -19,6 +19,8 @@ import { GameView, UnitView } from "../view";
 
 export class HoverHighlightController implements Controller {
   private lastOwnerID = 0;
+  /** Where the cursor is (screen). */
+  private cursor: MouseMoveEvent | null = null;
 
   constructor(
     private game: GameView,
@@ -31,6 +33,15 @@ export class HoverHighlightController implements Controller {
     this.eventBus.on(MouseMoveEvent, (e) => this.onMouseMove(e));
   }
 
+  /** Under a still cursor the map moves, and land changes hands. */
+  tick() {
+    if (this.cursor !== null) this.onMouseMove(this.cursor);
+  }
+
+  getTickIntervalMs() {
+    return 250;
+  }
+
   private navalHighlightEnabled(): boolean {
     // getSettings() returns {} while the renderer is absent (before init, or
     // after a lost WebGL context), so mapOverlay may be missing.
@@ -38,6 +49,7 @@ export class HoverHighlightController implements Controller {
   }
 
   private onMouseMove(e: MouseMoveEvent): void {
+    this.cursor = e;
     const world = this.transformHandler.screenToWorldCoordinatesFloat(e.x, e.y);
     this.view.setMouseWorldPos(world.x, world.y);
 

@@ -213,9 +213,25 @@ export function buildTerrainRGBA(
   h: number,
   colors?: TerrainColorOverrides,
 ): Uint8Array {
-  const pixels = new Uint8Array(w * h * 4);
-  for (let i = 0; i < w * h; i++) {
-    encodeTerrainTile(terrainBytes[i], pixels, i * 4, colors);
+  // A tile's colour depends on its byte alone.
+  const each = new Uint8Array(256 * 4);
+  for (let byte = 0; byte < 256; byte++) {
+    encodeTerrainTile(byte, each, byte * 4, colors);
   }
-  return pixels;
+  const colorOf = new Uint32Array(each.buffer);
+  const pixels = new Uint32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    colorRow(terrainBytes, colorOf, pixels, y * w, w);
+  }
+  return new Uint8Array(pixels.buffer);
+}
+
+function colorRow(
+  bytes: Uint8Array,
+  colorOf: Uint32Array,
+  out: Uint32Array,
+  start: number,
+  length: number,
+): void {
+  for (let i = start; i < start + length; i++) out[i] = colorOf[bytes[i]];
 }

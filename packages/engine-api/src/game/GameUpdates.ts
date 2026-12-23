@@ -195,7 +195,8 @@ export interface CheatUpdate {
 
 export interface PeaceUpdate {
   type: GameUpdateType.Peace;
-  event: "offer" | "signed" | "refused" | "expired" | "over";
+  /** "faded": no peace was signed, but nobody fights any more. */
+  event: "offer" | "signed" | "refused" | "expired" | "over" | "faded";
   /** Small ids: who offered it, and to whom. */
   from: number;
   to: number;
@@ -413,6 +414,8 @@ export interface AllianceRequestReplyUpdate {
   type: GameUpdateType.AllianceRequestReply;
   request: AllianceRequestUpdate;
   accepted: boolean;
+  /** Not turned down: its time ran out. */
+  unanswered?: boolean;
 }
 
 export interface BrokeAllianceUpdate {

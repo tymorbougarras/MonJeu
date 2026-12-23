@@ -396,6 +396,11 @@ export class SAMLauncherExecution implements Execution {
       this.mg.unitCount(UnitType.HydrogenBomb) === 0 &&
       this.mg.unitCount(UnitType.MIRVWarhead) === 0
     ) {
+      const fired = this.sam.missileTimerQueue()[0];
+      this.mg.rest(
+        this,
+        fired === undefined ? Infinity : fired + this.mg.config().SAMCooldown(),
+      );
       return;
     }
     // target is already filtered to exclude nukes targeted by other SAMs

@@ -175,11 +175,13 @@ function aimAt(
         from === null ? null : new WaterPathFinder(mg).findPath(from, beach);
       if (way === null) return "no_beach";
       // The ships lie on the way of the boats, between them and the beach.
-      const offshore = way.reverse().find(
-        (t) =>
-          mg.euclideanDistSquared(t, beach) >= AHEAD_OF_BOATS ** 2 &&
-          isOpenWater(mg, t, sea),
-      );
+      const offshore = way
+        .reverse()
+        .find(
+          (t) =>
+            mg.euclideanDistSquared(t, beach) >= AHEAD_OF_BOATS ** 2 &&
+            isOpenWater(mg, t, sea),
+        );
       const guns = gunsCovering(mg, foe, beach);
       const place = landingPlace(mg, beach, guns, sea, offshore ?? beach);
       if (place === null) return "no_beach";
@@ -284,7 +286,13 @@ function assign(
   // Beside others already there, they leave those where they are.
   sendCrew(mg, owner, mission, true, byHand, aim.place);
   command(mg, owner);
-  if (isGrounded(mg, owner)) refuse(mg, owner, "grounded_fleet");
+  // Submarines sail without oil. The order stands, for when there is some.
+  if (
+    ships.some((s) => s.type() !== UnitType.Submarine) &&
+    isGrounded(mg, owner)
+  ) {
+    refuse(mg, owner, "grounded_fleet");
+  }
   return mission;
 }
 

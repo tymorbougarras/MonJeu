@@ -3,10 +3,14 @@
  * own colour where they stand (see ArmyTint.ts and the engine's ArmyField).
  * One quad over the map: black at most ARMY_TINT_MAX opaque over the
  * country, i.e. its own hue at most that much darker, never black.
+ *
+ * It is the same all over a tile, and up close painted once for each tile, not
+ * for each pixel of the screen (KeptPicture).
  */
 
 import { renderDpr, renderScale } from "../utils/Dpr";
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
+import { KeptPicture, type Sight } from "../utils/KeptPicture";
 import { TILE_DEFINES } from "../utils/TileCodec";
 import { ARMY_TINT_MAX, ArmyTintState, IMPACT_MAX, Rect } from "./ArmyTint";
 
@@ -16,6 +20,8 @@ import shadeSrc from "../shaders/army-tint/army-shade.glsl?raw";
 import fragSrc from "../shaders/army-tint/army-tint.frag.glsl?raw";
 import vertSrc from "../shaders/army-tint/army-tint.vert.glsl?raw";
 
+/** The shade follows the troops and the land that often, thirty times a second. */
+const STEP_MS = 33;
 /** The smallest a pixel of dust gets on screen (px). */
 const BLOCK_PX = 3;
 /** A landing's ring runs at least this far on screen (px). */
@@ -69,6 +75,9 @@ export class ArmyTintPass {
   private fieldTex: WebGLTexture | null = null;
   private state: ArmyTintState | null = null;
   private uploaded = -1;
+  private readonly kept: KeptPicture;
+  /** Changes when any land changes hands. */
+  private lands = 0;
   private uCamera: WebGLUniformLocation | null;
   private shade: ShadeUniforms;
   private uMapSize: WebGLUniformLocation | null;
@@ -105,6 +114,7 @@ export class ArmyTintPass {
     this.uBlock = gl.getUniformLocation(this.program, "uBlock");
     this.uRings = gl.getUniformLocation(this.program, "uRings");
     this.uRingCount = gl.getUniformLocation(this.program, "uRingCount");
+    this.kept = new KeptPicture(gl, mapW, mapH, "ArmyTintPass.kept", STEP_MS);
     this.vao = gl.createVertexArray()!;
     gl.bindVertexArray(this.vao);
     this.quad = gl.createBuffer()!;
@@ -206,19 +216,70 @@ export class ArmyTintPass {
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
   }
 
-  draw(cameraMatrix: Float32Array, zoom: number, nowMs: number): void {
+  /** Some land changed hands since the last frame. */
+  landTaken(): void {
+    this.lands++;
+  }
+
+  /** Has the shade ready for draw(): before anything is drawn on screen. */
+  keep(sight: Sight, zoom: number, nowMs: number): void {
+    const s = this.ready();
+    if (s === null) return;
+    const rings = s.rings(nowMs, 0).length > 0;
+    const key = [
+      s.version,
+      this.lands,
+      s.mine,
+      s.alpha(nowMs),
+      s.mineAlpha(nowMs),
+      s.focus(nowMs),
+      rings ? `${nowMs} ${zoom}` : "",
+    ].join();
+    this.kept.prepare(sight, 1, key, (camera) =>
+      this.drawShade(s, camera, zoom, nowMs),
+    );
+  }
+
+  /** `kept`: for the camera of the last keep(), whose picture will do. */
+  draw(
+    cameraMatrix: Float32Array,
+    zoom: number,
+    nowMs: number,
+    kept: boolean,
+  ): void {
+    const s = this.ready();
+    if (s === null) return;
+    const gl = this.gl;
+    const marching = s.marching();
+    const css = (zoom * renderScale()) / renderDpr();
+    if (marching) s.walk(nowMs, css);
+    if (!kept || !this.kept.draw(cameraMatrix)) {
+      this.drawShade(s, cameraMatrix, zoom, nowMs);
+    }
+    if (marching) this.drawMarch(cameraMatrix, nowMs);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindVertexArray(null);
+  }
+
+  /** The state, sent to the graphics card; null as long as there is none. */
+  private ready(): ArmyTintState | null {
     const s = this.state;
-    if (s === null || s.version === 0) return;
+    if (s === null || s.version === 0) return null;
     this.upload();
-    if (this.fieldTex === null) return;
+    return this.fieldTex === null ? null : s;
+  }
+
+  private drawShade(
+    s: ArmyTintState,
+    cameraMatrix: Float32Array,
+    zoom: number,
+    nowMs: number,
+  ): void {
     const gl = this.gl;
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
     gl.uniform2f(this.uMapSize, this.mapW, this.mapH);
     this.setShade(this.shade, s, nowMs);
-    const marching = s.marching();
-    const css = (zoom * renderScale()) / renderDpr();
-    if (marching) s.walk(nowMs, css);
     gl.uniform1f(
       this.uBlock,
       Math.max(1, Math.ceil(BLOCK_PX / Math.max(0.01, zoom))),
@@ -234,9 +295,6 @@ export class ArmyTintPass {
     // transparent target, so a multiply blend would have nothing to scale).
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
-    if (marching) this.drawMarch(cameraMatrix, nowMs);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindVertexArray(null);
   }
 
   private setShade(u: ShadeUniforms, s: ArmyTintState, nowMs: number): void {
@@ -275,6 +333,7 @@ export class ArmyTintPass {
   }
 
   dispose(): void {
+    this.kept.dispose();
     this.gl.deleteProgram(this.program);
     this.gl.deleteVertexArray(this.vao);
     this.gl.deleteBuffer(this.quad);

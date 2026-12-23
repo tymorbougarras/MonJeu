@@ -2,7 +2,10 @@
 A cable announces it; the thing itself is heard where it strikes. Good news
 and bad news never sound alike."""
 
+from scipy import signal
+
 from dsp import *
+from field import hearth, place as spot
 from orch import *
 from parts import *
 from registry import cue
@@ -49,56 +52,68 @@ def over(rng, i):
 
 @cue("pirates", -22, F)
 def pirates(rng, i):
-    d = 3.0
-    eng = propeller(rng, 2.6, speed=ramp([(0, 38), (1.3, 62), (2.6, 58)], 2.6)) * env([(0, 0), (1.4, 1), (2.6, 0)], 2.6)
-    shots = [(shot(rng, 0.05), 1.35 + 0.13 * k + rng.uniform(0, 0.03), 0.6, 0.25) for k in range(5)]
-    return score(d, (lapping(rng, 2.6, 2, 1700), 0, 0.5), (eng, 0, 0.8, -0.2), *shots, (creak(rng, 0.6, 210), 0.5, 0.25))
+    """A conch over the water, oars, then the hook that bites the rail."""
+    d = 3.8
+    conch = lp(play(HORN, [(0, "Bb3", 1.3, 0.6), (1.25, "F3", 0.8, 0.5)], 2.6, expr=[(0, 0.2), (0.4, 0.9), (1.3, 0.7), (2.1, 0.05)]), 1300, 1)
+    oars = [(mix(0.6, (creak(rng, 0.3, 190, 0.9), 0, 0.3), (splash(rng, 0.45, 0.12), 0.2, 0.5)), 0.5 + 0.62 * k, 0.34, (-0.4, 0.4)[k % 2]) for k in range(4)]
+    hook = mix(0.9, (whoosh(rng, 0.3, 500, 1500, 0.7), 0, 0.3), (clank(rng, 340, 0.6, 0.25, 0.5), 0.28, 0.8), (wood(180, rng, 0.3, 0.4, 0.1), 0.3, 0.6))
+    return score(d, (spot("waves", d, 22) * np.hanning(n_of(d))[:, None], 0, 0.34), (conch, 0.1, 0.46), *oars, (hook, 2.55, 0.5, 0.25))
 
 
 @cue("sea-storm", -22, F)
 def sea_storm(rng, i):
-    d = 4.0
-    t = T(d)
-    w = sweep(pink(d, rng), 300 * 5 ** wander(d, 0.9, rng), 1.2) * env([(0, 0), (1.2, 1), (2.6, 0.8), (d, 0)], d)
-    th = blast(rng, 2.6, 0.7, 0.15, 60, 210, 0) * env([(0, 0.4), (0.08, 1), (2.6, 0)], 2.6)
-    return score(d, (wide(norm(w), rng, 0.8), 0, 0.8), (splash(rng, 1.4, 0.9), 0.75, 0.6, -0.3), (splash(rng, 1.6, 0.9), 1.9, 0.55, 0.35), (lp(th, 1500), 1.15, 0.7), wet=0.2)
+    """Real waves that break one on the other, the wind in the ropes, a hull
+    that works; the thunder stays behind the horizon."""
+    d = 4.8
+    e = env([(0, 0), (1.0, 1), (3.0, 0.9), (d, 0)], d, 1.8)
+    sea = spot("waves", d, 8)
+    sea = sea / (np.sqrt(lp(sea.mean(1) ** 2, 1.2)).clip(0.02)[:, None])
+    air = spot("wind", d, 40) * (e * (0.5 + 0.5 * wander(d, 0.9, rng)))[:, None]
+    far_ = lp(rumble(rng, 2.6, 110, env([(0, 0), (0.3, 1), (2.6, 0)], 2.6), 3), 420)
+    return score(d, (sea * e[:, None], 0, 0.85), (air, 0, 0.45), (creak(rng, 0.9, 170, 0.85), 1.1, 0.16, -0.3), (creak(rng, 0.8, 150, 1.1), 2.6, 0.14, 0.3), (far_, 1.6, 0.36), wet=0.18)
 
 
 @cue("hurricane", -21, F)
 def hurricane(rng, i):
     """The same wind, but it turns, and does not breathe."""
-    d = 4.6
+    d = 5.0
     t = T(d)
-    turn = 0.5 + 0.5 * np.sin(2 * np.pi * 0.75 * t)
-    e = env([(0, 0), (1.8, 1), (3.0, 1), (d, 0)], d, 2)
-    a = sweep(pink(d, rng), 330 + 900 * turn * e + 300 * e, 2.0)
+    turn = 0.5 + 0.5 * np.sin(2 * np.pi * 0.7 * t)
+    e = env([(0, 0), (1.9, 1), (3.3, 1), (d, 0)], d, 2)
+    gale = spot("wind", d, 12).mean(1)
+    gale = gale / (np.abs(signal.hilbert(lp(np.abs(gale), 3))) + 0.02)
+    a = sweep(gale, 500 + 1100 * turn * e, 1.6)
     howl = sweep(white(d, rng), 480 + 260 * turn * e, 14, "bp")
-    p = np.sin(2 * np.pi * 0.75 * t) * 0.6
-    ang = (p + 1) * np.pi / 4
-    x = norm(rms1(a) + 0.35 * rms1(howl)) * e
+    ang = (np.sin(2 * np.pi * 0.7 * t) * 0.6 + 1) * np.pi / 4
+    x = norm(rms1(a) + 0.3 * rms1(howl)) * e
     y = np.stack([x * np.cos(ang), x * np.sin(ang)], 1)
-    bits = crackle(d, rng, 26, 300, 2200, ([0, 1.8, d], [0, 1, 0]))
-    return score(d, (y, 0, 1.0), (bits, 0, 0.25), (rumble(rng, d, 170, e), 0, 0.4), wet=0.12)
+    rain = spot("rain", d, 5) * (e * (0.5 + 0.5 * turn))[:, None]
+    return score(d, (y, 0, 1.0), (rain, 0, 0.34), (rumble(rng, d, 170, e, 2), 0, 0.3), wet=0.12)
 
 
 @cue("heatwave", -26, F)
 def heatwave(rng, i):
-    """Cicadas and a still air: a shimmer, no blow."""
-    d = 3.6
-    t = T(d)
-    e = env([(0, 0), (1.2, 1), (2.2, 0.9), (d, 0)], d, 1.5)
-    cic = sum(sine(f, d, k) * (0.5 + 0.5 * np.sin(2 * np.pi * (31 + 3 * k) * t + k)) ** 3 for k, f in enumerate((3350, 3720, 4150)))
-    s = play(TREMOLO, [(0, "A4", 3.2, 0.35), (0, "Bb4", 3.2, 0.3)], d, expr=[(0, 0.1), (1.4, 0.7), (3.2, 0.05)])
-    return score(d, (wide(cic * e, rng, 0.8), 0, 0.42), (s, 0, 0.6), (wide(sweep(pink(d, rng), 400, 0.8) * e, rng, 0.6), 0, 0.3))
+    """High noon: every cricket at once, and air that trembles over the
+    stones. No blow."""
+    d = 4.0
+    e = env([(0, 0), (1.3, 1), (2.6, 0.9), (d, 0)], d, 1.5)
+    x = spot("summer-night", d, 12)
+    glow = sum(sine(h * (1 + 0.004 * np.sin(2 * np.pi * r * T(d))), d, p) for p, (h, r) in enumerate(((440, 5.1), (466.16, 6.3), (659.26, 4.4))))
+    air = sweep(pink(d, rng), 380 + 200 * wander(d, 1.2, rng), 1.4, "bp")
+    return score(d, (hp(x, 700) * e[:, None], 0, 0.6), (wide(norm(glow) * e**2, rng, 0.8), 0, 0.2), (wide(norm(air) * e, rng, 0.7), 0, 0.42))
 
 
 @cue("drought", -25, F)
 def drought(rng, i):
-    """Earth that cracks, wind with nothing to blow on."""
-    d = 3.4
-    e = env([(0, 0), (1.0, 1), (d, 0)], d, 1.6)
-    cr = [(lp(norm(wood(rng.uniform(180, 420), rng, 0.2, 0.7, 0.04)) + 0.5 * norm(crackle(0.2, rng, 130, 500, 2600)), 3200), t0, 0.6, p) for t0, p in ((0.3, -0.4), (0.75, 0.2), (0.86, 0.3), (1.5, -0.1), (1.9, 0.45), (2.0, 0.4))]
-    return score(d, (wide(sweep(pink(d, rng), 700 + 500 * wander(d, 0.8, rng), 1.8, "bp") * e, rng, 0.7), 0, 0.5), *cr)
+    """Earth that cracks like an old pot, a wind with nothing to blow on, one
+    dry pod that rattles."""
+    d = 3.8
+    e = env([(0, 0), (1.1, 1), (d, 0)], d, 1.6)
+    clay = lambda hz: lp(mix(0.4, (wood(hz, rng, 0.3, 0.25, 0.1), 0, 0.9), (creak(rng, 0.3, hz * 1.3, 0.8), 0.02, 0.3)), 2200)
+    cr = [(clay(rng.uniform(170, 320)), t0, 0.42, p) for t0, p in ((0.4, -0.4), (1.1, 0.25), (1.26, 0.35), (2.3, -0.1))]
+    pod = rustle(rng, 0.7, 2200, 5200, 26)
+    air = sweep(spot("wind", d, 55).mean(1), 600 + 400 * wander(d, 0.8, rng), 1.4, "bp") * e
+    return score(d, (wide(norm(air), rng, 0.7), 0, 0.62), (pod, 1.5, 0.16, 0.3), *cr)
 
 
 @cue("flood", -22, F)
@@ -111,12 +126,15 @@ def flood(rng, i):
 
 @cue("tsunami", -20, F)
 def tsunami(rng, i):
-    """The sea pulls back, silence, then the wall."""
-    d = 6.0
-    back = sweep(white(1.6, rng), ramp([(0, 1900), (1.6, 380)], 1.6, True), 0.8) * env([(0, 0), (0.4, 1), (1.6, 0)], 1.6)
-    t = 3.6
-    wall = sweep(pink(t, rng), ramp([(0, 220), (0.9, 1900), (t, 300)], t, True), 0.6) * env([(0, 0), (0.85, 1), (t, 0)], t, 2.4)
-    return score(d, (wide(norm(back), rng, 0.6), 0, 0.42), (wide(norm(wall), rng, 0.8), 2.0, 1.0), (rumble(rng, t, 150, env([(0, 0), (0.8, 1), (t, 0)], t)), 2.0, 0.6), (splash(rng, 2.0, 1.0), 2.85, 0.6), wet=0.2)
+    """The sea pulls back over its stones, silence, then the wall."""
+    d, t = 6.4, 4.0
+    back = spot("waves", 1.9, 3) * env([(0, 0), (0.4, 1), (1.9, 0)], 1.9)[:, None]
+    stones = rustle(rng, 1.5, 700, 2600, 22)
+    e = env([(0, 0), (1.0, 1), (1.7, 0.8), (t, 0)], t, 2.2)
+    sea = spot("waves", t, 14)
+    sea = sea / (np.sqrt(lp(sea.mean(1) ** 2, 1.0)).clip(0.02)[:, None])
+    wall = np.stack([sweep(sea[:, c], ramp([(0, 260), (1.0, 2600), (t, 400)], t, True), 0.6) for c in range(2)], 1) * e[:, None]
+    return score(d, (hp(back, 250), 0, 0.4), (stones, 0.1, 0.18), (wall, 2.2, 1.0), (rumble(rng, t, 150, e, 2), 2.2, 0.5), wet=0.18)
 
 
 @cue("great-cold", -26, F)
@@ -156,34 +174,42 @@ def volcano(rng, i):
 
 @cue("forest-fire", -23, F)
 def forest_fire(rng, i):
-    d = 4.0
-    e = env([(0, 0), (1.1, 1), (2.6, 0.9), (d, 0)], d, 1.6)
-    roar = sweep(pink(d, rng), 420 + 500 * wander(d, 3, rng), 0.7) * e
-    cr = crackle(d, rng, 46, 700, 4600, ([0, 1.1, 2.8, d], [0.1, 1, 0.8, 0])) 
-    return score(d, (wide(norm(roar), rng, 0.8), 0, 0.6), (wide(cr, rng, 0.9), 0, 0.6), (norm(wood(170, rng, 0.4, 0.4, 0.2)), 1.7, 0.4, 0.3), (whoosh(rng, 1.4, 260, 1300, 0.5), 1.5, 0.4))
+    """A real fire, close, that a gust makes roar; a trunk gives way."""
+    d = 4.4
+    e = env([(0, 0), (1.3, 1), (2.8, 0.9), (d, 0)], d, 1.6)[:, None]
+    air = spot("wind", d, 30) * env([(0, 0), (1.9, 1), (d, 0)], d, 2)[:, None]
+    roar = sweep(pink(d, rng), 300 + 420 * wander(d, 1.4, rng), 0.7)
+    trunk = mix(1.2, (creak(rng, 0.7, 150, 0.7), 0, 0.5), (lp(wood(230, rng, 0.4, 0.3, 0.1), 1400), 0.62, 0.7), (rustle(rng, 0.8, 500, 2600, 9), 0.6, 0.5))
+    return score(d, (hearth(d, 6) * e, 0, 0.7), (lp(st(air), 1500), 0, 0.3), (wide(norm(roar), rng, 0.8) * e, 0, 0.6), (trunk, 1.7, 0.2, 0.3))
 
 
 @cue("sandstorm", -23, F)
 def sandstorm(rng, i):
-    """A hiss with grain in it, no howl."""
-    d = 4.2
-    e = env([(0, 0), (1.6, 1), (2.6, 0.9), (d, 0)], d, 1.8)
-    w = sweep(pink(d, rng), 900 + 1500 * wander(d, 1.1, rng), 0.7) * e
-    g = crackle(d, rng, 320, 1800, 5200, ([0, 1.6, 2.8, d], [0, 1, 0.8, 0]), (0.001, 0.004))
-    return score(d, (wide(norm(w), rng, 0.8), 0, 0.7), (wide(g, rng, 0.9), 0, 0.28), (rumble(rng, d, 170, e), 0, 0.3), wet=0.08)
+    """A wind with grain in it, that hisses on canvas; no howl."""
+    d = 4.4
+    e = env([(0, 0), (1.7, 1), (2.8, 0.9), (d, 0)], d, 1.8)
+    gale = spot("wind", d, 20) * e[:, None]
+    grain = bp(white(d, rng), 2400, 6200) * (0.35 + 0.65 * wander(d, 5, rng)) * e**1.5
+    cloth = mix(d, *[(flag(rng, 0.6, 3), a, 0.6, p) for a, p in ((1.0, -0.4), (1.7, 0.4), (2.5, -0.1))])
+    return score(d, (hp(gale, 300), 0, 0.8), (wide(norm(grain), rng, 0.9), 0, 0.3), (cloth, 0, 0.14), (rumble(rng, d, 170, e, 2), 0, 0.2), wet=0.08)
 
 
 @cue("locusts", -24, F)
 def locusts(rng, i):
-    """Wings by the million, passing over."""
-    d = 3.8
+    """Wings by the million, passing over: a dry cloud, nobody in it beats
+    time with another."""
+    d = 4.2
     t = T(d)
-    e = env([(0, 0), (1.7, 1), (d, 0)], d, 2)
-    x = sum(bp(white(d, rng), 500 * r, 1100 * r) * (0.5 + 0.5 * np.sin(2 * np.pi * f * t + 4 * wander(d, 4, rng))) ** 2 for r, f in ((1, 23), (1.7, 29), (2.6, 37)))
-    pan = np.linspace(-0.5, 0.5, len(t))
-    a = (pan + 1) * np.pi / 4
-    y = norm(x) * e
-    return score(d, (np.stack([y * np.cos(a), y * np.sin(a)], 1), 0, 0.9), (wide(rustle(rng, d, 1500, 5000, 5), rng, 0.8), 0, 0.3), wet=0.08)
+    out = np.zeros((n_of(d), 2))
+    for k in range(34):
+        rate = rng.uniform(34, 74) * (1 + 0.12 * wander(d, 3, rng))
+        ph = 2 * np.pi * np.cumsum(rate) / SR + rng.random() * 6
+        lo = rng.uniform(700, 2400)
+        w = bp(white(d, rng), lo, lo * 1.7) * np.maximum(0, np.sin(ph)) ** 3
+        at, wide_ = rng.uniform(0.7, 3.4), rng.uniform(0.35, 1.1)
+        g = np.exp(-(((t - at) / wide_) ** 2))
+        out += st(norm(w) * g, np.clip((at - 2) / 2 + rng.uniform(-0.4, 0.4), -0.9, 0.9))
+    return score(d, (out, 0, 0.9), (wide(rustle(rng, d, 1500, 5000, 5), rng, 0.8), 0, 0.3), wet=0.08)
 
 
 @cue("boom", -23, F)

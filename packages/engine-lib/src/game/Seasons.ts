@@ -196,6 +196,35 @@ export function climateOf(map: { width(): number; height(): number }): Climate {
   return climate;
 }
 
+/** One of CLIMATES as a row of the map meets it. */
+interface Nearby {
+  lon0: number;
+  reach: number;
+  shift: number;
+  /** From its middle to that row, in reaches. */
+  dy: number;
+  /** How much shorter a degree of longitude is there. */
+  turn: number;
+}
+
+/** By how much they shift the latitude that place feels. */
+function shiftAt(near: readonly Nearby[], lon: number): number {
+  let sum = 0;
+  let weight = 0;
+  for (const { lon0, reach, shift, dy, turn } of near) {
+    let dLon = lon - lon0;
+    if (dLon > 180) dLon -= 360;
+    else if (dLon < -180) dLon += 360;
+    const dx = (dLon * turn) / reach;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= 6.25) continue;
+    const w = exp(-d2);
+    sum += shift * w;
+    weight += w;
+  }
+  return sum / Math.max(1, weight);
+}
+
 function makeClimate(mapW: number, mapH: number): Climate {
   const width = Math.ceil(mapW / CLIMATE_CELL);
   const height = Math.ceil(mapH / CLIMATE_CELL);
@@ -207,29 +236,19 @@ function makeClimate(mapW: number, mapH: number): Climate {
   const gw = Math.floor(width / GRID) + 2;
   let above = new Float64Array(gw);
   let below = new Float64Array(gw);
+  const turns = CLIMATES.map(([, lat0]) => cosTurn(lat0 / 360));
   const felt = (gy: number, out: Float64Array) => {
     const lat = latOf(gy * GRID);
+    // The climates that reach that row: a few of them.
+    const near = CLIMATES.flatMap(([lon0, lat0, reach, shift], i) => {
+      const dy = (lat - lat0) / reach;
+      return lat <= 20 || dy > 2.5 || dy < -2.5
+        ? []
+        : [{ lon0, reach, shift, dy, turn: turns[i] }];
+    });
     for (let gx = 0; gx < gw; gx++) {
       let feels = lat < 0 ? -lat : lat;
-      if (lat > 20) {
-        const lon = lonOf(gx * GRID);
-        let sum = 0;
-        let weight = 0;
-        for (const [lon0, lat0, reach, shift] of CLIMATES) {
-          const dy = (lat - lat0) / reach;
-          if (dy > 2.5 || dy < -2.5) continue;
-          let dLon = lon - lon0;
-          if (dLon > 180) dLon -= 360;
-          else if (dLon < -180) dLon += 360;
-          const dx = (dLon * cosTurn(lat0 / 360)) / reach;
-          const d2 = dx * dx + dy * dy;
-          if (d2 >= 6.25) continue;
-          const w = exp(-d2);
-          sum += shift * w;
-          weight += w;
-        }
-        feels += sum / Math.max(1, weight);
-      }
+      if (near.length > 0) feels += shiftAt(near, lonOf(gx * GRID));
       out[gx] = feels + BENDS * noise(gx, gy);
     }
   };
@@ -256,11 +275,14 @@ function makeClimate(mapW: number, mapH: number): Climate {
         if (left < mildest && right < mildest) continue;
         const x0 = gx * GRID;
         const x1 = Math.min(width, x0 + GRID);
+        // The noise is the same for two cells, across and down.
+        let ragged = 0;
         for (let cx = x0; cx < x1; cx++) {
+          if ((cx & 1) === 0) {
+            ragged = RAGGED * noise((cx >> 1) + 9_973, (cy >> 1) + 7_919);
+          }
           const feels =
-            left +
-            ((right - left) * (cx - x0 + 0.5)) / GRID +
-            RAGGED * noise((cx >> 1) + 9_973, (cy >> 1) + 7_919);
+            left + ((right - left) * (cx - x0 + 0.5)) / GRID + ragged;
           const f = Math.round((ALWAYS_ICE - feels) * perDegree);
           frost[row + cx] = f <= 0 ? 0 : f > 254 ? NO_FROST : f;
         }
@@ -415,13 +437,22 @@ export function groundAt(map: GameMap, tile: TileRef, season: Season): Ground {
   return frost <= season.mud[half] ? Ground.Mud : Ground.Firm;
 }
 
-/** Whether the rains of the season hold the land at `tile` under water. */
+/** Whether the rains of the season hold the land at `tile` under water: not
+ *  what a military bridge keeps dry. */
 export function isFlooded(
   map: GameMap,
   tile: TileRef,
   season: Season,
 ): boolean {
-  const { flood } = season;
+  return rainsReach(map, tile, season) && !map.isCauseway(tile);
+}
+
+/** The same, bridge or not. */
+export function rainsReach(
+  map: GameMap,
+  tile: TileRef,
+  { flood }: Season,
+): boolean {
   if (flood[Monsoon.Asia] + flood[Monsoon.Amazon] === 0) return false;
   const rivers = riversOf(map);
   const cell = rivers.cellOf(tile);

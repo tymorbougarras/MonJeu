@@ -66,6 +66,16 @@ export function unitsOfType(units: Units, type: string): Iterable<UnitState> {
   return only(units, (u) => u.unitType === type);
 }
 
+/** Whether a building does its work now: built, and neither changing hands,
+ *  nor struck, nor switched off. */
+export function worksAt(unit: UnitState, tick: number): boolean {
+  return (
+    unit.isActive &&
+    !unit.underConstruction &&
+    tick >= Math.max(unit.conversionEnd ?? 0, unit.disabledEnd ?? 0)
+  );
+}
+
 function only(units: Units, wanted: (u: UnitState) => boolean): UnitState[] {
   return [...units.values()].filter(wanted);
 }

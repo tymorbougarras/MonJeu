@@ -41,6 +41,7 @@ import {
   WarshipSelectionBoxCompleteEvent,
   WarshipSelectionBoxUpdateEvent,
   ZoomEvent,
+  SHORT_PRESS_MS,
 } from "../src/client/InputHandler";
 import { Platform } from "../src/client/Platform";
 import { armOrder, UIState } from "../src/client/UIState";
@@ -135,6 +136,28 @@ describe("InputHandler AutoUpgrade", () => {
       mockCanvas,
       eventBus,
     );
+  });
+
+  test("a move says whether the pointer is over a panel", () => {
+    const overlay = document.createElement("div");
+    overlay.id = "game-input-overlay";
+    const panel = document.createElement("button");
+    document.body.append(overlay, panel);
+    const moves: boolean[] = [];
+    eventBus.on(MouseMoveEvent, (e) => moves.push(e.overHud));
+    const move = (target: Element, buttons: number) => {
+      const event = new PointerEvent("pointermove", {});
+      inputHandler["onPointerMove"](
+        Object.assign(event, { buttons, target, movementX: 4 }),
+      );
+    };
+    move(overlay, 0);
+    move(panel, 0);
+    // A drag begun on the map goes on over the panel.
+    move(panel, 1);
+    expect(moves).toEqual([false, true, false]);
+    overlay.remove();
+    panel.remove();
   });
 
   const beginTrackedPointer = (x: number, y: number, pointerId = 1) => {
@@ -2849,6 +2872,78 @@ describe("InputHandler teardown (OPE-411)", () => {
         (c: unknown[]) => c[0] instanceof AlternateViewEvent,
       ),
     ).toBe(true);
+  });
+
+  describe("the study view", () => {
+    let clock: number;
+    let seen: boolean[];
+    const key = (type: "keydown" | "keyup", of: KeyboardEventInit = {}) => {
+      const e = new KeyboardEvent(type, { code: "Space", ...of });
+      Object.defineProperty(e, "timeStamp", { value: clock });
+      window.dispatchEvent(e);
+    };
+    const press = (ms: number) => {
+      key("keydown");
+      clock += ms;
+      key("keyup");
+    };
+
+    beforeEach(() => {
+      clock = 5000;
+      // Heard of late, however short the press: the computer is slow.
+      let late = 0;
+      vi.spyOn(performance, "now").mockImplementation(
+        () => clock + (late += SHORT_PRESS_MS),
+      );
+      seen = [];
+      eventBus.on(AlternateViewEvent, (e) => seen.push(e.alternateView));
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it("lasts as long as a long press", () => {
+      press(SHORT_PRESS_MS);
+      expect(seen).toEqual([true, false]);
+    });
+
+    it("stays after a short press, until the next one", () => {
+      press(80);
+      expect(seen).toEqual([true]);
+      press(80);
+      expect(seen).toEqual([true, false]);
+      press(80);
+      expect(seen).toEqual([true, false, true]);
+    });
+
+    it("closes with a long press too once it stays", () => {
+      press(80);
+      press(900);
+      expect(seen).toEqual([true, false]);
+    });
+
+    it("does not flicker while the key repeats", () => {
+      key("keydown");
+      for (let i = 0; i < 5; i++) key("keydown", { repeat: true });
+      expect(seen).toEqual([true]);
+    });
+
+    it("lets go of a key held when the window loses focus, not of a view that stays", () => {
+      key("keydown");
+      window.dispatchEvent(new Event("blur"));
+      expect(seen).toEqual([true, false]);
+      key("keyup");
+      press(80);
+      window.dispatchEvent(new Event("blur"));
+      expect(seen).toEqual([true, false, true]);
+    });
+
+    it("closes with Escape, or with what a button has opened", () => {
+      press(80);
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }));
+      expect(seen).toEqual([true, false]);
+      eventBus.emit(new AlternateViewEvent(true));
+      press(80);
+      expect(seen).toEqual([true, false, true, false]);
+    });
   });
 
   it("emits CloseViewEvent on Escape while alive", () => {

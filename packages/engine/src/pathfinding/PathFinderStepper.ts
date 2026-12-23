@@ -180,6 +180,21 @@ export class PathFinderStepper<T> implements SteppingPathFinder<T> {
     return this.pathIndex === 1 ? route : [from, ...route];
   }
 
+  /**
+   * SovNation: back from `from` the way it came, for next() to follow. False,
+   * and nothing changes, when that way doesn't start at `to`.
+   */
+  turnRound(from: T, to: T): boolean {
+    const { path, pathIndex } = this;
+    if (path === null || pathIndex === 0) return false;
+    if (!this.config.equals(path[0] as T, to)) return false;
+    if (!this.config.equals(path[pathIndex - 1] as T, from)) return false;
+    this.path = path.slice(0, pathIndex).reverse();
+    this.pathIndex = 1;
+    this.lastTo = to;
+    return true;
+  }
+
   /** Computes a one-shot route without changing the cached route. */
   findPath(from: T | T[], to: T): T[] | null {
     if (this.config.preCheck) {

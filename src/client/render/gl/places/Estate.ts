@@ -29,6 +29,8 @@ import {
   spotOf,
   type Thing,
 } from "./Plan";
+import { raiseBehindWorks } from "./Scaffold";
+import { stageOf } from "./Stages";
 import { type Road, type Style, STYLES } from "./Styles";
 import { roadOf } from "./Town";
 import { ACRES, type Part, partsOf, WORKS } from "./Works";
@@ -78,6 +80,12 @@ export class Estate implements Place {
   private readonly slots: Slot[] = [];
   private main: Bundle | null = null;
   private mainLooks = "";
+  /** The stage its building is at, 0 before it is finished. */
+  private stands = 0;
+  works: Bundle | null = null;
+  /** What a building larger than its core goes over. It holds that ground
+   *  alone: a bomb or a neighbour that takes some of it leaves the building. */
+  private hem: Bundle | null = null;
   private acres: Bundle | null = null;
   private acresLooks = "";
   private owner = 0;
@@ -145,8 +153,13 @@ export class Estate implements Place {
     return [];
   }
 
+  get core(): Bundle | null {
+    return this.main?.standing ? this.main : null;
+  }
+
   bundles(): Bundle[] {
-    const all = [this.main, this.acres, ...this.slots.map((s) => s.built)];
+    const { main, hem, acres, slots } = this;
+    const all = [main, hem, acres, ...slots.map((s) => s.built)];
     return all.filter((b): b is Bundle => b !== null && b.standing);
   }
 
@@ -156,17 +169,63 @@ export class Estate implements Place {
     const { site, spot, seed } = this;
     const work = WORKS[site.type];
     const name = site.rising ? "works" : work.main(site.level, this.style);
-    if (name === this.mainLooks && this.main?.standing) return;
+    const p = picture(name);
+    if (name === this.mainLooks && this.main?.standing) {
+      if (this.hem?.standing === false) this.widen(p);
+      return;
+    }
     const had = this.main;
     if (had !== null) this.stage.raze(had, 0);
+    if (this.works !== null) this.stage.hurry(this.works);
+    this.works = null;
     const b = bundleOf(site.id, true);
-    b.things.push(this.thing(picture(name), spot.x, spot.y, seed, LEAST.main));
+    b.things.push(this.thing(p, spot.x, spot.y, seed, LEAST.main));
+    const foot = this.widen(p);
     b.patches.push(
-      this.patch(grown(spot.core, 1), Ground.Plaza, work.floor, LEAST.main),
+      this.patch(grown(foot, 1), Ground.Plaza, work.floor, LEAST.main),
     );
-    this.stage.raise(b, had === null ? 0 : 0.35);
     this.main = b;
     this.mainLooks = name;
+    const { stands } = this;
+    this.stands = site.rising ? 0 : stageOf(site.level);
+    if (had === null || stands === 0 || this.stands <= stands) {
+      this.stage.raise(b, had === null ? 0 : 0.35);
+    } else {
+      this.works = raiseBehindWorks(this.stage, b, stageOf(site.level));
+    }
+  }
+
+  /** What an enlarged building stands on, its core and what it goes over: it
+   *  clears that of anything that is not another building. */
+  private widen({ plot: [w, d] }: Picture): Rect {
+    const { claims, land } = this.stage;
+    const { site } = this;
+    const { core, x, y } = this.spot;
+    if (this.hem !== null) this.stage.raze(this.hem, 0);
+    this.hem = null;
+    const foot = { x: x - w / 2, y: y - d, w, h: d };
+    const left = Math.min(core.x, foot.x);
+    const top = Math.min(core.y, foot.y);
+    const all = {
+      x: left,
+      y: top,
+      w: Math.max(core.x + core.w, foot.x + w) - left,
+      h: Math.max(core.y + core.h, foot.y + d) - top,
+    };
+    if (all.w <= core.w && all.h <= core.h) return core;
+    for (const { held, hem, bundle } of claims.hits(all)) {
+      // Two large ones side by side share what is between them.
+      if (held === Held.Core || held === Held.Street || hem === true) continue;
+      if (!bundle.standing) continue;
+      this.stage.raze(bundle, 0);
+      if (bundle.site !== site.id) this.stage.again(bundle.site, 1);
+    }
+    const b = bundleOf(site.id);
+    b.claims.push({ ...all, held: Held.Part, hem: true, bundle: b });
+    this.stage.raise(b, 0);
+    this.hem = b;
+    // By the water, a border or its tracks, the ground is not all its own.
+    return solid(land, all, site.owner) ? all : core;
   }
 
   /** The fields and woods it works, whoever's they are now. */
@@ -299,7 +358,8 @@ export class Estate implements Place {
       const step = { x: x - 1.5, y: y - 1.5, w: 3, h: 3 };
       if (!solid(land, step, 0, true)) return;
       for (const c of claims.hits(step)) {
-        if (c.bundle === this.ground || c.held === Held.Wild) continue;
+        if (c.bundle === this.ground || c.bundle === this.hem) continue;
+        if (c.held === Held.Wild) continue;
         if (c.held !== Held.Street && !isLandmark(c)) return;
       }
     }

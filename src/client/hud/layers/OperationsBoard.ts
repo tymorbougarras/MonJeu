@@ -64,6 +64,7 @@ import {
   salvoPrice,
   shareOfTroops,
   statusRefusal,
+  watchAssault,
 } from "../Strikes";
 import { ghostLeave } from "./lib/ghostLeave";
 
@@ -145,7 +146,6 @@ export class OperationsBoard extends LitElement implements Controller {
     foldForOthers(this.eventBus, "operations", () => {
       // An order being aimed is not a panel: it stays.
       if (this.uiState.operationsOpen !== true) return;
-      ghostLeave(this.querySelector(".ops-board"));
       this.uiState.operationsOpen = false;
       this.changed();
     });
@@ -166,6 +166,7 @@ export class OperationsBoard extends LitElement implements Controller {
       if (this.shown) this.rev++;
       return;
     }
+    watchAssault(this.game, me);
     const armed = armedOrder(ui);
     if (ui.operationsOpen !== true && armed === null) {
       // Folded: only a landing under way is worth a line.
@@ -244,7 +245,6 @@ export class OperationsBoard extends LitElement implements Controller {
 
   /** Folds the board and puts down any armed order. */
   private close() {
-    ghostLeave(this.querySelector(".ops-board, .ops-aim"));
     if (this.uiState.operationsOpen === true) playCue("ui/close");
     armOrder(this.uiState, null);
     this.uiState.operationsOpen = false;
@@ -307,6 +307,18 @@ export class OperationsBoard extends LitElement implements Controller {
       ...change,
     };
     this.requestUpdate();
+  }
+
+  /** The board, or the strip of an order in hand, leaves the way its
+   * direction does, whatever put it away: a pick, Escape, the click on the
+   * map, another panel. */
+  willUpdate() {
+    if (!this.uiState) return;
+    const open = this.uiState.operationsOpen === true;
+    if (!open) ghostLeave(this.querySelector(".ops-board"));
+    if (open || armedOrder(this.uiState) === null) {
+      ghostLeave(this.querySelector(".ops-aim"));
+    }
   }
 
   updated() {

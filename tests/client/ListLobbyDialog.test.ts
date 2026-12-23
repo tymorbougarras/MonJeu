@@ -4,7 +4,7 @@ import {
   MAX_HOSTED_LOBBY_PLAYERS,
   MIN_HOSTED_LOBBY_PLAYERS,
 } from "@sovnation/shared/WireSchemas";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 // The class is used as a type below, so this import is needed for registration.
 // oxlint-disable-next-line import/no-duplicates -- Required custom-element registration.
 import "../../src/client/components/ListLobbyDialog";
@@ -115,5 +115,29 @@ describe("ListLobbyDialog in a scenario lobby", () => {
     expect(confirmed).toHaveLength(1);
     expect(confirmed[0].maxPlayers).toBeUndefined();
     el.remove();
+  });
+});
+
+describe("ListLobbyDialog keyboard", () => {
+  it("answers cancel to Escape, which never reaches the lobby behind", async () => {
+    const el = dialog(1);
+    document.body.append(el);
+    await el.updateComplete;
+    const cancelled = vi.fn();
+    const behind = vi.fn();
+    el.addEventListener("cancel", cancelled);
+    window.addEventListener("keydown", behind);
+    const escape = () =>
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    escape();
+    expect(cancelled).toHaveBeenCalledTimes(1);
+    expect(behind).not.toHaveBeenCalled();
+
+    el.remove();
+    escape();
+    expect(behind).toHaveBeenCalledTimes(1);
+    window.removeEventListener("keydown", behind);
   });
 });

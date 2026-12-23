@@ -7,9 +7,11 @@ import { Intent } from "@sovnation/engine-api/Schemas";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import { Controller } from "../../Controller";
 import { InputHandler } from "../../InputHandler";
 import { Platform } from "../../Platform";
+import { playCue } from "../../sound/CuePlayer";
 import { GoToPositionEvent, TransformHandler } from "../../TransformHandler";
 import { SetIntentGateEvent } from "../../Transport";
 import { UIState } from "../../UIState";
@@ -32,6 +34,7 @@ import {
   TROOPS_AFTER_TICKS,
 } from "../Onboarding";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
+import { ghostLeave, veilLeave } from "./lib/ghostLeave";
 
 /** How often (in ticks) to re-read the map for the step and its target. */
 const SCAN_TICKS = 5;
@@ -203,6 +206,7 @@ export class OnboardingOverlay extends LitElement implements Controller {
 
   private setLowTroops(low: boolean) {
     if (low === this.lowTroops) return;
+    if (!low) ghostLeave(this.querySelector(".onb-low"));
     this.lowTroops = low;
     if (!low) this.lowTroopsWarned = true;
     this.eventBus.emit(new OnboardingLowTroopsEvent(low));
@@ -230,6 +234,8 @@ export class OnboardingOverlay extends LitElement implements Controller {
       }
       return true;
     }
+    // A click held back again and again is told once.
+    if (!this.lowTroops && !this.nudging) playCue("ui/refuse");
     if (verdict === "low_troops") {
       // Each refused click restarts the clock, so it's read after the last.
       this.lowTroopsUntil = now + LOW_TROOPS_MS;
@@ -447,6 +453,7 @@ export class OnboardingOverlay extends LitElement implements Controller {
     }
 
     if (kingdom !== null && empire !== null) this.rivalsSeen = true;
+    const before = this.step;
     this.step = stepFor({
       hasSpawned: me.hasSpawned(),
       bordersKingdom,
@@ -459,6 +466,7 @@ export class OnboardingOverlay extends LitElement implements Controller {
       ownsSilo: mySilo !== undefined,
       nuked: this.nuked,
     });
+    if (this.step !== before) playCue("ui/done");
     this.hasCoast = hasCoast;
     this.landed =
       bordersEmpire ||
@@ -498,6 +506,7 @@ export class OnboardingOverlay extends LitElement implements Controller {
         }
         break;
       case "won":
+        ghostLeave(this.querySelector(".onb-step"));
         this.target = null;
         this.setLowTroops(false);
         this.eventBus.emit(new SetIntentGateEvent(null));
@@ -663,96 +672,35 @@ export class OnboardingOverlay extends LitElement implements Controller {
     const index = ONBOARDING_STEPS.indexOf(this.step);
     const spot = this.spot;
     return html`
-      <style>
-        @keyframes onboarding-shake {
-          0%,
-          100% {
-            transform: translateX(-50%);
-          }
-          25% {
-            transform: translateX(calc(-50% - 8px));
-          }
-          75% {
-            transform: translateX(calc(-50% + 8px));
-          }
-        }
-        .onboarding-shake {
-          animation: onboarding-shake 0.25s ease-in-out 2;
-        }
-        /* Reduce motion: the yellow ring alone marks the wrong click. */
-        :where(:root.reduce-motion) .onboarding-shake {
-          animation: none;
-        }
-      </style>
-      <div class="fixed inset-0 pointer-events-none z-[900]">
-        ${
-          spot === null
-            ? nothing
-            : html`
-                ${
-                  spot.marker
-                    ? html`<svg
-                        class="absolute drop-shadow-lg"
-                        style="left: ${spot.x - spot.r}px; top: ${
-                          spot.y - spot.r
-                        }px; width: ${spot.r * 2}px; height: ${spot.r * 2}px"
-                        viewBox="-10 -10 20 20"
-                      >
-                        <g fill="none" stroke="#000" stroke-width="3">
-                          <circle r="8.5" />
-                          <circle r="4.5" />
-                        </g>
-                        <g fill="none" stroke="#fde047" stroke-width="1.6">
-                          <circle r="8.5" />
-                          <circle r="4.5" />
-                        </g>
-                        <circle
-                          r="1.6"
-                          fill="#fde047"
-                          stroke="#000"
-                          stroke-width="0.8"
-                        />
-                      </svg>`
-                    : nothing
-                }
-                <div
-                  class="absolute -translate-x-1/2 animate-bounce text-yellow-300 drop-shadow-lg"
-                  style="left: ${spot.x}px; top: ${spot.y - spot.r - 56}px"
-                >
-                  <svg width="40" height="48" viewBox="0 0 40 48">
-                    <path
-                      d="M14 0h12v28h12L20 48 2 28h12z"
-                      fill="currentColor"
-                      stroke="#000"
-                      stroke-width="2"
-                    />
-                  </svg>
-                </div>
-              `
-        }
+      <div class="onb-marks">
+        ${spot === null ? nothing : this.renderSpot(spot)}
       </div>
       <div
         dir=${textDirection()}
-        class="fixed top-[1cm] left-1/2 -translate-x-1/2 z-[1001] pointer-events-none w-[min(92vw,560px)] rounded-xl bg-gray-900 px-5 py-4 text-center text-white shadow-2xl ${
-          this.nudging ? "onboarding-shake ring-4 ring-yellow-300" : ""
-        }"
+        class="onb-step da-panel ${this.nudging ? "is-nudged" : ""}"
       >
-        <div class="text-xs uppercase tracking-wider text-yellow-300">
+        <div class="onb-count">
           ${translateText("onboarding.step_counter", {
             current: index + 1,
             total: ONBOARDING_STEPS.length,
           })}
         </div>
-        <div
-          class="mt-1 text-base sm:text-xl font-semibold leading-snug text-balance"
-        >
-          ${this.nudging ? this.text("wrong_target") : this.text(this.stepKey())}
-        </div>
+        ${keyed(
+          // A new instruction is written out again, so that it is seen.
+          this.nudging ? "wrong_target" : this.stepKey(),
+          html`<div class="onb-say">
+            ${
+              this.nudging
+                ? this.text("wrong_target")
+                : this.text(this.stepKey())
+            }
+          </div>`,
+        )}
         ${
           this.step === "troops"
             ? html`<button
                 type="button"
-                class="pointer-events-auto mt-3 rounded-lg bg-yellow-400 px-6 py-2 text-lg font-bold text-gray-900 hover:bg-yellow-300"
+                class="da-btn is-pri onb-got"
                 @click=${this.troopsDone}
               >
                 ${translateText("onboarding.got_it")}
@@ -764,38 +712,73 @@ export class OnboardingOverlay extends LitElement implements Controller {
         this.lowTroops
           ? html`<div
               dir=${textDirection()}
-              class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[1001] pointer-events-none w-[min(88vw,440px)] rounded-xl bg-red-700/95 px-5 py-4 text-center text-white shadow-2xl"
+              class="onb-low da-panel"
+              role="alert"
             >
-              <div class="text-xl sm:text-2xl font-bold">
+              <div class="onb-low-title da-title">
                 ${translateText("onboarding.low_troops_title")}
               </div>
-              <div class="mt-1 text-base sm:text-lg">
-                ${translateText("onboarding.low_troops")}
-              </div>
+              <div>${translateText("onboarding.low_troops")}</div>
             </div>`
           : nothing
       }
     `;
   }
 
+  /** The ring on the target, and the arrow above it. */
+  private renderSpot(spot: NonNullable<OnboardingOverlay["spot"]>) {
+    return html`${
+        spot.marker
+          ? html`<svg
+              class="onb-ring"
+              style="left: ${spot.x - spot.r}px; top: ${
+                spot.y - spot.r
+              }px; width: ${spot.r * 2}px; height: ${spot.r * 2}px"
+              viewBox="-10 -10 20 20"
+            >
+              <g class="onb-ring-case" fill="none" stroke-width="3">
+                <circle r="8.5" />
+                <circle r="4.5" />
+              </g>
+              <g class="onb-ring-line" fill="none" stroke-width="1.6">
+                <circle r="8.5" />
+                <circle r="4.5" />
+              </g>
+              <circle class="onb-ring-dot" r="1.6" stroke-width="0.8" />
+            </svg>`
+          : nothing
+      }
+      <div
+        class="onb-arrow"
+        style="left: ${spot.x}px; top: ${spot.y - spot.r - 56}px"
+      >
+        <svg width="40" height="48" viewBox="0 0 40 48">
+          <path d="M14 0h12v28h12L20 48 2 28h12z" stroke-width="2" />
+        </svg>
+      </div>`;
+  }
+
+  /** The card closes at once for the game; its drawing goes softly. */
+  private start = () => {
+    ghostLeave(this.querySelector(".onb-card"));
+    veilLeave(this.querySelector(".onb-veil"));
+    this.intro = false;
+  };
+
   private renderIntro() {
     return html`
-      <div
-        class="fixed inset-0 z-[1001] flex items-center justify-center bg-black/60"
-      >
+      <div class="onb-veil">
         <div
           dir=${textDirection()}
-          class="w-[min(90vw,480px)] rounded-xl bg-gray-900 px-6 py-6 text-center text-white shadow-2xl"
+          class="onb-card da-panel"
+          role="dialog"
+          aria-labelledby="onb-title"
         >
-          <h2 class="m-0 text-3xl font-bold text-yellow-300">
+          <h2 id="onb-title" class="da-title">
             ${translateText("onboarding.intro_title")}
           </h2>
-          <p class="mt-3 text-lg">${translateText("onboarding.intro_body")}</p>
-          <button
-            type="button"
-            class="mt-6 w-full rounded-lg bg-yellow-400 px-4 py-3 text-lg font-bold text-gray-900 hover:bg-yellow-300"
-            @click=${() => (this.intro = false)}
-          >
+          <p>${translateText("onboarding.intro_body")}</p>
+          <button type="button" class="da-btn is-pri" @click=${this.start}>
             ${translateText("onboarding.intro_start")}
           </button>
         </div>
@@ -805,34 +788,31 @@ export class OnboardingOverlay extends LitElement implements Controller {
 
   private renderWon() {
     return html`
-      <div
-        class="fixed inset-0 z-[1001] flex items-center justify-center bg-black/60"
-      >
+      <div class="onb-veil">
         <div
           dir=${textDirection()}
-          class="w-[min(90vw,480px)] rounded-xl bg-gray-900 px-6 py-6 text-center text-white shadow-2xl"
+          class="onb-card is-won da-panel"
+          role="dialog"
+          aria-labelledby="onb-title"
         >
-          <h2 class="m-0 text-3xl font-bold text-yellow-300">
+          <h2 id="onb-title" class="da-title">
             ${translateText("onboarding.won_title")}
           </h2>
-          <p class="mt-3 text-lg">${translateText("onboarding.won_body")}</p>
-          <div class="mt-6 flex flex-col gap-3">
-            <button
-              type="button"
-              class="rounded-lg bg-yellow-400 px-4 py-3 text-lg font-bold text-gray-900 hover:bg-yellow-300"
-              @click=${() =>
-                (window.location.href = `${homeHref()}?solo_guide`)}
-            >
-              ${translateText("onboarding.play_solo")}
-            </button>
-            <button
-              type="button"
-              class="rounded-lg bg-gray-700 px-4 py-2 text-white hover:bg-gray-600"
-              @click=${() => (window.location.href = homeHref())}
-            >
-              ${translateText("onboarding.main_menu")}
-            </button>
-          </div>
+          <p>${translateText("onboarding.won_body")}</p>
+          <button
+            type="button"
+            class="da-btn is-pri"
+            @click=${() => (window.location.href = `${homeHref()}?solo_guide`)}
+          >
+            ${translateText("onboarding.play_solo")}
+          </button>
+          <button
+            type="button"
+            class="da-btn onb-second"
+            @click=${() => (window.location.href = homeHref())}
+          >
+            ${translateText("onboarding.main_menu")}
+          </button>
         </div>
       </div>
     `;

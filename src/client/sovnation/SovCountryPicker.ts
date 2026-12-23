@@ -1,10 +1,14 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import manifest from "resources/maps/world4000/manifest.json";
+import { playCue } from "../sound/CuePlayer";
+import { drawerCue } from "../sound/DeskSounds";
 import { flagTones } from "../theme/SovTones";
 import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
+import { playDaLeave } from "./Da";
 import { daIcon } from "./DaIcons";
 import { countryName, nationOfFlag } from "./NationNames";
 
@@ -15,6 +19,9 @@ interface Country {
   code: string;
   name: string;
 }
+
+/** Heard from whatever scrolls. */
+const SCROLLS = { capture: true, passive: true };
 
 /**
  * The countries of the Earth map: the ones a player can play as. A region
@@ -47,6 +54,8 @@ export class SovCountryPicker extends LitElement {
   @state() private code: string | null = null;
   @state() private color: string | null = null;
   @state() private openList = false;
+  /** The list is in the page: a moment longer than open, while it leaves. */
+  @state() private drawn = false;
   @state() private query = "";
 
   private settings = new UserSettings();
@@ -61,15 +70,36 @@ export class SovCountryPicker extends LitElement {
   }
 
   protected updated(changed: Map<string, unknown>): void {
-    if (!changed.has("openList") || !this.openList) return;
+    if (!changed.has("openList")) {
+      // The first name found is on top, and the one Enter takes.
+      if (changed.has("query")) {
+        this.querySelector(".sn-country-list")?.scrollTo?.(0, 0);
+      }
+      return;
+    }
     const panel = this.panel();
     if (panel === null) return;
-    panel.showPopover?.();
+    if (!this.openList) {
+      void this.letLeave(panel);
+      return;
+    }
+    if (panel.inert) {
+      // Opened again while it was leaving: it stays.
+      for (const a of panel.getAnimations?.() ?? []) a.cancel();
+      panel.inert = false;
+    } else panel.showPopover?.();
     this.place();
     this.querySelector<HTMLInputElement>(".sn-country-search")?.focus();
     this.querySelector(".sn-country-item.is-selected")?.scrollIntoView({
       block: "nearest",
     });
+  }
+
+  /** The choice is made at once; the list then leaves in its own way. */
+  private async letLeave(panel: HTMLElement): Promise<void> {
+    panel.inert = true;
+    await playDaLeave(panel);
+    if (!this.openList) this.drawn = false;
   }
 
   /** Puts the list under its button, or above it when there is more room. */
@@ -92,9 +122,20 @@ export class SovCountryPicker extends LitElement {
     if (this.openList && !this.contains(e.target as Node)) this.close();
   };
 
-  private close() {
-    this.openList = false;
+  private toggle = () => {
+    if (this.openList) {
+      this.close();
+      return;
+    }
     this.query = "";
+    this.drawn = true;
+    this.openList = true;
+    drawerCue("open");
+  };
+
+  private close() {
+    if (this.openList) drawerCue("close");
+    this.openList = false;
   }
 
   private onKey = (e: KeyboardEvent) => {
@@ -102,9 +143,13 @@ export class SovCountryPicker extends LitElement {
       e.preventDefault();
       e.stopPropagation();
       this.close();
-      this.querySelector<HTMLElement>(".sn-country-current")?.focus();
+      this.focusButton();
     }
   };
+
+  private focusButton() {
+    this.querySelector<HTMLElement>(".sn-country-current")?.focus();
+  }
 
   createRenderRoot() {
     return this;
@@ -120,19 +165,26 @@ export class SovCountryPicker extends LitElement {
     this.color = this.settings.getSovColor();
     document.addEventListener("pointerdown", this.onOutside);
     window.addEventListener("resize", this.place);
+    // On a low window the page scrolls: the list goes with its button.
+    document.addEventListener("scroll", this.place, SCROLLS);
   }
 
   disconnectedCallback(): void {
     document.removeEventListener("pointerdown", this.onOutside);
     window.removeEventListener("resize", this.place);
+    document.removeEventListener("scroll", this.place, SCROLLS);
     super.disconnectedCallback();
   }
 
-  private pick(code: string | null) {
+  private pick(code: string | null, e: Event) {
+    playCue("ui/confirm");
     this.code = code;
     if (code === null) this.settings.clearFlag(true);
     else this.settings.setFlag(`country:${code}`);
     this.close();
+    // Taken with the keyboard: it goes on from the button, not from the top
+    // of the page.
+    if ((e as MouseEvent).detail === 0) this.focusButton();
   }
 
   private setColor(color: string | null) {
@@ -177,26 +229,29 @@ export class SovCountryPicker extends LitElement {
           type="button"
           class="sn-country-current"
           aria-expanded=${this.openList}
-          @click=${() => (this.openList = !this.openList)}
+          @click=${this.toggle}
         >
-          ${
-            current
-              ? html`<img
-                  class="sn-flag"
-                  src=${assetUrl(`flags/${current.code}.svg`)}
-                  alt=""
-                />`
-              : html`<span class="sn-flag sn-flag-none"></span>`
-          }
-          <span class="sn-country-name"
-            >${current?.name ?? translateText("sovnation.no_country")}</span
-          >
+          ${keyed(
+            this.code,
+            html`${
+                current
+                  ? html`<img
+                      class="sn-flag"
+                      src=${assetUrl(`flags/${current.code}.svg`)}
+                      alt=""
+                    />`
+                  : html`<span class="sn-flag sn-flag-none"></span>`
+              }
+              <span class="sn-country-name"
+                >${current?.name ?? translateText("sovnation.no_country")}</span
+              >`,
+          )}
           ${this.swatch()}
           <span class="sn-chevron">${daIcon("chevron-down", 16)}</span>
         </button>
 
         ${
-          this.openList
+          this.drawn
             ? html`<div
                 class="sn-country-panel"
                 popover="manual"
@@ -211,19 +266,38 @@ export class SovCountryPicker extends LitElement {
                     (this.query = (e.target as HTMLInputElement).value)}
                   @keydown=${(e: KeyboardEvent) => {
                     if (e.key === "Enter" && q && list.length > 0) {
-                      this.pick(list[0].code);
+                      // Or the key would press the button it goes back to.
+                      e.preventDefault();
+                      this.pick(list[0].code, e);
                     }
                   }}
                 />
                 <div class="sn-country-list" role="listbox">
-                  <button
-                    type="button"
-                    class="sn-country-item"
-                    @click=${() => this.pick(null)}
-                  >
-                    <span class="sn-flag sn-flag-none"></span>
-                    <span>${translateText("sovnation.no_country")}</span>
-                  </button>
+                  ${
+                    // Not among the results of a search: read there, "No
+                    // country" said that nothing was found.
+                    q
+                      ? nothing
+                      : html`<button
+                          type="button"
+                          class="sn-country-item ${
+                            this.code === null ? "is-selected" : ""
+                          }"
+                          role="option"
+                          aria-selected=${this.code === null}
+                          @click=${(e: Event) => this.pick(null, e)}
+                        >
+                          <span class="sn-flag sn-flag-none"></span>
+                          <span>${translateText("sovnation.no_country")}</span>
+                        </button>`
+                  }
+                  ${
+                    list.length === 0
+                      ? html`<p class="sn-country-none">
+                          ${translateText("sovnation.country_not_found")}
+                        </p>`
+                      : nothing
+                  }
                   ${list.map(
                     (c) =>
                       html`<button
@@ -233,7 +307,7 @@ export class SovCountryPicker extends LitElement {
                         }"
                         role="option"
                         aria-selected=${c.code === this.code}
-                        @click=${() => this.pick(c.code)}
+                        @click=${(e: Event) => this.pick(c.code, e)}
                       >
                         <img
                           class="sn-flag"

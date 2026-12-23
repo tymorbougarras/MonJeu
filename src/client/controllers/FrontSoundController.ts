@@ -19,6 +19,7 @@ import {
   type BedName,
   type MusicMood,
 } from "../sound/Sounds";
+import { myLandNear } from "../TouchesMe";
 import { PauseGameIntentEvent } from "../Transport";
 import type { GameView, PlayerView } from "../view";
 
@@ -70,6 +71,9 @@ const FOLLOWS = 0.25;
 const WEIGH_EVERY = 10;
 /** Tiles in view changing hands in a tick that make a front fully heard. */
 const FULL = 12;
+/** Whoever attacks me may take ground from others too: only what they take
+ *  this near my land, in tiles, is my front. */
+const MY_FRONT = 6;
 
 /** Heat from which the music turns to war, from which it turns back, and how
  *  long each has to last, in ticks: no change for a skirmish. */
@@ -273,6 +277,7 @@ export class FrontSoundController implements Controller {
   private listen(): void {
     const tiles = this.game.recentlyUpdatedTiles();
     const step = Math.max(1, Math.ceil(tiles.length / LOOKS));
+    const mine = this.game.myPlayer()?.smallID();
     const heard = new Map<number, Taken>();
     for (const { pace } of this.sides.values()) {
       for (const [square, n] of pace) {
@@ -286,6 +291,9 @@ export class FrontSoundController implements Controller {
       if (side === undefined) continue;
       const at = this.ear.at(tiles[i], { size: SQUARE });
       if (at === null) continue;
+      if (taker !== mine && !myLandNear(this.game, tiles[i], MY_FRONT, 3)) {
+        continue;
+      }
       let h = heard.get(taker);
       if (h === undefined) {
         h = { sum: 0, pan: 0, best: 0, where: tiles[i] };

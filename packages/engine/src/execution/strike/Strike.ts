@@ -1,5 +1,10 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { Structures, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  MessageType,
+  PlayerType,
+  Structures,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   addHit,
   BOMB_RADIUS,
@@ -38,6 +43,43 @@ export function noToll(): StrikeToll {
  *  the bombs of a wing, and several may fall on the same building. */
 export function tollParams(toll: StrikeToll) {
   return { hits: hitsToText(toll.hits), lost: toll.troops };
+}
+
+/** Tells both sides, when a person leads them, what bombs of `by` did to
+ *  `victim`. EventsDisplay makes one line of a wing's, or of a salvo's. */
+export function reportBombs(
+  mg: Game,
+  by: Player,
+  victim: Player,
+  toll: StrikeToll,
+  tile: TileRef,
+): void {
+  if (by === victim) return;
+  const params = tollParams(toll);
+  if (by.type() === PlayerType.Human) {
+    mg.displayMessage(
+      "events_display.bomb_report",
+      MessageType.CAPTURED_ENEMY_UNIT,
+      by.id(),
+      undefined,
+      { ...params, name: victim.displayName() },
+      undefined,
+      victim.id(),
+      tile,
+    );
+  }
+  if (victim.type() === PlayerType.Human) {
+    mg.displayMessage(
+      "events_display.bomb_suffered",
+      MessageType.UNIT_DESTROYED,
+      victim.id(),
+      undefined,
+      { ...params, name: by.displayName() },
+      undefined,
+      by.id(),
+      tile,
+    );
+  }
 }
 
 /** The country `attacker` may strike at `tile`, or null. */
@@ -84,7 +126,7 @@ export function iceTargets(mg: Game, tile: TileRef, count: number): TileRef[] {
 
 /** Hit lately and back in service: left alone for a while. */
 export function isSheltered(mg: Game, building: Unit): boolean {
-  return shelterLeft(building.conversionEnd(), mg.ticks()) > 0;
+  return shelterLeft(building.struckEnd(), mg.ticks()) > 0;
 }
 
 /**

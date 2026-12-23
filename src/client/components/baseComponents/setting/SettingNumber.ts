@@ -1,6 +1,8 @@
 import { LitElement, html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 
+let made = 0;
+
 @customElement("setting-number")
 export class SettingNumber extends LitElement {
   @property() label = "Setting";
@@ -9,6 +11,8 @@ export class SettingNumber extends LitElement {
   @property({ type: Number }) min = 0;
   @property({ type: Number }) max = 100;
   @property({ type: Boolean }) easter = false;
+
+  private readonly fieldId = `setting-number-${++made}`;
 
   createRenderRoot() {
     return this;
@@ -40,7 +44,7 @@ export class SettingNumber extends LitElement {
         <div class="flex flex-col flex-1 min-w-0 mr-4">
           <label
             class="text-white font-bold text-base block mb-1"
-            for="setting-number-input"
+            for=${this.fieldId}
             >${this.label}</label
           >
           <div class="text-white/50 text-sm leading-snug">
@@ -49,7 +53,7 @@ export class SettingNumber extends LitElement {
         </div>
         <input
           type="number"
-          id="setting-number-input"
+          id=${this.fieldId}
           class="shrink-0 w-[100px] py-2 px-3 border border-white/20 rounded-lg bg-black/60 text-white font-mono text-center focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
           .value=${String(this.value ?? 0)}
           min=${this.min}

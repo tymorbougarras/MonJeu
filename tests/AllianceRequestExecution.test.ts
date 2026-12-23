@@ -1,4 +1,5 @@
 import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { AllianceRejectExecution } from "@sovnation/engine/execution/alliance/AllianceRejectExecution";
 import { AllianceRequestExecution } from "@sovnation/engine/execution/alliance/AllianceRequestExecution";
 import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
@@ -45,7 +46,9 @@ describe("AllianceRequestExecution", () => {
     game.executeNextTick();
 
     game.addExecution(new AllianceRejectExecution(player1.id(), player2));
-    game.executeNextTick();
+    const [reply] = game.executeNextTick()[GameUpdateType.AllianceRequestReply];
+    expect(reply).toMatchObject({ accepted: false });
+    expect(reply).not.toHaveProperty("unanswered");
 
     expect(player1.isAlliedWith(player2)).toBeFalsy();
     expect(player2.isAlliedWith(player1)).toBeFalsy();
@@ -59,13 +62,18 @@ describe("AllianceRequestExecution", () => {
 
     expect(player1.outgoingAllianceRequests().length).toBe(1);
 
+    const replies = [];
     for (let i = 0; i < 6; i++) {
-      game.executeNextTick();
+      replies.push(
+        ...game.executeNextTick()[GameUpdateType.AllianceRequestReply],
+      );
     }
 
     expect(player1.outgoingAllianceRequests().length).toBe(0);
     expect(player1.isAlliedWith(player2)).toBeFalsy();
     expect(player2.isAlliedWith(player1)).toBeFalsy();
+    // Nobody said no.
+    expect(replies).toMatchObject([{ accepted: false, unanswered: true }]);
   });
 
   // Resolves exploit https://github.com/openfrontio/OpenFrontIO/issues/2071

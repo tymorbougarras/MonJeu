@@ -289,7 +289,7 @@ describe("FluentSlider", () => {
       const style = rangeInput?.getAttribute("style");
 
       expect(style).not.toContain("NaN");
-      expect(style).toContain("0%");
+      expect(style).toContain("--at: 0");
     });
   });
 });

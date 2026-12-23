@@ -1,5 +1,8 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
-import type { PlayerBuildableUnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  type PlayerBuildableUnitType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   INFLUENCE_KINDS,
   InfluenceKind,
@@ -25,6 +28,7 @@ import {
 } from "../UIState";
 import { showToast, type ToastAction, translateText } from "../Utils";
 import type { GameView, PlayerView } from "../view";
+import { deckAt } from "./BridgeAt";
 import {
   BuildBarChangedEvent,
   FLEET_KIND_TYPES,
@@ -36,7 +40,7 @@ import {
   movesTarget,
   readInfluence,
 } from "./Influence";
-import { planAirlift, Refusal, showRefusal } from "./Refusal";
+import { noFuel, planAirlift, Refusal, showRefusal } from "./Refusal";
 import {
   aimAirlift,
   aimDefence,
@@ -86,6 +90,15 @@ export function aimedTile(
   order: ClickOrder,
   tile: TileRef,
 ): TileRef {
+  if (order === "salvo" || order === "bombers" || order === "saturation") {
+    // On the deck of a bridge, they are for the bridge: it is hit at the bank
+    // it is held from.
+    const bridge = deckAt(game, tile);
+    const holder = bridge?.owner();
+    if (holder !== undefined && holder !== me && !holder.isFriendly(me)) {
+      return bridge!.tile();
+    }
+  }
   if (order !== "landing" && order !== "salvo" && order !== "mercenaries") {
     return tile;
   }
@@ -127,11 +140,19 @@ export function readOrder(
       return aimDefence(game, me, tile);
     case "fleet": {
       if (game.isLand(tile)) return { refusal: { key: "fleet_on_land" } };
-      const count = fleetFor(ctx, tile).length;
+      const ships = fleetFor(ctx, tile);
+      // The order stands, for when there is fuel again.
+      const dry = ships.some((s) => s.type() !== UnitType.Submarine)
+        ? noFuel(game, me)
+        : null;
       return {
         refusal: null,
-        title: { key: "fleet", params: { count } },
+        title: { key: "fleet", params: { count: ships.length } },
         detail: game.isSolidIce(tile) ? { key: "fleet_ice" } : null,
+        warning:
+          dry === null
+            ? null
+            : { key: "fleet_no_fuel", params: { seconds: dry } },
       };
     }
     default:

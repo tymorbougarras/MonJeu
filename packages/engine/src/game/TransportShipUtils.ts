@@ -4,6 +4,7 @@ import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { SpatialQuery } from "../pathfinding/spatial/SpatialQuery";
 import { armyField } from "./ArmyField";
 import { Game, Player } from "./Game";
+import { shoresTowards } from "./Shores";
 
 export function canBuildTransportShip(
   game: Game,
@@ -85,16 +86,14 @@ export function launchShore(
       nearest
     );
   }
-  const sea = game.getWaterComponent(landing);
   let best = nearest;
   let least = Infinity;
-  player.borderTiles().forEach((t) => {
-    if (!game.isShore(t)) return;
+  for (const t of shoresTowards(game, player, landing)) {
     const d = game.manhattanDist(t, landing);
-    if (d < least && holds(t) && game.getWaterComponent(t) === sea) {
+    if (d < least && holds(t)) {
       least = d;
       best = t;
     }
-  });
+  }
   return best;
 }

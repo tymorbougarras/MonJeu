@@ -11,6 +11,7 @@ import { iceOpens } from "../render/gl/effects/EffectsDirector";
 import { setBed } from "../sound/CuePlayer";
 import type { Ear, Source } from "../sound/Ear";
 import { PlaySoundEffectEvent, type SoundEffect } from "../sound/Sounds";
+import { myShipNear, touchesMe } from "../TouchesMe";
 import { PauseGameIntentEvent } from "../Transport";
 import type { GameView } from "../view";
 
@@ -34,8 +35,9 @@ const GRINDS_ON = 8;
 
 /**
  * The ice of the seas: under the bombs, at the bow of the ships that open it,
- * and when it gives way under an army. Heard where it is seen; an army of the
- * player's that is lost is heard wherever they look.
+ * and when it gives way under an army. The player's is heard where it is
+ * seen, and an army of theirs that is lost wherever they look; the others' is
+ * a murmur (sound/Ear.ts).
  */
 export class IceSoundController implements Controller {
   /** Sheets about to go: the ice opens as the fire reaches it. */
@@ -47,7 +49,7 @@ export class IceSoundController implements Controller {
   }[] = [];
   private carrier: { tile: TileRef; tick: number } | null = null;
   private grinds = false;
-  private readonly last = new Map<SoundEffect, number>();
+  private readonly last = new Map<string, number>();
 
   constructor(
     private readonly game: GameView,
@@ -90,7 +92,8 @@ export class IceSoundController implements Controller {
     if (by === UnitType.AircraftCarrier) {
       this.carrier = { tile, tick: this.game.ticks() };
     } else if (by === UnitType.Warship) {
-      this.heard("ice/step", tile, { size: HULL }, BOW_EVERY);
+      const others = !myShipNear(this.game, tile, HULL);
+      this.heard("ice/step", tile, { size: HULL, others }, BOW_EVERY);
     } else {
       this.coming.push({
         at: this.game.ticks() + Math.round(iceOpens(by).quiet * TICKS_A_SECOND),
@@ -108,7 +111,8 @@ export class IceSoundController implements Controller {
     const due = this.coming.filter((c) => c.at <= now);
     this.coming = this.coming.filter((c) => c.at > now);
     for (const { cue, tile, size } of due) {
-      this.heard(cue, tile, { size }, HOLE_EVERY);
+      const others = !touchesMe(this.game, tile, size + HULL);
+      this.heard(cue, tile, { size, others }, HOLE_EVERY);
     }
   }
 
@@ -121,7 +125,7 @@ export class IceSoundController implements Controller {
     const mine = owner === game.myPlayer()?.smallID();
     this.heard("ice/gives-way", middle, {
       size: 12,
-      ...(mine ? { least: 0.8, always: 0.6 } : {}),
+      ...(mine ? { least: 0.8, always: 0.6 } : { others: true }),
     });
   }
 
@@ -132,7 +136,8 @@ export class IceSoundController implements Controller {
       this.carrier = null;
       return this.hush();
     }
-    const at = this.ear.at(carrier.tile, { size: HULL });
+    const others = !myShipNear(this.game, carrier.tile, HULL);
+    const at = this.ear.at(carrier.tile, { size: HULL, others });
     if (at === null || this.game.isCatchingUp()) return this.hush();
     setBed("ice/opened", at.gain, at.pan);
     this.grinds = true;
@@ -147,8 +152,10 @@ export class IceSoundController implements Controller {
     if (this.game.isCatchingUp()) return;
     const at = this.ear.at(tile, source);
     const now = this.game.ticks();
-    if (at === null || now - (this.last.get(cue) ?? -Infinity) < every) return;
-    this.last.set(cue, now);
+    // What happens between others takes no turn of the player's.
+    const turn = source.others === true ? `${cue} (others)` : cue;
+    if (at === null || now - (this.last.get(turn) ?? -Infinity) < every) return;
+    this.last.set(turn, now);
     this.eventBus.emit(new PlaySoundEffectEvent(cue, at));
   }
 }

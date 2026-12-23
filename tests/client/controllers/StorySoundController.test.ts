@@ -16,7 +16,7 @@ import {
   WonderPaysEvent,
   WonderTakenEvent,
 } from "../../../src/client/story/StoryEvents";
-import { listenIn } from "../../util/soundStubs";
+import { listenIn, MURMUR } from "../../util/soundStubs";
 
 const battle = { x: 5, y: 5 } as Battle & BattleMoment;
 const ship = {} as Hero;
@@ -38,7 +38,8 @@ describe("StorySoundController", () => {
     }
   };
   const at = (source: Source = {}) => {
-    const { least = 0, always = 0 } = source;
+    const { least = 0, always = 0, others } = source;
+    if (others) return inView ? { gain: 0.6 * MURMUR, pan: 0, others } : null;
     if (!inView) return always > 0 ? { gain: always, pan: 0 } : null;
     return { gain: Math.max(0.6, least, always), pan: 0 };
   };

@@ -189,6 +189,33 @@ describe("the words of the film", () => {
     expect(words(chronicle(40)).end.lines).toEqual([]);
   });
 
+  it("says who landed where, without going there", () => {
+    const landing = {
+      k: "landing",
+      t: 9000,
+      x: 2050,
+      y: 480,
+      place: "Lyon",
+      far: 20,
+      by: 1,
+      on: 2,
+    } as const;
+    const war = chronicle(40, [landing]);
+    expect(words(war).stars[0]).toEqual({
+      title: "Tymor débarque en France",
+      line: "Près de Lyon",
+      map: null,
+    });
+    expect(words(war, { lang: "en" }).stars[0]).toEqual({
+      title: "Tymor lands in France",
+      line: "Near Lyon",
+      map: null,
+    });
+    const { stars, camera } = writeScript(war, facts());
+    expect(stars[0].mine).toBe(true);
+    expect(camera).toEqual([]);
+  });
+
   it("says who was hit, and by whom", () => {
     const said = words(
       chronicle(40, [

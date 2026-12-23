@@ -16,12 +16,18 @@ import {
   UnitUpdate,
   ShipHull,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { isMercenary } from "@sovnation/engine-api/game/Influences";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   CARRIER_BURST_DAMAGE,
   CARRIER_SINK_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
 import { SHORE_SHELL_MEMORY_TICKS } from "@sovnation/engine-lib/game/SeaRules";
-import { shelterLeft } from "@sovnation/engine-lib/game/StrikeRules";
+import {
+  captureConversionTicks,
+  shelterLeft,
+  struckEnd,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import {
   snapshotType,
@@ -44,18 +50,9 @@ import { AllUnitParams, EngineUnitInfo, Player, Unit } from "./Game";
 import { GameImpl } from "./GameImpl";
 import { PlayerImpl } from "./PlayerImpl";
 
-/** Ticks a captured structure takes to serve its new owner (30 s + 10 s
- * per level, at most 2.5 min). */
-export const CAPTURE_CONVERSION_BASE_TICKS = 300;
-export const CAPTURE_CONVERSION_TICKS_PER_LEVEL = 100;
-export const CAPTURE_CONVERSION_MAX_TICKS = 1500;
-
-export function captureConversionTicks(level: number): number {
-  return Math.min(
-    CAPTURE_CONVERSION_MAX_TICKS,
-    CAPTURE_CONVERSION_BASE_TICKS + CAPTURE_CONVERSION_TICKS_PER_LEVEL * level,
-  );
-}
+/** What mercenaries took serves nobody until a country has it again: longer
+ *  than any game. */
+const UNMANNED_TICKS = 100_000_000;
 
 /** The ships whose loss is told to their owner. */
 const SUNK_SHIP_NAMES: Partial<Record<UnitType, string>> = {
@@ -273,7 +270,7 @@ export class UnitImpl implements Unit {
     }
     // Told as long as it still shelters the building from strikes.
     return this.isConverting() ||
-      shelterLeft(this._conversionEnd, this.mg.ticks()) > 0
+      shelterLeft(this.struckEnd(), this.mg.ticks()) > 0
       ? { start: this._conversionStart, end: this._conversionEnd }
       : undefined;
   }
@@ -357,17 +354,19 @@ export class UnitImpl implements Unit {
         this._conversionStart = 0;
         this._conversionEnd = 0;
       } else {
+        // Hired soldiers sit on it, and nobody runs it once they are gone.
         this._conversionStart = this.mg.ticks();
         this._conversionEnd =
-          this.mg.ticks() + captureConversionTicks(this._level);
+          this.mg.ticks() +
+          (isMercenary(newOwner.id())
+            ? UNMANNED_TICKS
+            : captureConversionTicks(this._level));
       }
     }
     this._lastOwner = this._owner;
-    this._lastOwner._units = this._lastOwner._units.filter((u) => u !== this);
-    this._lastOwner._myUnitsVersion++;
+    this._lastOwner.unitLeft(this);
     this._owner = newOwner;
-    this._owner._units.push(this);
-    this._owner._myUnitsVersion++;
+    this._owner.unitJoined(this);
     if (Structures.has(this._type)) this._owner._mayBeUnsettled = true;
     this.mg.noteNewOwner(this);
     this.mg.addUpdate(this.toUpdate());
@@ -476,8 +475,7 @@ export class UnitImpl implements Unit {
     this._wasDestroyedByEnemy = destroyer !== undefined;
     this._destroyer = destroyer ?? undefined;
 
-    this._owner._units = this._owner._units.filter((b) => b !== this);
-    this._owner._myUnitsVersion++;
+    this._owner.unitLeft(this);
     this._active = false;
     this.mg.addUpdate(this.toUpdate());
     this.mg.removeUnit(this);
@@ -535,29 +533,28 @@ export class UnitImpl implements Unit {
     // too low-stakes to surface.
     const unit = SUNK_SHIP_NAMES[this._type];
     if (unit === undefined) return;
+    // Those aboard go down with it: how many matters more than the boat.
+    const drowned = this._type === UnitType.TransportShip && this._troops > 0;
 
-    const by = this._destroyer;
-    if (by === undefined) {
-      this.mg.displayMessage(
-        "events_display.unit_destroyed",
-        MessageType.UNIT_DESTROYED,
-        this.owner().id(),
-        undefined,
-        { unit },
-        this.id(),
-      );
-      return;
-    }
     // Who did it, and where: it is all its owner gets to know.
+    const by = this._destroyer;
     this.mg.displayMessage(
-      "events_display.unit_destroyed_by",
+      drowned
+        ? "events_display.boat_sunk_with"
+        : by === undefined
+          ? "events_display.unit_destroyed"
+          : "events_display.unit_destroyed_by",
       MessageType.UNIT_DESTROYED,
       this.owner().id(),
       undefined,
-      { unit, name: by.displayName() },
+      drowned
+        ? { troops: renderTroops(this._troops) }
+        : by === undefined
+          ? { unit }
+          : { unit, name: by.displayName() },
       this.id(),
-      by.id(),
-      this.tile(),
+      by?.id(),
+      by === undefined ? undefined : this.tile(),
     );
   }
 
@@ -814,6 +811,15 @@ export class UnitImpl implements Unit {
     return this._conversionEnd;
   }
 
+  struckEnd(): number {
+    return struckEnd({
+      captured: this._lastOwner !== null,
+      start: this._conversionStart,
+      end: this._conversionEnd,
+      level: this._level,
+    });
+  }
+
   /**
    * SovNation: hit by a missile or a bomb, or silenced by a carrier's planes:
    * out of service for `ticks`, exactly as a captured structure being
@@ -877,6 +883,7 @@ export class UnitImpl implements Unit {
 
   launch(): void {
     this._missileTimerQueue.push(this.mg.ticks());
+    this.mg.wakeExecutions();
     this.mg.addUpdate(this.toUpdate());
   }
 

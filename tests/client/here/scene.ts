@@ -1,6 +1,9 @@
 import { TerrainType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { Ground } from "@sovnation/engine-lib/game/Seasons";
-import type { ActiveWorldEvent } from "@sovnation/engine-lib/game/WorldEvents";
+import type {
+  ActiveWorldEvent,
+  ClosedBy,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { HereLog } from "../../../src/client/hud/here/HereLog";
 import type { HereView, Look } from "../../../src/client/hud/here/Look";
 import type { GameView, PlayerView, UnitView } from "../../../src/client/view";
@@ -19,7 +22,12 @@ export interface Fake {
   dry?: boolean;
   events?: Partial<ActiveWorldEvent>[];
   season?: { kind: string; until: number } | null;
+  /** What closes all of the land, and whether a bridge keeps it dry. */
+  closed?: ClosedBy;
+  keptDry?: boolean;
   owner?: PlayerView | null;
+  /** Whose the land is, from west to east. */
+  owners?: (x: number) => PlayerView;
   me?: PlayerView | null;
   units?: UnitView[];
   replay?: boolean;
@@ -95,6 +103,8 @@ export function fakeGame(f: Fake = {}): GameView {
     isSolidIce: () => f.ice === true,
     isDryRiver: () => f.dry === true,
     seasonEventAt: () => f.season ?? null,
+    closedGround: () => f.closed ?? null,
+    isKeptDry: () => f.keptDry === true,
     euclideanDistSquared: (a: number, b: number) =>
       ((a % W) - (b % W)) ** 2 + (Math.floor(a / W) - Math.floor(b / W)) ** 2,
     worldEvents: f.replay ? undefined : { all: () => events },
@@ -102,7 +112,8 @@ export function fakeGame(f: Fake = {}): GameView {
     updatesSinceLastTick: () => null,
     ticks: () => f.ticks ?? 13.8 * 600,
     inSpawnPhase: () => false,
-    owner: () => f.owner ?? { isPlayer: () => false },
+    owner: (tile: number) =>
+      f.owners?.(tile % W) ?? f.owner ?? { isPlayer: () => false },
     myPlayer: () => f.me ?? null,
     units: (...types: UnitType[]) =>
       (f.units ?? []).filter((u) => types.includes(u.type())),

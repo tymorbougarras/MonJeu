@@ -94,16 +94,26 @@ export class SnapshotCodecError extends Error {
 
 const textEncoder = new TextEncoder();
 
+/** The most bytes a tag and the number after it take. */
+const TAGGED_BYTES = 9;
+
+/** The longest string shortStr() writes: its length takes one byte. */
+const SHORT = 32;
+
+/** How long the last value came out, for the next one's buffer. */
+let lastLength = 1 << 16;
+
 // Growable writer. The varint, bigint and string layouts match zbin's
 // ByteWriter so zbin's ByteReader decodes them; this one adds a bulk byte
 // copy, which typed-array payloads (tile lists) need.
 class SnapshotByteWriter {
-  private buf = new Uint8Array(1 << 16);
+  // A game's saves are about as long as each other: room for one more like
+  // the last spares copying it all each time the buffer is full.
+  private buf = new Uint8Array(lastLength + (lastLength >> 3));
   private view = new DataView(this.buf.buffer);
   private pos = 0;
 
-  private ensure(extra: number): void {
-    if (this.pos + extra <= this.buf.length) return;
+  private grow(extra: number): void {
     let cap = this.buf.length * 2;
     while (cap < this.pos + extra) cap *= 2;
     const next = new Uint8Array(cap);
@@ -112,17 +122,32 @@ class SnapshotByteWriter {
     this.view = new DataView(next.buffer);
   }
 
+  private ensure(extra: number): void {
+    if (this.pos + extra > this.buf.length) this.grow(extra);
+  }
+
   u8(b: number): void {
     this.ensure(1);
     this.buf[this.pos++] = b;
   }
 
-  uint(n: number): void {
-    while (n >= 0x80) {
-      this.u8((n % 0x80) + 0x80);
+  /** A tag, then the whole number `n`, from 0 up. */
+  tagged(tag: Tag, n: number): void {
+    this.ensure(TAGGED_BYTES);
+    const buf = this.buf;
+    let pos = this.pos;
+    buf[pos++] = tag;
+    // Past 31 bits the bitwise operators would wrap.
+    while (n > 0x7fffffff) {
+      buf[pos++] = (n % 0x80) + 0x80;
       n = Math.floor(n / 0x80);
     }
-    this.u8(n);
+    while (n >= 0x80) {
+      buf[pos++] = (n & 0x7f) | 0x80;
+      n >>>= 7;
+    }
+    buf[pos++] = n;
+    this.pos = pos;
   }
 
   f64(n: number): void {
@@ -141,37 +166,39 @@ class SnapshotByteWriter {
     this.u8(Number(u));
   }
 
-  str(s: string): void {
-    const bytes = textEncoder.encode(s);
-    this.uint(bytes.length);
-    this.bytes(bytes);
-  }
-
   /** Tile lists: zigzag varint deltas, the bulk of a snapshot. */
   deltas(v: Uint32Array): void {
     // A delta of two uint32 takes 33 bits zigzagged: 5 bytes at most.
     this.ensure(v.length * 5);
-    const buf = this.buf;
-    let pos = this.pos;
-    let prev = 0;
-    for (let i = 0; i < v.length; i++) {
-      const cur = v[i];
-      const d = cur - prev;
-      prev = cur;
-      let n = d < 0 ? -2 * d - 1 : 2 * d;
-      while (n >= 0x80) {
-        // Past 31 bits the bitwise operators would wrap.
-        if (n > 0x7fffffff) {
-          buf[pos++] = (n % 0x80) + 0x80;
-          n = Math.floor(n / 0x80);
-        } else {
-          buf[pos++] = (n & 0x7f) | 0x80;
-          n >>>= 7;
-        }
-      }
-      buf[pos++] = n;
+    this.pos =
+      tileDeltas(v, this.buf, this.pos) ?? wideDeltas(v, this.buf, this.pos);
+  }
+
+  /** A tag, then a string as zbin's str() writes it. */
+  str(tag: Tag, s: string): void {
+    if (s.length > SHORT || !this.shortStr(tag, s)) {
+      const bytes = textEncoder.encode(s);
+      this.tagged(tag, bytes.length);
+      this.bytes(bytes);
     }
-    this.pos = pos;
+  }
+
+  /**
+   * Most strings are short names in plain letters, for which the encoder is
+   * a long way round. Says whether this one was, and is written.
+   */
+  private shortStr(tag: Tag, s: string): boolean {
+    this.ensure(2 + SHORT);
+    const { buf, pos } = this;
+    buf[pos] = tag;
+    buf[pos + 1] = s.length;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c >= 0x80) return false;
+      buf[pos + 2 + i] = c;
+    }
+    this.pos = pos + 2 + s.length;
+    return true;
   }
 
   bytes(b: Uint8Array): void {
@@ -181,30 +208,106 @@ class SnapshotByteWriter {
   }
 
   finish(): Uint8Array {
+    lastLength = Math.max(this.pos, 1 << 16);
     return this.buf.slice(0, this.pos);
   }
+}
+
+/**
+ * Writes the deltas of values under 2^30, as every tile is, and says where
+ * they end; null for others, to write again. All in 32-bit arithmetic, and
+ * without a branch, since which take one byte and which two is a coin toss a
+ * processor loses. Each writes five bytes, then counts those it needs.
+ */
+function tileDeltas(
+  v: Uint32Array,
+  buf: Uint8Array,
+  pos: number,
+): number | null {
+  let prev = 0;
+  let all = 0;
+  for (let i = 0; i < v.length; i++) {
+    const cur = v[i] | 0;
+    all |= cur;
+    const d = (cur - prev) | 0;
+    prev = cur;
+    const n = (d << 1) ^ (d >> 31);
+    // 1 where the number goes on in a second byte, a third…
+    const second = (0x7f - n) >>> 31;
+    const third = (0x3fff - n) >>> 31;
+    const fourth = (0x1fffff - n) >>> 31;
+    const fifth = (0xfffffff - n) >>> 31;
+    buf[pos] = (n & 0x7f) | (second << 7);
+    buf[pos + 1] = ((n >> 7) & 0x7f) | (third << 7);
+    buf[pos + 2] = ((n >> 14) & 0x7f) | (fourth << 7);
+    buf[pos + 3] = ((n >> 21) & 0x7f) | (fifth << 7);
+    buf[pos + 4] = n >> 28;
+    pos += 1 + second + third + fourth + fifth;
+  }
+  return all >>> 30 === 0 ? pos : null;
+}
+
+function wideDeltas(v: Uint32Array, buf: Uint8Array, pos: number): number {
+  let prev = 0;
+  for (let i = 0; i < v.length; i++) {
+    const cur = v[i];
+    const d = cur - prev;
+    prev = cur;
+    let n = d < 0 ? -2 * d - 1 : 2 * d;
+    while (n >= 0x80) {
+      buf[pos++] = (n % 0x80) + 0x80;
+      n = Math.floor(n / 0x80);
+    }
+    buf[pos++] = n;
+  }
+  return pos;
+}
+
+function isPlain(v: object): boolean {
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
 }
 
 export function encodeSnapshotValue(value: unknown): Uint8Array {
   const w = new SnapshotByteWriter();
   const strings = new Map<string, number>();
+  // The fields an object had, by the first one, with their numbers in
+  // `strings`. Objects of a kind follow each other: looking every name up
+  // again would cost more than writing them.
+  const known = new Map<string, { keys: string[]; refs: number[] }>();
 
-  const writeString = (s: string) => {
+  const writeString = (s: string): number => {
     const idx = strings.get(s);
     if (idx !== undefined) {
-      w.u8(Tag.StringRef);
-      w.uint(idx);
-      return;
+      w.tagged(Tag.StringRef, idx);
+      return idx;
     }
+    w.str(Tag.NewString, s);
     strings.set(s, strings.size);
-    w.u8(Tag.NewString);
-    w.str(s);
+    return strings.size - 1;
   };
 
-  // Where the value being written sits, for error messages: a string per
-  // field would cost more than the encoding itself.
-  const path: string[] = [];
-  const where = () => ["$", ...path].join(".");
+  const writeObject = (v: object): void => {
+    const keys = Object.keys(v);
+    const values = Object.values(v);
+    const n = keys.length;
+    w.tagged(Tag.Object, n);
+    if (n === 0) return;
+    const seen = known.get(keys[0]);
+    if (seen !== undefined && sameKeys(seen.keys, keys)) {
+      for (let i = 0; i < n; i++) {
+        w.tagged(Tag.StringRef, seen.refs[i]);
+        write(values[i]);
+      }
+      return;
+    }
+    const refs: number[] = [];
+    for (let i = 0; i < n; i++) {
+      refs.push(writeString(keys[i]));
+      write(values[i]);
+    }
+    known.set(keys[0], { keys, refs });
+  };
 
   const write = (v: unknown): void => {
     switch (typeof v) {
@@ -216,13 +319,8 @@ export function encodeSnapshotValue(value: unknown): Uint8Array {
         return;
       case "number":
         if (Number.isSafeInteger(v) && !Object.is(v, -0)) {
-          if (v >= 0) {
-            w.u8(Tag.Uint);
-            w.uint(v);
-          } else {
-            w.u8(Tag.NegInt);
-            w.uint(-v - 1);
-          }
+          if (v >= 0) w.tagged(Tag.Uint, v);
+          else w.tagged(Tag.NegInt, -v - 1);
         } else {
           w.u8(Tag.Float);
           w.f64(v);
@@ -241,14 +339,16 @@ export function encodeSnapshotValue(value: unknown): Uint8Array {
           return;
         }
         if (Array.isArray(v)) {
-          w.u8(Tag.Array);
-          w.uint(v.length);
+          w.tagged(Tag.Array, v.length);
           for (let i = 0; i < v.length; i++) write(v[i]);
           return;
         }
+        if (isPlain(v)) {
+          writeObject(v);
+          return;
+        }
         if (v instanceof Uint32Array) {
-          w.u8(Tag.DeltaU32);
-          w.uint(v.length);
+          w.tagged(Tag.DeltaU32, v.length);
           w.deltas(v);
           return;
         }
@@ -258,39 +358,49 @@ export function encodeSnapshotValue(value: unknown): Uint8Array {
           );
           if (kind === -1) {
             throw new SnapshotCodecError(
-              `${where()}: unsupported binary view ${v.constructor.name}`,
+              `${whereIs(value, v)}: unsupported binary view ${v.constructor.name}`,
             );
           }
           w.u8(Tag.TypedArray);
-          w.u8(kind);
-          w.uint(v.byteLength);
+          w.tagged(kind, v.byteLength);
           w.bytes(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
           return;
         }
-        const proto = Object.getPrototypeOf(v);
-        if (proto !== Object.prototype && proto !== null) {
-          throw new SnapshotCodecError(
-            `${where()}: snapshot data must be plain; got ${proto?.constructor?.name ?? "unknown"}`,
-          );
-        }
-        const keys = Object.keys(v);
-        w.u8(Tag.Object);
-        w.uint(keys.length);
-        for (const k of keys) {
-          writeString(k);
-          path.push(k);
-          write((v as Record<string, unknown>)[k]);
-          path.pop();
-        }
-        return;
+        throw new SnapshotCodecError(
+          `${whereIs(value, v)}: snapshot data must be plain; got ${Object.getPrototypeOf(v)?.constructor?.name ?? "unknown"}`,
+        );
       }
       default:
-        throw new SnapshotCodecError(`${where()}: cannot encode a ${typeof v}`);
+        throw new SnapshotCodecError(
+          `${whereIs(value, v)}: cannot encode a ${typeof v}`,
+        );
     }
   };
 
   write(value);
   return w.finish();
+}
+
+/** The same names in the same order. */
+function sameKeys(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** The way from `root` to `lost`, for an error: worked out only then. */
+function whereIs(root: unknown, lost: unknown): string {
+  const look = (v: unknown, path: string): string | null => {
+    if (v === lost) return path;
+    if (typeof v !== "object" || v === null) return null;
+    if (!Array.isArray(v) && !isPlain(v)) return null;
+    for (const [k, inner] of Object.entries(v)) {
+      const found = look(inner, `${path}.${k}`);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return look(root, "$") ?? "$";
 }
 
 export function decodeSnapshotValue(bytes: Uint8Array): unknown {

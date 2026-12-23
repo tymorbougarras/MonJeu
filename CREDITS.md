@@ -200,7 +200,8 @@ Rank emblems in `resources/images/ffa-tiers/` by [OFstats](https://ofstats.io), 
 ## Sounds
 
 Every sound and piece of music in `resources/sounds/sov/` was made for SovNation by the scripts in `scripts/sovnation/sound/`.  
-Their instruments (harp, horns, strings, timpani…) are played from [FluidR3 GM](https://github.com/FluidSynth/fluidsynth/wiki/SoundFont), a SoundFont by Frank Wen (MIT, © 2000-2002, 2008 Frank Wen). The rest is synthesised.
+Their instruments (harp, horns, strings, timpani…) are played from [FluidR3 GM](https://github.com/FluidSynth/fluidsynth/wiki/SoundFont), a SoundFont by Frank Wen (MIT, © 2000-2002, 2008 Frank Wen).  
+The animals, the water, the wind and the crowds come from recordings by other people: the ambiences of [Blanket](https://github.com/rafaelmardojai/blanket) (kvgarlic, Falcet, felix.blume and gluckose, CC0; gezortenplotz, alex36917, SDLx and Luftrum, [CC BY](https://creativecommons.org/licenses/by/3.0/); stephan, ezwa and Lisa Redfern, public domain; edited by Porrumentzio) and the stamps of [Tux Paint](http://www.tuxpaint.org/) (© Bill Kendrick and contributors, GPL-2.0-or-later). Each one is listed in `scripts/sovnation/sound/field/CREDITS.md`. All were changed. The rest is synthesised.
 
 ## Icons
 

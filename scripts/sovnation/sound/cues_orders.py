@@ -55,11 +55,11 @@ def ships(rng, i):
 
 @cue("rally", -23, F)
 def rally(rng, i):
-    """H: every man back to his border. A short roll, boots that spread."""
-    ts = np.cumsum(np.linspace(0.075, 0.05, 9))
-    layers = [(drum(rng, 150, 1.0, 0.25), t, 0.16 + 0.03 * k) for k, t in enumerate(ts)]
-    x = bal(1.5, *layers, (drum(rng, 108, 0.5), ts[-1] + 0.09, 0.75), *[(st(step(rng, 10)), 0.74 + 0.2 * k, 0.34 - 0.07 * k) for k in range(4)])
-    return reverb(x, "study", 0.18)
+    """H: every man back to his border. A horn that calls home, the colours,
+    boots that spread."""
+    call = play(HORN, [(0.0, "A4", 0.2, 0.6), (0.2, "D4", 0.85, 0.7)], 1.7, expr=[(0, 0.7), (0.5, 0.8), (1.2, 0.05)])
+    x = bal(1.9, (lp(st(call), 1700, 1), 0, 0.5), (drum(rng, 108, 0.6), 0.2, 0.5), (flag(rng, 0.6, 3), 0.42, 0.18, 0.3), *[(st(step(rng, 9)), 0.62 + 0.24 * k, 0.32 - 0.07 * k) for k in range(4)])
+    return reverb(x, "study", 0.2)
 
 
 @cue("halt", -23, F)

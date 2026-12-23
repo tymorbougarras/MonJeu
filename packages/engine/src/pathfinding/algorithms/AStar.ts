@@ -23,10 +23,13 @@ export interface AStarConfig {
 }
 
 export class AStar implements PathFinder<number> {
-  private stamp = 1;
-
-  private readonly closedStamp: Uint32Array;
-  private readonly gScoreStamp: Uint32Array;
+  /**
+   * By node: `met` once a search has a cost for it, the number after once it
+   * is closed, any other number while it has not met it.
+   */
+  private readonly marks: Uint16Array;
+  /** The latest search's, always odd. */
+  private met = -1;
   private readonly gScore: Uint32Array;
   private readonly cameFrom: Int32Array;
   private readonly queue: PriorityQueue;
@@ -38,25 +41,23 @@ export class AStar implements PathFinder<number> {
     this.adapter = config.adapter;
     this.maxIterations = config.maxIterations ?? 500_000;
     this.neighborBuffer = new Int32Array(this.adapter.maxNeighbors());
-    this.closedStamp = new Uint32Array(this.adapter.numNodes());
-    this.gScoreStamp = new Uint32Array(this.adapter.numNodes());
+    this.marks = new Uint16Array(this.adapter.numNodes());
     this.gScore = new Uint32Array(this.adapter.numNodes());
     this.cameFrom = new Int32Array(this.adapter.numNodes());
     this.queue = new BucketQueue(this.adapter.maxPriority());
   }
 
   findPath(start: number | number[], goal: number): number[] | null {
-    this.stamp++;
-    if (this.stamp > 0xffffffff) {
-      this.closedStamp.fill(0);
-      this.gScoreStamp.fill(0);
-      this.stamp = 1;
+    this.met += 2;
+    if (this.met >= 0xffff) {
+      this.marks.fill(0);
+      this.met = 1;
     }
 
-    const stamp = this.stamp;
+    const met = this.met;
+    const closed = met + 1;
     const adapter = this.adapter;
-    const closedStamp = this.closedStamp;
-    const gScoreStamp = this.gScoreStamp;
+    const marks = this.marks;
     const gScore = this.gScore;
     const cameFrom = this.cameFrom;
     const queue = this.queue;
@@ -66,7 +67,7 @@ export class AStar implements PathFinder<number> {
     const starts = Array.isArray(start) ? start : [start];
     for (const s of starts) {
       gScore[s] = 0;
-      gScoreStamp[s] = stamp;
+      marks[s] = met;
       cameFrom[s] = -1;
       queue.push(s, adapter.heuristic(s, goal));
     }
@@ -80,8 +81,8 @@ export class AStar implements PathFinder<number> {
 
       const current = queue.pop();
 
-      if (closedStamp[current] === stamp) continue;
-      closedStamp[current] = stamp;
+      if (marks[current] === closed) continue;
+      marks[current] = closed;
 
       if (current === goal) {
         return this.buildPath(goal);
@@ -94,16 +95,17 @@ export class AStar implements PathFinder<number> {
       for (let i = 0; i < count; i++) {
         const neighbor = buffer[i];
 
-        if (closedStamp[neighbor] === stamp) continue;
+        const mark = marks[neighbor];
+        if (mark === closed) continue;
 
         const tentativeG =
           currentG +
           adapter.cost(current, neighbor, prev === -1 ? undefined : prev);
 
-        if (gScoreStamp[neighbor] !== stamp || tentativeG < gScore[neighbor]) {
+        if (mark !== met || tentativeG < gScore[neighbor]) {
           cameFrom[neighbor] = current;
           gScore[neighbor] = tentativeG;
-          gScoreStamp[neighbor] = stamp;
+          marks[neighbor] = met;
           queue.push(neighbor, tentativeG + adapter.heuristic(neighbor, goal));
         }
       }

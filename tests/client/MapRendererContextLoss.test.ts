@@ -10,6 +10,7 @@ const stub = vi.hoisted(() => ({
   failConstruct: false,
   failLayers: false,
   seeAll: [] as boolean[],
+  told: [] as string[],
   memory: { bytes: 0, peakBytes: 0, reset: () => {} },
 }));
 
@@ -50,6 +51,15 @@ vi.mock("../../src/client/render/gl/Renderer", () => ({
     setLights() {}
     setEffects() {}
     setFrontHover() {}
+    setAltView(on: boolean) {
+      stub.told.push(`alt ${on}`);
+    }
+    setHighlightOwner(id: number) {
+      stub.told.push(`owner ${id}`);
+    }
+    setZones(layer: string, zones: unknown[]) {
+      stub.told.push(`${layer} ${zones.length}`);
+    }
   },
 }));
 
@@ -79,6 +89,7 @@ describe("MapRenderer context loss", () => {
     stub.failConstruct = false;
     stub.failLayers = false;
     stub.seeAll = [];
+    stub.told = [];
     stub.memory.bytes = 0;
     stub.memory.peakBytes = 0;
   });
@@ -142,6 +153,23 @@ describe("MapRenderer context loss", () => {
     view.dispose();
   });
 
+  it("gives the new renderer what stays on: the view, the circles, the country pointed at", () => {
+    const { view, canvas } = makeRenderer();
+    view.setAltView(true);
+    view.setHighlightOwner(3);
+    view.setHighlightOwner(7);
+    view.setZones("aim", [{} as never]);
+    view.setZones("eyes", []);
+    stub.told = [];
+    canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+    // Told while there is no renderer: kept for the next one.
+    view.setAltView(false);
+    expect(stub.told).toEqual([]);
+    canvas.dispatchEvent(new Event("webglcontextrestored"));
+    expect(stub.told).toEqual(["alt false", "owner 7", "aim 1", "eyes 0"]);
+    view.dispose();
+  });
+
   it("survives a restore that cannot get an accelerated context back", () => {
     const { view, canvas } = makeRenderer();
     const reupload = vi.fn();
@@ -180,6 +208,49 @@ describe("MapRenderer context loss", () => {
     expect(view.contextLossCount).toBe(2);
     // The lost renderer is gone, but the GPU it ran on is still known.
     expect(view.gpu?.renderer).toBe("Test GPU");
+    view.dispose();
+  });
+
+  it("draws the map again when asked to, and tells the monitor nothing", () => {
+    vi.useFakeTimers();
+    const { view, canvas } = makeRenderer();
+    const fire = (type: string) => () =>
+      canvas.dispatchEvent(new Event(type, { cancelable: true }));
+    const context = {
+      loseContext: vi.fn(fire("webglcontextlost")),
+      restoreContext: vi.fn(fire("webglcontextrestored")),
+    };
+    canvas.getContext = (() => ({
+      getExtension: () => context,
+    })) as unknown as typeof canvas.getContext;
+    const events = vi.fn();
+    const reupload = vi.fn();
+    view.onContextEvent = events;
+    view.onContextRestored = reupload;
+
+    expect(view.refresh()).toBe(true);
+    // Asked again before it is back: once is enough.
+    expect(view.refresh()).toBe(false);
+    vi.runAllTimers();
+    vi.useRealTimers();
+
+    expect(context.loseContext).toHaveBeenCalledOnce();
+    expect(context.restoreContext).toHaveBeenCalledOnce();
+    expect(stub.constructed).toBe(2);
+    expect(reupload).toHaveBeenCalledOnce();
+    expect(events).not.toHaveBeenCalled();
+    expect(view.contextLossCount).toBe(0);
+
+    // A real loss later is still one.
+    fire("webglcontextlost")();
+    expect(view.contextLossCount).toBe(1);
+    view.dispose();
+  });
+
+  it("can't draw the map again where the browser won't let go of it", () => {
+    const { view } = makeRenderer();
+    expect(view.refresh()).toBe(false);
+    expect(stub.constructed).toBe(1);
     view.dispose();
   });
 

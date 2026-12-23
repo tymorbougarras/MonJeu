@@ -57,6 +57,23 @@ describe("the ice of a cold wave", () => {
     frost = new Frost(c.gl, W, H, banks);
   });
 
+  it("is ice where the winter reaches, or a cold wave has taken", () => {
+    const { frost: needs, equator } = climateOf({
+      width: () => W,
+      height: () => H,
+    });
+    const [x, y] = [24, 18];
+    const level = needs[cell(x / 2, y / 2)];
+    const [here, there] = [level, level - 1];
+    const winter = y / 2 < equator ? [here, there] : [there, here];
+    expect(frost.isIce(x, y, winter)).toBe(true);
+    expect(frost.isIce(x, y, [there, there])).toBe(false);
+    frost.setCold(new Set(strait), 100);
+    expect(frost.isIce(x, y, [there, there])).toBe(false);
+    frost.update(100 + SPREADS + TAKES);
+    expect(frost.isIce(x, y, [there, there])).toBe(true);
+  });
+
   it("costs nothing before the first one", () => {
     frost.setCold(new Set(), 0);
     frost.update(1);

@@ -1,6 +1,7 @@
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { translateText } from "../Utils";
+import { playDaLeave } from "./Da";
 import { daIcon } from "./DaIcons";
 
 const DISMISSED_KEY = "sovnation:smallScreen";
@@ -15,6 +16,7 @@ const TOO_SMALL = "(max-width: 819px), (hover: none) and (pointer: coarse)";
 export class SmallScreenNote extends LitElement {
   @state() private shown = false;
   private query?: MediaQueryList;
+  private leaving = false;
 
   createRenderRoot() {
     return this;
@@ -42,22 +44,28 @@ export class SmallScreenNote extends LitElement {
     this.shown = (this.query?.matches ?? false) && !dismissed;
   };
 
-  private dismiss = () => {
+  /** The second tap of a double one stays here too, not on the page behind. */
+  private dismiss = async () => {
+    if (this.leaving) return;
+    this.leaving = true;
     try {
       sessionStorage.setItem(DISMISSED_KEY, "1");
     } catch {
       // Dismissed for this page only.
     }
+    const note = this.querySelector<HTMLElement>(".sov-small-screen");
+    if (note !== null) await playDaLeave(note);
+    this.leaving = false;
     this.shown = false;
   };
 
   render() {
     if (!this.shown) return nothing;
     return html`<div class="sov-small-screen" role="dialog">
-      ${daIcon("target", 40)}
+      <span class="sov-small-mark">${daIcon("target", 40)}</span>
       <h2 class="da-title">${translateText("small_screen.title")}</h2>
       <p>${translateText("small_screen.text")}</p>
-      <button type="button" class="da-btn" @click=${this.dismiss}>
+      <button type="button" class="da-btn is-pri" @click=${this.dismiss}>
         ${translateText("small_screen.anyway")}
       </button>
     </div>`;

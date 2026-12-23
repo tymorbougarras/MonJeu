@@ -57,6 +57,16 @@ describe("the names of places", () => {
     expect(at.filter((a, i) => at.indexOf(a) !== i)).toEqual([]);
   });
 
+  test("a shore is not named after the city across the strait", () => {
+    const near = (lat: number, lon: number) =>
+      places.nearest(...tileAt(lat, lon, W, H), false).place.key;
+    expect(near(35.2, -3.9)).toBe("Al Hoceima");
+    expect(near(35.3, -3.0)).toBe("Nador");
+    expect(near(40.1, 18.5)).toBe("Lecce");
+    expect(near(36.7, -4.4)).toBe("Málaga");
+    expect(near(41.3, 19.8)).toBe("Tirana");
+  });
+
   test("cities stand on land, seas on water", () => {
     const wet = lines(CITIES).filter((l) => {
       const [lat, lon] = l.split(" ").map(Number);

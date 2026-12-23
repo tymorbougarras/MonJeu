@@ -205,14 +205,21 @@ const ICE_WAY_GAIN = 0.8;
 const _railChainCache = new WeakMap<Game, PathFinder<TileRef>>();
 
 function sharedRailChain(game: Game): PathFinder<TileRef> {
-  let chain = _railChainCache.get(game);
-  if (chain === undefined) {
-    const miniMap = game.miniMap();
-    chain = PathFinderBuilder.create(new AStarRail(miniMap))
-      .wrap((pf) => new MiniMapTransformer(pf, game.map(), miniMap))
-      .build();
-    _railChainCache.set(game, chain);
-  }
+  return _railChainCache.get(game) ?? prepareRailSearches(game);
+}
+
+/**
+ * Makes the engine of the rail searches while the game loads, rather than in
+ * the middle of it, the tick a first city is joined to a factory.
+ */
+export function prepareRailSearches(game: Game): PathFinder<TileRef> {
+  const miniMap = game.miniMap();
+  const search = new AStarRail(miniMap);
+  search.prepare();
+  const chain = PathFinderBuilder.create(search)
+    .wrap((pf) => new MiniMapTransformer(pf, game.map(), miniMap))
+    .build();
+  _railChainCache.set(game, chain);
   return chain;
 }
 
@@ -476,6 +483,15 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
         from,
       ]
     );
+  }
+
+  /**
+   * SovNation: a ship at `from` goes back to `to`, where it left from, the way
+   * it came. When it can't (it changed course on the way), next() plans.
+   */
+  turnRound(from: TileRef, to: TileRef): void {
+    this.ensureFresh();
+    this.stepper.turnRound(from, to);
   }
 
   /** Runs a one-shot query without changing the path consumed by next(). */

@@ -10,7 +10,7 @@ layout(location = 2) in vec4 aInst1; // atlasIdx, ownerID, level, width of the n
 uniform sampler2D uGlyphMetrics;  // CHAR_RANGE x 2, RGBA32F
 
 uniform mat3  uCamera;
-layout(location = 3) in float aRoom; // tiles (TokenRoom.ts)
+layout(location = 3) in vec3 aRoom;  // of its token (TokenRoom.ts), where that hangs from (Pins.ts)
 
 //#token
 
@@ -31,9 +31,9 @@ void main() {
 
   // Cull when invisible
   // Only those of the country the cursor is on, beside a token that shows.
-  float size = tokenSize(int(aInst1.x), aInst1.z);
+  float size = tokenSize(int(aInst1.x), aInst1.z, aInst1.y);
   bool otherOwner = uEvery < 0.5 && abs(aInst1.y - uHoverOwner) > 0.5;
-  if (size < 11.0 * uDpr || charCode == 0 || otherOwner || tokenShown(size, aRoom, aInst1.y) < 0.5) {
+  if (size < 11.0 * uDpr || charCode == 0 || otherOwner || tokenShown(size, aRoom.x, aInst1.y) < 0.5) {
     gl_Position = vec4(0.0);
     vUV = vec2(0.0);
     vAlive = 0.0;
@@ -43,7 +43,7 @@ void main() {
   vAtlasIdx = aInst1.x;
 
   float halfIconSize = size * 0.5 / uZoom;
-  float pinned = tokenPinned();
+  float pinned = tokenPinned(aInst1.z, aInst1.y);
 
   // As large as its token, but always large enough to be read.
   float levelScale = max(size * 0.5, 9.5 * uDpr) / uZoom * uLevelScale / uFontSize;
@@ -69,7 +69,7 @@ void main() {
 
   // Over the top edge of a token (uLevelOffsetY raises or lowers it), at the
   // right of a pin, where it hides nothing of the building.
-  vec2 center = aInst.xy + 0.5 + tokenOffset(size);
+  vec2 center = aInst.xy + 0.5 + tokenOffset(size, pinned, aRoom.yz);
   float baselineY = -uBase * 0.5;
   vec2 over = vec2(0.0, -halfIconSize * (1.0 + uLevelOffsetY) - levelScale * uBase * 0.6);
   vec2 beside = vec2(halfIconSize + levelScale * (uFontSize * 0.45 + aInst1.w * 0.5), 0.0);

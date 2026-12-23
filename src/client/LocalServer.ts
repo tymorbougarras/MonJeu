@@ -31,6 +31,7 @@ import {
   StepTurnsEvent,
 } from "./InputHandler";
 import { startSingleplayerHeartbeat } from "./SingleplayerHeartbeat";
+import { playCue } from "./sound/CuePlayer";
 import {
   defaultReplaySpeedMultiplier,
   ReplaySpeedMultiplier,
@@ -120,6 +121,7 @@ export class LocalServer {
         const idx = SPEED_ORDER.indexOf(this.replaySpeedMultiplier);
         if (idx < 0 || idx >= SPEED_ORDER.length - 1) return;
         this.replaySpeedMultiplier = SPEED_ORDER[idx + 1];
+        playCue("ui/tick");
         this.eventBus.emit(
           new ReplaySpeedChangeEvent(this.replaySpeedMultiplier),
         );
@@ -130,6 +132,7 @@ export class LocalServer {
         // The test panel's two are only chosen there.
         if (idx <= SPEED_ORDER.indexOf(ReplaySpeedMultiplier.slow)) return;
         this.replaySpeedMultiplier = SPEED_ORDER[idx - 1];
+        playCue("ui/tick");
         this.eventBus.emit(
           new ReplaySpeedChangeEvent(this.replaySpeedMultiplier),
         );

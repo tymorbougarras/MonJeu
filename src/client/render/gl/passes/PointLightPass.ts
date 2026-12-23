@@ -38,6 +38,7 @@ import {
   UT_TRANSPORT,
   UT_WARSHIP,
 } from "../../types";
+import { STAGE_LEVELS, stageOf } from "../places/Stages";
 import type { RenderSettings } from "../RenderSettings";
 import type { Course } from "../units/Courses";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
@@ -96,8 +97,17 @@ const LIGHT_CONFIGS: Record<string, LightConfig> = {
 
 /** Lamps are lamps; only a hint of the country's colour is left in them. */
 const COUNTRY_SHARE = 0.25;
-/** How much further each level makes a building shine. */
-const LEVEL_REACH = 0.09;
+/** How much further a building shines at each of its stages (Stages.ts), and
+ *  for each level more; never twice as far. */
+const STAGE_REACH = [0, 0.32, 0.7] as const;
+const LEVEL_REACH = 0.03;
+const MOST_REACH = 0.9;
+
+function reachOf(level: number): number {
+  const stage = stageOf(level) - 1;
+  const more = Math.max(1, level) - STAGE_LEVELS[stage];
+  return Math.min(MOST_REACH, STAGE_REACH[stage] + more * LEVEL_REACH);
+}
 
 /** x, y, type; r, g, b; x, y a tick ago. */
 const FLOATS_PER_LIGHT = 8;
@@ -292,8 +302,7 @@ export class PointLightPass {
       this.lightData[off + 6] = course?.lastX ?? x;
       this.lightData[off + 7] = course?.lastY ?? y;
       // The part after the point: how much further a larger place shines.
-      this.lightData[off + 2] =
-        typeIdx + Math.min(0.9, (Math.max(1, unit.level) - 1) * LEVEL_REACH);
+      this.lightData[off + 2] = typeIdx + reachOf(unit.level);
       const own = this.paletteData;
       const tint = (lamp: number, country: number) =>
         (lamp + (country - lamp) * COUNTRY_SHARE) * lit;

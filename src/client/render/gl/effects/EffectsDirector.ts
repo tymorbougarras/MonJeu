@@ -8,7 +8,12 @@
  */
 
 import { VICTORY } from "../../../sovnation/FinaleTimes";
-import { buildingsOf, moversOf, unitsOfType } from "../../frame/UnitStates";
+import {
+  buildingsOf,
+  moversOf,
+  unitsOfType,
+  worksAt,
+} from "../../frame/UnitStates";
 import type { BonusEvent, DeadUnitFx, UnitState } from "../../types";
 import {
   NUKE_MAGNITUDES,
@@ -611,7 +616,7 @@ export class EffectsDirector {
     this.forts.clear();
     const forts = FORTS.flatMap((type) => [...unitsOfType(units, type)]);
     for (const u of forts) {
-      if (!u.isActive || u.underConstruction) continue;
+      if (!worksAt(u, this.gameTick)) continue;
       const x = (u.pos % this.mapW) + 0.5;
       const y = Math.floor(u.pos / this.mapW) + 0.5;
       const key = ((y / FORT_RANGE) | 0) * 8192 + ((x / FORT_RANGE) | 0);

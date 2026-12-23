@@ -8,6 +8,11 @@
  * without testing the edges.
  */
 
+/** The map is cut into cells this many tiles wide and high (ArmyField). */
+export const CELL = 8;
+/** CELL as a power of two. */
+export const CELL_BITS = 3;
+
 /** Cells of room left on each side when a grid grows, so it seldom does. */
 const GROWTH = 6;
 

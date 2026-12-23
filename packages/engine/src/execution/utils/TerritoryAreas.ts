@@ -21,9 +21,13 @@ export interface TerritoryAreas {
   maxTerritoryArea: number;
 }
 
-// Kept from one call to the next: the runs' first and last tiles, and the
-// union-find that joins them.
+// Kept from one call to the next: the border's tiles as they come, their order
+// from north to south and west to east, the run each one is in, the runs'
+// first and last tiles, and the union-find that joins them.
 let edge = new Uint32Array(4096);
+let order = new Int32Array(4096);
+let byColumn = new Int32Array(4096);
+let runOf = new Int32Array(4096);
 let first = new Uint32Array(4096);
 let last = new Uint32Array(4096);
 let parent = new Int32Array(4096);
@@ -38,15 +42,39 @@ function root(i: number): number {
   return i;
 }
 
+let places = new Int32Array(0);
+
+/** `places`, for `count` lines of tiles: where the next tile of each goes. */
+function emptyPlaces(count: number): void {
+  if (places.length <= count) places = new Int32Array(2 * (count + 1));
+  else places.fill(0, 0, count + 1);
+}
+
 /**
- * @param clusters - the player's border tiles, each in one cluster.
- * @param runOf - a slot per tile, all zero: it is given back that way.
+ * Writes in `order` the places in `edge` of its first `n` tiles, from north
+ * to south and west to east. They are dealt out by column, then by row: each
+ * tile is moved twice, where a sort compares it a dozen times.
  */
+function sortEdge(n: number, w: number, top: number, bottom: number): void {
+  emptyPlaces(w);
+  for (let k = 0; k < n; k++) places[(edge[k] % w) + 1]++;
+  for (let x = 1; x < w; x++) places[x] += places[x - 1];
+  for (let k = 0; k < n; k++) byColumn[places[edge[k] % w]++] = k;
+  const rows = bottom - top + 1;
+  emptyPlaces(rows);
+  for (let k = 0; k < n; k++) places[((edge[k] / w) | 0) - top + 1]++;
+  for (let y = 1; y < rows; y++) places[y] += places[y - 1];
+  for (let i = 0; i < n; i++) {
+    const k = byColumn[i];
+    order[places[((edge[k] / w) | 0) - top]++] = k;
+  }
+}
+
+/** @param clusters - the player's border tiles, each in one cluster. */
 export function territoryAreas(
   map: GameMap,
   smallID: number,
   clusters: readonly (readonly TileRef[])[],
-  runOf: Int32Array,
 ): TerritoryAreas {
   const w = map.width();
   const h = map.height();
@@ -55,6 +83,9 @@ export function territoryAreas(
   if (edge.length < count + 2 * h) {
     const size = 2 * (count + 2 * h);
     edge = new Uint32Array(size);
+    order = new Int32Array(size);
+    byColumn = new Int32Array(size);
+    runOf = new Int32Array(size);
     first = new Uint32Array(size);
     last = new Uint32Array(size);
     parent = new Int32Array(size);
@@ -93,13 +124,14 @@ export function territoryAreas(
       edge[n++] = east;
     }
   }
-  edge.subarray(0, n).sort();
+  sortEdge(n, w, top, bottom);
 
   const fallout = map.numTilesWithFallout() > 0;
   let runs = 0;
   let rowStart = 0;
   let runFallout = false;
-  for (let k = 0; k < n; k++) {
+  for (let i = 0; i < n; i++) {
+    const k = order[i];
     const t = edge[k];
     while (t >= rowStart + w) rowStart += w;
     // Tiles of other countries in the list would break the runs: none are.
@@ -107,7 +139,7 @@ export function territoryAreas(
       first[runs] = t;
       runFallout = false;
     }
-    runOf[t] = runs + 1;
+    runOf[k] = runs;
     if (fallout && !runFallout) {
       runFallout =
         (t > rowStart && map.hasFallout(t - 1)) ||
@@ -148,13 +180,13 @@ export function territoryAreas(
   const areas = [0];
   const besideFallout = [false];
   let maxTerritoryArea = 0;
+  let k = 0;
   for (let i = 0; i < clusters.length; i++) {
-    const cluster = clusters[i];
-    const ids = new Int32Array(cluster.length);
+    const ids = new Int32Array(clusters[i].length);
     clusterTileTIds[i] = ids;
     let largest = 0;
-    for (let j = 0; j < cluster.length; j++) {
-      const r = root(runOf[cluster[j]] - 1);
+    for (let j = 0; j < ids.length; j++) {
+      const r = root(runOf[k++]);
       if (piece[r] <= 0) {
         besideFallout.push(piece[r] < 0);
         piece[r] = areas.push(area[r]) - 1;
@@ -165,7 +197,6 @@ export function territoryAreas(
     clusterSizes[i] = largest;
     if (largest > maxTerritoryArea) maxTerritoryArea = largest;
   }
-  for (let k = 0; k < n; k++) runOf[edge[k]] = 0;
   return {
     clusterSizes,
     clusterTileTIds,

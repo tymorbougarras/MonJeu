@@ -6,6 +6,7 @@ import {
   CloseViewEvent,
   ContextMenuEvent,
   MouseUpEvent,
+  SeaClickEvent,
   SelectAllWarshipsEvent,
   TouchEvent,
   UnitSelectionEvent,
@@ -179,6 +180,7 @@ export class WarshipSelectionController implements Controller {
    *  - multi-selected warships present + clicked water → move them all
    *  - single selected warship + clicked water → move it, then deselect
    *  - otherwise → if there's a nearby warship, select the closest one
+   *  - no ship in the way → the click may mean the island beside it
    */
   private onMouseUp(
     event: MouseUpEvent,
@@ -224,6 +226,8 @@ export class WarshipSelectionController implements Controller {
     nearbyWarships ??= this.findWarshipsNearCell(clickRef);
     if (nearbyWarships.length > 0) {
       this.eventBus.emit(new UnitSelectionEvent(nearbyWarships[0], true));
+    } else {
+      this.eventBus.emit(new SeaClickEvent(clickRef));
     }
   }
 

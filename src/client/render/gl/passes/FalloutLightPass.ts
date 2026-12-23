@@ -21,6 +21,7 @@ import {
   shaderSrc,
 } from "../utils/GlUtils";
 import type { HeatManager } from "../utils/HeatManager";
+import { drawIn, hotInView } from "../utils/HotGround";
 import { TILE_DEFINES } from "../utils/TileCodec";
 
 import falloutCompositeFragSrc from "../shaders/day-night/fallout-composite.frag.glsl?raw";
@@ -208,9 +209,16 @@ export class FalloutLightPass {
     targetH: number,
     tick: number,
   ): void {
-    if (!this.heatManager.isHeatActive) return;
-
     const gl = this.gl;
+    const picture = {
+      w: this.lightW,
+      h: this.lightH,
+      scale: LIGHT_TILE_SCALE,
+      reach: 1,
+    };
+    const { hot } = this.heatManager;
+    const seen = hotInView(hot, picture, cameraMatrix, targetW, targetH);
+    if (seen === null) return;
     const dn = this.settings.lighting;
     const fb = this.settings.falloutBloom;
 
@@ -250,7 +258,7 @@ export class FalloutLightPass {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.tileTex);
     gl.bindVertexArray(this.quadVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    drawIn(gl, seen.parts);
 
     // Step 2: Composite tile-space fallout into target lightmap
     gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
@@ -264,7 +272,7 @@ export class FalloutLightPass {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.falloutTex);
     gl.bindVertexArray(this.mapQuadVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    drawIn(gl, [seen.screen]);
   }
 
   dispose(): void {

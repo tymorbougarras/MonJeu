@@ -12,9 +12,9 @@ const HEIGHT = 75;
 const SIZE = 16;
 
 /** Seas, islands and channels, drawn at random; no edge of a cluster is spared. */
-function seas(random: PseudoRandom): string[] {
+function seas(random: PseudoRandom, islands = 90): string[] {
   const grid = new Array<string>(WIDTH * HEIGHT).fill(W);
-  for (let k = 0; k < 90; k++) {
+  for (let k = 0; k < islands; k++) {
     const [x0, y0] = [random.nextInt(0, WIDTH), random.nextInt(0, HEIGHT)];
     const [w, h] = [random.nextInt(1, 14), random.nextInt(1, 14)];
     for (let y = y0; y < Math.min(HEIGHT, y0 + h); y++) {
@@ -95,6 +95,25 @@ describe("AbstractGraphBuilder", () => {
         edgesByHand(map, graph),
       );
     }
+  });
+
+  it("does as well on the open sea, where it doesn't search", () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      // Few islands: whole clusters of water, beside others that aren't.
+      const map = mapOf(seas(new PseudoRandom(seed), seed));
+      const graph = new AbstractGraphBuilder(map, SIZE).build();
+      expect(graph.edgeCount).toBeGreaterThan(20);
+      expect(plain(graph).edges.map(([, ...edge]) => edge)).toEqual(
+        edgesByHand(map, graph),
+      );
+    }
+  });
+
+  it("keeps the whole graph where nothing changed", () => {
+    const map = mapOf(seas(new PseudoRandom(5)));
+    const old = new AbstractGraphBuilder(map, SIZE).build();
+    const again = new AbstractGraphBuilder(map, SIZE, old, []).build();
+    expect(plain(again)).toEqual(plain(old));
   });
 
   it("finds the same graph from the one before, whatever changed", () => {

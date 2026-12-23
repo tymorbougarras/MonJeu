@@ -31,68 +31,114 @@ import {
   RunTurnsMessage,
   WorkerMessage,
 } from "@sovnation/engine-api/worker/WorkerMessages";
-import {
-  loadMapFiles,
-  mapFilesTransfer,
-} from "@sovnation/shared/GameMapLoader";
+import { mapFilesTransfer } from "@sovnation/shared/GameMapLoader";
 import { generateID } from "@sovnation/shared/SharedUtil";
-import { terrainMapFileLoader } from "./TerrainMapFileLoader";
+import { mapFilesForEngine } from "./TerrainMapFileLoader";
 
 // Inlined as a same-origin Blob (Vite's `?worker&inline`), sidestepping the
 // cross-origin `new Worker(url)` restriction that would otherwise apply when
 // the worker bundle is served from the CDN. The dynamic import keeps the
 // ~700 KB base64 payload in its own chunk, fetched when a game starts,
 // instead of inside the main bundle.
+export const loadGameWorker = () =>
+  import("@sovnation/engine/worker/Worker.worker?worker&inline");
+
 export async function createGameWorker(): Promise<Worker> {
-  const { default: GameWorker } =
-    await import("@sovnation/engine/worker/Worker.worker?worker&inline");
+  const { default: GameWorker } = await loadGameWorker();
   return new GameWorker();
 }
 
 // A header is one decode of a few MB; far past that, the worker is stuck.
 const READ_SNAPSHOT_HEADER_TIMEOUT_MS = 30_000;
 
+/** readSnapshotHeader's worker read the bytes and found no snapshot it decodes. */
+export class UnreadableSnapshotError extends Error {}
+
+/** How long the worker that read a snapshot waits for the game to start. */
+const READER_WAITS_MS = 20_000;
+
+/** The worker that read a snapshot a game is about to start from. */
+let reader: {
+  worker: Worker;
+  snapshot: Uint8Array;
+  timer: ReturnType<typeof setTimeout>;
+} | null = null;
+
+/** That worker, if it read this very snapshot: it has it open already. */
+function takeReader(snapshot: Uint8Array | undefined): Worker | null {
+  if (reader === null || reader.snapshot !== snapshot) return null;
+  const { worker, timer } = reader;
+  clearTimeout(timer);
+  reader = null;
+  return worker;
+}
+
 /**
  * Reads a snapshot's header on a worker of its own: the page can't load the
  * engine, and a resume has to know the game's config and humans before it
  * can start one. The bytes are copied, not transferred, so the caller can
  * still start the game from them.
+ *
+ * @param toPlay a game starts from it next (WorkerClient given these very
+ *   bytes): the worker goes on with what it read.
  */
-/** readSnapshotHeader's worker read the bytes and found no snapshot it decodes. */
-export class UnreadableSnapshotError extends Error {}
-
 export async function readSnapshotHeader(
   snapshot: Uint8Array,
+  toPlay = false,
 ): Promise<SnapshotHeader> {
   const worker = await createGameWorker();
+  let kept = false;
+  const listening = new AbortController();
+  const { signal } = listening;
   try {
-    return await new Promise<SnapshotHeader>((resolve, reject) => {
+    const header = await new Promise<SnapshotHeader>((resolve, reject) => {
       const timer = setTimeout(
         () => reject(new Error("Timed out reading the snapshot")),
         READ_SNAPSHOT_HEADER_TIMEOUT_MS,
       );
-      worker.addEventListener("message", (e: MessageEvent<WorkerMessage>) => {
-        if (e.data.type !== "read_snapshot_header_result") return;
-        clearTimeout(timer);
-        if (e.data.header === null) {
-          reject(
-            new UnreadableSnapshotError(e.data.error ?? "Not a game snapshot"),
-          );
-        } else {
-          resolve(e.data.header);
-        }
-      });
-      worker.addEventListener("error", (e: ErrorEvent) => {
-        clearTimeout(timer);
-        reject(new Error(e.message || "The snapshot reader failed"));
-      });
+      worker.addEventListener(
+        "message",
+        (e: MessageEvent<WorkerMessage>) => {
+          if (e.data.type !== "read_snapshot_header_result") return;
+          clearTimeout(timer);
+          if (e.data.header === null) {
+            reject(
+              new UnreadableSnapshotError(
+                e.data.error ?? "Not a game snapshot",
+              ),
+            );
+          } else {
+            resolve(e.data.header);
+          }
+        },
+        { signal },
+      );
+      worker.addEventListener(
+        "error",
+        (e: ErrorEvent) => {
+          clearTimeout(timer);
+          reject(new Error(e.message || "The snapshot reader failed"));
+        },
+        { signal },
+      );
       worker.postMessage({
         type: "read_snapshot_header",
         snapshot,
       } satisfies ReadSnapshotHeaderMessage);
     });
+    if (toPlay) {
+      takeReader(reader?.snapshot)?.terminate();
+      const timer = setTimeout(
+        () => takeReader(snapshot)?.terminate(),
+        READER_WAITS_MS,
+      );
+      reader = { worker, snapshot, timer };
+      kept = true;
+    }
+    return header;
   } finally {
-    worker.terminate();
+    listening.abort();
+    if (!kept) worker.terminate();
   }
 }
 
@@ -152,15 +198,19 @@ export class WorkerClient {
     }
   }
 
-  async initialize(): Promise<void> {
+  /**
+   * Hands the engine its game. It then opens it on its own, while the page
+   * does its part: `ready` settles once it has.
+   */
+  async open(): Promise<{ ready: Promise<void> }> {
     // The engine fetches nothing: it gets the map in the init message.
     const { gameMap, gameMapSize } = this.gameStartInfo.config;
-    const created = createGameWorker();
+    // It may have been read already, to know what game it is.
+    const readBy = takeReader(this.snapshotToRestore);
+    const created = readBy ? Promise.resolve(readBy) : createGameWorker();
     let map: MapFiles;
     try {
-      map =
-        this.editorMap ??
-        (await loadMapFiles(terrainMapFileLoader, gameMap, gameMapSize));
+      map = this.editorMap ?? (await mapFilesForEngine(gameMap, gameMapSize));
     } catch (err) {
       // Nothing will use the worker; don't leave it running.
       created.then(
@@ -173,7 +223,7 @@ export class WorkerClient {
     this.worker = worker;
     worker.addEventListener("message", this.handleWorkerMessage.bind(this));
 
-    return new Promise((resolve, reject) => {
+    const ready = new Promise<void>((resolve, reject) => {
       const messageId = generateID();
 
       this.messageHandlers.set(messageId, (message) => {
@@ -194,10 +244,12 @@ export class WorkerClient {
         gameStartInfo: this.gameStartInfo,
         clientID: this.clientID,
         map,
-        snapshot: this.snapshotToRestore,
+        snapshot: readBy ? "read" : this.snapshotToRestore,
         editor: this.editorMap !== undefined,
       };
       worker.postMessage(init, mapFilesTransfer(map));
+      // The engine has it: ten megabytes the page need not keep all game.
+      this.snapshotToRestore = undefined;
 
       setTimeout(() => {
         if (!this.isInitialized) {
@@ -206,6 +258,15 @@ export class WorkerClient {
         }
       }, 60000);
     });
+    // Whoever opened the game may be busy when it fails.
+    ready.catch(() => {});
+    return { ready };
+  }
+
+  async initialize(): Promise<void> {
+    await (
+      await this.open()
+    ).ready;
   }
 
   /** The turns the game had already played when it was initialized. */

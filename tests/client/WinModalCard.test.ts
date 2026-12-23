@@ -77,7 +77,10 @@ import { sovPromos } from "../../src/client/sovnation/SovFeatures";
 // kept code, so they switch them back on.
 sovPromos.enabled = true;
 
-import { ShowStoryEvent } from "../../src/client/story/StoryEvents";
+import {
+  KeepPlayingEvent,
+  ShowStoryEvent,
+} from "../../src/client/story/StoryEvents";
 import { UserSettings } from "../../src/client/UserSettings";
 
 if (!customElements.get("win-modal")) {
@@ -125,6 +128,27 @@ describe("WinModal and the story of the game", () => {
     expect(asked).toHaveBeenLastCalledWith(new ShowStoryEvent("film"));
     modal.querySelector<HTMLElement>("[data-win-action=page]")!.click();
     expect(asked).toHaveBeenLastCalledWith(new ShowStoryEvent("page"));
+  });
+});
+
+describe("WinModal and the game after it", () => {
+  afterEach(() => document.querySelector("win-modal")?.remove());
+
+  it.each([
+    ["the winner plays on", true, 1],
+    ["whoever is out watches", false, 0],
+  ])("says so when %s", async (_, alive, times) => {
+    const bus = new EventBus();
+    const playsOn = vi.fn();
+    bus.on(KeepPlayingEvent, playsOn);
+    const modal = await renderModal({ eventBus: bus });
+    // The game once the screen is up: only what the button reads.
+    Object.assign(modal, {
+      game: { myPlayer: () => ({ isAlive: () => alive }) },
+      hide: () => {},
+    });
+    modal.querySelector<HTMLElement>("[data-win-action=keep]")!.click();
+    expect(playsOn).toHaveBeenCalledTimes(times);
   });
 });
 

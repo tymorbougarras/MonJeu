@@ -97,7 +97,9 @@ export class HelpModal extends BaseModal {
 
   /** A key with its modifier ("Shift+KeyR"). */
   private renderCombo(code: string) {
-    return (code ?? "").split("+").map((part) => this.renderKey(part));
+    return (code ?? "")
+      .split("+")
+      .map((part) => this.renderKey(part === "Shift" ? "ShiftLeft" : part));
   }
 
   protected renderHeaderSlot() {
@@ -118,7 +120,7 @@ export class HelpModal extends BaseModal {
             <p>${translateText("help_modal.tutorial_desc")}</p>
           </div>
           <button
-            class="da-btn da-btn-primary"
+            class="da-btn is-pri"
             @click=${() =>
               document.dispatchEvent(new CustomEvent("start-tutorial"))}
           >

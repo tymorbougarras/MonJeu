@@ -422,7 +422,7 @@ describe("land a nuke severs from the main body is annexed", () => {
     expect(defenderTilesIn(cutOff)).toBe(cutBefore);
   });
 
-  // The generation counter wraps after 2^32 passes and clears every stamp.
+  // The generation counter wraps after 2^16 passes and clears every stamp.
   // A check takes eight of them here.
   test("a wrap of the generation counter mid-check changes nothing", async () => {
     const { body, arm: longArm, craters, cutX } = longArmCases[1];
@@ -457,8 +457,8 @@ describe("land a nuke severs from the main body is annexed", () => {
             phases.push(phase);
             if (armed && (this as { player: Player }).player === defender) {
               armed = false;
-              // The counter wraps on the next bump past 0xfffffffe.
-              scratch.gen = 0xfffffffe - passesBeforeWrap;
+              // The counter wraps on the next bump past 0xfffe.
+              scratch.marks.walk = 0xfffe - passesBeforeWrap;
             }
             try {
               return original.apply(this, args);
@@ -485,9 +485,10 @@ describe("land a nuke severs from the main body is annexed", () => {
         this: unknown,
         ...args: unknown[]
       ) {
-        const before = scratch.gen;
+        const before = scratch.marks.walk;
         const first = bump.apply(this, args) as number;
-        if (scratch.gen !== first + (args[0] as number) - 1) brokenRuns++;
+        if (scratch.marks.walk !== first + (args[0] as number) - 1)
+          brokenRuns++;
         if (first <= before && phases.length > 0) {
           wrappedIn.add(phases[phases.length - 1]);
         }
@@ -504,7 +505,7 @@ describe("land a nuke severs from the main body is annexed", () => {
 
       const label = `wrap after ${passesBeforeWrap} passes`;
       expect(armed, label).toBe(false);
-      expect(scratch.gen, label).toBeLessThan(0xfffffff0);
+      expect(scratch.marks.walk, label).toBeLessThan(0xfff0);
       expect(defenderTilesIn(cutOff), label).toBe(0);
       expect(defenderTilesIn(kept), label).toBe(keptBefore);
     }

@@ -237,6 +237,38 @@ export class SeaChart {
   }
 
   /**
+   * Lays the ice of the day the game begins, or goes on, on a chart just made:
+   * what update() does later, all of it at once. Returns the tiles of the
+   * half-size map where ships may not go.
+   */
+  lay(levels: ByHalf): TileRef[] {
+    const { equator } = this.climate;
+    const down = Math.min(this.mini.height(), this.climate.height);
+    const laid: TileRef[] = [];
+    for (let y = 0; y < down; y++) {
+      this.layRow(y, levels[y < equator ? 0 : 1], laid);
+    }
+    this.levels = [levels[0], levels[1]];
+    this.shutVersion++;
+    this.map.touchWater();
+    this.mini.touchWater();
+    return laid;
+  }
+
+  private layRow(y: number, level: number, laid: TileRef[]): void {
+    if (level < 0) return;
+    const { frost, width } = this.climate;
+    const { closed } = this;
+    const across = Math.min(this.mini.width(), width);
+    const row = y * this.mini.width();
+    for (let x = 0; x < across; x++) {
+      if (frost[y * width + x] > level) continue;
+      closed[row + x] |= ICE;
+      if (this.write(row + x)) laid.push(row + x);
+    }
+  }
+
+  /**
    * Lets the ice reach the frost of `levels`, and closes `others` besides.
    * Returns the tiles of the half-size map where ships may now go and could
    * not, or the reverse; none when all is as before.

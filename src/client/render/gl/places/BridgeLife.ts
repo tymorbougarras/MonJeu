@@ -14,6 +14,8 @@ import {
   BARRIERS_FALL,
   BARRIERS_RISE,
   DRAWN_BACK,
+  FRESH,
+  LIVELY,
   PLANK_EVERY,
   PLANKS,
   SAGS,
@@ -104,11 +106,8 @@ const COLUMNS = [-4, 0, 4] as const;
 /** The least and the most a stream has of them. */
 const PATROL = 0.35;
 const QUIET = 0.65;
-/** Ticks after land last changed hands near by that its war is still there. */
-const LIVELY = 60;
-/** Ticks an attack that has just begun is taken to come over the bridge, and
- *  since land last changed hands elsewhere, when that is likely. */
-const FRESH = 100;
+/** An attack that has just begun is likely to come over the bridge so many
+ *  ticks after land last changed hands elsewhere. */
 const ELSEWHERE = 100;
 /** Ticks those who hold a bank fight on once it has fallen. */
 const STUBBORN = 20;

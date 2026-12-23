@@ -59,6 +59,7 @@ import { ImmunityBarVisibleEvent } from "../../../../src/client/hud/layers/Immun
 import { PlayerInfoOverlay } from "../../../../src/client/hud/layers/PlayerInfoOverlay";
 import { SpawnBarVisibleEvent } from "../../../../src/client/hud/layers/SpawnTimer";
 import {
+  AlternateViewEvent,
   DoBoatAttackEvent,
   DoRequestAllianceEvent,
   DoTargetPlayerEvent,
@@ -625,7 +626,13 @@ describe("PlayerInfoOverlay", () => {
         numTilesOwned: () => 10,
         territoryColor: () => ({ toRgbString: () => "red" }),
         totalUnitLevels: (t: UnitType) => owned[t] ?? 0,
-        units: (t: UnitType) => (t === UnitType.Submarine ? subs : []),
+        units: (t: UnitType) =>
+          t === UnitType.Submarine
+            ? subs
+            : Array.from({ length: owned[t] ?? 0 }, () => ({
+                isActive: () => true,
+                level: () => 1,
+              })),
       };
       const game = makeGame(me(actions));
       overlay.game = {
@@ -666,6 +673,29 @@ describe("PlayerInfoOverlay", () => {
         ["carrier", 1],
         ["oil-well", 2],
       ]);
+    });
+
+    it("names the buildings of the country in the study view", () => {
+      wide(1300);
+      // jsdom draws nothing: the cursor is over the map.
+      document.elementFromPoint = () => null;
+      overlay.eventBus = new EventBus();
+      overlay.init();
+      hoverCountry(
+        { [UnitType.City]: 3, [UnitType.OilWell]: 2, [UnitType.Warship]: 4 },
+        0,
+        async () => ({ buildableUnits: [] }),
+      );
+      expect(flatten(card())).not.toContain("owned.");
+      overlay.eventBus.emit(new AlternateViewEvent(true));
+      expect(flatten(card())).toContain("<b>3</b> owned.city.1");
+      // The rest keeps its icon and its number.
+      expect(counts(card())).toEqual([
+        ["warship", 4],
+        ["oil-well", 2],
+      ]);
+      overlay.eventBus.emit(new AlternateViewEvent(false));
+      expect(flatten(card())).not.toContain("owned.");
     });
 
     it.each([1024, 1100, 1300])("lists its keys at %d px", async (width) => {
@@ -724,6 +754,11 @@ describe("PlayerInfoOverlay", () => {
       );
       expect(out).toContain("unit_type.bomber");
       expect(out).toContain("Bob");
+      // The study view speaks only of the country.
+      overlay["studied"] = true;
+      overlay.maybeShow(10, 10);
+      expect(overlay["told"]?.subject).toBeNull();
+      expect(overlay["player"]).toBe(hovered);
     });
   });
 
@@ -740,7 +775,7 @@ describe("PlayerInfoOverlay", () => {
 
       overlay.eventBus = busB;
       const disposerB = overlay.init();
-      expect(offASpy).toHaveBeenCalledTimes(9);
+      expect(offASpy).toHaveBeenCalledTimes(10);
       expect(offBSpy).not.toHaveBeenCalled();
 
       disposerA();
@@ -753,7 +788,7 @@ describe("PlayerInfoOverlay", () => {
       );
 
       disposerB();
-      expect(offBSpy).toHaveBeenCalledTimes(9);
+      expect(offBSpy).toHaveBeenCalledTimes(10);
       expect(overlay["_isActive"]).toBe(false);
       expect(flatten(overlay.render())).toBe("");
     });

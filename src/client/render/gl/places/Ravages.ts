@@ -1,5 +1,6 @@
 /**
- * Ravages — what war has done to what people live in, all over the world. Each
+ * Ravages — what war, and the burning woods, have done to what people live in,
+ * all over the world. Each
  * square of the map adds up what it has been through: the land that changed
  * hands by force, the time a front stood on it, the bombs. Its houses show it
  * one by one, for each has its own luck, and a third of them come through
@@ -39,6 +40,11 @@ const AT_WORK = 0.12;
 const WORKS = 75;
 /** Where nothing is left, they come back one by one over that share of it. */
 const RETURNS = 0.6;
+
+/** What each ember of a burning wood adds, and the most a fire does: houses
+ *  are charred, never in ruins (ruinFrom). */
+const SINGES = 0.05;
+const CHARRED = 0.4;
 
 /** The harm from which a house is hurt, or in ruins: from the least lucky one
  *  (0) to the luckiest (1), who never is. */
@@ -184,6 +190,11 @@ export class Ravages {
         if (near > 0) this.hit(j * this.wide + i, near * 0.6);
       }
     }
+  }
+
+  /** The woods burn there. */
+  singed(x: number, y: number): void {
+    this.hit(this.keyAt(x, y), SINGES, CHARRED);
   }
 
   private hit(key: number, more: number, most = 1): void {
