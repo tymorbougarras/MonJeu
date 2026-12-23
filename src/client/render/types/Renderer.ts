@@ -1,3 +1,4 @@
+import type { FleetMissionStatus } from "@sovnation/engine-api/game/Fleets";
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import type {
   Diplomacy,
@@ -93,6 +94,8 @@ export interface PlayerState {
   continents?: number;
   /** The landing a person has under way, if any. */
   landing: LandingStatus | null;
+  /** SovNation: a person's missions at sea, if any. */
+  fleet?: FleetMissionStatus[] | null;
   /** A person's wars, peaces and offers of peace (null for others). */
   diplomacy: Diplomacy | null;
   /** What Influence does to it (null: nothing). */

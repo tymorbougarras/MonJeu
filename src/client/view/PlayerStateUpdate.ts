@@ -35,6 +35,7 @@ export function applyStateUpdate(target: PlayerState, pu: PlayerUpdate): void {
   if (pu.betrayals !== undefined) target.betrayals = pu.betrayals;
   if (pu.continents !== undefined) target.continents = pu.continents;
   if (pu.landing !== undefined) target.landing = pu.landing;
+  if (pu.fleet !== undefined) target.fleet = pu.fleet;
   if (pu.diplomacy !== undefined) target.diplomacy = pu.diplomacy;
   if (pu.influence !== undefined) target.influence = pu.influence;
   if (pu.hasSpawned !== undefined) target.hasSpawned = pu.hasSpawned;

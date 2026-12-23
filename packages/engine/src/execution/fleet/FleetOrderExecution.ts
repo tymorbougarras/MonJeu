@@ -10,7 +10,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { shipsOf } from "../../game/Fleet";
-import type { Execution, Game, Player } from "../../game/Game";
+import type { Execution, Game, Player, Unit } from "../../game/Game";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -146,6 +146,23 @@ const ESCORT_RANGE = 60;
 const HUNTERS_MIN = 2;
 const HUNTERS_MAX = 5;
 
+/** How many warships of `owner` it takes to sink that one. */
+export function huntersFor(mg: Game, owner: Player, prey: Unit): number {
+  let escort = 0;
+  for (const { unit } of mg.nearbyUnits(prey.tile(), ESCORT_RANGE, [
+    UnitType.Warship,
+    UnitType.AircraftCarrier,
+  ])) {
+    if (unit.owner() === prey.owner() && isFit(unit)) escort++;
+  }
+  const free = shipsOf(owner).filter(
+    (s) => s.type() === UnitType.Warship && s.missionId() === null,
+  ).length;
+  const wanted = Math.min(HUNTERS_MAX, Math.max(HUNTERS_MIN, escort + 1));
+  // Some of those on a mission when none is free.
+  return Math.max(1, Math.min(wanted, free));
+}
+
 /** SovNation: `owner`'s nearest free ships go and sink that one. */
 export class SinkShipExecution implements Execution {
   constructor(
@@ -163,22 +180,10 @@ export class SinkShipExecution implements Execution {
     ) {
       return;
     }
-    let escort = 0;
-    for (const { unit } of mg.nearbyUnits(prey.tile(), ESCORT_RANGE, [
-      UnitType.Warship,
-      UnitType.AircraftCarrier,
-    ])) {
-      if (unit.owner() === prey.owner() && isFit(unit)) escort++;
-    }
-    const free = shipsOf(owner).filter(
-      (s) => s.type() === UnitType.Warship && s.missionId() === null,
-    ).length;
-    const wanted = Math.min(HUNTERS_MAX, Math.max(HUNTERS_MIN, escort + 1));
     const done = orderFleet(mg, owner, {
       order: "hunt",
       tile: prey.tile(),
-      // Some of those on a mission when none is free.
-      ships: [Math.max(1, Math.min(wanted, free)), 0, 0],
+      ships: [huntersFor(mg, owner, prey), 0, 0],
       prey,
     });
     if (typeof done === "string") {

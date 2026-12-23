@@ -195,6 +195,7 @@ export function playerStateFromUpdate(pu: PlayerUpdate): PlayerState {
     betrayals: pu.betrayals!,
     continents: pu.continents,
     landing: pu.landing ?? null,
+    fleet: pu.fleet ?? null,
     diplomacy: pu.diplomacy ?? null,
     influence: pu.influence ?? null,
     hasSpawned: pu.hasSpawned!,

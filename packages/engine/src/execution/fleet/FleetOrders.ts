@@ -1,4 +1,8 @@
-import type { FleetCount, FleetOrder } from "@sovnation/engine-api/game/Fleets";
+import type {
+  FleetCount,
+  FleetOrder,
+  FleetRefusal,
+} from "@sovnation/engine-api/game/Fleets";
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   MessageType,
@@ -11,7 +15,12 @@ import {
   BARGE_WAIT_RANGE,
   LANDING_FLEET_DISTANCE,
 } from "@sovnation/engine-lib/game/SeaRules";
-import { fleetIndex, FleetMission, shipsWanted } from "../../game/Fleet";
+import {
+  fleetIndex,
+  FleetMission,
+  shipsOf,
+  shipsWanted,
+} from "../../game/Fleet";
 import type { Game, Player, Unit } from "../../game/Game";
 import { isGrounded } from "../../game/influence/Embargo";
 import {
@@ -59,15 +68,6 @@ const SILENCING_TICKS = 80;
 const BEACHES_TRIED = 400;
 const BEACH_STEP = 4;
 
-export type FleetRefusal =
-  | "no_ships"
-  | "no_way"
-  | "not_at_war"
-  | "no_beach"
-  | "no_carrier"
-  | "no_passage"
-  | "no_sea";
-
 export interface FleetRequest {
   order: FleetOrder;
   tile: TileRef;
@@ -78,7 +78,7 @@ export interface FleetRequest {
   prey?: Unit;
 }
 
-interface Aim {
+export interface Aim {
   tile: TileRef;
   place: TileRef;
   target: Player | null;
@@ -96,25 +96,32 @@ export function orderFleet(
   if (request.ships.every((n) => n <= 0)) return "no_ships";
   const aim = aimAt(mg, owner, request);
   if (typeof aim === "string") return aim;
-  const counts: FleetCount = [...request.ships];
-  if (request.order === "land" && !landsAtHome(mg, owner, aim.tile)) {
+  const ships = crewFor(mg, owner, request, aim);
+  if (typeof ships === "string") return ships;
+  return assign(mg, owner, request.order, aim, ships, {
+    share: request.share ?? 0,
+    prey: request.prey?.id() ?? null,
+  });
+}
+
+/** The ships that such an order takes, there. Why not, when there are none. */
+export function crewFor(
+  mg: Game,
+  owner: Player,
+  { order, ships }: Pick<FleetRequest, "order" | "ships">,
+  aim: Aim,
+): Unit[] | FleetRefusal {
+  const counts: FleetCount = [...ships];
+  if (order === "land" && !landsAtHome(mg, owner, aim.tile)) {
     // Across an ocean, boats only land by a carrier: one leads them.
     counts[2] = Math.max(1, counts[2]);
     if (pickShips(mg, owner, [0, 0, 1], aim.place).length === 0) {
       return "no_carrier";
     }
   }
-  const ships = pickShips(mg, owner, counts, aim.place);
-  if (ships.length === 0) {
-    const has = owner.units(UnitType.Warship, UnitType.Submarine).length > 0;
-    return has || owner.units(UnitType.AircraftCarrier).length > 0
-      ? "no_way"
-      : "no_ships";
-  }
-  return assign(mg, owner, request.order, aim, ships, {
-    share: request.share ?? 0,
-    prey: request.prey?.id() ?? null,
-  });
+  const taken = pickShips(mg, owner, counts, aim.place);
+  if (taken.length > 0) return taken;
+  return shipsOf(owner).length > 0 ? "no_way" : "no_ships";
 }
 
 /** Sends these very ships to `tile`: chosen one by one, by a person. */
@@ -129,10 +136,13 @@ export function sendShips(
   assign(mg, owner, "send", aim, ships, { share: 0, prey: null }, true);
 }
 
-function aimAt(
+/** Where that order goes, and against whom. */
+export function aimAt(
   mg: Game,
   owner: Player,
-  { order, tile, prey }: FleetRequest,
+  { order, tile, prey, ships }: FleetRequest,
+  /** Asked from outside a tick: leaves no trace. */
+  peek = false,
 ): Aim | FleetRefusal {
   const none = { target: null, passage: null };
   const at = mg.owner(tile);
@@ -155,7 +165,7 @@ function aimAt(
       const mission = { tile, place: tile } as FleetMission;
       const sea = homeSea(mg, owner);
       const place =
-        supportPlace(mg, mission, owner, foe, sea) ??
+        supportPlace(mg, mission, owner, foe, sea, peek) ??
         openWaterNear(mg, tile, sea, SEA_REACH);
       return place === null
         ? "no_sea"
@@ -243,9 +253,7 @@ function assign(
   extra: { share: number; prey: number | null },
   byHand = false,
 ): FleetMission {
-  const same = owner.fleetMissions.find(
-    (m) => m.order === order && isSameAim(mg, m, aim, extra.prey),
-  );
+  const same = missionLike(mg, owner, order, aim, extra.prey);
   const mission: FleetMission = same ?? {
     id: nextId(owner),
     order,
@@ -291,9 +299,22 @@ function assign(
     ships.some((s) => s.type() !== UnitType.Submarine) &&
     isGrounded(mg, owner)
   ) {
-    refuse(mg, owner, "grounded_fleet");
+    refuse(mg, owner, "events_display.grounded_fleet");
   }
   return mission;
+}
+
+/** The mission that such an order would only add ships to. */
+export function missionLike(
+  mg: Game,
+  owner: Player,
+  order: FleetOrder,
+  aim: Aim,
+  prey: number | null,
+): FleetMission | undefined {
+  return owner.fleetMissions.find(
+    (m) => m.order === order && isSameAim(mg, m, aim, prey),
+  );
 }
 
 /** How long the ships of a landing leave before the boats, so that they have
@@ -373,13 +394,13 @@ function command(mg: Game, owner: Player): void {
 }
 
 const REFUSED: Record<FleetRefusal, string> = {
-  no_ships: "fleet_no_ships",
-  no_way: "ships_no_way",
-  not_at_war: "fleet_not_at_war",
-  no_beach: "landing_no_coast",
-  no_carrier: "needs_carrier",
-  no_passage: "fleet_no_passage",
-  no_sea: "ships_no_way",
+  no_ships: "events_display.fleet_no_ships",
+  no_way: "events_display.ships_no_way",
+  not_at_war: "events_display.fleet_not_at_war",
+  no_beach: "events_display.landing_no_coast",
+  no_carrier: "events_display.needs_carrier",
+  no_passage: "events_display.fleet_no_passage",
+  no_sea: "events_display.ships_no_way",
 };
 
 export function tellRefusal(
@@ -394,7 +415,7 @@ export function tellRefusal(
 function refuse(mg: Game, owner: Player, why: string, tile?: TileRef): void {
   if (owner.type() !== PlayerType.Human) return;
   mg.displayMessage(
-    `events_display.${why}`,
+    why,
     MessageType.ATTACK_FAILED,
     owner.id(),
     undefined,

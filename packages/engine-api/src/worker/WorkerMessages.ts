@@ -1,5 +1,6 @@
 import { NationMind } from "../Cheats";
 import { EditorCommand } from "../EditorCommands";
+import type { FleetAsk, FleetForecast } from "../game/Fleets";
 import { TileRef } from "../game/GameMap";
 import {
   BuildableUnit,
@@ -45,6 +46,8 @@ export type WorkerMessageType =
   | "attack_clustered_positions_result"
   | "transport_ship_spawn"
   | "transport_ship_spawn_result"
+  | "fleet_forecasts"
+  | "fleet_forecasts_result"
   | "army_front"
   | "army_front_result"
   | "ground_forecast"
@@ -278,6 +281,19 @@ export interface GroundForecastResultMessage extends BaseWorkerMessage {
   forecast: GroundForecast | null;
 }
 
+/** SovNation: what each of these orders to the fleet would do now. */
+export interface FleetForecastsMessage extends BaseWorkerMessage {
+  type: "fleet_forecasts";
+  playerID: PlayerID;
+  asks: FleetAsk[];
+}
+
+export interface FleetForecastsResultMessage extends BaseWorkerMessage {
+  type: "fleet_forecasts_result";
+  /** In the order they were asked. */
+  forecasts: FleetForecast[];
+}
+
 /** SovNation: what each of these Influence orders would do, and cost, now. */
 export interface InfluenceAimsMessage extends BaseWorkerMessage {
   type: "influence_aims";
@@ -389,6 +405,7 @@ export type MainThreadMessage =
   | PlayerBorderTilesMessage
   | AttackClusteredPositionsMessage
   | TransportShipSpawnMessage
+  | FleetForecastsMessage
   | ArmyFrontMessage
   | GroundForecastMessage
   | InfluenceAimsMessage
@@ -415,6 +432,7 @@ export type WorkerMessage =
   | PlayerBorderTilesResultMessage
   | AttackClusteredPositionsResultMessage
   | TransportShipSpawnResultMessage
+  | FleetForecastsResultMessage
   | ArmyFrontResultMessage
   | GroundForecastResultMessage
   | InfluenceAimsResultMessage
