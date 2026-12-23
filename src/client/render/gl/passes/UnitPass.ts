@@ -203,6 +203,9 @@ const SHIPS: ReadonlySet<string> = new Set([
 ]);
 /** CSS pixels a tile under which ships leave no wake. */
 const WAKE_ZOOM = 1.1;
+/** They are whole from this zoom on; how much of them shows at that one. */
+const WAKE_WHOLE = 2.8;
+const WAKE_FAR = 0.35;
 /** Tiles a tick a ship makes along its own axis to leave one. */
 const ADVANCES = 0.12;
 /** How far into the current tick we are, 0 to 1. */
@@ -628,11 +631,13 @@ export class UnitPass {
     const medal = UNIT_LOOKS[unit.unitType as keyof typeof UNIT_LOOKS].medal;
     if (medal > 0 && this.fromAfar()) return;
     const { length, width } = drawnSize(unit.unitType, zoom);
+    const near = (zoom - WAKE_ZOOM) / (WAKE_WHOLE - WAKE_ZOOM);
+    const calm = WAKE_FAR + (1 - WAKE_FAR) * Math.min(1, near);
     into.push({
       ...{ x, y, lastX, lastY, heading, length, width },
       path: helm?.wake() ?? [],
-      // Traffic stays discreet.
-      power: medal > 0 ? power : power * 0.5,
+      // Traffic stays discreet, and so does the sea seen from afar.
+      power: power * calm * (medal > 0 ? 1 : 0.5),
     });
   }
 

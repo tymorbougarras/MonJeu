@@ -17,10 +17,13 @@ out vec2 vWorld;
 out vec2 vLine;      // tiles: behind the middle of the ship, and to its right
 flat out vec3 vBody; // length, width, power
 
+#include_arms
+
 void main() {
   vBody = vec3(aBody.zw, aPower.x);
-  // Room for the arms at the far end of the wake (wake.frag.glsl).
-  float wide = aBody.w * 0.4 + pow(aBody.z * 3.4, 0.8) * 0.34 + uPixel * 3.0;
+  // Room for its two sides where they are the furthest apart.
+  float wide = armAt(max(aBody.x, aBody.y) + 0.44 * aBody.z, aBody.z, aBody.w)
+             + aBody.w + uPixel * 2.0;
   float side = (aCorner.y * 2.0 - 1.0) * wide;
   vec2 at = mix(aEnds.xy, aEnds.zw, aCorner.x);
   vWorld = at + mix(aAcross.xy, aAcross.zw, aCorner.x) * side + 0.5;

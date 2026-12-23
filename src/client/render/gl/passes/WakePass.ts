@@ -6,7 +6,7 @@
  */
 
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
-import { createProgram } from "../utils/GlUtils";
+import { createProgram, shaderSrc } from "../utils/GlUtils";
 
 import fragSrc from "../shaders/wake/wake.frag.glsl?raw";
 import vertSrc from "../shaders/wake/wake.vert.glsl?raw";
@@ -31,7 +31,17 @@ export interface Wake {
 const FLOATS = 14;
 /** Reach of a wake in lengths of its ship: at rest, and what full speed adds
  *  (wake.frag.glsl). */
-export const REACH = { least: 1, power: 2.4 };
+export const REACH = { least: 0.9, power: 1.5 };
+/** How far from its line each side of a wake is, so far behind the bow. */
+const ARMS = `
+float armAt(float back, float hull, float beam) {
+  return beam * 0.3 + hull * 0.21 * pow(max(0.0, back / hull), 0.85);
+}`;
+const program = (source: string) =>
+  shaderSrc(source.replace("#include_arms", ARMS), {
+    REACH_LEAST: REACH.least,
+    REACH_POWER: REACH.power,
+  });
 /** From the middle of a ship to its bow, in lengths of it. */
 const BOW = 0.44;
 /** Share of the way to its new power a wake goes in one tick. */
@@ -139,7 +149,12 @@ export class WakePass {
     /** The map's bytes, one a tile: bit 7 is land. */
     private readonly terrainBytesTex: WebGLTexture,
   ) {
-    this.program = createProgram(gl, vertSrc, fragSrc, "WakePass");
+    this.program = createProgram(
+      gl,
+      program(vertSrc),
+      program(fragSrc),
+      "WakePass",
+    );
     this.uCamera = gl.getUniformLocation(this.program, "uCamera");
     this.uAlong = gl.getUniformLocation(this.program, "uAlong");
     this.uPixel = gl.getUniformLocation(this.program, "uPixel");
