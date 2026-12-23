@@ -38,6 +38,7 @@ flat in float vSize;
 flat in float vPinned;
 flat in float vPresence;         // its opacity, less for another country's
 flat in float vBare;             // 1: its icon alone, without the piece
+flat in float vStage;            // 1, 2 or 3: how much it has grown
 
 out vec4 fragColor;
 
@@ -205,7 +206,7 @@ void main() {
   float sdfShadow = shapeSDF(vLocalPos - vec2(0.06, th + 0.05), radius);
   float shadowAlpha = 0.34 * (1.0 - smoothstep(-0.03, 0.09, sdfShadow));
 
-  if (vBare <= 0.0 && outerAlpha <= 0.0 && sideAlpha <= 0.0 && shadowAlpha <= 0.004) discard;
+  if (vPinned <= 0.0 && outerAlpha <= 0.0 && sideAlpha <= 0.0 && shadowAlpha <= 0.004) discard;
 
   float borderMask = 1.0 - smoothstep(-fw, fw, sdf + borderWidth);
 
@@ -265,6 +266,9 @@ void main() {
     fillColor.rgb = mix(vec3(dot(fillColor.rgb, vec3(0.299, 0.587, 0.114))), fillColor.rgb, 0.5) * 0.8;
   }
 
+  // The greatest there are: a light rim, seen from afar.
+  float greatest = step(2.5, vStage) * (1.0 - vPinned);
+  borderColor.rgb = mix(borderColor.rgb, vec3(0.93, 0.88, 0.8), 0.85 * greatest);
   vec4 bgColor = mix(borderColor, fillColor, borderMask);
   // Lit from the upper left: the face brightens toward the top, the rim
   // catches light on its upper-left edge and falls dark on the lower right.
@@ -420,6 +424,19 @@ void main() {
     vec3 bareRGB = mix(edge, glyphColor, iconAlpha);
     outRGB = mix(outRGB, bareRGB * bareA, vBare);
     outA = mix(outA, bareA, vBare);
+  }
+  // Its stage, on a pin: nothing, then two small squares below, then three.
+  if (vStage > 1.5 && vPinned > 0.5) {
+    float half_ = max(0.075, 1.25 * uDpr / vSize);
+    float apart = half_ * 3.4;
+    float x = vLocalPos.x / apart + (vStage - 1.0) * 0.5;
+    x = (x - clamp(floor(x + 0.5), 0.0, vStage - 1.0)) * apart;
+    float box = max(abs(x), abs(vLocalPos.y - 0.55)) - half_;
+    float mark = 1.0 - smoothstep(-0.5 * fw, 0.5 * fw, box);
+    float around = 1.0 - smoothstep(-0.5 * fw, 0.5 * fw, box - 1.2 * uDpr / vSize);
+    float a = max(mark, around * 0.85) * underScale;
+    outRGB = mix(outRGB, mix(borderColor.rgb, glyphColor, mark), a);
+    outA = max(outA, a);
   }
   if (outA <= 0.002) discard;
   outRGB /= outA;

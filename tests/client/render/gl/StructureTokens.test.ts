@@ -9,6 +9,7 @@ import {
   atlasColumns,
   STRUCTURE_ORDER,
   tokenBox,
+  type TokenOf,
   WEIGHTS,
 } from "src/client/render/gl/passes/StructureTokens";
 import settings from "src/client/render/gl/render-settings.json";
@@ -60,7 +61,7 @@ describe("the tokens", () => {
 
 describe("the token of a port", () => {
   const MINE = 3;
-  const box = (zoom: number, of: { owner?: number; level?: number } = {}) =>
+  const box = (zoom: number, of: Partial<TokenOf> = {}) =>
     tokenBox(
       settings.structure,
       { zoom, mine: MINE, hovered: 0, every: false },
@@ -69,6 +70,7 @@ describe("the token of a port", () => {
         owner: MINE,
         level: 1,
         room: 1,
+        hang: { x: 1, y: 4 },
         ...of,
       },
     );
@@ -78,6 +80,22 @@ describe("the token of a port", () => {
     expect(box(2, { owner: 5 }).size).toBeLessThan(12);
     // From close up nobody's is larger than another's.
     expect(box(4).size).toBe(box(4, { owner: 5 }).size);
+  });
+
+  it("is over the building from afar, beside it as a pin", () => {
+    expect(box(0.5)).toMatchObject({ across: 0, down: 0 });
+    const { size, across, down } = box(4);
+    expect(across).toBe(1);
+    expect(down).toBeCloseTo(4 + (size / 2 + 1) / 4);
+    // Above it when that is where there is room.
+    expect(box(4, { hang: { x: 0, y: -5 } }).down).toBeLessThan(-5);
+  });
+
+  it("grows from afar with the stages of its building, no other level", () => {
+    const at = (level: number) => box(0.5, { level }).size;
+    expect(at(3) / at(1)).toBeGreaterThan(1.25);
+    expect(at(6) / at(3)).toBeGreaterThan(1.15);
+    expect(at(2) / at(1)).toBeLessThan(1.05);
   });
 
   it("stands out while it is new, from any distance, room or not", () => {

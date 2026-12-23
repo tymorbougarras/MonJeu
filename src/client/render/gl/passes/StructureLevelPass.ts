@@ -27,6 +27,7 @@ import { layoutString } from "./name-pass/TextLayout";
 import type { BMChar, ParsedAtlas } from "./name-pass/Types";
 import { CHAR_RANGE, MAX_CHARS } from "./name-pass/Types";
 
+import type { StructurePass } from "./StructurePass";
 import {
   ATLAS_COLS,
   atlasColumns,
@@ -48,8 +49,8 @@ const msdfAtlasUrl = assetUrl("atlases/msdf-atlas.png");
 /** Max characters per level label (handles up to "99"). */
 const MAX_LEVEL_CHARS = 4;
 // worldX, worldY, cursorX, charCode, atlasIdx, ownerID, level, width of it
-// all, room of its token
-const FLOATS_PER_INSTANCE = 9;
+// all, room of its token, where that hangs from: x, y
+const FLOATS_PER_INSTANCE = 11;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 
 // ---------------------------------------------------------------------------
@@ -146,13 +147,14 @@ export class StructureLevelPass {
   // when the font toggles (digit advances differ between fonts).
   private lastUnits: Map<number, UnitState> | null = null;
   private layoutClassic: boolean | null = null;
+  private layoutHung = -1;
 
   constructor(
     gl: WebGL2RenderingContext,
     header: RendererConfig,
     settings: RenderSettings,
-    /** Room of a building's token, by its id (StructurePass). */
-    private readonly roomOf: (id: number) => number,
+    /** Knows where the token of a building is, and its room. */
+    private readonly tokens: StructurePass,
   ) {
     this.gl = gl;
     this.settings = settings;
@@ -270,7 +272,7 @@ export class StructureLevelPass {
     gl.vertexAttribDivisor(2, 1);
 
     gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, BYTES_PER_INSTANCE, 32);
+    gl.vertexAttribPointer(3, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 32);
     gl.vertexAttribDivisor(3, 1);
 
     gl.bindVertexArray(null);
@@ -298,6 +300,7 @@ export class StructureLevelPass {
     this.lastUnits = units;
     const classic = this.settings.structureLevel.classicFont;
     this.layoutClassic = classic;
+    this.layoutHung = this.tokens.hung;
     const glyph = classic ? this.classic.glyph : this.msdf.glyph;
 
     let count = 0;
@@ -317,6 +320,7 @@ export class StructureLevelPass {
       const y = (unit.pos - x) / this.mapW;
       const len = Math.min(levelStr.length, MAX_LEVEL_CHARS);
       const atlasIdx = this.typeToAtlasCol.get(unit.unitType) ?? 0;
+      const hang = this.tokens.hungAt(unit.id);
 
       for (let i = 0; i < len; i++) {
         this.instanceBuf.ensureCapacity(count + 1);
@@ -331,7 +335,9 @@ export class StructureLevelPass {
         data[off + 5] = unit.ownerID;
         data[off + 6] = unit.level;
         data[off + 7] = this.cursors[len - 1] - this.cursors[0];
-        data[off + 8] = this.roomOf(unit.id);
+        data[off + 8] = this.tokens.roomOf(unit.id);
+        data[off + 9] = hang.x;
+        data[off + 10] = hang.y;
         count++;
       }
     }
@@ -352,15 +358,17 @@ export class StructureLevelPass {
   }
 
   draw(cameraMatrix: Float32Array, zoom: number): void {
+    // Only to choose what to upgrade: the marks under an icon say the rest.
+    const all = this.placing || this.highlightMask !== 0;
+    if (!all) return;
+
     const classic = this.settings.structureLevel.classicFont;
     // Re-layout if the font toggled since the buffer was built — digit advances
-    // (and so cursor positions) differ between the two fonts.
-    if (this.lastUnits !== null && this.layoutClassic !== classic) {
+    // (and so cursor positions) differ between the two fonts — or pins moved.
+    const moved = this.layoutHung !== this.tokens.hung;
+    if (this.lastUnits !== null && (this.layoutClassic !== classic || moved)) {
       this.updateStructures(this.lastUnits);
     }
-
-    const all = this.placing || this.highlightMask !== 0;
-    if (!all && this.hoverOwner === 0) return;
 
     const font = classic ? this.classic : this.msdf;
     if (!font.atlasReady || this.instanceCount === 0) return;

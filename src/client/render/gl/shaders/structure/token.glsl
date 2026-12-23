@@ -3,8 +3,8 @@
 // beside it. Sizes and zooms are in CSS pixels.
 //
 // A late game has over a thousand buildings: the map comes first. From afar a
-// building is a pip of its country's dark shade; nearer, a small pin at the
-// foot of its picture: its icon, sooner for my own. No two of them ever
+// building is a pip of its country's dark shade; nearer, a small pin
+// beside its picture: its icon, sooner for my own. No two of them ever
 // overlap: the one that matters less waits until the map is close enough for
 // both.
 //
@@ -24,10 +24,7 @@ uniform float uLocalPlayerID;
 uniform float uHoverOwner;           // whose land the cursor is on (0: nobody's)
 uniform float uEvery;                // 1: all of them, room or not
 
-// Tiles from a building's own tile to the foot of its picture (Plan.ts).
-const float TOKEN_FOOT = 1.7;
-
-// 0: a pip over its building; 1: a pin at its foot, out of the picture's way.
+// 0: a pip over its building; 1: a pin beside it, out of the picture's way.
 float tokenPinned(float level, float owner) {
   float sooner = abs(owner - uLocalPlayerID) < 0.5 ? uPinMine : 1.0;
   float near = smoothstep(uPinZooms.x, uPinZooms.y, uZoom / uDpr / sooner);
@@ -39,12 +36,17 @@ bool tokenLookedAt(float owner) {
   return abs(owner - uLocalPlayerID) < 0.5 || (uHoverOwner > 0.5 && abs(owner - uHoverOwner) < 0.5);
 }
 
+// 1, 2 or 3: how much the building has grown (Stages.ts).
+float tokenStage(float level) {
+  return level < STAGE_2 ? 1.0 : level < STAGE_3 ? 2.0 : 3.0;
+}
+
 // Screen pixels across. A great city's is larger than a village's.
 float tokenSize(int col, float level, float owner) {
   float grown = 1.0 + (col == 0 ? 0.3 : 0.15) * (1.0 - 1.0 / (1.0 + max(floor(level) - 1.0, 0.0) * 0.22));
   grown *= 1.0 + 0.5 * fract(level);
   float pin = uPinScale * mix(1.0, uTokenScales[col], 0.6) * (1.0 + 0.3 * smoothstep(8.0, 16.0, uZoom / uDpr));
-  float pip = uPipScale * uTokenScales[col];
+  float pip = uPipScale * uTokenScales[col] * (0.75 + 0.25 * tokenStage(level));
   return uIconSize * uDpr * grown * mix(pip, pin, tokenPinned(level, owner));
 }
 
@@ -55,7 +57,9 @@ float tokenShown(float size, float room, float owner) {
   return smoothstep(0.94, 1.06, room * uZoom / (size + quiet * uDpr));
 }
 
-// Tiles from the middle of the building's tile to the middle of its token.
-vec2 tokenOffset(float size, float pinned) {
-  return vec2(0.0, pinned * (TOKEN_FOOT + (size * 0.5 + 1.0) / uZoom));
+// Tiles from the middle of the building's tile to the middle of its token. A
+// pin hangs from the point `hang` (Pins.ts), or stands on it, above.
+vec2 tokenOffset(float size, float pinned, vec2 hang) {
+  float way = hang.y < 0.0 ? -1.0 : 1.0;
+  return pinned * vec2(hang.x, hang.y + way * (size * 0.5 + 1.0) / uZoom);
 }

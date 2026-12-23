@@ -67,6 +67,11 @@ const CROWN_CELL = 128;
 // the atlas doubles itself if a game exceeds it.
 const CROWN_INITIAL_LAYERS = 32;
 
+/** Mirrors name.vert.glsl: the tallest a name gets, in clip units. */
+const NAME_MAX_SCREEN = 0.04;
+/** Most boxes `covered` gives: two a name (COVERED in token.glsl). */
+export const MAX_COVERED = 48;
+
 export class NamePass {
   private gl: WebGL2RenderingContext;
   private settings: RenderSettings;
@@ -410,6 +415,7 @@ export class NamePass {
             crownLayerIdx: -1,
             emojiAtlasIdx: -1,
             nameHalfWidth: 0,
+            troopHalfWidth: 0,
             crown: false,
             traitor: false,
             disconnected: false,
@@ -507,7 +513,10 @@ export class NamePass {
         if (troopStr !== slot.lastTroopStr) {
           slot.troopLen = Math.min(troopStr.length, MAX_CHARS);
           slot.lastTroopStr = troopStr;
-          this.uploadStringRow(slot.index * LINES_PER_PLAYER + 1, troopStr);
+          slot.troopHalfWidth = this.uploadStringRow(
+            slot.index * LINES_PER_PLAYER + 1,
+            troopStr,
+          );
           dirty = true;
         }
       }
@@ -933,6 +942,59 @@ export class NamePass {
       }
     }
     return 0;
+  }
+
+  /** What `covered` gives, kept from one frame to the next. */
+  private readonly boxes = new Float32Array(MAX_COVERED * 4);
+
+  /**
+   * The parts of the map under the names that are drawn and under their
+   * troops: middle x and y, half width and half height, in tiles, one after
+   * the other. Not the one the cursor is on: it fades to show what is there.
+   */
+  covered(
+    cameraMatrix: Float32Array,
+    view: { minX: number; minY: number; maxX: number; maxY: number },
+  ): Float32Array {
+    const ns = this.settings.name;
+    const now = performance.now() / 1000;
+    const cameraScale = Math.hypot(cameraMatrix[0], cameraMatrix[3]);
+    let count = 0;
+    const add = (x: number, y: number, halfW: number, halfH: number) => {
+      if (count < MAX_COVERED) this.boxes.set([x, y, halfW, halfH], count * 4);
+      count++;
+    };
+    for (const slot of this.slots.values()) {
+      if (!slot.alive || count >= MAX_COVERED) continue;
+      const t = Math.min(
+        1 - Math.exp(-ns.lerpSpeed * (now - slot.startTime)),
+        1,
+      );
+      const x = slot.srcX + (slot.tgtX - slot.srcX) * t;
+      const y = slot.srcY + (slot.tgtY - slot.srcY) * t;
+      let scale = this.nameWorldScale(
+        slot.srcScale + (slot.tgtScale - slot.srcScale) * t,
+      );
+      const across = this.fontBase * scale * cameraScale;
+      if (across < ns.cullThreshold) continue;
+      // The largest a name gets (name.vert.glsl).
+      scale *= Math.min(1, NAME_MAX_SCREEN / across);
+      const line = this.fontBase * scale;
+      const half = slot.nameHalfWidth * scale;
+      const flag = slot.flagLayerIdx >= 0 ? line * 1.2 * FLAG_ASPECT : 0;
+      const left = x - half - flag;
+      const top = y - line * 0.5;
+      const bottom = y + line * (1.1 + 0.5 * ns.troopSizeMultiplier);
+      if (left > view.maxX || x + half < view.minX) continue;
+      if (top > view.maxY || bottom < view.minY) continue;
+      const { mouseWorldX: mx, mouseWorldY: my } = this;
+      if (mx >= left && mx <= x + half && my >= top && my <= bottom) continue;
+      add(x - flag / 2, y, half + flag / 2, line * 0.5);
+      const small = scale * ns.troopSizeMultiplier;
+      const halfTroops = slot.troopHalfWidth * small;
+      add(x, y + line * 1.1, halfTroops, this.fontBase * small * 0.5);
+    }
+    return this.boxes.subarray(0, Math.min(count, MAX_COVERED) * 4);
   }
 
   /**
