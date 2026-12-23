@@ -5376,10 +5376,10 @@
       "out_of_reach": "Hors de portée : pas de frontière ici"
     },
     "hard": {
-      "highland": "Hautes terres : pertes ×{loss}, temps ×{slow}",
-      "mountain": "Montagnes : pertes ×{loss}, temps ×{slow}",
-      "post": "Poste de défense : pertes ×{loss}, temps ×{slow}",
-      "traitor": "Pays traître : pertes ×{loss}, temps ×{slow}"
+      "highland": "Hautes terres : défense ×{worth}, temps ×{slow}",
+      "mountain": "Montagnes : défense ×{worth}, temps ×{slow}",
+      "post": "Poste de défense : soldats ×{worth}",
+      "traitor": "Pays traître : défense ×{worth}"
     },
     "building": {
       "works": "En construction",

@@ -2999,10 +2999,10 @@
       "of": "Flies from a carrier"
     },
     "hard": {
-      "highland": "Highlands: losses ×{loss}, time ×{slow}",
-      "mountain": "Mountains: losses ×{loss}, time ×{slow}",
-      "post": "Defense post: losses ×{loss}, time ×{slow}",
-      "traitor": "Traitor: losses ×{loss}, time ×{slow}"
+      "highland": "Highlands: defense ×{worth}, time ×{slow}",
+      "mountain": "Mountains: defense ×{worth}, time ×{slow}",
+      "post": "Defense post: soldiers ×{worth}",
+      "traitor": "Traitor: defense ×{worth}"
     },
     "house": {
       "damaged": "Damaged by war",

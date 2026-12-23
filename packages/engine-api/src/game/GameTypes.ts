@@ -428,36 +428,55 @@ export interface PlayerActions {
   interaction?: PlayerInteraction;
 }
 
-/** SovNation: what makes a tile dearer to take than a plain on firm ground. */
+/**
+ * SovNation: what a click would do now, worked out by the very functions the
+ * attack goes through (engine's GroundForecast). To be read, never to be
+ * acted on.
+ */
+export interface ClickForecast {
+  /** The soldiers who would leave. 0: none can walk there. */
+  sent: number;
+  /** Those the front it would strengthen has already, there or on the way. */
+  joined: number;
+  /** Seconds until the last of them all is there. */
+  seconds: number;
+  /** That would be one front too many: nobody would leave. */
+  full: boolean;
+  /** Once they are all there. Null on free land. */
+  battle: {
+    /** The defenders around that front. */
+    theirs: number;
+    /** A defence post makes some of them count double. */
+    post: boolean;
+    /** Attackers for each defender, the ground counted (verdictOf). */
+    ratio: number;
+  } | null;
+}
+
+/** SovNation: what makes a tile harder to take than a plain, or easier. */
 export interface Hardship {
-  what:
-    | "highland"
-    | "mountain"
-    | "post"
-    | "mud"
-    | "snow"
-    | "polar"
-    | "fallout"
-    | "traitor";
-  /** Times more soldiers the attacker loses there, and times slower it goes. */
-  loss: number;
+  what: "highland" | "mountain" | "post" | "traitor";
+  /** Attackers each soldier who holds it is worth, and times slower it goes. */
+  worth: number;
   slow: number;
 }
 
 /**
- * SovNation: what a ground attack would cost on a tile, worked out by the
- * very rules it would be fought with (engine's GroundForecast). To be read,
- * never to be acted on.
+ * SovNation: what a ground attack would cost on a tile, from the same
+ * functions. To be read, never to be acted on.
  */
 export interface GroundForecast {
   /** An attack of this country can reach the tile's owner by land. */
   open: boolean;
-  /** Soldiers lost to take the tile, and those its owner loses with it. */
+  /** The soldiers who would be at that front. */
+  troops: number;
+  /** What it loses for each tile of free land; what both sides lose in a
+   *  second at a front. */
   loss: number;
   kill: number;
   /** Tiles the front moves forward in a second. */
   pace: number;
-  /** For whoever attacks there; on one's own land too. */
+  /** For whoever attacks that very tile. */
   hardships: Hardship[];
 }
 
