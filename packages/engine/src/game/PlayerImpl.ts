@@ -1,3 +1,7 @@
+import type {
+  FleetCount,
+  FleetMissionStatus,
+} from "@sovnation/engine-api/game/Fleets";
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllianceInfo,
@@ -87,6 +91,7 @@ import type {
 import { AttackImpl } from "./AttackImpl";
 import { bridgeAim } from "./Bridges";
 import { contactsOf } from "./Contacts";
+import { FleetMission, FleetMissionSchema } from "./Fleet";
 import {
   Alliance,
   AllianceRequest,
@@ -279,6 +284,9 @@ export class PlayerImpl implements Player {
   public shoresKept: ShoresKept | null = null;
   /** Set by its LandingExecution, which restores it from a snapshot. */
   landing: LandingStatus | null = null;
+  fleetMissions: FleetMission[] = [];
+  /** Set by its FleetExecution, again after a restore. */
+  private fleet: FleetMissionStatus[] | null = null;
 
   /**
    * Build a PlayerUpdate for the worker→main wire.
@@ -480,6 +488,7 @@ export class PlayerImpl implements Player {
       continents:
         this.type() === PlayerType.Human ? this.continents() : undefined,
       landing: this.type() === PlayerType.Human ? this.landing : undefined,
+      fleet: this.type() === PlayerType.Human ? this.fleet : undefined,
       diplomacy:
         this.type() === PlayerType.Human ? this.diplomacy() : undefined,
       influence: this.mg
@@ -517,6 +526,10 @@ export class PlayerImpl implements Player {
   /** Every piece of its land has a border, so its borders say it all. */
   setLanding(landing: LandingStatus | null): void {
     this.landing = landing;
+  }
+
+  setFleet(status: FleetMissionStatus[] | null): void {
+    this.fleet = status;
   }
 
   levied(): number | null {
@@ -2405,6 +2418,17 @@ export class PlayerImpl implements Player {
         : null,
       playable: this._playable,
       bridgeheads: this.bridgeheads.map((b) => ({ ...b })),
+      ...(this.fleetMissions.length === 0
+        ? {}
+        : {
+            fleetMissions: this.fleetMissions.map((m) => ({
+              ...m,
+              target: w.playerOrNull(m.target),
+              wanted: [...m.wanted] as FleetCount,
+              told: [...m.told],
+              beaches: [...m.beaches],
+            })),
+          }),
       // Never assigned until the first PlayerExecution tick; keep that apart
       // from an explicit null.
       largestClusterBoundingBox: box
@@ -2486,7 +2510,15 @@ export class PlayerImpl implements Player {
       : null;
     this._playable = s.playable;
     this.bridgeheads = s.bridgeheads.map((b) => ({ ...b }));
+    this.fleetMissions = (s.fleetMissions ?? []).map((m) => ({
+      ...m,
+      target: r.playerOrNull(m.target) as Player | null,
+      wanted: [...m.wanted],
+      told: [...m.told],
+      beaches: [...m.beaches],
+    }));
     this.landing = null;
+    this.fleet = null;
     this.lastSentUpdate = undefined;
     const box = s.largestClusterBoundingBox;
     this.largestClusterBoundingBox = box
@@ -2575,6 +2607,8 @@ export const PlayerSnapshot = snapshotType({
     bridgeheads: z.array(
       z.object({ tile: zTile(), since: zInt(), heldAt: zInt() }),
     ),
+    // Absent when its ships have no mission.
+    fleetMissions: z.array(FleetMissionSchema).optional(),
     largestClusterBoundingBox: z
       .object({ minX: zInt(), minY: zInt(), maxX: zInt(), maxY: zInt() })
       .nullable()

@@ -79,6 +79,7 @@ export interface EffectsHost {
   dayAt: EffectOutput["dayAt"];
   isUnpaid: EffectOutput["isUnpaid"];
   isLand: EffectOutput["isLand"];
+  word: EffectOutput["word"];
   /** smallID of a tile's owner as the map shows it. */
   ownerAt(x: number, y: number): number;
 }
@@ -126,6 +127,7 @@ export class EffectsPass {
         dayAt: host.dayAt,
         isUnpaid: host.isUnpaid,
         isLand: host.isLand,
+        word: host.word,
         cancel: (tag) => this.blasts?.cancel(tag),
       },
       mapW,

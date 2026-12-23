@@ -146,6 +146,9 @@ describe("warships and coastal tolls", () => {
     });
     // It lies under no gun of its hunter's enemies: those are of a third side.
     human.createAllianceRequest(owner)?.accept();
+    human.conquer(shoreAt(226));
+    ai.conquer(shoreAt(330));
+    game.wars().hostile(human, ai, game.ticks());
     const course: TileRef[] = [];
     for (let i = 0; i < 100 && prey.owner() !== human; i++) {
       game.executeNextTick();

@@ -103,6 +103,11 @@ export interface AttackLogicInput {
   ground?: Ground;
   /** Fraction of land tiles with fallout, or null if the tile has no fallout. */
   falloutRatio: number | null;
+  /**
+   * SovNation: what the ships of both sides off that coast make of its price
+   * (game/SeaFire.ts), percent; 100 if left out.
+   */
+  seaPercent?: number;
   /** Tiles on the attack front this tick (plus jitter); fixed for the tick. */
   borderSize: number;
 }
@@ -744,6 +749,10 @@ export class EngineConfig extends Config {
       const fallout = this.falloutDefenseModifier(input.falloutRatio);
       mag *= fallout;
       tileCost *= fallout;
+    }
+    if (input.seaPercent !== undefined) {
+      mag *= input.seaPercent / 100;
+      tileCost *= input.seaPercent / 100;
     }
 
     if (defender === null) {

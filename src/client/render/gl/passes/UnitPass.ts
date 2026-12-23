@@ -24,7 +24,7 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { CARRIER_SERVICE_HEALTH } from "@sovnation/engine-lib/game/Balance";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
-import { moversOf } from "../../frame/UnitStates";
+import { moversOf, unitsOfType } from "../../frame/UnitStates";
 import type { RendererConfig, UnitState } from "../../types";
 import {
   TrainType,
@@ -49,7 +49,7 @@ import type { Guest } from "../influence/convoy";
 import type { RenderSettings } from "../RenderSettings";
 import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
-import { type Course, Courses, shortWay } from "../units/Courses";
+import { type Course, Courses, FLEET } from "../units/Courses";
 import { drawnSize, headingByte, UNIT_LOOKS } from "../units/UnitLooks";
 import { healthLeft, wearOf } from "../units/Wear";
 import { Ending, type Wreck, Wrecks } from "../units/Wrecks";
@@ -203,6 +203,9 @@ const SHIPS: ReadonlySet<string> = new Set([
 ]);
 /** CSS pixels a tile under which ships leave no wake. */
 const WAKE_ZOOM = 1.1;
+/** They are whole from this zoom on; how much of them shows at that one. */
+const WAKE_WHOLE = 2.8;
+const WAKE_FAR = 0.35;
 /** Tiles a tick a ship makes along its own axis to leave one. */
 const ADVANCES = 0.12;
 /** How far into the current tick we are, 0 to 1. */
@@ -351,6 +354,8 @@ export class UnitPass {
         MEDAL_PX,
         GLOW_FIRST_COL,
         GLOW_LAST_COL,
+        SHIP_COLS: SHIPS.size,
+        FULL_LEAN: 9,
         ...FLAGS,
       }),
       shaderSrc(unitFragSrc, {
@@ -360,6 +365,7 @@ export class UnitPass {
         TRAIN_FIRST_COL,
         TRAIN_EFFECT_ROW_BASE: TRAIN_EFFECT_BLOCK * MAX_TRAIL_COLORS,
         GLOW_CELLS,
+        HEELS: 1,
         ...FLAGS,
       }),
       "UnitPass",
@@ -515,6 +521,14 @@ export class UnitPass {
     this.missileCount = 0;
     const wakes: Wake[] = [];
     const zoom = this.zoom / displayDpr();
+    // The great ships first: the small ones make way for them.
+    for (const type of FLEET) {
+      for (const unit of unitsOfType(units, type)) {
+        if (unit.isActive && unit.waitTicks <= 0 && this.shown(unit)) {
+          this.courses.step(unit, gameTick);
+        }
+      }
+    }
 
     for (const unit of moversOf(units)) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
@@ -602,7 +616,7 @@ export class UnitPass {
    */
   private wake(
     unit: UnitState,
-    { x, y, lastX, lastY, heading, lastHeading }: Course,
+    { x, y, lastX, lastY, heading, helm }: Course,
     zoom: number,
     into: Wake[],
   ): void {
@@ -617,11 +631,13 @@ export class UnitPass {
     const medal = UNIT_LOOKS[unit.unitType as keyof typeof UNIT_LOOKS].medal;
     if (medal > 0 && this.fromAfar()) return;
     const { length, width } = drawnSize(unit.unitType, zoom);
+    const near = (zoom - WAKE_ZOOM) / (WAKE_WHOLE - WAKE_ZOOM);
+    const calm = WAKE_FAR + (1 - WAKE_FAR) * Math.min(1, near);
     into.push({
       ...{ x, y, lastX, lastY, heading, length, width },
-      swing: shortWay(heading - lastHeading),
-      // Traffic stays discreet.
-      power: medal > 0 ? power : power * 0.5,
+      path: helm?.wake() ?? [],
+      // Traffic stays discreet, and so does the sea seen from afar.
+      power: power * calm * (medal > 0 ? 1 : 0.5),
     });
   }
 
@@ -710,6 +726,11 @@ export class UnitPass {
     return this.isFriendly(unit.ownerID) || this.isFriendly(port.ownerID)
       ? FLAGS.FLAG_TRADE_FRIENDLY
       : FLAGS.FLAG_NORMAL;
+  }
+
+  /** Where the land is: no ship is drawn sailing over it. */
+  setShores(isLand: (x: number, y: number) => boolean): void {
+    this.courses.setShores(isLand);
   }
 
   setAltView(active: boolean): void {

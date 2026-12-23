@@ -27,7 +27,7 @@ import type {
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
 import { ShellExecution } from "../ShellExecution";
-import { isEscorted } from "../utils/NavalCombat";
+import { firesAt, isEscorted } from "../utils/NavalCombat";
 import {
   AIR_UNITS,
   CARRIER_AIR_ZONE,
@@ -181,8 +181,7 @@ export class FighterJetExecution implements Execution {
 
   private validShip(unit: Unit, range: number): boolean {
     const owner = this.jet!.owner();
-    if (unit.owner() === owner) return false;
-    if (!owner.canAttackPlayer(unit.owner(), true)) return false;
+    if (!firesAt(this.mg, owner, unit)) return false;
     if (
       unit.type() === UnitType.Warship &&
       unit.warshipState().state === "docked"

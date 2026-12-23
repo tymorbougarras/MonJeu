@@ -18,10 +18,13 @@ const COLD = 2;
 const DRY = 4;
 /** Its ice was broken, and ships go through until it has thawed. */
 const BROKEN = 8;
+/** An island is drawn there (DrawnIsles.ts): closed for good. */
+const ISLE = 16;
 
 function isShut(bits: number): boolean {
   return (
-    (bits & DRY) !== 0 || ((bits & (ICE | COLD)) !== 0 && (bits & BROKEN) === 0)
+    (bits & (DRY | ISLE)) !== 0 ||
+    ((bits & (ICE | COLD)) !== 0 && (bits & BROKEN) === 0)
   );
 }
 
@@ -62,7 +65,7 @@ export class SeaChart {
   private readonly miniTerrain: Uint8Array;
   private readonly mapBytes: Uint8Array;
   private readonly miniBytes: Uint8Array;
-  /** Of each tile of the half-size map: ICE, COLD, DRY, BROKEN. */
+  /** Of each tile of the half-size map: ICE, COLD, DRY, BROKEN, ISLE. */
   private readonly closed: Uint8Array;
   private levels: ByHalf = NO_ICE;
   private others: ClosedWater = NOTHING_CLOSED;
@@ -72,7 +75,12 @@ export class SeaChart {
   private readonly cracks = new Set<TileRef>();
   private shutVersion = 0;
 
-  constructor(full: GameMapImpl, half: GameMapImpl) {
+  /** @param isles - tiles of the half-size map that are closed for good. */
+  constructor(
+    full: GameMapImpl,
+    half: GameMapImpl,
+    isles: readonly TileRef[] = [],
+  ) {
     this.climate = climateOf(full);
     this.mapTerrain = terrainOf(full);
     this.miniTerrain = terrainOf(half);
@@ -82,6 +90,10 @@ export class SeaChart {
     this.closed = new Uint8Array(this.miniBytes.length);
     this.map = full.withTerrain(this.mapBytes);
     this.mini = half.withTerrain(this.miniBytes);
+    for (const cell of isles) {
+      this.closed[cell] = ISLE;
+      this.write(cell);
+    }
   }
 
   /** Changes with what ships find: see ahead(). */
@@ -142,6 +154,11 @@ export class SeaChart {
   /** The same for a tile of the half-size map. */
   isDryCell(cell: TileRef): boolean {
     return (this.closed[cell] & DRY) !== 0;
+  }
+
+  /** Whether an island is drawn on the water at `tile`. */
+  isIsle(tile: TileRef): boolean {
+    return (this.closed[this.cellOf(tile)] & ISLE) !== 0;
   }
 
   /** Whether the ice on the water at `tile` is broken. */
@@ -231,7 +248,7 @@ export class SeaChart {
     for (let y = 0; y < down; y++) {
       this.layRow(y, levels[y < equator ? 0 : 1], laid);
     }
-    this.levels = levels;
+    this.levels = [levels[0], levels[1]];
     this.shutVersion++;
     this.map.touchWater();
     this.mini.touchWater();
@@ -246,7 +263,7 @@ export class SeaChart {
     const row = y * this.mini.width();
     for (let x = 0; x < across; x++) {
       if (frost[y * width + x] > level) continue;
-      closed[row + x] = ICE;
+      closed[row + x] |= ICE;
       if (this.write(row + x)) laid.push(row + x);
     }
   }
@@ -261,7 +278,7 @@ export class SeaChart {
     this.eachChange(levels, others, (cell, bit, on) =>
       this.set(cell, bit, on, changed),
     );
-    this.levels = levels;
+    this.levels = [levels[0], levels[1]];
     this.others = others;
     // Where it has thawed, it freezes again whole next time.
     for (const cell of this.broken) {

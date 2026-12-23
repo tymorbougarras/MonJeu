@@ -133,6 +133,10 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 const DERIVED_FIELDS = new Set<string>([
   // SovNation: the continents under a player's borders, read again on demand.
   "shoresKept",
+  // SovNation, FleetExecution: what a person's screen shows of their fleet,
+  // told again at its next look.
+  "fleet",
+  "shownStatus",
   // SovNation, SeaChart: the cells between two levels of ice, sorted out again
   // when the ice has moved past them.
   "bands",
@@ -180,6 +184,12 @@ const DERIVED_FIELDS = new Set<string>([
   "wetSeason",
   "day",
   "shutVersion",
+  // GameMapImpl: what answers kept about the water are keyed on, made again
+  // with those answers. The map's own version is saved, and compared there;
+  // SeaChart's counts how often its ice moved, which a restore lays at once.
+  "waterVersion_",
+  "waterStamps",
+  "waterFloor",
   // GameMapImpl: keys nearbyMemo, emptied with it
   "crossingVersion_",
   // MilitaryBridgeExecution: when it last looked at its lanes, which are
@@ -209,6 +219,12 @@ const DERIVED_FIELDS = new Set<string>([
   "mirvPlanMemo",
   // AiAttackBehavior: only read in the tick it was written in
   "sentThisTick",
+]);
+
+// Tables only ever read by key: a resumed game may have filled them in another
+// order, which nothing can see.
+const UNORDERED_MAPS = new Set<string>([
+  "across_", // FootWays: the other banks of each bank, by day the ice took it
 ]);
 
 // Search engines whose fields are per-query scratch (stamps, scores, open
@@ -298,6 +314,11 @@ export function diffGraphs(
     if (x instanceof Map) {
       const xe = [...x];
       const ye = [...(y as Map<unknown, unknown>)];
+      if (UNORDERED_MAPS.has(p.slice(p.lastIndexOf(".") + 1))) {
+        for (const entries of [xe, ye]) {
+          entries.sort(([i], [j]) => Number(i) - Number(j));
+        }
+      }
       if (xe.length !== ye.length) {
         diffs.push(`${p}: Map size ${xe.length} !== ${ye.length}`);
         return;

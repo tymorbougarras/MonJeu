@@ -68,7 +68,7 @@ export const UNIT_LOOKS = {
   [UT_CRUISE_MISSILE]: look(0.55, 10, 0.5),
   [UT_EMP_MISSILE]: look(0.6, 11, 0.7),
   [UT_SAM_MISSILE]: look(0.5, 7, 1.2),
-  [UT_SHELL]: look(0.5, 4, 0.5),
+  [UT_SHELL]: look(0.8, 8, 0.6),
   [UT_MIRV_WARHEAD]: look(0.36, 6, 1.5),
   [UT_ARMY]: look(1, 16, 0.08),
   TrainEngine: look(0.42, 5, 0.08),

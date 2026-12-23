@@ -301,7 +301,7 @@ describe("warships", () => {
     expect(pace(second, 20)).toBeGreaterThan(15);
   }, 30_000);
 
-  test("lie where they were sent until the thaw, then patrol", () => {
+  test("lie where they were sent until the thaw, and after it", () => {
     const gulf = water(...GULF);
     const unit = ship(me, UnitType.Warship, water(23.2, 59.7));
     executeTicks(game, 2);
@@ -311,12 +311,11 @@ describe("warships", () => {
     expect(game.manhattanDist(unit.tile(), gulf)).toBeLessThan(12);
     turnTo(game, 23);
     executeTicks(game, 60);
-    const seen = new Set<TileRef>();
-    for (let i = 0; i < 60; i++) {
-      game.executeNextTick();
-      seen.add(unit.tile());
-    }
-    expect(seen.size).toBeGreaterThan(40);
+    expect(game.manhattanDist(unit.tile(), gulf)).toBeLessThan(12);
+    // Free to go again.
+    const home = water(23.2, 59.7);
+    send(unit, home);
+    expect(until(() => unit.tile() === home, 400)).toBeLessThan(400);
   });
 
   test("caught, one gets out by itself", () => {

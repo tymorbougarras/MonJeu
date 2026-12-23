@@ -2099,7 +2099,7 @@
     "bridgehead_opened": "Beachhead taken: it holds for {seconds} seconds. Then keep it with a defense post, an attack or many troops.",
     "cargo_plane_captured": "{name}'s fighters captured one of your cargo planes",
     "carrier_back_in_service": "Your carrier is repaired: its air zone is open again.",
-    "carrier_driven_back": "Your carrier was driven back by a coastal battery: once repaired, it waits for your orders off its port.",
+    "carrier_driven_back": "Your carrier was driven back by a coastal battery: once repaired, it holds its post a little further out, beyond the reach of the guns.",
     "carrier_out_of_service": "Your carrier is badly hit: its air zone is closed until it is repaired.",
     "conquered_no_gold": "Conquered {name} (didn't play, no gold awarded)",
     "cyberattack_on_you": "Cyberattack: {count, plural, one {# of your buildings is} other {# of your buildings are}} off for {seconds} s.",
@@ -2117,6 +2117,10 @@
     "emp_missile_shot_down": "Your EMP missile was shot down by {name}.",
     "enemy_carrier_near": "{name} has a carrier off your coast: it can land troops here.",
     "feared_conqueror": "You took so much land that the nations fear you now: those you threaten may join forces against you.",
+    "fleet_no_passage": "Choose a strait or a canal.",
+    "fleet_no_ships": "You have no ship to send.",
+    "fleet_not_at_war": "You are not at war with this country.",
+    "fleet_war_over": "The war with {name} is over. Your ships go home.",
     "focus": "Focus",
     "grounded_bombers": "Embargo: without an oil well your bombers stay on the ground.",
     "grounded_fleet": "Embargo: without an oil well your warships stay in port.",
@@ -2152,6 +2156,7 @@
     "influence_refused_truce": "The truce still holds: that has to wait.",
     "landing_beach_lost": "The beach is lost: no more reinforcements.",
     "landing_called_off": "Landing called off: your carrier is out of action or your target is gone.",
+    "landing_guns_hold": "The guns still hold the beach. Your soldiers stayed in port.",
     "landing_guns_lost": "Carrier planes silence {count, plural, one {# of your guns} other {# of your guns}} on the coast for {seconds} s.",
     "landing_guns_silenced": "Your planes silence {count, plural, one {# gun} other {# guns}} on that coast for {seconds} s.",
     "landing_incoming": "{name} is landing on your coast in {seconds} s. Hitting the carrier stops it.",
@@ -2179,6 +2184,7 @@
     "no_boats_available": "No boats available, max {max}",
     "no_bomber_ready": "No bomber ready in range of that place.",
     "other_players_count": "{count, plural, one {# other} other {# others}}",
+    "passage_toll": "{passage}: {name} takes a quarter of the cargo.",
     "peace_expired": "{name} never answered your offer of peace.",
     "peace_nukes_cancelled": "{count, plural, one {The nuke} other {The # nukes}} in flight between you and {name} {count, plural, one {is} other {are}} called off.",
     "peace_offer": "You offer peace to {name}. They are thinking it over.",
@@ -2222,16 +2228,20 @@
     "ships_freed": "The way is open: your ships are free to sail again.",
     "ships_icebound": "{count, plural, one {The ice has caught one of your ships.} other {The ice has caught # of your ships.}} A carrier, a warship or a bomb can open the way before the thaw.",
     "ships_no_way": "None of your ships can reach that water.",
+    "submarine_heard": "{name} hears your submarine: it can now be shot at.",
     "time_to_answer": "{seconds, plural, one {# second} other {# seconds}} to answer",
     "trade_ship_captured": "Your trade ship was captured by {name}",
     "trade_ships_captured": "Lost {count, plural, other {# trade ships}} to {names}",
     "transport_plane_shot_down": "Your transport plane was shot down by {name}.",
     "under_attack": "{name} is attacking you with {troops} troops",
     "unit_destroyed": "Your {unit} was destroyed",
+    "unit_destroyed_by": "{name} sank your {unit}",
     "unit_voluntarily_deleted": "Unit voluntarily deleted",
     "wants_to_renew_alliance": "{name} wants to renew your alliance",
-    "warship_driven_back": "Your warship was driven back by a coastal battery: it is under repair and waits for your orders at its port.",
+    "warship_driven_back": "Your warship was driven back by a coastal battery: it goes to be repaired, then holds its post a little further out, beyond the reach of the guns.",
+    "warship_goes_to_mend": "Your damaged warship makes for port to repair, then sails back to its post.",
     "warship_kept_back": "Coastal batteries would sink your warship on its way to its post: it stays on this side. Order it there again to send it all the same.",
+    "warship_repairs_first": "Your warship is too damaged to go on: it makes for port, then sails where you sent it.",
     "wonder_lost": "Wonder lost: {wonder}.",
     "wonder_lost_to": "Wonder lost: {wonder}, taken by {name}.",
     "wonder_pays": "{wonder} pays: your wonders bring you +{gold} gold.",
@@ -2771,7 +2781,7 @@
       "title": "The other countries"
     },
     "sea": {
-      "blockade": "{ships} warships off an enemy port close it: its trade ships stay at the quay, and half of their gold goes to you. Break such a fleet, or trade by plane.",
+      "blockade": "In a war, {ships} destroyers off an enemy port close it: its trade ships stay at the quay, and half of their gold goes to you. Break such a fleet, or trade by plane.",
       "continent": "A sea is open to all: from one of its shores, boats and planes reach every coast and island around it, such as Sardinia from Tunis. An ocean is not: on a continent that shares no sea with you, nobody lands or sends bombers without a carrier close to that coast.",
       "move": "Click a ship, then the sea, to move it. {key} selects all your warships.",
       "orders": "The Operations panel ({key}) gives orders to the whole fleet, and starts everything below.",
@@ -2991,9 +3001,11 @@
       "of": "Flies from a carrier"
     },
     "hard": {
+      "held_ships": "Enemy ships: losses ×{loss}, time ×{slow}",
       "highland": "Highlands: losses ×{loss}, time ×{slow}",
       "mountain": "Mountains: losses ×{loss}, time ×{slow}",
       "post": "Defense post: losses ×{loss}, time ×{slow}",
+      "ships": "Naval support: losses ×{loss}, time ×{slow}",
       "traitor": "Traitor: losses ×{loss}, time ×{slow}"
     },
     "house": {
@@ -4005,6 +4017,10 @@
     "w4kland": "4K-Land",
     "w4kwater": "4K-Water"
   },
+  "map_words": {
+    "prize": "Captured!",
+    "robbed": "Cargo ship taken"
+  },
   "marketing_consent": {
     "body": "News and updates by email. Change it anytime in your account.",
     "dismiss": "Dismiss",
@@ -4377,6 +4393,19 @@
     "title": "Finale",
     "to_win": "Hold > {pct}% to win",
     "you": "You {pct}%"
+  },
+  "passage": {
+    "bab_el_mandeb": "Bab el-Mandeb",
+    "bosphorus": "Bosphorus",
+    "channel": "English Channel",
+    "danish_straits": "Danish straits",
+    "gibraltar": "Gibraltar",
+    "good_hope": "Cape of Good Hope",
+    "hormuz": "Hormuz",
+    "malacca": "Malacca",
+    "panama": "Panama",
+    "sicily": "Strait of Sicily",
+    "suez": "Suez"
   },
   "peace_reason": {
     "ambition": "they want to grow",

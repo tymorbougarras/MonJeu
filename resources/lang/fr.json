@@ -1619,6 +1619,7 @@
     "ships_icebound": "{count, plural, one {La glace a pris un de vos navires.} other {La glace a pris # de vos navires.}} Un porte-avions, un navire de guerre ou une bombe peut ouvrir la voie avant le dégel.",
     "trade_ship_captured": "Votre navire marchand a été capturé par {name}",
     "unit_destroyed": "Détruit chez vous : {unit}",
+    "unit_destroyed_by": "{name} a coulé chez vous : {unit}",
     "unit_voluntarily_deleted": "Unité volontairement supprimée",
     "wants_to_renew_alliance": "{name} souhaite renouveler votre alliance",
     "army_massing": "{name} masse des troupes à votre frontière. Amenez-y votre armée ({g}) ou frappez en premier.",
@@ -1657,10 +1658,13 @@
     "carrier_out_of_service": "Votre porte-avions est gravement touché : sa zone est fermée le temps des réparations.",
     "carrier_back_in_service": "Votre porte-avions est réparé : sa zone est de nouveau ouverte.",
     "ships_no_way": "Aucun de vos navires ne peut atteindre cette eau.",
-    "carrier_driven_back": "Votre porte-avions a été repoussé par une batterie côtière : une fois réparé, il attend vos ordres devant son port.",
-    "warship_driven_back": "Votre navire de guerre a été repoussé par une batterie côtière : il se répare et attend vos ordres au port.",
+    "carrier_driven_back": "Votre porte-avions a été repoussé par une batterie côtière : une fois réparé, il tiendra son poste un peu plus au large, hors de portée des canons.",
+    "warship_driven_back": "Votre navire de guerre a été repoussé par une batterie côtière : il va se réparer, puis tiendra son poste un peu plus au large, hors de portée des canons.",
+    "warship_goes_to_mend": "Votre navire de guerre abîmé part se réparer au port, puis revient à son poste.",
     "warship_kept_back": "Des batteries côtières couleraient votre navire de guerre sur le chemin de son poste : il reste de ce côté. Redonnez-lui l'ordre pour qu'il y aille quand même.",
+    "warship_repairs_first": "Votre navire de guerre est trop abîmé pour continuer : il rentre se réparer, puis repart là où vous l'avez envoyé.",
     "enemy_carrier_near": "{name} a un porte-avions devant vos côtes : des troupes peuvent débarquer.",
+    "submarine_heard": "{name} entend votre sous-marin : il peut maintenant être visé.",
     "salvo_incoming": "{name} : ses sous-marins font surface devant vos côtes. Missiles dans {seconds} s, coulez-les avant le tir.",
     "salvo_no_submarine": "Aucun sous-marin chargé à portée de cette côte.",
     "salvo_no_gold": "Pas assez d'or pour une salve.",
@@ -1760,7 +1764,13 @@
     "influence_refused_gold": "Vous n'avez plus assez d'or pour ça.",
     "atom_bomb_shot_down": "Votre bombe atomique a été abattue par {name}.",
     "hydrogen_bomb_shot_down": "Votre bombe à hydrogène a été abattue par {name}.",
-    "mirv_warhead_shot_down": "{count, plural, one {# bombe de votre MIRV a été abattue par {name}.} other {# bombes de votre MIRV ont été abattues par {name}.}}"
+    "mirv_warhead_shot_down": "{count, plural, one {# bombe de votre MIRV a été abattue par {name}.} other {# bombes de votre MIRV ont été abattues par {name}.}}",
+    "fleet_war_over": "{name} : la guerre est finie. Vos navires rentrent.",
+    "landing_guns_hold": "Les canons tiennent encore. Vos soldats sont restés au port.",
+    "passage_toll": "{passage} : {name} prend un quart de la cargaison.",
+    "fleet_no_ships": "Vous n'avez aucun navire à envoyer.",
+    "fleet_not_at_war": "Vous n'êtes pas en guerre avec ce pays.",
+    "fleet_no_passage": "Choisissez un détroit ou un canal."
   },
   "featured_stream": {
     "expand": "Agrandir",
@@ -2097,7 +2107,7 @@
       "move": "Cliquez un navire, puis la mer, pour le déplacer. {key} sélectionne tous vos navires de guerre.",
       "orders": "Le panneau Opérations ({key}) commande toute la flotte, et lance tout ce qui suit.",
       "continent": "Une mer se traverse librement : depuis une de ses côtes, bateaux et avions atteignent toutes ses terres et ses îles, comme la Sardaigne depuis Tunis. Pas un océan : sur un continent qui n'a aucune mer en commun avec vous, personne ne débarque ni n'envoie de bombardiers sans un porte-avions près de cette côte.",
-      "blockade": "{ships} navires de guerre devant un port ennemi le ferment : ses navires marchands restent à quai et la moitié de leur or vous revient. Contre un blocus, brisez la flotte ou commercez par avion."
+      "blockade": "En guerre, {ships} destroyers devant un port ennemi le ferment : ses navires marchands restent à quai et la moitié de leur or vous revient. Contre un blocus, brisez la flotte ou commercez par avion."
     },
     "strikes": {
       "title": "Débarquements, avions et missiles",
@@ -2569,6 +2579,10 @@
     "w2kwater": "Eau-2K",
     "w4kland": "Terre-4K",
     "w4kwater": "Eau-4K"
+  },
+  "map_words": {
+    "prize": "Prise !",
+    "robbed": "Cargo volé"
   },
   "marketing_consent": {
     "body": "Recevoir les actualités et mises à jour par e-mail. Modifiez à tout moment depuis votre compte.",
@@ -5361,6 +5375,8 @@
       "highland": "Hautes terres : pertes ×{loss}, temps ×{slow}",
       "mountain": "Montagnes : pertes ×{loss}, temps ×{slow}",
       "post": "Poste de défense : pertes ×{loss}, temps ×{slow}",
+      "ships": "Soutien naval : pertes ×{loss}, temps ×{slow}",
+      "held_ships": "Navires ennemis : pertes ×{loss}, temps ×{slow}",
       "traitor": "Pays traître : pertes ×{loss}, temps ×{slow}"
     },
     "building": {
@@ -5636,5 +5652,18 @@
     },
     "beast_dead": "Victime de la guerre",
     "beast_war": "La guerre les fait fuir, la paix les ramène"
+  },
+  "passage": {
+    "gibraltar": "Gibraltar",
+    "suez": "Suez",
+    "bab_el_mandeb": "Bab el-Mandeb",
+    "sicily": "Détroit de Sicile",
+    "bosphorus": "Bosphore",
+    "panama": "Panama",
+    "good_hope": "Cap de Bonne-Espérance",
+    "hormuz": "Ormuz",
+    "malacca": "Malacca",
+    "danish_straits": "Détroits danois",
+    "channel": "Manche"
   }
 }

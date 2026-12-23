@@ -75,6 +75,9 @@ export class TradeShipExecution implements Execution {
         targetUnit: this._dstPort,
         lastSetSafeFromPirates: ticks,
       });
+      this.tradeShip.setVoyage(
+        this.mg.manhattanDist(this.srcPort.tile(), this._dstPort.tile()),
+      );
       this.mg.stats().boatSendTrade(this.origOwner, this._dstPort.owner());
     }
 
@@ -357,20 +360,23 @@ export class TradeShipExecution implements Execution {
     const gold = this.mg
       .config()
       .tradeShipGold(this.tilesTraveled, this.tradeShip!.owner());
+    // SovNation: less what it left at the passages it went through. Its
+    // partner is paid in full.
+    const left = (gold * BigInt(this.tradeShip!.cargoLeft())) / 1000n;
 
     if (this.wasCaptured && this.tradeShip!.owner() === this.origOwner) {
       // Retaken by its original owner: the payout stands, but nobody pirated it.
-      this.origOwner.addGold(gold, this._dstPort.tile());
+      this.origOwner.addGold(left, this._dstPort.tile());
     } else if (this.wasCaptured) {
-      this.tradeShip!.owner().addGold(gold, this._dstPort.tile());
-      this.tradeShip!.owner().addPiracyGold(gold);
+      this.tradeShip!.owner().addGold(left, this._dstPort.tile());
+      this.tradeShip!.owner().addPiracyGold(left);
       this.mg.displayMessage(
         "events_display.received_gold_from_captured_ship",
         MessageType.CAPTURED_ENEMY_UNIT,
         this.tradeShip!.owner().id(),
-        gold,
+        left,
         {
-          gold: renderNumber(gold),
+          gold: renderNumber(left),
           name: this.origOwner.displayName(),
         },
         undefined,
@@ -379,11 +385,11 @@ export class TradeShipExecution implements Execution {
       // Record stats
       this.mg
         .stats()
-        .boatCapturedTrade(this.tradeShip!.owner(), this.origOwner, gold);
+        .boatCapturedTrade(this.tradeShip!.owner(), this.origOwner, left);
     } else {
-      this.srcPort.owner().addGold(gold, this.srcPort.tile());
+      this.srcPort.owner().addGold(left, this.srcPort.tile());
       this._dstPort.owner().addGold(gold, this._dstPort.tile());
-      this.srcPort.owner().addTradeGold(gold);
+      this.srcPort.owner().addTradeGold(left);
       this._dstPort.owner().addTradeGold(gold);
       // Record stats
       this.mg

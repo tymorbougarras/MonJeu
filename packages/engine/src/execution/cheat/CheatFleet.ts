@@ -4,11 +4,8 @@ import type { Game, Player, Unit } from "../../game/Game";
 import { AircraftCarrierExecution } from "../air/AircraftCarrierExecution";
 import { BomberExecution } from "../air/BomberExecution";
 import { SubmarineExecution } from "../SubmarineExecution";
-import {
-  formationSpacing,
-  formationTile,
-  nearestWater,
-} from "../utils/NavalFormation";
+import { nextPosts } from "../utils/FleetPlaces";
+import { nearestWater } from "../utils/NavalFormation";
 import { WarshipExecution } from "../WarshipExecution";
 
 export type CheatShip =
@@ -56,13 +53,8 @@ export function launchFleet(
   tile: TileRef,
   count: number,
 ): void {
-  for (let i = 0; i < count; i++) {
-    launchShip(
-      mg,
-      player,
-      type,
-      formationTile(mg, tile, i, formationSpacing(type)),
-    );
+  for (const post of nextPosts(mg, player, type, tile, count)) {
+    launchShip(mg, player, type, post);
   }
 }
 
