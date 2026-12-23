@@ -248,7 +248,7 @@
   "build_fact": {
     "aircraft_carrier": "The way across the oceans, with 5 fighters",
     "airport": "Cargo planes, bombers and troop planes",
-    "atom_bomb": "Razes everything within {radius} tiles",
+    "atom_bomb": "Buildings within {radius} tiles lose {levels} levels",
     "bomber": "Breaks a building, up to {range} tiles away",
     "city": "+{troops} troops at most",
     "coastal_battery": "Shells ships that hug its coast, halves enemy landings",
@@ -288,7 +288,7 @@
       "aircraft_carrier": "Rules the sea, and the only way across an ocean: on a continent that shares no sea with you, your boats and planes land only close to it. Its 5 fighters sink warships and capture enemy cargo planes. It repairs your ships around it and holds 3 bombers. At half its hull it stops working and goes home for repairs. It can't see submarines: give it an escort.",
       "airlift": "Fly a share of your troops from your nearest airport or carrier to the place you click. Across an ocean, a carrier must be close to that place.",
       "airport": "Its cargo planes trade with every other airport, enemies included; only an enemy carrier's fighters can stop them. It holds 2 bombers per level and flies your troops where you click.",
-      "atom_bomb": "Opens a hole in a border, a fleet or a city. Attack right behind it.",
+      "atom_bomb": "Opens a hole in a border or a fleet, and takes 3 levels off each building it reaches: those of 3 levels or less are razed. Attack right behind it.",
       "bomber": "Takes off from an airport or a carrier, bombs the building you click and comes home to rearm for 45 seconds. The building loses a level, those next to it stop working for a while. SAM launchers and fighters shoot it down: send several at once.",
       "city": "Room for more troops. Worth it when your army is full.",
       "coastal_battery": "Guards the stretch of your coast around it. Enemy ships that sail close along that coast are shelled, by one gun at a time however many stand there; those that keep outside the buoys pass in peace. A landing there loses half its troops, and each shell on a boat a fifth of those aboard. The buildings around it lose no level to missiles. It also takes a small toll from every foreign ship that comes that close: best on a strait or a canal.",
@@ -3045,6 +3045,7 @@
       "on_free_land": "Target: free land",
       "on_sea": "Target: the sea",
       "radius": "Razes all within {n} tiles",
+      "radius_atom": "Buildings within {n} tiles lose {levels} levels",
       "where": "Falls {where}"
     },
     "bomber": {

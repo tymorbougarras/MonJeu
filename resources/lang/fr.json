@@ -197,7 +197,7 @@
   "build_menu": {
     "desc": {
       "emp_missile": "Part de n'importe lequel de vos bâtiments, d'un porte-avions ou d'un sous-marin, sans silo. Il ne casse rien : le bâtiment touché s'arrête 30 secondes. Un silo ne tire plus, un port ne commerce plus, une ville garde une partie de ses soldats hors du combat. Attaquez juste derrière. Les batteries antimissiles et les postes de défense l'abattent, et chaque tir augmente le prix pendant une minute.",
-      "atom_bomb": "Ouvre une brèche dans une frontière, une flotte ou une ville. Attaquez juste derrière.",
+      "atom_bomb": "Ouvre une brèche dans une frontière ou une flotte, et retire 3 niveaux à chaque bâtiment touché : ceux de niveau 3 ou moins sont rasés. Attaquez juste derrière.",
       "city": "De la place pour plus de soldats. Utile quand votre armée est pleine.",
       "defense_post": "Tient une frontière menacée : autour, l'attaquant perd bien plus de soldats.",
       "factory": "Ses trains rapportent à chaque ville et port desservi. À placer près d'eux.",
@@ -4967,7 +4967,7 @@
     "submarine": "Invisible, coule les porte-avions, tire sur les côtes",
     "missile_silo": "Lance les bombes, 1 toutes les {seconds} s",
     "emp_missile": "Éteint un bâtiment {seconds} s, à {range} cases au plus",
-    "atom_bomb": "Rase tout à {radius} cases autour",
+    "atom_bomb": "Retire {levels} niveaux aux bâtiments, à {radius} cases autour",
     "hydrogen_bomb": "Rase tout à {radius} cases autour",
     "mirv": "Une pluie de bombes sur tout un pays",
     "resource": "+{gold} d'or/min · {where}",
@@ -5665,7 +5665,8 @@
       "on_sea": "Cible : la mer",
       "on_free_land": "Cible : une terre libre",
       "where": "Tombe {where}",
-      "radius": "Rase tout à {n} cases autour"
+      "radius": "Rase tout à {n} cases autour",
+      "radius_atom": "Retire {levels} niveaux aux bâtiments, à {n} cases autour"
     },
     "ship": {
       "docked": "À quai pour réparations",

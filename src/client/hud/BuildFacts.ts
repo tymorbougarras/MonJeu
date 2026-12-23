@@ -1,6 +1,9 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
-import { DEFENSE_POST_LOSS_MULT } from "@sovnation/engine-lib/game/Balance";
+import {
+  ATOM_LEVELS,
+  DEFENSE_POST_LOSS_MULT,
+} from "@sovnation/engine-lib/game/Balance";
 import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { EMP_OFF_TICKS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
 import {
@@ -69,7 +72,10 @@ export function buildFact(
       }
       // The MIRV's own blast is not what it is bought for.
       if (type === UnitType.MIRV) return say();
-      return say({ radius: config.nukeMagnitudes(type).outer });
+      return say({
+        radius: config.nukeMagnitudes(type).outer,
+        levels: ATOM_LEVELS,
+      });
     }
     case UnitType.EmpMissile: {
       const truce = truceSecondsLeft(game);

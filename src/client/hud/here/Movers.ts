@@ -3,6 +3,7 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import {
+  ATOM_LEVELS,
   CARRIER_AIR_ZONE,
   CARRIER_FIGHTERS,
   SUBMARINE_RELOAD_SECONDS,
@@ -536,7 +537,14 @@ function bomb(name: string, icon: OfIconName): Kind {
       })();
       const more = [...rest];
       if (radius !== null) {
-        more.push(line("explosion", "bomb.radius", { n: radius }));
+        more.push(
+          unit.type() === UnitType.AtomBomb
+            ? line("explosion", "bomb.radius_atom", {
+                n: radius,
+                levels: ATOM_LEVELS,
+              })
+            : line("explosion", "bomb.radius", { n: radius }),
+        );
       }
       return { lines: first === undefined ? [] : [first], more };
     },

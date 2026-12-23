@@ -230,6 +230,12 @@ export function doublingThenSteps(
 export const ATOM_BLAST = { inner: 20, outer: 36 };
 export const HYDROGEN_BLAST = { inner: 52, outer: 74 };
 /**
+ * Levels an A-bomb takes off each building under it. A city raised for twenty
+ * minutes went with one bomb at a million: only the H-bomb and the MIRV raze
+ * whatever is there.
+ */
+export const ATOM_LEVELS = 3;
+/**
  * Prices (1.5M and 8M before). One launcher stops either: at 6M the H-bomb did
  * no more than four A-bombs. At 4M the nations razed a third more land.
  */

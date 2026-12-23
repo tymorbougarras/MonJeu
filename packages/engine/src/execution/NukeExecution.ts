@@ -14,7 +14,12 @@ import {
   computeNukeBlastCounts,
   listNukeBreakAlliance,
 } from "@sovnation/engine-lib/execution/NukeAlliance";
-import { addHit, Harm } from "@sovnation/engine-lib/game/StrikeRules";
+import { ATOM_LEVELS } from "@sovnation/engine-lib/game/Balance";
+import {
+  addHit,
+  Harm,
+  STRIKE_KNOCKOUT_TICKS,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -46,6 +51,8 @@ import type {
 import { noToll, reportBombs, type StrikeToll } from "./strike/Strike";
 
 const SPRITE_RADIUS = 16;
+/** Tiles around a building that outlives the bomb that stay its country's. */
+const STANDING_BLOCK = 2;
 
 export class NukeExecution implements Execution {
   private active = true;
@@ -502,6 +509,19 @@ export class NukeExecution implements Execution {
     );
   }
 
+  /** The buildings within `outer` tiles that outlive this bomb. */
+  private standing(outer: number): Unit[] {
+    const { mg } = this;
+    // Nothing stands on water.
+    if (this.nukeType !== UnitType.AtomBomb || mg.config().waterNukes()) {
+      return [];
+    }
+    return mg
+      .nearbyUnits(this.dst, outer, Structures.types, undefined, true)
+      .map(({ unit }) => unit)
+      .filter((u) => u.level() > ATOM_LEVELS);
+  }
+
   private detonate() {
     if (this.nuke === null) {
       throw new Error("Not initialized");
@@ -520,7 +540,14 @@ export class NukeExecution implements Execution {
     const hitPerPlayers = new Map<Player, TileRef[]>();
     // What it did to each, for the report.
     const tolls = new Map<Player, StrikeToll>();
+    const standing = this.standing(magnitude.outer);
     for (const tile of toDestroy) {
+      // What still stands keeps the ground it stands on.
+      if (
+        standing.some((u) => mg.manhattanDist(u.tile(), tile) <= STANDING_BLOCK)
+      ) {
+        continue;
+      }
       const owner = mg.owner(tile);
       // The test panel's invincibility: this land shrugs it off.
       if (
@@ -605,11 +632,18 @@ export class NukeExecution implements Execution {
         // treatAFKFriendly matches warship targeting: a disconnected
         // teammate's or ally's units are still not kills.
         const friendly = this.player.isFriendly(unit.owner(), true);
+        const by = friendly ? undefined : this.player;
         const toll = tolls.get(unit.owner());
+        const stands = standing.includes(unit);
         if (toll && Structures.has(type)) {
-          addHit(toll.hits, unit.id(), Harm.Razed);
+          addHit(toll.hits, unit.id(), stands ? Harm.Broken : Harm.Razed);
         }
-        unit.delete(true, friendly ? undefined : this.player);
+        if (stands) {
+          for (let i = 0; i < ATOM_LEVELS; i++) unit.decreaseLevel(by);
+          unit.knockOut(STRIKE_KNOCKOUT_TICKS);
+        } else {
+          unit.delete(true, by);
+        }
       }
     }
 
