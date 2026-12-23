@@ -1,5 +1,9 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  HULL_PARTS,
+  type ShipHull,
+} from "@sovnation/engine-api/game/GameUpdates";
 import { cosTurn, PI } from "@sovnation/engine-lib/DetMath";
 import { Helm, HelmStateSchema } from "@sovnation/engine-lib/sea/Helm";
 import { FLEET, HULLS } from "@sovnation/engine-lib/sea/Hulls";
@@ -29,6 +33,15 @@ const ALONGSIDE = 1.6;
 /** Radians a hull turns by, and tiles it moves, that are worth telling. */
 const TELLS_TURN = 0.01;
 const TELLS_MOVE = 0.05;
+
+/** What the screens are told of a hull: rounded down, it stays on its tile. */
+function told({ x, y, heading }: Helm): ShipHull {
+  return {
+    x: Math.floor(x * HULL_PARTS.x) / HULL_PARTS.x,
+    y: Math.floor(y * HULL_PARTS.y) / HULL_PARTS.y,
+    heading: Math.round(heading * HULL_PARTS.heading) / HULL_PARTS.heading,
+  };
+}
 
 /** Past this turn of the bow towards its way (radians) a pilot left behind by
  *  a ship that comes about goes on from her bow, this far ahead (tiles). */
@@ -230,7 +243,7 @@ export class SeaTraffic {
       ) {
         continue;
       }
-      ship.setHull({ x: helm.x, y: helm.y, heading: helm.heading });
+      ship.setHull(told(helm));
       if (moves) {
         crew.at = tile;
         ship.move(tile);
@@ -375,8 +388,7 @@ export class SeaTraffic {
       crew.helm.restore(helm, (id) => helms.get(id) ?? null);
       // The others steer by who follows whom, before it is their turn.
       crew.helm.leader = helms.get(crew.guide?.id() ?? -1) ?? null;
-      const { x, y, heading } = crew.helm;
-      crew.ship.setHull({ x, y, heading });
+      crew.ship.setHull(told(crew.helm));
       this.lanes.add(crew.helm, ticks - 1);
     });
   }

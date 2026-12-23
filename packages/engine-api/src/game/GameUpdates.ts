@@ -295,6 +295,12 @@ export interface ShipHull {
   heading: number;
 }
 
+/**
+ * The game tells a hull in whole 64ths of a tile and 512ths of a radian, a
+ * tenth of a pixel or so: a film of the game keeps each step in a few bytes.
+ */
+export const HULL_PARTS = { x: 64, y: 64, heading: 512 } as const;
+
 export interface AttackUpdate {
   attackerID: number;
   targetID: number;

@@ -65,6 +65,7 @@ const basePlayer: PlayerState = {
   outgoingEmojis: [],
   continents: 63,
   landing: null,
+  fleet: null,
   diplomacy: null,
   influence: null,
 };
@@ -121,6 +122,20 @@ const playerAlternatives: { [K in keyof PlayerFields]: PlayerFields[K] } = {
   ],
   continents: undefined,
   landing: { tile: 4242, phase: "boats", until: 9000 },
+  fleet: [
+    {
+      id: 2,
+      order: "support",
+      tile: 4300,
+      place: 4242,
+      target: 3,
+      wanted: [6, 2, 1],
+      ships: [40, 41, 77],
+      mending: 1,
+      stage: "there",
+      gold: 12_500,
+    },
+  ],
   influence: {
     on: [
       {
@@ -200,6 +215,7 @@ const baseUnit: UnitState = {
   conversionEnd: null,
   disabledStart: null,
   disabledEnd: null,
+  hull: undefined,
 };
 
 const unitAlternatives: { [K in keyof UnitFields]: UnitFields[K] } = {
@@ -233,6 +249,7 @@ const unitAlternatives: { [K in keyof UnitFields]: UnitFields[K] } = {
   conversionEnd: 1700,
   disabledStart: 1300,
   disabledEnd: 1600,
+  hull: { x: 1200.015625, y: 640.5, heading: -1.001953125 },
 };
 
 function roundTripFull<T>(
@@ -414,4 +431,18 @@ describe("attack lists", () => {
     attacks.read(new BinaryReader(w.finish()), target, true, decodeCtx);
     expect(target.outgoingAttacks).toEqual(outgoingAttacks);
   });
+});
+
+test("a hull under way takes a few bytes a step", () => {
+  const hull = UNIT_FIELDS.find((f) => f.keys.includes("hull"))!;
+  const at = (x: number, y: number, heading: number) =>
+    ({ ...baseUnit, hull: { x, y, heading } }) as UnitFields;
+  const prev = at(1200.5, 640.25, 1.5);
+  const curr = at(1201.390625, 639.875, 1.53125);
+  const w = new BinaryWriter(64);
+  hull.write(w, curr, prev, encodeCtx);
+  expect(w.finish().length).toBeLessThanOrEqual(6);
+  const target = { ...prev };
+  hull.read(new BinaryReader(w.finish()), target, true, decodeCtx);
+  expect(target.hull).toEqual(curr.hull);
 });
