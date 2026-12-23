@@ -74,6 +74,19 @@ import type { Way } from "./WheelSpot";
  */
 export function buildWheel(p: WheelParams): WheelModel {
   if (p.game.inSpawnPhase()) return spawnWheel(p);
+  const model = wheelOf(p);
+  // Clicked on its deck, my bridge can be pulled down whatever it leads to.
+  const deck = p.spot?.deck;
+  if (deck?.owner() === p.myPlayer && deck.isActive()) {
+    const raze = razeItem(p, deck);
+    if (!model.items.some((item) => item.id === raze.id)) {
+      model.items.push(raze);
+    }
+  }
+  return model;
+}
+
+function wheelOf(p: WheelParams): WheelModel {
   if (!p.game.isLand(p.tile)) return seaWheel(p);
   const owner = p.selected;
   if (owner === null) return freeLandWheel(p);

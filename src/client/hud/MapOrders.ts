@@ -25,6 +25,7 @@ import {
 } from "../UIState";
 import { showToast, type ToastAction, translateText } from "../Utils";
 import type { GameView, PlayerView } from "../view";
+import { deckAt } from "./BridgeAt";
 import {
   BuildBarChangedEvent,
   FLEET_KIND_TYPES,
@@ -86,6 +87,15 @@ export function aimedTile(
   order: ClickOrder,
   tile: TileRef,
 ): TileRef {
+  if (order === "salvo" || order === "bombers" || order === "saturation") {
+    // On the deck of a bridge, they are for the bridge: it is hit at the bank
+    // it is held from.
+    const bridge = deckAt(game, tile);
+    const holder = bridge?.owner();
+    if (holder !== undefined && holder !== me && !holder.isFriendly(me)) {
+      return bridge!.tile();
+    }
+  }
   if (order !== "landing" && order !== "salvo" && order !== "mercenaries") {
     return tile;
   }

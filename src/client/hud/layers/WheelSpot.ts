@@ -29,6 +29,8 @@ export interface WheelSpot {
   /** What a nation thinks of the others. */
   profile: PlayerProfile | null;
   growth: Growth | null;
+  /** The bridge whose deck was clicked. */
+  deck?: UnitView;
 }
 
 /** My building under the click, if it can grow. */
