@@ -470,14 +470,16 @@ export class PlayerPanel extends LitElement implements Controller {
 
   private handleChat(e: Event, sender: PlayerView, other: PlayerView) {
     e.stopPropagation();
+    this.openChat(sender, other);
+    this.hide();
+  }
 
+  public openChat(sender: PlayerView, other: PlayerView) {
     if (!this.ctModal) {
       console.warn("ChatModal element not found in DOM");
       return;
     }
-
     this.ctModal.open(sender, other);
-    this.hide();
   }
 
   private handleTargetClick(e: Event, other: PlayerView) {

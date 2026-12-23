@@ -16,11 +16,14 @@ import { TransformHandler } from "../../TransformHandler";
 import { UIState } from "../../UIState";
 import { GameView, PlayerView } from "../../view";
 import { influenceDesk } from "../Influence";
+import { clickedLand } from "../Overseas";
 import { giftRefusal, showRefusal } from "../Refusal";
 import { PlayerActionHandler } from "./PlayerActionHandler";
 import { emptyPlayerActions, PlayerPanel } from "./PlayerPanel";
 import { CloseRadialMenuEvent, RadialMenu } from "./RadialMenu";
-import { buildWheel, Ring } from "./RadialMenuElements";
+import { buildWheel } from "./RadialMenuElements";
+import { Ring } from "./WheelItems";
+import { newSpot, readSpot, refreshGuard, type WheelSpot } from "./WheelSpot";
 
 /** A click this close to a building on screen (px) means that building. */
 const BUILDING_REACH_PX = 16;
@@ -41,6 +44,8 @@ export class MainRadialMenu implements Controller {
   private pendingDonations = new Set<object>();
   /** What the engine allowed where the wheel is open. */
   private lastActions: PlayerActions | null = null;
+  /** What was found out around that click. */
+  private spot: WheelSpot = newSpot();
 
   getTickIntervalMs() {
     return 500;
@@ -53,7 +58,7 @@ export class MainRadialMenu implements Controller {
     private uiState: UIState,
     private playerPanel: PlayerPanel,
   ) {
-    this.radialMenu = new RadialMenu(this.eventBus);
+    this.radialMenu = new RadialMenu(this.eventBus, () => this.readAgain());
     this.playerActionHandler = new PlayerActionHandler(
       this.eventBus,
       this.uiState,
@@ -64,12 +69,7 @@ export class MainRadialMenu implements Controller {
     this.radialMenu.init();
     // The engine says what an Influence costs a moment after the ring asked,
     // and in a pause no tick reads it again.
-    influenceDesk(this.game).listen(() => {
-      const myPlayer = this.game.myPlayer();
-      if (!this.radialMenu.isMenuVisible() || myPlayer === null) return;
-      if (this.clickedTile === null || this.lastActions === null) return;
-      this.read(myPlayer, this.lastActions, this.clickedTile);
-    });
+    influenceDesk(this.game).listen(() => this.readAgain());
     this.eventBus.on(CloseViewEvent, () => {
       this.menuRequest = null;
       this.pendingDonations.clear();
@@ -111,9 +111,10 @@ export class MainRadialMenu implements Controller {
     if (!this.game.isValidCoord(worldCoords.x, worldCoords.y)) {
       return;
     }
-    const clickedTile = this.game.ref(worldCoords.x, worldCoords.y);
+    const clickedTile = this.meant(this.game.ref(worldCoords.x, worldCoords.y));
     this.clickedTile = clickedTile;
     this.lastActions = null;
+    this.spot = newSpot();
 
     // Spectators (replay, dead, pre-spawn): skip the action radial and open
     // the read-only PlayerPanel directly when right-clicking on a player.
@@ -126,6 +127,7 @@ export class MainRadialMenu implements Controller {
 
     const myPlayer = this.game.myPlayer();
     if (myPlayer === null) return;
+    this.lookAround(myPlayer, clickedTile, request);
     myPlayer
       .actions(clickedTile)
       .then((actions) => {
@@ -139,6 +141,52 @@ export class MainRadialMenu implements Controller {
       .catch((error) => {
         console.warn("Failed to load radial menu actions:", error);
       });
+  }
+
+  /** A click on the water right beside a small island means the island. */
+  private meant(tile: TileRef): TileRef {
+    const me = this.game.myPlayer();
+    if (me === null || this.game.isLand(tile)) return tile;
+    return clickedLand(
+      this.game,
+      me.smallID(),
+      tile,
+      this.transformHandler.scale,
+    );
+  }
+
+  /**
+   * Finds my borders around the click. The wheel opens without waiting for
+   * them: what they add comes a moment later.
+   */
+  private lookAround(myPlayer: PlayerView, tile: TileRef, request: object) {
+    if (this.game.inSpawnPhase()) return;
+    readSpot(this.spot, this.game, myPlayer, tile, this.reach())
+      .then(() => {
+        if (this.menuRequest === request) this.readAgain();
+      })
+      .catch((error) => {
+        console.warn("Failed to look around the click:", error);
+      });
+  }
+
+  /** Reads again what may have changed since the engine was last asked. */
+  private readAgain() {
+    const myPlayer = this.game.myPlayer();
+    if (!this.radialMenu.isMenuVisible() || myPlayer === null) return;
+    if (this.clickedTile === null || this.lastActions === null) return;
+    this.read(myPlayer, this.lastActions, this.clickedTile);
+  }
+
+  /** How far from a building a click still means it, in tiles. */
+  private reach(): number {
+    const reach = Math.round(
+      BUILDING_REACH_PX / Math.max(0.1, this.transformHandler.scale),
+    );
+    return Math.max(
+      BUILDING_REACH_TILES.min,
+      Math.min(BUILDING_REACH_TILES.max, reach),
+    );
   }
 
   /** Says why a gift would not arrive; false when it would. */
@@ -206,9 +254,6 @@ export class MainRadialMenu implements Controller {
   private read(myPlayer: PlayerView, actions: PlayerActions, tile: TileRef) {
     this.lastActions = actions;
     const owner = this.game.owner(tile);
-    const reach = Math.round(
-      BUILDING_REACH_PX / Math.max(0.1, this.transformHandler.scale),
-    );
     this.radialMenu.setModel(
       buildWheel({
         myPlayer,
@@ -220,10 +265,8 @@ export class MainRadialMenu implements Controller {
         playerPanel: this.playerPanel,
         eventBus: this.eventBus,
         uiState: this.uiState,
-        reach: Math.max(
-          BUILDING_REACH_TILES.min,
-          Math.min(BUILDING_REACH_TILES.max, reach),
-        ),
+        reach: this.reach(),
+        spot: this.spot,
       }),
     );
   }
@@ -234,9 +277,12 @@ export class MainRadialMenu implements Controller {
     if (myPlayer === null) return;
     const tile = this.clickedTile;
     const request = this.menuRequest;
-    myPlayer
-      .actions(tile)
-      .then((actions) => {
+    const { guard } = this.spot;
+    Promise.all([
+      myPlayer.actions(tile),
+      guard === null ? null : refreshGuard(guard, this.game, myPlayer),
+    ])
+      .then(([actions]) => {
         if (request === null || this.menuRequest !== request) return;
         this.read(myPlayer, actions, tile);
       })

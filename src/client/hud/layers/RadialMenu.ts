@@ -16,7 +16,7 @@ import type {
   WheelItem,
   WheelModel,
   WheelShare,
-} from "./RadialMenuElements";
+} from "./WheelItems";
 
 /**
  * SovNation: the wheel a right click opens. It draws a WheelModel
@@ -79,9 +79,14 @@ const SIDE_ROOM = 150;
 const EDGE = 8;
 /** The list beside the wheel: its width, and how far from the rim it is. */
 const NOW_WIDTH = 236;
-const NOW_GAP = 30;
-/** Most lines in that list. */
-const NOW_LINES = 4;
+const NOW_GAP = 56;
+/** Its height with every line shown, to look for a free side (px). */
+const NOW_HEIGHT = 190;
+/** Lines shown at once in that list, and with the rest unfolded. */
+const NOW_LINES = 3;
+const NOW_MOST = 7;
+/** Half the bead, across and down, and its distance from the rim (px). */
+const BEAD = { x: 23, y: 11, gap: 7 };
 /** The rim's bead moves by this many percent, a notch of the mouse wheel. */
 const SHARE_STEP = 5;
 /** Pixels of scrolling worth a notch: a trackpad sends many small ones. */
@@ -163,6 +168,7 @@ export class RadialMenu implements Controller {
   private slots: Slot[] = [];
   private now: HTMLDivElement;
   private rows: Slot[] = [];
+  private more: HTMLButtonElement;
   private rim: SVGSVGElement;
   private bead: HTMLSpanElement;
   /** Scrolled, not yet worth a notch of the rim (px). */
@@ -252,6 +258,13 @@ export class RadialMenu implements Controller {
       translateText("radial_menu.now"),
     );
     this.now.addEventListener("click", (event) => event.stopPropagation());
+    this.more = el("button", "sov-wheel-more", this.now);
+    this.more.type = "button";
+    this.more.tabIndex = -1;
+    this.more.addEventListener("click", () => {
+      playCue("ui/wheel-few");
+      this.now.classList.add("is-all");
+    });
     this.head = el("div", "sov-wheel-head", this.wheel);
     this.caption = el("div", "sov-wheel-caption", this.wheel);
     // Its button aside, the caption is text laid over the map.
@@ -412,9 +425,14 @@ export class RadialMenu implements Controller {
     if (share === undefined) return;
     const { style } = this.wheel;
     const turn = (share.percent / 100) * 2 * Math.PI;
+    const x = Math.sin(turn);
+    const y = -Math.cos(turn);
+    // Wholly outside the rim, whichever way it lies there.
+    const out = Math.abs(x) * BEAD.x + Math.abs(y) * BEAD.y + BEAD.gap;
     style.setProperty("--share", `${share.percent}`);
-    style.setProperty("--bead-x", Math.sin(turn).toFixed(4));
-    style.setProperty("--bead-y", (-Math.cos(turn)).toFixed(4));
+    style.setProperty("--bead-x", x.toFixed(4));
+    style.setProperty("--bead-y", y.toFixed(4));
+    style.setProperty("--bead-out", `${out.toFixed(1)}px`);
     this.rim.parentElement!.dataset.tone = share.tone;
     setText(this.bead, renderPercent(share.percent));
     this.bead.title = share.title;
@@ -425,7 +443,8 @@ export class RadialMenu implements Controller {
   /**
    * The lines of the list keep the place they were given when the wheel
    * opened: what a line said goes grey when it is over, what is new comes
-   * below. Nothing moves under the cursor.
+   * below. Nothing moves under the cursor. Past the third, they are folded
+   * under a last one that says how many there are.
    */
   private drawNow() {
     const items = this.model?.now ?? [];
@@ -442,12 +461,19 @@ export class RadialMenu implements Controller {
       }
     }
     for (const item of items) {
-      if (kept.includes(item.id) || this.rows.length >= NOW_LINES) continue;
+      if (kept.includes(item.id) || this.rows.length >= NOW_MOST) continue;
       const row = this.createRow();
+      row.button.classList.toggle("is-extra", this.rows.length >= NOW_LINES);
       row.button.style.setProperty("--i", `${this.rows.length}`);
       this.fillRow(row, item);
       this.rows.push(row);
       if (this.rows.length === 1) this.place();
+    }
+    const count = Math.max(0, this.rows.length - NOW_LINES);
+    this.more.hidden = count === 0;
+    if (count > 0) {
+      this.now.append(this.more);
+      setText(this.more, translateText("radial_menu.now_more", { count }));
     }
     const shown = this.rows.length > 0 && this.ringOf === null;
     this.now.classList.toggle("is-shown", shown);
@@ -714,6 +740,7 @@ export class RadialMenu implements Controller {
     delete this.wheel.dataset.key;
     for (const { button } of this.rows) button.remove();
     this.rows = [];
+    this.now.classList.remove("is-all");
     this.scrolled = 0;
     this.draw();
     // Under the cursor as it opens: no pointerenter will say so.
@@ -746,6 +773,19 @@ export class RadialMenu implements Controller {
     this.leaving = window.setTimeout(gone, LEAVE_MS);
   }
 
+  /**
+   * The list goes to the right, unless only the left has room for it, or the
+   * right is where the panels are.
+   */
+  private listGoesLeft(list: number): boolean {
+    const { x, y } = this.anchor;
+    const right = x + list + EDGE <= window.innerWidth;
+    const left = x - list - EDGE >= 0;
+    if (right !== left) return left;
+    const inner = list - NOW_WIDTH;
+    return panelsOver(x - list, y) < panelsOver(x + inner, y);
+  }
+
   /** Centres the wheel on the click, or as close as the window allows. */
   private place = () => {
     if (!this.visible) return;
@@ -756,13 +796,9 @@ export class RadialMenu implements Controller {
       return low > high ? size / 2 : Math.max(low, Math.min(high, at));
     };
     const side = Math.max(reach, SIDE_ROOM);
-    // The list goes to the right, or to the left where only that side has room.
     const list = this.rows.length === 0 ? 0 : reach + NOW_GAP + NOW_WIDTH;
     const width = window.innerWidth;
-    const left =
-      list > 0 &&
-      this.anchor.x + list + EDGE > width &&
-      this.anchor.x - list - EDGE >= 0;
+    const left = list > 0 && this.listGoesLeft(list);
     this.now.dataset.side = left ? "left" : "right";
     const x = fit(
       this.anchor.x,
@@ -790,6 +826,30 @@ export class RadialMenu implements Controller {
       `${((Math.atan2(dy, dx) * 180) / Math.PI).toFixed(1)}deg`,
     );
   };
+}
+
+/**
+ * How much of the list would lie over a panel of the screen, put with its left
+ * side at `x` and its middle at `y`: spots under which something else than the
+ * map takes the pointer.
+ */
+function panelsOver(x: number, y: number): number {
+  if (typeof document.elementsFromPoint !== "function") return 0;
+  let count = 0;
+  for (const dx of [0.1, 0.5, 0.9]) {
+    for (const dy of [-0.5, -0.25, 0, 0.25, 0.5]) {
+      const under = document
+        .elementsFromPoint(x + dx * NOW_WIDTH, y + dy * NOW_HEIGHT)
+        .find((node) => node.closest(".radial-menu-container") === null);
+      const map =
+        under === undefined ||
+        under instanceof HTMLCanvasElement ||
+        under === document.body ||
+        under === document.documentElement;
+      if (!map) count++;
+    }
+  }
+  return count;
 }
 
 function keyRoll(keys: number): SoundEffect {

@@ -37,6 +37,8 @@ function makeMenu(nextActions: () => Promise<PlayerActions>) {
   const myPlayer = { actions: vi.fn(() => nextActions()) };
   const game = {
     isValidCoord: () => true,
+    isLand: () => true,
+    inSpawnPhase: () => true,
     ref: () => 1,
     isSpectator: () => false,
     myPlayer: () => myPlayer,
