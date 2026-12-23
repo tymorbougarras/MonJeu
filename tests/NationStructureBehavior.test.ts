@@ -794,6 +794,7 @@ describe("NationStructureBehavior.getAttackFrontTiles", () => {
         }
         return ns.length;
       },
+      frontsAcross: () => [],
       owner: ownerFn,
     };
   }

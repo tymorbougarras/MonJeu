@@ -625,6 +625,7 @@ describe("BuildPreviewController idle diffing optimization", () => {
       },
       allies: () => [],
       isOnSameTeam: () => false,
+      peaceUntil: (_other: unknown) => 0,
     };
 
     const game = {
@@ -636,6 +637,7 @@ describe("BuildPreviewController idle diffing optimization", () => {
       y: (t: number) => Math.floor(t / 20),
       height: () => 20,
       isImpassable: (_tile: number) => false,
+      ticks: () => 100,
       myPlayer: () => mockMyPlayer,
       players: () => mockPlayers,
       units: (type: UnitType) => {
@@ -751,7 +753,8 @@ describe("BuildPreviewController idle diffing optimization", () => {
   });
 
   test("updateNukeTrajectoryPreview performs O(N) search and preserves reference when inputs match", () => {
-    const { controller, mockSilos, mockSams } = createTestFixture();
+    const { mockMyPlayer, controller, mockSilos, mockSams } =
+      createTestFixture();
 
     // Setup candidate silos:
     // Silo 0: active, at tile 0 (x=0, y=0). Distance to target tile 100 (x=0, y=5) is 5.
@@ -817,6 +820,14 @@ describe("BuildPreviewController idle diffing optimization", () => {
     (controller as any).updateNukeTrajectoryPreview(101);
     const traj5 = (controller as any).nukeTrajectoryStatic;
     expect(traj5).toBe(traj4);
+
+    // A country at peace with me lets my bombs fly over, until it ends.
+    mockMyPlayer.peaceUntil = () => 200;
+    (controller as any).updateNukeTrajectoryPreview(101);
+    expect((controller as any).nukeTrajectoryStatic.sams).toHaveLength(0);
+    mockMyPlayer.peaceUntil = () => 100;
+    (controller as any).updateNukeTrajectoryPreview(101);
+    expect((controller as any).nukeTrajectoryStatic.sams).toHaveLength(1);
   });
 
   test.each([UnitType.AtomBomb, UnitType.HydrogenBomb, UnitType.MIRV])(
@@ -1121,6 +1132,7 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
       units: () => [],
       allies: () => [],
       isOnSameTeam: () => false,
+      peaceUntil: (_other: unknown) => 0,
     };
 
     const game = {
@@ -1132,6 +1144,7 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
       y: (t: number) => Math.floor(t / 20),
       height: () => 20,
       isImpassable: (_tile: number) => false,
+      ticks: () => 100,
       myPlayer: () => mockMyPlayer,
       players: () => [],
       units: () => [],
@@ -1406,6 +1419,7 @@ describe("BuildPreviewController Single-Flight Coalescing Guard with Tile-Change
       x: (t: number) => t % width,
       y: (t: number) => Math.floor(t / width),
       isImpassable: (_tile: number) => false,
+      ticks: () => 100,
       myPlayer: () => mockMyPlayer,
       players: () => [mockMyPlayer],
       units: () => [],
