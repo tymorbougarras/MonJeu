@@ -21,6 +21,7 @@ import {
   influenceIcon,
   unitTypeName,
 } from "../BuildCategories";
+import { growthGain, stageName } from "../BuildingGrowth";
 import { repelAttack } from "../CounterAttack";
 import { withFront } from "../FrontTile";
 import { ticksToSeconds } from "../GameTicks";
@@ -36,6 +37,7 @@ import {
   buildItems,
   context,
   drawing,
+  growth,
   guardItems,
   influenceOf,
   massItem,
@@ -45,6 +47,7 @@ import {
   type WheelParams,
   type WheelTone,
 } from "./WheelItems";
+import { nearestBuilding } from "./WheelSpot";
 
 /**
  * SovNation: "Right now", the list beside the wheel: what the moment calls
@@ -368,13 +371,19 @@ export function nowOnCountry(p: WheelParams, other: PlayerView): WheelItem[] {
     ];
   }
   const atWar = peace?.war !== undefined && peace.war !== null;
-  const meets = p.spot?.fronts.has(other.smallID()) ?? false;
-  return [
+  const urgent = [
     ...shotLines(p, other),
     ...repelLine(p, other),
     ...coastLine(p, other),
     ...(atWar ? risingLine(p, other) : []),
     ...recallLines(p, other),
+  ];
+  // The lines keep the place they are given first: the others wait for what
+  // is around the click to be known.
+  if (p.spot?.looked === false) return urgent;
+  const meets = p.spot?.fronts.has(other.smallID()) ?? false;
+  return [
+    ...urgent,
     ...bountyLine(p, other),
     // A way across the water, where there is none on foot.
     ...(meets ? [] : bridgeLine(p)),
@@ -422,8 +431,29 @@ export function nowAtHome(
   return [
     ...repelLine(p),
     ...coastLine(p),
-    ...(building === null ? borderLines(p) : ownBuildingLines(p, building)),
+    ...(building === null
+      ? [...borderLines(p), ...growLine(p)]
+      : ownBuildingLines(p, building)),
   ];
+}
+
+/** Further than the click means a building, but still around it (tiles). */
+const AROUND = 60;
+
+/** The nearest building around that my gold can make larger now. */
+function growLine(p: WheelParams): WheelItem[] {
+  const { game, myPlayer: me, tile } = p;
+  // One step of it: what the rim says is for a building clicked.
+  const step = (building: UnitView) =>
+    growth({ ...p, spot: undefined }, building)?.item;
+  const near = nearestBuilding(game, me, tile, AROUND, (building) => {
+    const item = step(building);
+    return item !== undefined && item.off === undefined;
+  });
+  if (near === null) return [];
+  const unit = stageName(near.type(), near.level());
+  const gain = growthGain(game, me, near, 1);
+  return given(step(near), "grow", uiIconUrl("upgrade"), { unit, gain });
 }
 
 /** Near a border: the neighbour across it, attacked or held off from here. */

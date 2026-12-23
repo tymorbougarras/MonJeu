@@ -1114,6 +1114,27 @@ describe("at home", () => {
     expect(open().centre.off).toBeDefined();
   });
 
+  test("away from any building: the nearest one my gold makes larger", () => {
+    const tile = inland();
+    const city = me.buildUnit(UnitType.City, tile, {});
+    executeTicks(game, 2);
+    const away = near(
+      TUNIS,
+      (t) => game.owner(t) === me && game.manhattanDist(t, tile) > 12,
+    );
+    const w = wheel(away);
+    expect(w.centre.id).toBe("gather");
+    const line = said(w, "grow");
+    expect(line.off).toBeUndefined();
+    line.run!();
+    expect(sent[0]).toEqual(
+      new SendUpgradeStructureIntentEvent(city.id(), UnitType.City),
+    );
+    // Nothing to say when it can't be paid.
+    me.removeGold(me.gold());
+    expect(lines(wheel(away))).not.toContain("grow");
+  });
+
   test("a building under works doesn't take the middle, nor a defense post", () => {
     const tile = inland();
     const city = me.buildUnit(UnitType.City, tile, {});

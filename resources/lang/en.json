@@ -6637,6 +6637,8 @@
     "fortify_why": "No post here",
     "from_here": "Attack {name} from here",
     "from_here_why": "{theirs} facing, {mine} of yours",
+    "grow": "Upgrade: {unit}",
+    "grow_why": "{gain}",
     "guerrilla": "Raise the land you lost",
     "guerrilla_why": "{tiles} tiles taken",
     "help": "Attack {name}",

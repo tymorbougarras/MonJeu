@@ -5754,7 +5754,9 @@
     "aim_airlift": "Emmener des soldats par avion",
     "aim_airlift_why": "Cliquez ensuite où",
     "aim_saturation": "Tirer plusieurs bombes à la fois",
-    "aim_saturation_why": "Cliquez ensuite leur cible"
+    "aim_saturation_why": "Cliquez ensuite leur cible",
+    "grow": "Agrandir : {unit}",
+    "grow_why": "{gain}"
   },
   "building_gain": {
     "city": "+{troops} soldats au maximum",
