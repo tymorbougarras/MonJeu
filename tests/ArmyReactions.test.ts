@@ -1,5 +1,6 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
+  MessageType,
   PlayerInfo,
   PlayerType,
   UnitType,
@@ -11,6 +12,7 @@ import {
 import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
 import type { ArmyHold } from "@sovnation/engine-api/Schemas";
 import type { NukeMagnitude } from "@sovnation/engine-lib/configuration/Config";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import { MARCH_SPEED } from "@sovnation/engine-lib/game/Balance";
 import { CLIMATE_CELL } from "@sovnation/engine-lib/game/ClimateCells";
 import {
@@ -32,6 +34,8 @@ import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
 import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
+import { bombImpact, noToll } from "@sovnation/engine/execution/strike/Strike";
 import { WorldEventsExecution } from "@sovnation/engine/execution/WorldEventsExecution";
 import {
   type ArmyField,
@@ -40,6 +44,7 @@ import {
   FIELD_STEP,
   OrderKind,
 } from "@sovnation/engine/game/ArmyField";
+import { BLAST_MARGIN, BLAST_TICKS } from "@sovnation/engine/game/ArmyPerils";
 import type { Game, Player } from "@sovnation/engine/game/Game";
 import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -74,6 +79,11 @@ class RealBombs extends UseRealAttackLogic {
     return EngineConfig.prototype.nukeMagnitudes.call(this, type);
   }
 }
+const ATOM = EngineConfig.prototype.nukeMagnitudes.call(
+  { _gameConfig: {} },
+  UnitType.AtomBomb,
+);
+
 function rect(p: Player, x0: number, y0: number, x1: number, y1: number) {
   for (let x = x0; x < x1; x++) {
     for (let y = y0; y < y1; y++) p.conquer(game.ref(x, y));
@@ -159,6 +169,29 @@ function end(e: ActiveWorldEvent): void {
   events.splice(events.indexOf(e), 1);
 }
 
+/** The bomb falls on (x, y) at the end of this: the tick it explodes. */
+function bomb(x: number, y: number) {
+  const dst = game.ref(x, y);
+  game.addExecution(
+    new NukeExecution(
+      UnitType.AtomBomb,
+      enemy,
+      dst,
+      game.ref(190, 190),
+      50,
+      0,
+      true,
+      true,
+    ),
+  );
+  for (let i = 0; i < 50; i++) {
+    const flying = game.units(UnitType.AtomBomb).length > 0;
+    const updates = game.executeNextTick();
+    if (flying && game.units(UnitType.AtomBomb).length === 0) return updates;
+  }
+  throw new Error("no explosion");
+}
+
 /** On the plains: "me" holds x, y in [20, 120), "enemy" the strip beside. */
 async function plains(): Promise<void> {
   game = await setup(
@@ -184,6 +217,175 @@ async function plains(): Promise<void> {
   run(20);
   field = armyField(game)!;
 }
+
+describe("a bomb", () => {
+  beforeEach(plains);
+
+  test("kills those under it in the tick it explodes, and nobody elsewhere", () => {
+    // On guard under it, and as many far away.
+    park(me, [
+      [68, 68],
+      [28, 28],
+    ]);
+    const before = me.troops();
+    const detonation = bomb(68, 68);
+    const here = within(game.ref(68, 68), ATOM.inner);
+    expect(count(here)).toBe(0);
+    expect(count(within(game.ref(28, 28), 20))).toBeCloseTo(before / 2, -1);
+    expect(me.troops()).toBeCloseTo(before / 2, -1);
+    expect(sum(soldiers())).toBeCloseTo(me.troops(), 0);
+    // The player is told, and the map at the next tick.
+    const next = game.executeNextTick();
+    const told = next[GameUpdateType.ArmyField].flatMap((u) =>
+      u.cells.map((c, i) => [u.owners[i], c, u.values[i]]),
+    );
+    expect(told).toContainEqual([me.smallID(), cellAt(68, 68), 0]);
+    const message = detonation[GameUpdateType.DisplayEvent].find(
+      (m) =>
+        m.messageType === MessageType.NUKE_DETONATED &&
+        m.playerID === me.smallID(),
+    );
+    expect(message?.params?.troops).toBe(renderTroops(before - me.troops()));
+  });
+
+  test("kills those on the march, those of G and those at the front alike", () => {
+    // A third walks through, a third is posted, a third attacks from there.
+    const third = me.troops() / 3;
+    post(me, 108, 68);
+    const f = field.field(me);
+    f.stay.set(cellAt(108, 68), third);
+    game.addExecution(
+      new AttackExecution(third, me, enemy.id(), null, true, game.ref(121, 68)),
+    );
+    send(me, game.ref(28, 68), third);
+    run(6);
+    expect(f.columns.length).toBeGreaterThan(0);
+    expect(f.orders.length).toBeGreaterThan(0);
+    const under = within(game.ref(108, 68), ATOM.inner - CELL);
+    expect(count(under)).toBeGreaterThan(100_000);
+    bomb(108, 68);
+    expect(count(under)).toBe(0);
+    // The attack counts those left of it, and no one it lost.
+    const attacking = f.columns.reduce((s, col) => s + col.total(), 0);
+    const counted = me.outgoingAttacks().reduce((s, a) => s + a.troops(), 0);
+    expect(counted).toBeCloseTo(attacking, 3);
+    expect(sum(soldiers())).toBeCloseTo(me.troops() + attacking, 0);
+  });
+
+  test("takes only those held by G who stand under it", () => {
+    park(me, [[68, 68]]);
+    const hold = (x: number, y: number, h: ArmyHold) =>
+      game.addExecution(new ArmyExecution(me, game.ref(x, y), 0, h));
+    hold(68, 68, "grab");
+    run(10);
+    const f = field.field(me);
+    const held = field.pull.held(f)!;
+    expect(sum(held.carried)).toBeGreaterThan(50_000);
+    bomb(68, 68);
+    expect(count(within(game.ref(68, 68), ATOM.inner))).toBe(0);
+    expect(sum(soldiers())).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("of a plane hits who walks there as well as who stands there", () => {
+    park(me, [
+      [68, 68],
+      [28, 28],
+    ]);
+    const f = field.field(me);
+    const [here, far] = [cellAt(68, 68), cellAt(28, 28)];
+    const half = f.rest.get(here)!;
+    f.rest.set(here, half / 2);
+    const walkers = new Map([[here, half / 2]]);
+    const target = game.ref(68, 28);
+    field.addOrder(
+      f,
+      field.newOrder(OrderKind.Move, target, [cellAt(68, 28)], false, walkers),
+    );
+    const before = me.troops();
+    const toll = noToll();
+    bombImpact(game, enemy, game.ref(68, 68), null, toll);
+    expect(toll.troops).toBeGreaterThan(1000);
+    expect(before - me.troops()).toBeCloseTo(toll.troops, -1);
+    // The same share of both; those who are elsewhere never notice.
+    expect(f.rest.get(here)).toBeLessThan(half / 2 - 100);
+    expect(walkers.get(here)).toBeCloseTo(f.rest.get(here)!, 5);
+    expect(f.rest.get(far)).toBe(half);
+  });
+
+  test("scatters those just around, who then come back to their posts", () => {
+    const at = game.ref(110, 64);
+    const ring = (c: number) =>
+      within(at, ATOM.outer + BLAST_MARGIN)(c) &&
+      !within(at, ATOM.outer + CELL / 2)(c);
+    const before = count(ring);
+    expect(before).toBeGreaterThan(1000);
+    bomb(110, 64);
+    const dead = me.troops();
+    run(30);
+    // Nobody stands around it while it burns, and nobody more died.
+    expect(count(ring)).toBeLessThan(before * 0.02);
+    expect(me.troops()).toBe(dead);
+    run(BLAST_TICKS + 400);
+    expect(count(ring)).toBeGreaterThan(before * 0.5);
+    expect(sum(soldiers())).toBeCloseTo(me.troops(), 0);
+  });
+
+  test("beside a front only holds the attack up for a moment", () => {
+    const f = field.field(me);
+    game.addExecution(
+      new AttackExecution(
+        me.troops() / 4,
+        me,
+        enemy.id(),
+        null,
+        true,
+        game.ref(121, 68),
+      ),
+    );
+    run(5);
+    const [col] = f.columns;
+    const ring = within(game.ref(159, 68), ATOM.outer + BLAST_MARGIN);
+    expect(count(ring)).toBeGreaterThan(10_000);
+    bomb(159, 68);
+    run(15);
+    // They have run from it, and are still an attack.
+    expect(count(ring)).toBeLessThan(1);
+    expect(col.total()).toBeGreaterThan(10_000);
+    run(BLAST_TICKS);
+    expect(me.outgoingAttacks()).toHaveLength(1);
+    const back = [...col.arrived].filter(([c]) => ring(c));
+    expect(sum(new Map(back))).toBeGreaterThan(col.total() / 2);
+  });
+
+  test("those whom a hand posted beside it are back at their post after", () => {
+    // Just out of the blast, on its burning edge.
+    post(me, 108, 28);
+    const n = me.troops();
+    bomb(108, 72);
+    run(15);
+    const f = field.field(me);
+    expect(count((c) => c === cellAt(108, 28))).toBeLessThan(1);
+    expect(sum(new Map([...f.posts].map(([c, p]) => [c, p.soldiers])))).toBe(n);
+    run(BLAST_TICKS + 60);
+    expect(f.posts.size).toBe(0);
+    // As G puts them: on that cell and those that touch it.
+    const back = (c: number) => field.cheb(c, cellAt(108, 28)) <= 1;
+    expect(count(back)).toBeCloseTo(n, 0);
+    let posted = 0;
+    f.stay.forEach((m) => (posted += m));
+    expect(posted).toBeCloseTo(n, 0);
+    expect(me.troops()).toBe(n);
+  });
+
+  test("a game saved while it burns goes on the same", async () => {
+    post(me, 108, 28);
+    send(me, game.ref(28, 100), me.troops() / 2);
+    bomb(108, 72);
+    run(8);
+    expect(field.field(me).posts.size).toBeGreaterThan(0);
+    await expectSnapshotRoundTrip(game, "big_plains", BLAST_TICKS + 60);
+  });
+});
 
 /** The walkers the map is told of in one tick: cell, next cell, pace. */
 function walkers(updates: ReturnType<Game["executeNextTick"]>) {
