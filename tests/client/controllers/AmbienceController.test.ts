@@ -26,6 +26,8 @@ describe("AmbienceController", () => {
   let ticks: number;
   let sky: ReturnType<Sky["skyInView"]>;
   let events: object[];
+  let frozen: boolean;
+  let dry: boolean;
 
   const structure = (type: UnitType, distance: number, building = false) => ({
     unit: {
@@ -60,6 +62,7 @@ describe("AmbienceController", () => {
     // The middle of July.
     ticks = YEAR_TICKS * 0.23;
     events = [];
+    frozen = dry = false;
     const game = {
       worldEvents: { all: () => events },
       isValidCoord: (x: number, y: number) => x >= 0 && y >= 0,
@@ -67,6 +70,8 @@ describe("AmbienceController", () => {
       x: (t: number) => t % 1000,
       y: (t: number) => Math.floor(t / 1000),
       isWater: (t: number) => t % 1000 < left + coast,
+      isSolidIce: (t: number) => frozen && t % 1000 < left + coast,
+      isDryRiver: (t: number) => dry && t % 1000 < left + coast,
       isLand: (t: number) => t % 1000 >= left + coast,
       terrainType: () => terrain,
       nearbyUnits: () => nearby,
@@ -124,6 +129,17 @@ describe("AmbienceController", () => {
     expect(both["amb/sea"]).toBeGreaterThan(0.5);
     expect(both["amb/land"]).toBeGreaterThan(0.5);
     expect(heard.beds.get("amb/sea")!.pan).toBeLessThan(0);
+  });
+
+  it("hears no waves on the ice, nor on the bed of a dry river", () => {
+    coast = 41;
+    frozen = true;
+    expect(look()).toEqual({ "amb/cold": 1 });
+    frozen = false;
+    dry = true;
+    expect(look()).toEqual({ "amb/land": 1 });
+    dry = false;
+    expect(look()).toEqual({ "amb/sea": 1 });
   });
 
   it("puts the birds to bed and wakes the crickets", () => {
