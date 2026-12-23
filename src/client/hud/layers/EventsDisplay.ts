@@ -817,6 +817,7 @@ export class EventsDisplay extends LitElement implements Controller {
   // never was. Nor while the page is hidden: animations do not run there, so
   // the rows would pile up and all fold at once when the player comes back.
   private foldAway(gone: GameEvent[]) {
+    if (gone.length === 0) return;
     if (!this._isVisible || document.hidden || prefersReducedMotion()) return;
     const now = this.game.ticks();
     this.leaving = [

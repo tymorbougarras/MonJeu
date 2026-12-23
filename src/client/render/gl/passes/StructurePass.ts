@@ -83,8 +83,9 @@ const THERE = 0.02;
 /** How far from the point it hangs from the middle of a pin is, tiles, from the
  *  zoom on that houses show: what has to be clear of the next one. */
 const PIN_MIDDLE = 3;
-/** Seconds between two looks at the room of all pins, while they move, and
- *  without a tick before the game must be standing still. */
+/** Seconds between two looks at the room of all pips, of all pins, while they
+ *  move, and without a tick before the game must be standing still. */
+const PIPS_EVERY = 0.5;
 const PINS_EVERY = 1;
 const STILL = 1;
 /** A pin speaks for those within so many times its own width, and is counted
@@ -450,7 +451,8 @@ export class StructurePass {
     const now = performance.now() / 1000;
     const news = pins.version !== this.pinned;
     // The game stands still, and no tick will do it.
-    if (this.pinsMoved && now - this.spreadAt > STILL) this.spread();
+    const waiting = this.pinsMoved || this.placesMoved;
+    if (waiting && now - this.spreadAt > STILL) this.spread();
     if (!news && gliding.size === 0) return;
     const step = 1 - Math.exp(-Math.min(0.1, now - this.glidAt) / GLIDE);
     this.glidAt = now;
@@ -490,9 +492,11 @@ export class StructurePass {
   /** They stand in this order, what matters most first. */
   private order: { x: number; y: number; id: number }[] = [];
   private roomsOf = "";
+  private roomsOfMine = 0;
   /** What has changed since, and when it was last looked at. */
   private placesMoved = false;
   private pinsMoved = false;
+  private pipsAt = 0;
   private pinsAt = 0;
   private spreadAt = 0;
 
@@ -588,16 +592,20 @@ export class StructurePass {
     const d = this.instanceBuf.float32;
     // Most updates change a ring or a reload, not what stands where.
     let sum = mine;
+    let own = mine;
     for (let slot = 0; slot < count; slot++) {
       const off = slot * FLOATS_PER_INSTANCE;
-      const own = d[off + 2] === mine ? 7 : 3;
-      const level = Math.floor(d[off + 6]);
-      sum = (Math.imul(sum, 31) + ids[slot] * own + level) | 0;
+      const what = ids[slot] * 8 + Math.floor(d[off + 6]);
+      if (d[off + 2] === mine) own = (Math.imul(own, 31) + what) | 0;
+      sum = (Math.imul(sum, 31) + what) | 0;
     }
-    const key = `${count}:${sum}`;
+    const key = `${count}:${sum}:${own}`;
     if (key !== this.roomsOf) {
       this.roomsOf = key;
       this.placesMoved = true;
+      // The player's own are seen to come and go on the spot.
+      if (own !== this.roomsOfMine) this.pipsAt = -Infinity;
+      this.roomsOfMine = own;
       // The first ones ever show at once.
       if (this.pipRooms.size === 0) this.spread();
     }
@@ -608,14 +616,17 @@ export class StructurePass {
 
   /**
    * Once a tick, a part of its own: who stands apart from whom, where that has
-   * changed. As pips over their buildings, from afar; the next time as pins
-   * beside them, which move all the time: once a second does for those.
+   * changed. As pips over their buildings, from afar: somewhere in the world a
+   * country always builds, and twice a second does for what isn't the
+   * player's. The next time as pins beside them, which move all the time: once
+   * a second does for those.
    */
   spread(): void {
     const now = performance.now() / 1000;
     this.spreadAt = now;
-    if (this.placesMoved) {
+    if (this.placesMoved && now - this.pipsAt > PIPS_EVERY) {
       this.placesMoved = false;
+      this.pipsAt = now;
       this.pinsMoved = true;
       this.pinsAt = -Infinity;
       this.sortPlaces();
