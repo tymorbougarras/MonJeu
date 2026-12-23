@@ -188,6 +188,7 @@ function said(what: "front" | "coming", troops: number): string {
 /** "4,4M", "510K", "28K": two figures are enough to compare armies. */
 export function roughly(troops: number): string {
   let n = Math.round(troops / 10);
+  if (n === 0 && troops > 0) n = 1;
   if (n >= 100) {
     const step = 10 ** (Math.floor(Math.log10(n)) - 1);
     n = Math.round(n / step) * step;

@@ -24,7 +24,8 @@ describe("what the drawing of the armies is told", () => {
   test("a shade stays until it changes, and goes from the last to the new", () => {
     const p = new ArmyPlaces(64, 64, 8);
     p.step(5, 5, { owners: [3], cells: [9], values: [200] });
-    expect(told(p, 9, 3)!.shade).toEqual([0, 200]);
+    // Nobody was seen before: they are there, they don't rise from nothing.
+    expect(told(p, 9, 3)!.shade).toEqual([200, 200]);
     p.step(10, 5, none);
     expect(told(p, 9, 3)!.shade).toEqual([200, 200]);
     p.step(15, 5, { owners: [3], cells: [9], values: [0] });
@@ -120,10 +121,23 @@ describe("what the drawing of the armies is told", () => {
     expect(told(p, 9, 7)).toBeNull();
   });
 
+  test("a step is played from the tick it comes at to the next, evenly", () => {
+    const p = new ArmyPlaces(64, 64, 8);
+    for (let tick = 0; tick <= 5; tick++) p.onTick(tick, tick * 100);
+    // What the engine did at tick 4 comes once the screen is at 5.
+    p.step(4, 5, none);
+    const seen = [0, 100, 200, 300, 400].map((ms) => {
+      p.onTick(5 + ms / 100, 500 + ms);
+      return p.alpha(500 + ms);
+    });
+    expect(seen.map((a) => Math.round(a * 10))).toEqual([0, 2, 4, 6, 8]);
+    expect(p.alpha(999)).toBeCloseTo(1, 1);
+  });
+
   test("a paused game stands still", () => {
     const p = new ArmyPlaces(64, 64, 8);
     p.onTick(20, 1000);
-    p.step(20, 5, none);
+    p.step(19, 5, none);
     p.onTick(21, 1100);
     expect(p.alpha(60_000)).toBeCloseTo(2 / 5, 5);
     expect(p.clock(120_000)).toBe(p.clock(60_000));

@@ -59,7 +59,7 @@ export class ArmyTintPass {
   private state: ArmyTintState | null = null;
   private grids: ArmyGrids | null = null;
   private uploaded = -1;
-  private swarm: ArmySwarm | null = null;
+  private swarm: ArmySwarm | null | undefined;
   private near = false;
   /** Changes when any land changes hands. */
   private lands = 0;
@@ -132,21 +132,11 @@ export class ArmyTintPass {
     if (s === null) return;
     const { places } = s;
     const css = (zoom * renderScale()) / renderDpr();
-    this.near = css >= SOLDIERS_FROM;
-    if (this.near) {
-      this.swarm ??= new ArmySwarm(
-        this.gl,
-        this.tileTex,
-        this.terrainTex,
-        this.mapW,
-        this.mapH,
-        places,
-        this.grids!,
-        this.ink,
-        this.drift,
-      );
-      this.swarm.prepare(view, css, this.lands, nowMs);
-      if (this.swarm.paintsBody) return;
+    const swarm = this.soldiers(places);
+    this.near = swarm !== null && css >= SOLDIERS_FROM;
+    if (this.near && swarm !== null) {
+      swarm.prepare(view, css, this.lands, nowMs);
+      if (swarm.paintsBody) return;
     }
     const rings = s.rings(nowMs, 0).length > 0;
     const key = [
@@ -173,7 +163,7 @@ export class ArmyTintPass {
     const s = this.ready();
     if (s === null) return;
     const { gl } = this;
-    const swarm = kept && this.near ? this.swarm : null;
+    const swarm = kept && this.near ? (this.swarm ?? null) : null;
     if (swarm?.paintsBody !== true) {
       if (!kept || !this.kept.draw(cameraMatrix)) {
         this.drawShade(s, cameraMatrix, zoom, nowMs);
@@ -186,6 +176,29 @@ export class ArmyTintPass {
     }
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(null);
+  }
+
+  /** Those seen one by one: ready with the first armies, not in the middle of
+   *  the first zoom. Null on a card that can't: the shade will do. */
+  private soldiers(places: ArmyPlaces): ArmySwarm | null {
+    if (this.swarm !== undefined) return this.swarm;
+    try {
+      this.swarm = new ArmySwarm(
+        this.gl,
+        this.tileTex,
+        this.terrainTex,
+        this.mapW,
+        this.mapH,
+        places,
+        this.grids!,
+        this.ink,
+        this.drift,
+      );
+    } catch (e) {
+      console.warn("No soldiers one by one:", e);
+      this.swarm = null;
+    }
+    return this.swarm;
   }
 
   /** The state, sent to the graphics card; null as long as there is none. */

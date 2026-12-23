@@ -191,15 +191,13 @@ export class BridgeSoundController implements Controller {
     if (mine === undefined || !updates) return;
     for (const u of updates[GameUpdateType.ArmyField] ?? []) {
       const men = new Map<Crossing, number>();
-      for (let i = 0; i < u.walkers.length; i += WALKER_FIELDS) {
-        const [owner, , cell, next, , soldiers, pace] = u.walkers.slice(
-          i,
-          i + WALKER_FIELDS,
-        );
-        if (owner !== mine || pace === 0) continue;
+      const w = u.walkers;
+      for (let i = 0; i < w.length; i += WALKER_FIELDS) {
+        // Mine only, and not those who wait.
+        if (w[i] !== mine || w[i + 6] === 0) continue;
         for (const b of this.bridges.values()) {
-          if (!b.cells.has(cell) && !b.cells.has(next)) continue;
-          men.set(b, (men.get(b) ?? 0) + soldiers);
+          if (!b.cells.has(w[i + 2]) && !b.cells.has(w[i + 3])) continue;
+          men.set(b, (men.get(b) ?? 0) + w[i + 5]);
         }
       }
       for (const [b, n] of men) b.moves = Math.max(b.moves, n);

@@ -37,11 +37,12 @@ export function armyNews(
       });
       for (let i = 0; i < col.fights.length; i += 3) {
         const [cell, ratio, back] = col.fights.slice(i, i + 3);
+        if (!(ratio > 0)) continue;
         fights.push(cell, f.smallID, col.target, round(ratio), round(back));
       }
     }
   }
-  return { walkers, columns, fights };
+  return { walkers: Float32Array.from(walkers), columns, fights };
 }
 
 /** Adds every group of one army on the move (ArmyFieldUpdate.walkers). */

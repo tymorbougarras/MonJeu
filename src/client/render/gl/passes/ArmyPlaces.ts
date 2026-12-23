@@ -94,7 +94,7 @@ export class ArmyPlaces {
     tick: number,
     stepTicks: number,
     shades: Shades,
-    walkers: readonly number[] = [],
+    walkers: ArrayLike<number> = [],
   ): void {
     const { standing: st, walking: wk } = this;
     const before = this.changed;
@@ -117,8 +117,11 @@ export class ArmyPlaces {
     this.walks.clear();
     this.gather(walkers);
     for (const key of this.walks.keys()) told.add(key);
-    for (const key of told) this.put(key, 0);
-    this.stepTick = tick;
+    // At the first look they are there, they don't come out of nothing.
+    const way = this.stepTick < 0 ? 1 : 0;
+    for (const key of told) this.put(key, way);
+    // The tick it tells of is over: they go on from now.
+    this.stepTick = Math.max(tick, this.lastTick);
     this.stepTicks = Math.max(1, stepTicks);
     this.version++;
   }
@@ -132,7 +135,7 @@ export class ArmyPlaces {
     tick: number,
     owner: number,
     shades: Omit<Shades, "owners">,
-    walkers: readonly number[],
+    walkers: ArrayLike<number>,
   ): void {
     const { cells, values } = shades;
     const told = new Set<number>();
@@ -146,9 +149,9 @@ export class ArmyPlaces {
     }
     this.gather(walkers);
     for (const [key, w] of this.walks) if (w.owner === owner) told.add(key);
-    const now = Math.max(tick, this.lastTick + 1);
+    const now = Math.max(tick, this.lastTick);
     const way = Math.min(1, (now - this.stepTick) / this.stepTicks);
-    for (const key of told) this.put(key, this.stepTick < 0 ? 0 : way);
+    for (const key of told) this.put(key, this.stepTick < 0 ? 1 : way);
     this.version++;
   }
 
@@ -196,31 +199,34 @@ export class ArmyPlaces {
 
   /** Adds up by army and cell those who walk: each group is a little in its
    *  cell, a little in the next. */
-  private gather(walkers: readonly number[]): void {
-    const { cw, walks } = this;
+  private gather(walkers: ArrayLike<number>): void {
+    const { cw } = this;
+    // Twice a second, thousands of them: nothing is made for each.
     for (let i = 0; i + WALKER_FIELDS <= walkers.length; i += WALKER_FIELDS) {
-      const [owner, , cell, next, into, soldiers, pace] = walkers.slice(
-        i,
-        i + WALKER_FIELDS,
-      );
+      const owner = walkers[i];
+      const cell = walkers[i + 2];
+      const next = walkers[i + 3];
+      const into = walkers[i + 4];
+      const soldiers = walkers[i + 5];
       const dx = (next % cw) - (cell % cw);
       const dy = Math.floor(next / cw) - Math.floor(cell / cw);
-      const long = Math.hypot(dx, dy) || 1;
-      for (const [at, n] of [
-        [cell, soldiers * (1 - into)],
-        [next, soldiers * into],
-      ]) {
-        if (n <= 0) continue;
-        const key = keyOf(at, owner);
-        let w = walks.get(key);
-        if (w === undefined) {
-          walks.set(key, (w = { cell: at, owner, soldiers: 0, x: 0, y: 0 }));
-        }
-        w.soldiers += n;
-        w.x += (dx / long) * pace * n;
-        w.y += (dy / long) * pace * n;
-      }
+      const pace = walkers[i + 6] / (Math.hypot(dx, dy) || 1);
+      this.add(owner, cell, soldiers * (1 - into), dx * pace, dy * pace);
+      this.add(owner, next, soldiers * into, dx * pace, dy * pace);
     }
+  }
+
+  /** `n` more of an army walk through a cell, that way. */
+  private add(owner: number, at: number, n: number, x: number, y: number) {
+    if (!(n > 0)) return;
+    const key = keyOf(at, owner);
+    let w = this.walks.get(key);
+    if (w === undefined) {
+      this.walks.set(key, (w = { cell: at, owner, soldiers: 0, x: 0, y: 0 }));
+    }
+    w.soldiers += n;
+    w.x += x * n;
+    w.y += y * n;
   }
 
   /** Where they fight now: FIGHT_FIELDS numbers each (ArmyFieldUpdate). */
@@ -228,11 +234,12 @@ export class ArmyPlaces {
     if (fights.length === 0 && this.clashes.length === 0) return;
     const clashes: Clash[] = [];
     for (let i = 0; i + FIGHT_FIELDS <= fights.length; i += FIGHT_FIELDS) {
-      const [cell, attacker, defender, ratio] = fights.slice(i, i + 4);
+      const defender = fights[i + 2];
+      const ratio = fights[i + 3];
       const edge = Math.log2(Math.max(0.01, ratio)) / EDGE_DOUBLINGS;
       clashes.push({
-        cell,
-        attacker,
+        cell: fights[i],
+        attacker: fights[i + 1],
         defender,
         // The hardest where they are as many.
         heat: defender === 0 ? 0.3 : 1 - 0.4 * Math.min(1, Math.abs(edge)),

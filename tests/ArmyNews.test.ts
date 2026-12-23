@@ -11,6 +11,7 @@ import { armyField, returnTroopsAt } from "@sovnation/engine/game/ArmyField";
 import type { Game, Player } from "@sovnation/engine/game/Game";
 import { describe, expect, it } from "vitest";
 import { setup } from "./util/Setup";
+import { roundTrip } from "./util/Snapshot";
 
 async function twoCountries(): Promise<{
   game: Game;
@@ -81,5 +82,42 @@ describe("what the screens are told of the armies", () => {
     expect(fights.length % FIGHT_FIELDS).toBe(0);
     expect(fights[1]).toBe(me.smallID());
     expect(fights[2]).toBe(you.smallID());
+  });
+
+  it("tells of a fight only where an attacker has come", async () => {
+    const { game, me, you } = await twoCountries();
+    returnTroopsAt(game, me, game.ref(10, 10), 400_000);
+    returnTroopsAt(game, you, game.ref(102, 100), 50_000);
+    game.addExecution(
+      new AttackExecution(200_000, me, you.id(), null, true, game.ref(99, 100)),
+    );
+    for (let i = 0; i < 30; i++) {
+      const { fights } = lastNews(game, 5);
+      for (let k = 0; k < fights.length; k += FIGHT_FIELDS) {
+        expect(fights[k + 3]).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("tells of everybody at the first tick of a resumed game", async () => {
+    const { game, me, you } = await twoCountries();
+    me.addTroops(100_000);
+    you.addTroops(100_000);
+    for (let from = 0; from < 5; from++) {
+      game.executeNextTick();
+      const { restored } = await roundTrip(game, "big_plains");
+      // It may be paused right after that one.
+      const [u] = restored.executeNextTick()[
+        GameUpdateType.ArmyField
+      ] as ArmyFieldUpdate[];
+      expect(new Set(u.owners)).toEqual(new Set([me.smallID(), you.smallID()]));
+      const field = armyField(restored)!;
+      const dark = u.cells.filter((_, i) => u.values[i] > 0);
+      let cells = 0;
+      for (const p of restored.players()) {
+        for (const m of field.field(p).rest.values()) cells += m >= 64 ? 1 : 0;
+      }
+      expect(dark.length).toBeGreaterThan(cells * 0.8);
+    }
   });
 });

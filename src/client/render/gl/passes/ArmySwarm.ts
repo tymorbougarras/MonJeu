@@ -243,16 +243,15 @@ export class ArmySwarm {
     const clock = places.clock(nowMs);
     const block = manSide(zoom);
     this.zoom = zoom;
-    const changed = !this.covers(view, block);
     let ticks = clock - this.clock;
-    if (this.clock < 0 || ticks < 0 || ticks > 30) {
-      ticks = 0;
-      this.clock = clock;
-    }
+    // Not looked at for a while: they are laid afresh, where they are now.
+    const late = this.clock < 0 || ticks < 0 || ticks > 30;
+    const changed = late || !this.covers(view, block);
+    if (late) ticks = 0;
     if (!changed && ticks < STEP) return;
     this.clock = clock;
     ticks = Math.min(ticks, 3);
-    this.frame(view, block);
+    this.frame(view, block, late);
     this.estimate();
     const { gl } = this;
     gl.disable(gl.BLEND);
@@ -358,8 +357,9 @@ export class ArmySwarm {
     );
   }
 
-  /** Has the ground of the view, and some around it, ready to be painted. */
-  private frame(view: View, block: number): void {
+  /** Has the ground of the view, and some around it, ready to be painted;
+   *  `bare`: without the tracks of before. */
+  private frame(view: View, block: number, bare: boolean): void {
     const { mapW, mapH } = this;
     const at = {
       x0: Math.max(0, Math.floor(view.minX / block - MARGIN) * block),
@@ -368,6 +368,7 @@ export class ArmySwarm {
       y1: Math.min(mapH, Math.ceil(view.maxY / block + MARGIN) * block),
     };
     this.window = at;
+    const wipe = bare || block !== this.block;
     this.block = block;
     const need = {
       w: pow2((at.x1 - at.x0) / block),
@@ -389,6 +390,13 @@ export class ArmySwarm {
         this.target(w, h, gl.RGBA8, gl.RGBA),
       ];
       this.frontsAt = "";
+    } else if (wipe) {
+      const { gl } = this;
+      gl.clearColor(0, 0, 0, 0);
+      for (const t of [this.grounds![0], this.crowdTex!]) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
     }
   }
 

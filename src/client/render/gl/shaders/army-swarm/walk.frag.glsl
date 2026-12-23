@@ -84,6 +84,17 @@ Cell cellOf(ivec2 c, uint owner) {
   return r;
 }
 
+// Whether any of that army is in a cell.
+bool hasArmy(ivec2 c, uint owner) {
+  uvec4 st = texelFetch(uStanding, c, 0);
+  return st.r == owner || st.b == owner;
+}
+
+// Where `way` goes; anywhere for those who wait.
+float headingOf(vec2 way) {
+  return dot(way, way) > 0.0 ? atan(way.y, way.x) : dice() * TURN;
+}
+
 // The same around `p`, between the four nearest cells: `pull`, the way to
 // where soldiers that stand (xy) and that walk (zw) are missing.
 struct Around {
@@ -189,7 +200,7 @@ void callUp(inout Soldier s) {
     if (dice() > each * (uAtOnce ? 1.0 : 0.35)) continue;
     s.at = p;
     s.owner = owner;
-    s.way = s.walks ? atan(here.way.y, here.way.x) : dice() * TURN;
+    s.way = s.walks ? headingOf(here.way) : dice() * TURN;
     s.pace = s.walks ? length(here.way) : 0.0;
     s.life = uAtOnce ? 1.0 : 0.02;
     s.gone = false;
@@ -249,6 +260,14 @@ void main() {
     return;
   }
 
+  if (!hasArmy(ivec2(s.at / uCell), s.owner)) {
+    // None of his is left there: no soldier stays behind.
+    s.gone = true;
+    if (uAtOnce) s.owner = 0u;
+    fragSoldier = packed(s);
+    return;
+  }
+
   Around a = around(s.at, s.owner);
   vec2 over = a.c.are - (a.c.due * 1.08 + 0.7);
   float mine = s.walks ? over.y : over.x;
@@ -258,11 +277,11 @@ void main() {
     float other = -(s.walks ? over.x : over.y);
     if (other > 0.0 && dice() < min(mine, other) / count * min(1.0, 0.9 * uTicks)) {
       s.walks = !s.walks;
-      if (s.walks) s.way = atan(a.c.way.y, a.c.way.x) + (dice() - 0.5);
+      if (s.walks) s.way = headingOf(a.c.way) + (dice() - 0.5);
     } else {
       // Too many for the troops that are there. They don't fall one here and
       // one there: holes open.
-      float hole = uAtOnce ? 1.0 : 2.4 * smoothstep(0.7, 0.2, shapes(s.at));
+      float hole = uAtOnce ? 1.0 : 2.4 * (1.0 - smoothstep(0.2, 0.7, shapes(s.at)));
       if (dice() < (mine - max(0.0, other)) / count * hole * (uAtOnce ? 1.0 : 0.25 * uTicks)) {
         s.gone = true;
         if (uAtOnce) s.owner = 0u;

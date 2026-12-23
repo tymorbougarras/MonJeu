@@ -630,7 +630,7 @@ export interface ArmyFieldUpdate {
    * how far it is into it (0 to 1), how many they are, and how fast they walk
    * now, in tiles a tick (0: they wait).
    */
-  walkers: number[];
+  walkers: Float32Array;
   /** Every attack under way or on its way, whole each time. */
   columns: ArmyColumn[];
   /**
@@ -638,6 +638,7 @@ export interface ArmyFieldUpdate {
    * (of the land attacked), the attacker's and the defender's smallIDs, how
    * many attackers there are there for each defender (over EDGE they
    * advance), and the other way round (over EDGE they are pushed back).
+   * None where no attacker has come yet.
    */
   fights: number[];
 }
@@ -718,7 +719,7 @@ export interface ArmyPullUpdate {
    * ArmyFieldUpdate tells of it: the shades that changed since it was last
    * told of, and every group on the move. Null when nothing is told now.
    */
-  army: { cells: number[]; values: number[]; walkers: number[] } | null;
+  army: { cells: number[]; values: number[]; walkers: Float32Array } | null;
 }
 
 /** Side of a troop field cell, in tiles. */

@@ -546,6 +546,8 @@ export class WebGLFrameBuilder {
 
   /** SovNation living army: field steps and the tint's tick clock. */
   private syncArmyField(gameView: GameView): void {
+    // First the tick that is now: what is told below goes on from there.
+    this.view.armyTick(gameView.ticks());
     const updates = gameView.updatesSinceLastTick();
     for (const u of updates?.[GameUpdateType.ArmyField] ?? []) {
       this.view.applyArmyField(u);
@@ -553,7 +555,6 @@ export class WebGLFrameBuilder {
     for (const u of updates?.[GameUpdateType.ArmyPull] ?? []) {
       this.view.applyArmyPull(u);
     }
-    this.view.armyTick(gameView.ticks());
   }
 
   private syncWorldEvents(gameView: GameView): void {

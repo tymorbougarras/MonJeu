@@ -37,6 +37,9 @@ export class ArmyFieldExecution implements Execution {
   private pending: ReturnType<ArmyField["toState"]> | null = null;
   /** Whether the last update told of marching troops (to send the end). */
   private hadMarching = false;
+  /** Just restored: the client knows of no army yet, and the game may well be
+   *  paused after this tick. */
+  private untold = false;
   /** Changes of the players stepped since the last update. */
   private gathered: FieldDelta = { owners: [], cells: [], values: [] };
 
@@ -99,7 +102,12 @@ export class ArmyFieldExecution implements Execution {
     this.tellPulls(ticks, this.field.stepPulls());
     const d = this.gathered;
     append(d, this.field.delta(phase));
-    if (phase !== FIELD_STEP - 1) return;
+    const left = FIELD_STEP - 1 - phase;
+    if (left > 0 && !this.untold) return;
+    if (this.untold) {
+      for (const p of this.mg.players()) this.field.deltaOf(p, d);
+      this.untold = false;
+    }
     this.field.deltaOfStirred(d);
     this.gathered = { owners: [], cells: [], values: [] };
     const marching: number[] = [];
@@ -115,7 +123,7 @@ export class ArmyFieldExecution implements Execution {
     this.mg.addUpdate({
       type: GameUpdateType.ArmyField,
       tick: ticks,
-      stepTicks: FIELD_STEP,
+      stepTicks: left > 0 ? left : FIELD_STEP,
       owners: d.owners,
       cells: d.cells,
       values: d.values,
@@ -172,7 +180,11 @@ export class ArmyFieldExecution implements Execution {
     this.field!.deltaOf(p, mine);
     const walkers: number[] = [];
     walkersOf(this.field!, f, walkers);
-    return { cells: mine.cells, values: mine.values, walkers };
+    return {
+      cells: mine.cells,
+      values: mine.values,
+      walkers: Float32Array.from(walkers),
+    };
   }
 
   isActive(): boolean {
@@ -198,6 +210,7 @@ export class ArmyFieldExecution implements Execution {
     this.gathered = { owners: [], cells: [], values: [] };
     this.pulled = [];
     this.hadMarching = false;
+    this.untold = true;
     this.pending = null;
     if (s.initialized) {
       this.mg = r.game;
