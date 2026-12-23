@@ -70,6 +70,10 @@ const FLICKERS = 6;
 /** Seconds a chunk takes to appear when it was in view before it was known. */
 const APPEARS = 0.7;
 
+/** Numbers sent for a chunk: its place, how much of it has appeared, and the
+ *  army at its four corners. */
+const FIELDS = 7;
+
 /** A view of nothing. */
 const NOWHERE: Bounds = { minX: 0, minY: 0, maxX: -1, maxY: -1 };
 
@@ -112,6 +116,8 @@ export class NaturePass {
   private coming: Cache | null = null;
   private readonly most: number;
   private count = 0;
+  /** What is sent of each chunk, kept from one time to the next. */
+  private numbered = new Float32Array(0);
   /** When each chunk appeared, seconds; 0 before that. */
   private born = new Float32Array(0);
   /** The chunks in view, what they were found by, and until when some of
@@ -188,10 +194,10 @@ export class NaturePass {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 0);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, FIELDS * 4, 0);
     gl.vertexAttribDivisor(1, 1);
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 28, 12);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, FIELDS * 4, 12);
     gl.vertexAttribDivisor(2, 1);
     gl.bindVertexArray(null);
     return { vao, buf };
@@ -387,62 +393,72 @@ export class NaturePass {
     this.count = at.length / 2;
     if (this.count === 0) return;
     this.bringUp(flora, at);
-    this.fillBuffer(
-      this.inView,
-      at,
-      (x, y) => Math.min(1, (now - this.born[y * flora.wide + x]) / APPEARS),
-      this.hides(x0, y0, x1, y1, most),
-    );
+    const covered = this.covered(x0, y0, x1, y1, most);
+    const wide = x1 - x0 + 2;
+    const data = this.room(this.count);
+    for (let k = 0, o = 0; k < at.length; k += 2, o += FIELDS) {
+      const x = at[k];
+      const y = at[k + 1];
+      const corner = (y - y0) * wide + x - x0;
+      const seen = (now - this.born[y * flora.wide + x]) / APPEARS;
+      data[o] = x;
+      data[o + 1] = y;
+      data[o + 2] = seen < 1 ? seen : 1;
+      data[o + 3] = covered[corner];
+      data[o + 4] = covered[corner + 1];
+      data[o + 5] = covered[corner + wide];
+      data[o + 6] = covered[corner + wide + 1];
+    }
+    this.give(this.inView, this.count);
   }
 
   /** How much of the trees the army takes the place of, at each corner of the
    *  chunks in view: a dark ground is troops, nothing may be taken for it. */
-  private hides(
+  private covered(
     x0: number,
     y0: number,
     x1: number,
     y1: number,
     most: number,
-  ): ((x: number, y: number) => number) | undefined {
+  ): Float32Array {
     const { army } = this;
-    if (army === null) return undefined;
     const wide = x1 - x0 + 2;
     const all = new Float32Array(wide * (y1 - y0 + 2));
-    for (let y = y0; y <= y1 + 1; y++) {
-      for (let x = x0; x <= x1 + 1; x++) {
-        const [i, j] = [x * CHUNK_W, y * CHUNK_H];
+    if (army === null) return all;
+    for (let y = y0, c = 0; y <= y1 + 1; y++) {
+      const j = y * CHUNK_H;
+      for (let x = x0; x <= x1 + 1; x++, c++) {
+        const i = x * CHUNK_W;
         const dark =
           army.denseAt(i - 4, j - 4) +
           army.denseAt(i + 4, j - 4) +
           army.denseAt(i - 4, j + 4) +
           army.denseAt(i + 4, j + 4);
-        all[(y - y0) * wide + x - x0] = most * between(0.08, 0.6, dark / 4);
+        if (dark > 0) all[c] = most * between(0.08, 0.6, dark / 4);
       }
     }
-    return (x, y) => all[(y - y0) * wide + x - x0];
+    return all;
   }
 
-  private fillBuffer(
-    { buf }: Instances,
-    at: readonly number[],
-    seen: (x: number, y: number) => number = () => 1,
-    army: (x: number, y: number) => number = () => 0,
-  ): void {
-    const { gl } = this;
-    const n = at.length / 2;
-    const data = new Float32Array(n * 7);
-    for (let k = 0; k < n; k++) {
-      const [x, y] = [at[k * 2], at[k * 2 + 1]];
-      data[k * 7] = x;
-      data[k * 7 + 1] = y;
-      data[k * 7 + 2] = seen(x, y);
-      data[k * 7 + 3] = army(x, y);
-      data[k * 7 + 4] = army(x + 1, y);
-      data[k * 7 + 5] = army(x, y + 1);
-      data[k * 7 + 6] = army(x + 1, y + 1);
+  /** Room for the numbers of so many chunks. */
+  private room(count: number): Float32Array {
+    if (this.numbered.length < count * FIELDS) {
+      this.numbered = new Float32Array(count * FIELDS * 2);
     }
+    return this.numbered;
+  }
+
+  /** What `room` was filled with. */
+  private give({ buf }: Instances, count: number): void {
+    const { gl } = this;
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      this.numbered,
+      gl.DYNAMIC_DRAW,
+      0,
+      count * FIELDS,
+    );
   }
 
   /** A cache as large as the view, of the size plants are seen in. */
@@ -584,7 +600,14 @@ export class NaturePass {
       c.holds[place] = at[k + 1] * flora!.wide + at[k];
       c.drawn[place] = now;
     }
-    this.fillBuffer(this.toDraw, at);
+    const data = this.room(at.length / 2);
+    for (let k = 0, o = 0; k < at.length; k += 2, o += FIELDS) {
+      data[o] = at[k];
+      data[o + 1] = at[k + 1];
+      data[o + 2] = 1;
+      data.fill(0, o + 3, o + FIELDS);
+    }
+    this.give(this.toDraw, at.length / 2);
     gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo);
     gl.viewport(
       0,

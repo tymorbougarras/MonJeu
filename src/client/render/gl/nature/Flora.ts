@@ -186,6 +186,8 @@ export class Flora {
   /** Seconds of the game. */
   private clock = 0;
   private turn = 0;
+  /** Milliseconds taken over what was given to the chunks out of view. */
+  private owed = 0;
   /** Counts what `full` went through. */
   version = 0;
 
@@ -301,9 +303,22 @@ export class Flora {
         if (performance.now() > until) return out;
       }
     }
-    const end = Math.min(until, performance.now() + rest);
+    // A chunk may take longer than all it is given: the frames that follow
+    // make up for it.
+    const now = performance.now();
+    const given = Math.max(0, Math.min(until - now, rest));
+    if (this.owed >= given) {
+      this.owed -= given;
+      return out;
+    }
+    const end = now + given - this.owed;
+    this.owed = 0;
     for (; this.turn < this.state.length; this.turn++) {
-      if (performance.now() > end) return out;
+      const late = performance.now() - end;
+      if (late > 0) {
+        this.owed = late;
+        return out;
+      }
       if (this.state[this.turn] !== NONE) continue;
       const i = this.turn % this.wide;
       if (this.fill(i, (this.turn - i) / this.wide)) out.push(this.turn);
