@@ -763,6 +763,40 @@ input:focus-visible + .da-switch {
 
 /* --------------------------------------------------------- choice cards */
 
+/* Pointed at, before it is chosen: the picture comes up off the glass, a red
+   pencil rings the label, the lamp along the frame lights. */
+.da-card > :is(of-icon, difficulty-display) {
+  transition:
+    transform var(--da-t-med) var(--da-spring),
+    color var(--da-t-fast) var(--da-ease),
+    rotate var(--da-t-med) var(--da-spring);
+}
+:root[data-da="atlas"] .da-card:hover:not(.is-disabled, .is-sel) {
+  box-shadow:
+    var(--da-ctl-shadow),
+    0 0 0 2px rgb(var(--da-acc-rgb) / 0.32);
+}
+:root[data-da="atlas"]
+  .da-card:hover:not(.is-disabled)
+  > :is(of-icon:not(.rotate-90), difficulty-display) {
+  transform: translateY(-2px) scale(1.08);
+}
+:root[data-da="dossier"] .da-card:hover:not(.is-disabled, .is-sel) {
+  box-shadow:
+    var(--da-ctl-shadow),
+    0 0 0 2.5px var(--da-surface-color),
+    0 0 0 4px rgb(var(--da-acc-rgb) / 0.75);
+}
+:root[data-da="crise"] .da-card:hover:not(.is-disabled, .is-sel) {
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--da-acc-rgb) / 0.75),
+    0 0 18px rgb(var(--da-acc-rgb) / 0.16);
+}
+:root[data-da="crise"]
+  .da-card:hover:not(.is-disabled, .is-sel)
+  > :is(of-icon, difficulty-display) {
+  color: var(--da-acc);
+}
 /* Greyed, it is still read: the line above says why it can't be chosen. */
 .da-card.is-disabled {
   opacity: 0.5;
