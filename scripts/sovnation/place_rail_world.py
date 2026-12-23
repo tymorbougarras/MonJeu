@@ -16,29 +16,29 @@ from place_tunisia import arch, palm
 
 
 def _halt():
-    p = Plot(29, 21, 34)
+    p = Plot(29, 23, 34)
     return p
 
 
 def _quays(p, floor="paving"):
     """The two platforms of a small station, its house behind them."""
-    _platform(p, 1, 6, 27)
+    _platform(p, 1, 6, 27, 1)
     if floor != "paving":
         p.box(1, 6, 0, 27, 1, 1, floor, floor, shadow=False)
-    _platform(p, 1, 16, 27, 3, "n")
+    _platform(p, 1, 18, 27, 3, "n")
 
 
 def _hall(p, wall, front, x=6, w=27, rib="white", skin="glass"):
     """The vault of a middle station, between its two platforms."""
     _platform(p, 0, 4, 39)
-    _platform(p, 0, 16, 39, 3, "n")
+    _platform(p, 0, 18, 39, 1, "n")
     _vault(p, x, 4, w, 14, 5, 7, wall, front, skin=skin, rib=rib)
 
 
 def _great(p, wall, front, rib="white", skin="glass"):
     """The same for a great one."""
     _platform(p, 0, 4, 51)
-    _platform(p, 0, 17, 51, 3, "n")
+    _platform(p, 0, 18, 51, 2, "n")
     _vault(p, 5, 3, 41, 16, 6, 9, wall, front, skin=skin, rib=rib, every=5)
 
 
@@ -77,7 +77,7 @@ def orient_halt(f=0):
     _quays(p)
     palm(p, 2, 5, 7)
     palm(p, 26, 5, 6)
-    _canopy(p, 8, 17, 13, 2, 3)
+    _canopy(p, 8, 19, 13, 2, 3)
     p.flag(23, 2, 6, 7, f)
     return p
 
@@ -178,7 +178,7 @@ def russia_halt(f=0):
     _quays(p)
     for x in (3, 25):
         p.mast(x, 5, 1, 5, "ink", "white")
-    _canopy(p, 8, 17, 13, 2, 3)
+    _canopy(p, 8, 19, 13, 2, 3)
     p.flag(2, 3, 0, 12, f)
     return p
 
@@ -287,9 +287,9 @@ def asia_halt(f=0):
         p.mast(x, 5, 1, 4, "wood")
         p.dot(x, 6, 4, "red", 0.7)
         p.dot(x, 6, 3, "red", 0.5)
-    p.box(9, 17, 3, 11, 2, 1, "roof2", "roof2", rim=0.12)
+    p.box(9, 19, 3, 11, 2, 1, "roof2", "roof2", rim=0.12)
     for x in (10, 18):
-        p.mast(x, 18, 0, 3, "red")
+        p.mast(x, 20, 0, 3, "red")
     p.flag(27, 3, 0, 13, f)
     return p
 
@@ -364,10 +364,10 @@ def tropics_halt(f=0):
     _quays(p, "clay")
     palm(p, 1, 5, 7)
     palm(p, 27, 4, 6)
-    p.box(9, 17, 3, 11, 2, 1, "roof", "wood", rim=0.12)
+    p.box(9, 19, 3, 11, 2, 1, "roof", "wood", rim=0.12)
     for x in (10, 18):
-        p.mast(x, 18, 0, 3, "wood")
-    p.flag(24, 18, 0, 10, f)
+        p.mast(x, 20, 0, 3, "wood")
+    p.flag(24, 20, 0, 10, f)
     return p
 
 
@@ -485,7 +485,7 @@ def america_halt(f=0):
     _quays(p)
     for x in (3, 25):
         p.mast(x, 5, 1, 5, "ink", "white")
-    _canopy(p, 8, 17, 13, 2, 3)
+    _canopy(p, 8, 19, 13, 2, 3)
     p.flag(26, 3, 0, 12, f)
     return p
 

@@ -133,6 +133,27 @@ describe("a train on its rails", () => {
     }
   });
 
+  it("passes one that comes the other way on a track of its own", () => {
+    const there = play(run(FIRST));
+    const back = play(run([...FIRST].reverse()));
+    const car = 0.75; // tiles, the widest there is
+    let met = 0;
+    for (let i = 0; i < Math.min(there.length, back.length); i++) {
+      for (const a of there[i].values()) {
+        for (const b of back[i].values()) {
+          const near = apart(a, b);
+          if (near < 3) met++;
+          expect(near).toBeGreaterThan(car);
+        }
+      }
+    }
+    expect(met).toBeGreaterThan(10);
+    // Both on the right of the line: eastwards that is south, on the map.
+    expect(there[8].get(ENGINE)!.y).toBeCloseTo(100 + 5.5 / 12, 1);
+    const home = back.find((t) => (t.get(ENGINE)?.x ?? 400) < 112)!;
+    expect(home.get(ENGINE)!.y).toBeCloseTo(100 - 5.5 / 12, 1);
+  });
+
   it("comes out of the station car by car, and goes in the same way", () => {
     const ticks = play(run(FIRST));
     const whole = (t: Map<number, Vehicle>) =>

@@ -37,6 +37,9 @@ const BOGIE = 0.33;
 const LONGEST = 24;
 /** Tiles from where a train starts to the station that sent it. */
 const NEAR = 3;
+/** From the middle of the line to that of each of its two tracks, tiles
+ *  (railroad.frag.glsl). */
+const TRACK = 5.5 / 12;
 /** It comes out of a station, and goes into one, over this many tiles. */
 const DOOR = 2.2;
 /** Where it turns round in a station: none of it is seen so near to there. */
@@ -186,6 +189,14 @@ class Spot {
       ((ys[i + 1] - ys[a]) / before) * near +
       ((ys[b] - ys[i]) / after) * (1 - near);
   }
+
+  /** From the middle of the line to its right track. */
+  keepRight(): void {
+    const long = Math.hypot(this.dx, this.dy);
+    if (long < 1e-6) return;
+    this.x -= (this.dy / long) * TRACK;
+    this.y += (this.dx / long) * TRACK;
+  }
 }
 
 /** How much of it is outside: not in its first or last station, nor in one
@@ -244,6 +255,10 @@ export class Vehicle {
     const half = this.car.long * (this.car.reversed ? -BOGIE : BOGIE);
     a.go(way, s + half, from, to);
     b.go(way, s - half, from, to);
+    // Trains keep to the right: those that come the other way have a track of
+    // their own.
+    a.keepRight();
+    b.keepRight();
     this.x = (a.x + b.x) / 2;
     this.y = (a.y + b.y) / 2;
     this.vx = ((a.dx + b.dx) / 2) * v;
@@ -253,6 +268,10 @@ export class Vehicle {
     const long = ox * ox + oy * oy;
     this.turn =
       long > 0 ? ((ox * (a.dy - b.dy) - oy * (a.dx - b.dx)) / long) * v : 0;
+    // Inside a bend the way is shorter, outside it is longer.
+    const goes = Math.atan2(a.dy + b.dy, a.dx + b.dx);
+    this.vx -= Math.cos(goes) * TRACK * this.turn;
+    this.vy -= Math.sin(goes) * TRACK * this.turn;
   }
 }
 

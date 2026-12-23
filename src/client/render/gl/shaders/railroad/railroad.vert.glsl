@@ -9,6 +9,7 @@ layout(location = 3) in vec4 aAcross; // the way across at either end, times ACR
 layout(location = 4) in vec4 aKind;   // 1: only planned; 1: over water
 
 uniform mat3 uCamera;
+uniform highp int uPart; // -1: a line from afar
 
 out vec2 vWorldPos;
 flat out vec4 vEnds;
@@ -19,9 +20,9 @@ void main() {
   vEnds = aEnds + 0.5;
   vFar = aFar;
   vPlanned = aKind.x;
-  // Half a tile of track, and all of the pixels it touches; a bridge has
-  // girders, and a shadow beside them.
-  float wide = aKind.y > 0.5 ? 1.2 : 0.68;
+  // Two tracks and their bed, and all of the pixels they touch; a bridge has
+  // girders, and piers and a shadow beside them.
+  float wide = uPart < 0 ? 0.68 : aKind.y > 0.5 ? 1.75 : 1.3;
   vec2 across = mix(aAcross.xy, aAcross.zw, aPos.x) / float(ACROSS);
   vWorldPos = mix(vEnds.xy, vEnds.zw, aPos.x) + across * aPos.y * wide;
   vec3 clip = uCamera * vec3(vWorldPos, 1.0);

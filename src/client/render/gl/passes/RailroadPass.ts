@@ -3,9 +3,9 @@
  *
  * Every railroad is a ribbon of straight pieces along its line
  * (frame/RailLine.ts, utils/RailRibbon.ts), an instance each, for those that
- * the camera sees. Up close every track shows, steel on sleepers, with
- * girders over water; from further away the dashed line of a map, for the
- * countries that matter now only.
+ * the camera sees. Up close every railroad shows, two tracks side by side so
+ * that trains pass each other, with girders over water; from further away the
+ * dashed line of a map, for the countries that matter now only.
  *
  * Also renders ghost railroad paths (semi-transparent) for build-mode preview.
  *
@@ -46,6 +46,10 @@ function nearness(zoom: number): number {
   return hint * ramp(from, hintAt) + (most - hint) * ramp(hintAt, full);
 }
 
+/** From so many pixels of the screen a tile on, tracks are drawn as finely as
+ *  the trains on them, twelve pixels a tile; before that, six. */
+const FINE_ZOOM = 11.5;
+
 /** Tiles around the view that are made ready too, so that not every move of
  *  the camera asks for more. */
 const AROUND = 40;
@@ -72,7 +76,7 @@ const UNIFORMS = [
   "uMapSize",
   "uZoom",
   "uTime",
-  "uRailDetailZoom",
+  "uPart",
   "uRailAlpha",
   "uRailFade",
   "uRailThickness",
@@ -150,6 +154,7 @@ export class RailroadPass {
       shaderSrc(railroadFragSrc, {
         PALETTE_SIZE: getPaletteSize(),
         RAILROAD_EFFECT_ROW_BASE: RAILROAD_EFFECT_BLOCK * MAX_TRAIL_COLORS,
+        FINE_ZOOM,
         ...TILE_DEFINES,
       }),
       "RailroadPass",
@@ -219,9 +224,13 @@ export class RailroadPass {
     this.railsChanged = true;
   }
 
-  /** Whether tracks run over a tile. */
+  /** Whether tracks run over a tile, or just beside its middle: a railroad has
+   *  two of them. */
   railAt(x: number, y: number): boolean {
-    return (this.state?.[y * this.mapW + x] ?? 0) !== 0;
+    const { state: s, mapW } = this;
+    if (s === null) return false;
+    const i = y * mapW + x;
+    return (s[i] | s[i - 1] | s[i + 1] | s[i - mapW] | s[i + mapW]) !== 0;
   }
 
   setLocalPlayer(smallID: number): void {
@@ -331,7 +340,6 @@ export class RailroadPass {
     gl.uniform2f(u.uMapSize, this.mapW, this.mapH);
     gl.uniform1f(u.uZoom, zoom);
     gl.uniform1f(u.uTime, (performance.now() - this.startTime) / 1000);
-    gl.uniform1f(u.uRailDetailZoom, rs.railDetailZoom);
     gl.uniform1f(u.uRailAlpha, rs.railAlpha);
     gl.uniform1f(u.uRailFade, fade);
     gl.uniform1f(u.uRailThickness, rs.railThickness);
@@ -353,7 +361,11 @@ export class RailroadPass {
     gl.activeTexture(gl.TEXTURE0);
 
     gl.bindVertexArray(this.vao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
+    // Where tracks meet, all their beds lie under all their rails.
+    for (const part of zoom >= rs.railDetailZoom ? [0, 1] : [-1]) {
+      gl.uniform1i(u.uPart, part);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
+    }
   }
 
   /** Makes the instances of what the camera sees, unless they are there. */

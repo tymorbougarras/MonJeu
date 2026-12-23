@@ -104,7 +104,7 @@ const work = (
 /** A country station, a town's, the great one of a capital, built the way of
  *  its region (place_rail.py): their tracks run right over its tile. */
 const RAIL_SIZES = ["halt", "station", "terminus"] as const;
-const RAIL_SITS = [2, 7, 11.5] as const;
+const RAIL_SITS = [4, 7, 11.5] as const;
 const railStation: Work = {
   main: (level, { rail }) => `${rail}_${RAIL_SIZES[stageOf(level) - 1]}`,
   onRails: (level) => RAIL_SITS[stageOf(level) - 1],

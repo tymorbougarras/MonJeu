@@ -232,6 +232,9 @@ describe("RailroadPass", () => {
     expect(pass.railAt(7, 8)).toBe(false);
     pass.uploadRailroadState(laid, new Map());
     expect(pass.railAt(7, 8)).toBe(true);
-    expect(pass.railAt(8, 8)).toBe(false);
+    // Two tracks lie a little beside the tile, but no farther.
+    expect(pass.railAt(8, 8)).toBe(true);
+    expect(pass.railAt(9, 8)).toBe(false);
+    expect(pass.railAt(8, 9)).toBe(false);
   });
 });

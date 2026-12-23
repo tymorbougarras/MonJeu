@@ -431,8 +431,9 @@ export class PlacesPass {
   railsLaid(from = 0, to = this.mapH - 1): void {
     // A line grows for a second: looked at a few times on the way, not at
     // each of its steps.
-    this.railsFrom = Math.min(this.railsFrom, from);
-    this.railsTo = Math.max(this.railsTo, to);
+    // Tracks lie a little beside their tiles too (RailroadPass.railAt).
+    this.railsFrom = Math.min(this.railsFrom, Math.max(0, from - 1));
+    this.railsTo = Math.max(this.railsTo, Math.min(this.mapH - 1, to + 1));
   }
 
   /** What the materials look like: a style a row (Paints.ts). */

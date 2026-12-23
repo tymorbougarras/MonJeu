@@ -23,7 +23,7 @@ const SIZE = 120;
 const EVERYWHERE = { minX: 0, minY: 0, maxX: SIZE, maxY: SIZE };
 /** Rows from the middle of its tracks to the south edge of its plot
  *  (place_rail.py), and its first level. */
-const SOUTH = { halt: [9, 1], station: [14, 3], terminus: [18.5, 6] } as const;
+const SOUTH = { halt: [11, 1], station: [14, 3], terminus: [18.5, 6] } as const;
 
 const nameAt = (level: number, style = STYLES[0]) =>
   WORKS.Factory.main(level, style);

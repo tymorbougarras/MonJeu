@@ -8,8 +8,8 @@ import numpy as np
 
 from place_kit import Plot, both, door, windows
 
-#: Rows of the plot a train needs, from the first to the one after the last.
-WAY = 8
+#: Two tracks need rows 7 to 17 of the plot, their middle is at the top of row
+#: 12: no platform stands there.
 
 
 def _platform(p, x, y, w, d=2, line="s"):
@@ -64,17 +64,17 @@ def _vault(p, x, y, w, d, h, rise, wall, front, skin="glass", rib="white", every
 
 def halt(f=0):
     """A small country station: a house, two platforms, a lamp, a bench."""
-    p = Plot(29, 21, 30)
+    p = Plot(29, 23, 30)
     p.box(6, 1, 0, 17, 5, 6, "roof", "wall", front=both(
         _clock(14, 4, False), door(14, 2), windows(8, 2, 3, 9, 2, x1=11), windows(17, 2, 3, 9, 2, x1=21)))
     p.gable(6, 1, 6, 17, 5, 3, "roof", "wall", over=1)
     p.box(19, 2, 7, 2, 1, 4, "brick", "brick")
-    _platform(p, 1, 6, 27)
+    _platform(p, 1, 6, 27, 1)
     for x in (3, 25):
         p.mast(x, 5, 1, 5, "ink", "white")
-    # The train goes here.
-    _platform(p, 1, 16, 27, 3, "n")
-    _canopy(p, 8, 17, 13, 2, 3)
+    # The trains go here.
+    _platform(p, 1, 18, 27, 3, "n")
+    _canopy(p, 8, 19, 13, 2, 3)
     p.flag(2, 3, 0, 11, f)
     return p
 
@@ -83,7 +83,7 @@ def station(f=0):
     """A glass vault over the tracks, a hall with its clock in front."""
     p = Plot(39, 25, 44)
     _platform(p, 0, 4, 39)
-    _platform(p, 0, 16, 39, 3, "n")
+    _platform(p, 0, 18, 39, 1, "n")
     arches = both(
         lambda x, z: ("window", 0.5) if 1 <= z <= 3 and (x - 6) % 4 in (1, 2) else None,
         lambda x, z: ("window", 0.62) if z == 4 and (x - 6) % 4 == 1 else None,
@@ -104,7 +104,7 @@ def terminus(f=0):
     """The great station of a capital: a wide vault, a clock tower, a dome."""
     p = Plot(51, 30, 60)
     _platform(p, 0, 4, 51)
-    _platform(p, 0, 17, 51, 3, "n")
+    _platform(p, 0, 18, 51, 2, "n")
     arches = lambda x, z: ("window", 0.55) if 1 <= z <= 4 and (x - 5) % 4 in (1, 2) else None  # noqa: E731
     _vault(p, 5, 3, 41, 16, 6, 9, "stone", arches, every=5)
     doors = lambda x, z: ("door", 0.3) if z < 4 and x % 4 in (1, 2) and 19 <= x <= 32 else None  # noqa: E731
