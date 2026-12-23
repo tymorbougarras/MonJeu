@@ -2047,6 +2047,7 @@
     "army_massing": "{name} is massing troops on your border. Bring your army there ({g}) or strike first.",
     "army_no_border": "You have no border to spread your army on.",
     "army_unreachable": "Your army can't reach that spot.",
+    "assault_away": "Airborne assault on {name}: the soldiers jump in {seconds} s.",
     "assault_incoming": "Airborne assault by {name}: {count} planes full of troops in {seconds} s. Missile launchers and fighters can shoot them down.",
     "assault_no_base": "No airport or carrier close enough for this assault.",
     "assault_under_way": "An airborne assault is already under way.",

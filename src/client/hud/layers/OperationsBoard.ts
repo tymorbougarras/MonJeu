@@ -64,6 +64,7 @@ import {
   salvoPrice,
   shareOfTroops,
   statusRefusal,
+  watchAssault,
 } from "../Strikes";
 import { ghostLeave } from "./lib/ghostLeave";
 
@@ -166,6 +167,7 @@ export class OperationsBoard extends LitElement implements Controller {
       if (this.shown) this.rev++;
       return;
     }
+    watchAssault(this.game, me);
     const armed = armedOrder(ui);
     if (ui.operationsOpen !== true && armed === null) {
       // Folded: only a landing under way is worth a line.

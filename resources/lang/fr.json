@@ -1628,6 +1628,7 @@
     "army_massing": "{name} masse des troupes à votre frontière. Amenez-y votre armée ({g}) ou frappez en premier.",
     "army_no_border": "Vous n'avez aucune frontière où répartir votre armée.",
     "army_unreachable": "Votre armée ne peut pas atteindre cet endroit.",
+    "assault_away": "Assaut aéroporté sur {name} : les soldats sautent dans {seconds} s.",
     "atom_bomb_inbound_count": "{name} : {count, plural, one {# bombe atomique} other {# bombes atomiques}} en approche",
     "attack_incoming": "Subie",
     "attack_no_troops_here": "Aucune troupe disponible pour ce front. Amenez-y votre armée avec {g}.",
