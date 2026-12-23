@@ -862,6 +862,8 @@ class Client {
       const startingModal = document.querySelector("game-starting-modal");
       const waiting =
         startingModal instanceof GameStartingModal ? startingModal : null;
+      // Asked twice (Enter held on the button): the first one goes on alone.
+      if (waiting?.isVisible) return;
       waiting?.show();
       loadModal("single-player-modal")
         .then(async () => {

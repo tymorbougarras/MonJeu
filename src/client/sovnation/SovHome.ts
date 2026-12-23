@@ -64,23 +64,26 @@ export class SovHome extends LitElement {
 
   /**
    * Loads a window's module and hands the window to `go`. Until then `button`
-   * shows it was heard: on a slow line that is a while.
+   * shows it was heard: on a slow line that is a while. Another button
+   * pressed meanwhile takes over: the last click is the one that opens.
    */
   private async launch(
     button: string,
     tag: string,
     go: (modal: Element | null) => void,
   ): Promise<void> {
-    if (this.busy !== null || this.refused()) return;
+    if (this.refused()) return;
     this.busy = button;
     try {
       await loadModal(tag);
-      go(document.querySelector(tag));
+      if (this.busy === button) go(document.querySelector(tag));
     } catch (err) {
       console.error(`${tag} failed to load:`, err);
-      showToast(translateText("common.backend_unreachable"), "red");
+      if (this.busy === button) {
+        showToast(translateText("common.backend_unreachable"), "red");
+      }
     } finally {
-      this.busy = null;
+      if (this.busy === button) this.busy = null;
     }
   }
 

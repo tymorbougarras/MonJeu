@@ -64,18 +64,21 @@ const DESKTOP_STEP_KEYS = [
 @customElement("webgl-gate")
 export class WebGLGate extends LitElement {
   @property() status: WebGLGateStatus = "software";
+  private leaving = false;
 
   // Render into light DOM so global styles (Tailwind utilities, bg-surface) apply.
   createRenderRoot() {
     return this;
   }
 
-  /** "Continue anyway": the warning leaves, the game is already behind. */
+  /** "Continue anyway": the warning leaves, the game is already behind. A
+   *  second click meanwhile stays on the veil: it would be an order on the
+   *  map. */
   private goOn = async () => {
-    const veil = this.querySelector<HTMLElement>(".gate-veil");
+    if (this.leaving) return;
+    this.leaving = true;
     const card = this.querySelector(".gate-card");
-    if (veil !== null) veil.inert = true;
-    veil?.classList.add("is-leaving");
+    this.querySelector(".gate-veil")?.classList.add("is-leaving");
     if (card !== null) await playDaLeave(card);
     this.remove();
   };

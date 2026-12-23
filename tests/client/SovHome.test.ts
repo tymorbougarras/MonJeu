@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadModal } from "../../src/client/LazyModals";
 import {
   LOCAL_SAVES_CHANGED_EVENT,
   type LocalSavedGame,
@@ -7,6 +8,8 @@ import {
 import type { SovHome } from "../../src/client/sovnation/SovHome";
 import type { UsernameInput } from "../../src/client/UsernameInput";
 import "../../src/client/sovnation/SovHome";
+
+vi.mock("../../src/client/LazyModals", () => ({ loadModal: vi.fn() }));
 
 const SAVE: LocalSavedGame = {
   id: "auto-1",
@@ -48,6 +51,42 @@ describe("The homepage's launch buttons", () => {
     expect(buttons).toHaveLength(5);
     expect(name.refuseLaunch).toHaveBeenCalledTimes(5);
     expect(started).not.toHaveBeenCalled();
+  });
+
+  it("opens the window of the last button pressed while they load", async () => {
+    vi.spyOn(localSavedGames, "list").mockResolvedValue([]);
+    const home = document.createElement("sov-home") as SovHome;
+    const opened: string[] = [];
+    const windows = ["single-player-modal", "join-lobby-modal"].map((tag) =>
+      Object.assign(document.createElement(tag), {
+        open: () => opened.push(tag),
+      }),
+    );
+    document.body.append(home, ...windows);
+    await home.updateComplete;
+    Object.assign(home.querySelector("username-input")!, {
+      canPlay: () => true,
+    });
+    const arrive: Record<string, () => void> = {};
+    vi.mocked(loadModal).mockImplementation(
+      (tag) => new Promise((done) => (arrive[tag] = done)),
+    );
+    const [solo, , join] = home.querySelectorAll<HTMLButtonElement>(
+      ".da-play, .da-home-sec",
+    );
+    solo.click();
+    await home.updateComplete;
+    expect(solo.getAttribute("aria-busy")).toBe("true");
+    join.click();
+    await home.updateComplete;
+    expect(solo.hasAttribute("aria-busy")).toBe(false);
+    expect(join.getAttribute("aria-busy")).toBe("true");
+
+    arrive["single-player-modal"]();
+    arrive["join-lobby-modal"]();
+    await vi.waitFor(() => expect(opened).toEqual(["join-lobby-modal"]));
+    await home.updateComplete;
+    expect(join.hasAttribute("aria-busy")).toBe(false);
   });
 
   it("is no longer offered once its save is deleted or renamed", async () => {

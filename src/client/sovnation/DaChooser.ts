@@ -80,11 +80,13 @@ export class SovDaChooser extends LitElement {
   };
 
   private preview(da: Da) {
+    if (this.leaving) return;
     window.clearTimeout(this.previewTimer);
     this.previewTimer = window.setTimeout(() => applyDa(da), 90);
   }
 
   private endPreview = () => {
+    if (this.leaving) return;
     window.clearTimeout(this.previewTimer);
     this.previewTimer = window.setTimeout(
       () => applyDa(savedDa() ?? this.picked),
@@ -92,13 +94,14 @@ export class SovDaChooser extends LitElement {
     );
   };
 
+  /** To the end it keeps the clicks for itself: the second one of a double
+   *  click used to fall on the page behind, and start a game there. */
   private async close(da: Da, save: boolean) {
     if (this.leaving) return;
     this.leaving = true;
     window.clearTimeout(this.previewTimer);
     if (save) saveDa(da);
     else applyDa(da);
-    this.inert = true;
     if (save && !prefersReducedMotion()) {
       // The style is on already; the time to see one's mark on its card.
       this.chosen = da;
