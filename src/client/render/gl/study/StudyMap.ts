@@ -5,9 +5,12 @@
 
 import { currentDa } from "../../../sovnation/Da";
 import mapVertSrc from "../shaders/map-overlay/overlay.vert.glsl?raw";
+import screenVertSrc from "../shaders/shared/fullscreen-no-uv.vert.glsl?raw";
+import keptFragSrc from "../shaders/study/kept.frag.glsl?raw";
 import mapFragSrc from "../shaders/study/map.frag.glsl?raw";
 import { getPaletteSize } from "../utils/ColorUtils";
 import {
+  createFullscreenQuad,
   createMapQuad,
   createProgram,
   createTexture2D,
@@ -28,6 +31,9 @@ export class StudyMap {
   private readonly program: WebGLProgram;
   private readonly at: ReturnType<typeof uniformsOf>;
   private readonly vao: WebGLVertexArrayObject;
+  private readonly keptProgram: WebGLProgram;
+  private readonly keptIn: ReturnType<typeof uniformsOf>;
+  private readonly screen: WebGLVertexArrayObject;
   private readonly tiesTex: WebGLTexture;
   private readonly ties = new Uint8Array(getPaletteSize() * 4);
   private tiesStale = true;
@@ -48,6 +54,7 @@ export class StudyMap {
     private readonly terrainTex: () => WebGLTexture | null,
     private readonly mapW: number,
     private readonly mapH: number,
+    private readonly earthTex: () => WebGLTexture | null,
   ) {
     this.program = createProgram(
       gl,
@@ -57,6 +64,11 @@ export class StudyMap {
     );
     this.at = uniformsOf(gl, this.program);
     this.vao = createMapQuad(gl, mapW, mapH);
+    this.keptProgram = createProgram(
+      ...([gl, screenVertSrc, keptFragSrc, "StudyMap.kept"] as const),
+    );
+    this.keptIn = uniformsOf(gl, this.keptProgram);
+    this.screen = createFullscreenQuad(gl);
     this.tiesTex = createTexture2D(gl, {
       width: getPaletteSize(),
       height: 1,
@@ -153,7 +165,7 @@ export class StudyMap {
    */
   show(camera: Float32Array, zoom: number, aside: RenderTarget): void {
     const { gl } = this;
-    const { w, h, fbo } = aside;
+    const { w, h, fbo, tex } = aside;
     this.fade();
     const now = performance.now() / 1000;
     const sight = [
@@ -175,15 +187,17 @@ export class StudyMap {
       gl.viewport(0, 0, w, h);
       this.paint(camera, zoom);
     }
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    gl.blitFramebuffer(
-      ...([0, 0, w, h] as const),
-      ...([0, 0, w, h] as const),
-      ...([gl.COLOR_BUFFER_BIT, gl.NEAREST] as const),
-    );
+    // Drawn, not copied: a browser clears the screen at the first drawing of
+    // a frame, and a copy made before that is lost.
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, w, h);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.keptProgram);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(this.keptIn("uKept"), 0);
+    gl.bindVertexArray(this.screen);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
 
   /** The view closes: others paint on what it had aside. */
@@ -207,13 +221,17 @@ export class StudyMap {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.BLEND);
     gl.useProgram(this.program);
-    [this.tileTex, terrain, this.paletteTex, this.tiesTex].forEach((tex, i) => {
-      gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-    });
-    ["uTiles", "uTerrain", "uPalette", "uTies"].forEach((name, i) =>
+    const earth = this.earthTex();
+    [this.tileTex, terrain, this.paletteTex, this.tiesTex, earth].forEach(
+      (tex, i) => {
+        gl.activeTexture(gl.TEXTURE0 + i);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+      },
+    );
+    ["uTiles", "uTerrain", "uPalette", "uTies", "uWorld"].forEach((name, i) =>
       gl.uniform1i(at(name), i),
     );
+    gl.uniform1f(at("uEarth"), earth === null ? 0 : 1);
     gl.uniformMatrix3fv(at("uCamera"), false, camera);
     gl.uniform2i(at("uMapSize"), this.mapW, this.mapH);
     gl.uniform1f(at("uPx"), 1 / zoom);
@@ -233,7 +251,9 @@ export class StudyMap {
 
   dispose(): void {
     this.gl.deleteProgram(this.program);
+    this.gl.deleteProgram(this.keptProgram);
     this.gl.deleteVertexArray(this.vao);
+    this.gl.deleteVertexArray(this.screen);
     this.gl.deleteTexture(this.tiesTex);
   }
 }

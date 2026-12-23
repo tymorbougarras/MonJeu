@@ -25,9 +25,11 @@ import { type Count, countsOf, fitLines, type Line, reachOf } from "./Tally";
 const FLOATS = 12;
 /** Seconds between two looks at who has built what. */
 const EVERY = 1;
-/** Pins come from that zoom on, CSS pixels a tile, and are all there. */
+/** Pins are laid from that zoom on, CSS pixels a tile, and shown from the
+ *  other: never half there, but for the moment they take to come. */
 const PINS_FROM = 1.05;
-const PINS_AT = 1.35;
+const PINS_AT = 1.2;
+const COMES = 0.07;
 /** How wide the head of a pin is, and in a line; CSS pixels. */
 const HEAD = 27;
 const HEAD_IN_LINE = 17;
@@ -78,6 +80,9 @@ export class StudyMarks {
   private lines = new Map<number, Line>();
   private laidAt = -Infinity;
   private laidFor = NaN;
+  /** How far the pins have come, 0 to 1, and when that was. */
+  private there = 0;
+  private drawnAt = 0;
   private readonly since = performance.now() / 1000;
 
   constructor(
@@ -213,10 +218,12 @@ export class StudyMarks {
     const add = (...values: number[]) => d.set(values, n++ * FLOATS);
     const left = (owner: number, pale: number) =>
       owner === looked ? 1 : 1 - (1 - pale) * looking;
-    const there = Math.min(
-      1,
-      Math.max(0, (zoom - PINS_FROM) / (PINS_AT - PINS_FROM)),
-    );
+    const goal = zoom >= PINS_AT ? 1 : 0;
+    this.there +=
+      (goal - this.there) * (1 - Math.exp((this.drawnAt - now) / COMES));
+    this.drawnAt = now;
+    if (Math.abs(goal - this.there) < 0.02) this.there = goal;
+    const { there } = this;
     if (there > 0) {
       for (const first of [false, true]) {
         for (const p of this.pins) {

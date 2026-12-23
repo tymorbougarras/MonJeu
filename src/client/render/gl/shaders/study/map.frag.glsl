@@ -10,6 +10,8 @@ uniform usampler2D uTiles;     // R16UI, the owner of each tile
 uniform usampler2D uTerrain;   // R8UI, bit 7: land, low bits: how high
 uniform sampler2D  uPalette;   // the colours of the countries
 uniform sampler2D  uTies;      // RGBA8, the line inside the border (a: is there)
+uniform sampler2D  uWorld;     // the Earth's picture, clear where it is not
+uniform float uEarth;          // 1: there is one
 uniform ivec2 uMapSize;
 uniform float uPx;             // tiles a CSS pixel
 uniform vec3  uSea;
@@ -36,16 +38,24 @@ ivec2 tileAt(vec2 at) {
   return clamp(ivec2(floor(at)), ivec2(0), uMapSize - 1);
 }
 
+// The ice nobody can cross is land; past the rim of the world is nothing.
+bool landAt(ivec2 t) {
+  uint ground = terrain(t);
+  if ((ground & 128u) == 0u) return false;
+  if ((ground & 31u) != 31u || uEarth < 0.5) return true;
+  return textureLod(uWorld, (vec2(t) + 0.5) / vec2(uMapSize), 0.0).a >= 0.5;
+}
+
 // Who has the land there: 0 nobody, SEA for water, which nobody ever has.
 uint holder(vec2 at) {
   ivec2 t = tileAt(at);
   uint owner = texelFetch(uTiles, t, 0).r & uint(OWNER_MASK);
   if (owner != 0u) return owner;
-  return (terrain(t) & 128u) == 0u ? SEA : 0u;
+  return landAt(t) ? 0u : SEA;
 }
 
 bool land(vec2 at) {
-  return (terrain(tileAt(at)) & 128u) != 0u;
+  return landAt(tileAt(at));
 }
 
 const vec2 WAYS[8] = vec2[8](
@@ -109,11 +119,13 @@ void main() {
   if (edge) {
     // Its own colour, deeper, for a country that is nothing to the player.
     c = tie.a > 0.0 ? tie.rgb : here == 0u ? c : c * 0.84;
-    // The ink on both sides of a border, thinner round the land.
+    // The ink on both sides of a border, thinner round a country's shores.
     for (int i = 0; i < 8; i++) {
       uint there = holder(vWorldPos + WAYS[i] * 1.6 * uPx);
       if (there != here && there != SEA) line = 1.0;
-      if (line == 0.0 && ends(here, WAYS[i], 0.8 * uPx)) line = 0.85;
+      if (line == 0.0 && here != 0u && ends(here, WAYS[i], 0.8 * uPx)) {
+        line = 0.85;
+      }
     }
   }
   c = mix(c, uVeil, faded * (here == 0u ? 0.35 : 0.74));

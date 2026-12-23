@@ -53,6 +53,8 @@ export interface PlayerSlot {
   startTime: number;
 
   alive: boolean;
+  /** A larger name lies there: this one is not drawn (Quiet.ts). */
+  quiet: boolean;
   nameLen: number;
   troopLen: number;
   lastTroopStr: string;

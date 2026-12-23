@@ -47,6 +47,7 @@ import {
 import { DebugProgram } from "./DebugProgram";
 import { FlagAtlasArray } from "./FlagAtlasArray";
 import { IconProgram } from "./IconProgram";
+import { quietNames } from "./Quiet";
 import { StatusIconProgram } from "./StatusIconProgram";
 import { layoutString } from "./TextLayout";
 import { TextProgram } from "./TextProgram";
@@ -71,6 +72,10 @@ const CROWN_INITIAL_LAYERS = 32;
 const NAME_MAX_SCREEN = 0.04;
 /** Milliseconds between two looks at what names cover, the camera at rest. */
 const COVERS_EVERY = 100;
+/** Milliseconds between two looks at which names lie on each other: as one
+ *  zooms, and otherwise. */
+const HUSH_ZOOMING = 100;
+const HUSH_EVERY = 500;
 /** Most boxes `covered` gives: two a name (COVERED in token.glsl). */
 export const MAX_COVERED = 48;
 
@@ -80,6 +85,9 @@ interface View {
   maxX: number;
   maxY: number;
 }
+const EVERYWHERE: View = {
+  ...{ minX: -Infinity, minY: -Infinity, maxX: Infinity, maxY: Infinity },
+};
 
 /** A name as it is drawn, with the troops under it; tiles. */
 export interface Plate {
@@ -94,6 +102,8 @@ export interface Plate {
   /** How tall the name is. */
   line: number;
   halfTroops: number;
+  /** How large the country lets it be, whatever the screen allows. */
+  size: number;
 }
 
 export class NamePass {
@@ -429,6 +439,7 @@ export class NamePass {
             tgtScale: 0,
             startTime: now,
             alive: false,
+            quiet: false,
             nameLen: 0,
             troopLen: 0,
             lastTroopStr: "",
@@ -777,7 +788,7 @@ export class NamePass {
     d[off + 4] = slot.tgtX;
     d[off + 5] = slot.tgtY;
     d[off + 6] = slot.tgtScale;
-    d[off + 7] = slot.alive ? 1.0 : 0.0;
+    d[off + 7] = slot.alive && !slot.quiet ? 1.0 : 0.0;
 
     // Column 2: player territory color (r, g, b) + alpha
     const color = this.playerColors.get(slot.playerID) ?? [0, 0, 0];
@@ -896,7 +907,7 @@ export class NamePass {
     const reachDown = 1.1 + 0.5 * ns.troopSizeMultiplier;
     const reachSide = 1.2 * FLAG_ASPECT;
     for (const slot of this.slots.values()) {
-      if (!slot.alive) continue;
+      if (!slot.alive || slot.quiet) continue;
       // Plates far from the cursor are passed over at once: wherever its
       // glide has it this frame, and however large, a plate stays in this
       // box (one world unit wider, for rounding).
@@ -920,6 +931,9 @@ export class NamePass {
       const wy = slot.srcY + (slot.tgtY - slot.srcY) * t;
       const ws = slot.srcScale + (slot.tgtScale - slot.srcScale) * t;
       let nameWorldScale = this.nameWorldScale(ws);
+      // No larger than it is drawn.
+      const across = this.fontBase * nameWorldScale * cameraScale;
+      nameWorldScale *= Math.min(1, NAME_MAX_SCREEN / across);
       let lineH = this.fontBase * nameWorldScale;
       const screenSize = lineH * cameraScale;
       // The shaders enlarge targeted nameplates to the cull threshold so they
@@ -1017,21 +1031,66 @@ export class NamePass {
     return count;
   }
 
-  /** The names drawn in that part of the map, as large as they are there. */
-  *plates(cameraScale: number, view: View): Generator<Plate> {
+  setLocalPlayer(smallID: number): void {
+    this.mine = smallID;
+  }
+
+  private mine = 0;
+  private quiet: ReadonlySet<number> = new Set();
+  private hushedAt = -Infinity;
+  private hushedFor = 0;
+  private hushedOver = 0;
+
+  /** The smaller of two names that lie on each other goes. Mine never does,
+   *  nor that of the country being looked at, nor before others a target. */
+  private hush(cameraScale: number, looked: number): void {
+    const now = performance.now();
+    const same =
+      looked === this.hushedOver &&
+      Math.abs(cameraScale - this.hushedFor) < 0.005 * cameraScale;
+    if (now - this.hushedAt < (same ? HUSH_EVERY : HUSH_ZOOMING)) return;
+    this.hushedAt = now;
+    this.hushedFor = cameraScale;
+    this.hushedOver = looked;
+    const targets = new Set<number>();
+    for (const { target, static: who } of this.slots.values()) {
+      if (target) targets.add(who.smallID);
+    }
+    const first = (owner: number) =>
+      owner === looked
+        ? 3
+        : owner === this.mine
+          ? 2
+          : targets.has(owner)
+            ? 1
+            : 0;
+    this.quiet = quietNames(
+      ...([[...this.plates(cameraScale, EVERYWHERE, true)], first] as const),
+      this.quiet,
+    );
+    for (const slot of this.slots.values()) {
+      const quiet = this.quiet.has(slot.static.smallID);
+      if (quiet === slot.quiet) continue;
+      slot.quiet = quiet;
+      this.writePlayerDataRow(slot);
+    }
+  }
+
+  /** The names drawn in that part of the map, as large as they are there;
+   *  `all`: also those that keep quiet. */
+  *plates(cameraScale: number, view: View, all = false): Generator<Plate> {
     const ns = this.settings.name;
     const now = performance.now() / 1000;
     for (const slot of this.slots.values()) {
-      if (!slot.alive) continue;
+      if (!slot.alive || (slot.quiet && !all)) continue;
       const t = Math.min(
         1 - Math.exp(-ns.lerpSpeed * (now - slot.startTime)),
         1,
       );
       const x = slot.srcX + (slot.tgtX - slot.srcX) * t;
       const y = slot.srcY + (slot.tgtY - slot.srcY) * t;
-      let scale = this.nameWorldScale(
-        slot.srcScale + (slot.tgtScale - slot.srcScale) * t,
-      );
+      const size = slot.srcScale + (slot.tgtScale - slot.srcScale) * t;
+      let scale = this.nameWorldScale(size);
       const across = this.fontBase * scale * cameraScale;
       if (across < ns.cullThreshold) continue;
       // The largest a name gets (name.vert.glsl).
@@ -1044,7 +1103,8 @@ export class NamePass {
       if (left > view.maxX || right < view.minX) continue;
       if (y - line * 0.5 > view.maxY || bottom < view.minY) continue;
       yield {
-        ...{ owner: slot.static.smallID, x, y, left, right, bottom, line },
+        ...{ owner: slot.static.smallID, x, y, size },
+        ...{ left, right, bottom, line },
         halfTroops: slot.troopHalfWidth * scale * ns.troopSizeMultiplier,
       };
     }
@@ -1066,6 +1126,11 @@ export class NamePass {
   draw(cameraMatrix: Float32Array, ambient: number, steady = false): void {
     if (!this.textProgram.ready) return;
     if (this.slots.size === 0) return;
+
+    this.hush(
+      Math.hypot(cameraMatrix[0], cameraMatrix[3]),
+      steady ? this.highlightOwnerID : 0,
+    );
 
     const gl = this.gl;
     if (this.stringDataDirty) {

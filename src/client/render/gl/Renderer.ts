@@ -903,6 +903,7 @@ export class GPURenderer {
     this.studyMap = new StudyMap(
       ...([gl, this.res.tileTex, this.paletteTex] as const),
       ...([() => this.terrainBytesTex, mapW, mapH] as const),
+      () => this.terrainPass.paint.land,
     );
     this.studyMarks = new StudyMarks(
       ...([gl, this.paletteTex, () => this.structurePass.icons] as const),
@@ -1858,6 +1859,7 @@ export class GPURenderer {
     this.structurePass.setLocalPlayer(id);
     this.structureLevelPass.setLocalPlayer(id);
     this.studyMap.setLocalPlayer(id);
+    this.namePass.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
     this.effects.setLocalPlayer(id);
     this.influencePass.setLocalPlayer(id);
