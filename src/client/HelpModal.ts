@@ -118,7 +118,7 @@ export class HelpModal extends BaseModal {
             <p>${translateText("help_modal.tutorial_desc")}</p>
           </div>
           <button
-            class="da-btn da-btn-primary"
+            class="da-btn is-pri"
             @click=${() =>
               document.dispatchEvent(new CustomEvent("start-tutorial"))}
           >
