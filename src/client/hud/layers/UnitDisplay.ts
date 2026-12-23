@@ -44,7 +44,7 @@ import {
 import { KeyboardLayoutController } from "../../KeyboardLayout";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "../../Platform";
 import { playCue } from "../../sound/CuePlayer";
-import { armOrder, UIState } from "../../UIState";
+import { armedOrder, armOrder, UIState } from "../../UIState";
 import { UserSettings } from "../../UserSettings";
 import {
   compactKeyLabel,
@@ -134,6 +134,8 @@ const ITEM_HINTS: ReadonlyMap<UnitType | null, string> = new Map([
 /** How often the resources my land holds are looked up again. */
 const REGION_CHECK_MS = 4000;
 
+/** How long the pointer rests on an item, with another one in hand. */
+const REST_ON_ITEM_MS = 140;
 /** Quantities the hover menu offers, before "max". */
 const QUANTITY_STEPS = [1, 2, 5, 10] as const;
 
@@ -281,6 +283,8 @@ export class UnitDisplay extends LitElement implements Controller {
   /** The quantity menu stays open while the pointer is over it. */
   private overQuantityMenu = false;
   private quantityCloseTimer: ReturnType<typeof setTimeout> | null = null;
+  private hoverTimer: ReturnType<typeof setTimeout> | null = null;
+  private placedTooltip: HTMLElement | null = null;
   /** The Influence under the pointer, for its card. */
   private hoveredOrder: {
     item: InfluenceItem;
@@ -458,6 +462,7 @@ export class UnitDisplay extends LitElement implements Controller {
       true,
     );
     this.dismissPeek();
+    this.forgetHover();
     this.placeDrag = null;
     this.activeTouchIdentifiers.clear();
     this.suppressNextClick = false;
@@ -885,7 +890,28 @@ export class UnitDisplay extends LitElement implements Controller {
     const zoom = root.currentCSSZoom ?? 1;
     const center = this._tooltipCenter * zoom;
     const margin = 8;
-    if (this.isSideBar() || this.isDock()) {
+    if (this.isDock()) {
+      // Placed by its top edge: a long card after a short one grows downwards,
+      // and never passes under the bars at the top of the screen.
+      const list = this.querySelector(".sov-fly")?.getBoundingClientRect();
+      // Its entrance scales the box: the laid out height is the final one.
+      const height = tooltip.offsetHeight * zoom || tooltipBounds.height;
+      const low = window.innerHeight - margin - height;
+      const high = Math.max(margin, Math.min(list?.top ?? margin, low));
+      const top = rootBounds.top + center - height / 2;
+      const at = Math.max(high, Math.min(top, low));
+      // It slides from one item to the next, not into its first place.
+      const opens = tooltip !== this.placedTooltip;
+      this.placedTooltip = tooltip;
+      if (opens) tooltip.style.transition = "none";
+      tooltip.style.top = `${(at - rootBounds.top) / zoom}px`;
+      if (opens) {
+        tooltip.getBoundingClientRect();
+        tooltip.style.transition = "";
+      }
+      return;
+    }
+    if (this.isSideBar()) {
       let top = rootBounds.top + center - tooltipBounds.height / 2;
       const maxTop = window.innerHeight - margin - tooltipBounds.height;
       if (top > maxTop) top = maxTop;
@@ -1414,7 +1440,49 @@ export class UnitDisplay extends LitElement implements Controller {
     `;
   }
 
+  /**
+   * Opens the card of the item the pointer came on. With something in hand it
+   * is on its way to the map: the items it only crosses stay quiet.
+   */
+  private hoverItem(open: () => void) {
+    this.forgetHover();
+    const show = () => {
+      this.hoverTimer = null;
+      this.cancelTooltipClose();
+      open();
+      this.requestUpdate();
+    };
+    if (this.holdsSomething()) {
+      this.hoverTimer = setTimeout(show, REST_ON_ITEM_MS);
+    } else show();
+  }
+
+  private forgetHover() {
+    if (this.hoverTimer !== null) clearTimeout(this.hoverTimer);
+    this.hoverTimer = null;
+  }
+
+  private holdsSomething(): boolean {
+    return (
+      this.uiState.ghostStructure !== null || armedOrder(this.uiState) !== null
+    );
+  }
+
+  /** The pointer left the card: on the map with something in hand, it goes. */
+  private leaveTooltip() {
+    this.overQuantityMenu = false;
+    if (!this.holdsSomething()) {
+      this.scheduleTooltipClose();
+      return;
+    }
+    this.cancelTooltipClose();
+    this.hoveredOrder = null;
+    this._hoveredUnitTooltip = null;
+    this.requestUpdate();
+  }
+
   private scheduleTooltipClose() {
+    this.forgetHover();
     this.cancelTooltipClose();
     this.quantityCloseTimer = setTimeout(() => {
       this.quantityCloseTimer = null;
@@ -1550,16 +1618,16 @@ export class UnitDisplay extends LitElement implements Controller {
         data-build-state=${state}
         style="--afford:${affordShare(needs.gold, price, state)}"
         @mouseenter=${(event: MouseEvent) => {
-          const item = event.currentTarget as HTMLElement;
-          this.cancelTooltipClose();
-          this.hoveredOrder = null;
-          this._hoveredUnitTooltip = {
-            unitType,
-            structureKey,
-            hotkey,
-            element: item,
-          };
-          this.requestUpdate();
+          const element = event.currentTarget as HTMLElement;
+          this.hoverItem(() => {
+            this.hoveredOrder = null;
+            this._hoveredUnitTooltip = {
+              unitType,
+              structureKey,
+              hotkey,
+              element,
+            };
+          });
         }}
         @mouseleave=${() => this.scheduleTooltipClose()}
         @pointerdown=${(event: PointerEvent) => {
@@ -1731,14 +1799,11 @@ export class UnitDisplay extends LitElement implements Controller {
         data-build-state=${state}
         style=${afford}
         @mouseenter=${(event: MouseEvent) => {
-          this.cancelTooltipClose();
-          this._hoveredUnitTooltip = null;
-          this.hoveredOrder = {
-            item,
-            hotkey,
-            element: event.currentTarget as HTMLElement,
-          };
-          this.requestUpdate();
+          const element = event.currentTarget as HTMLElement;
+          this.hoverItem(() => {
+            this._hoveredUnitTooltip = null;
+            this.hoveredOrder = { item, hotkey, element };
+          });
         }}
         @mouseleave=${() => this.scheduleTooltipClose()}
       >
@@ -1979,7 +2044,7 @@ export class UnitDisplay extends LitElement implements Controller {
       top =
         (itemBounds.top + itemBounds.height / 2 - (rootBounds?.top ?? 0)) /
         zoom;
-      placement = "-translate-y-1/2 max-w-[18rem]";
+      placement = "max-w-[18rem]";
       this._tooltipCenter = top;
     } else if (sideBar) {
       // Left of the item, centred on it, so it doesn't cover the bar.
@@ -2028,10 +2093,7 @@ export class UnitDisplay extends LitElement implements Controller {
           this.overQuantityMenu = true;
           this.cancelTooltipClose();
         }}
-        @mouseleave=${() => {
-          this.overQuantityMenu = false;
-          this.scheduleTooltipClose();
-        }}
+        @mouseleave=${() => this.leaveTooltip()}
       >
         <div class="unit-tip-head">
           <b>${translateText("unit_type." + tooltip.structureKey)}</b>
