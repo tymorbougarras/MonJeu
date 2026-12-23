@@ -24,6 +24,11 @@ import type {
  */
 const TTL_TICKS = 30;
 
+/** The bits of GameMapImpl.terrain. A shore is land on the shoreline. */
+const LAND_BIT = 0x80;
+const SHORE_BITS = 0xc0;
+const OCEAN_BIT = 0x20;
+
 /** Sentinel added to a player's shared-water set to signal "touches ocean". */
 const OCEAN_SENTINEL = -1;
 
@@ -95,11 +100,16 @@ export class SharedWaterCache {
     }
     let hasOcean = false;
     const lakes = new Set<number>();
-    // The lake set is only membership-tested, so neighbor visit order does
-    // not matter — use the allocation-free iterator.
+    // Every border tile of every country, in one tick: the terrain is read in
+    // place. The lake set is only membership-tested, so neighbor visit order
+    // does not matter.
+    const { terrain } = game.map() as unknown as { terrain: Uint8Array };
+    const width = game.width();
+    const lastRow = (game.height() - 1) * width;
     const visit = (neighbor: number) => {
-      if (!game.isWater(neighbor)) return;
-      if (game.isOcean(neighbor)) {
+      const byte = terrain[neighbor];
+      if ((byte & LAND_BIT) !== 0) return;
+      if ((byte & OCEAN_BIT) !== 0) {
         hasOcean = true;
         return;
       }
@@ -107,8 +117,12 @@ export class SharedWaterCache {
       if (comp !== null) lakes.add(comp);
     };
     player.borderTiles().forEach((tile) => {
-      if (!game.isShore(tile)) return;
-      game.forEachNeighbor(tile, visit);
+      if ((terrain[tile] & SHORE_BITS) !== SHORE_BITS) return;
+      const x = tile % width;
+      if (tile >= width) visit(tile - width);
+      if (tile < lastRow) visit(tile + width);
+      if (x !== 0) visit(tile - 1);
+      if (x !== width - 1) visit(tile + 1);
     });
     const entry = { tileVersion, waterVersion, hasOcean, lakes };
     this.playerWater.set(player, entry);

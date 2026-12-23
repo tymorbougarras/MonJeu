@@ -1,4 +1,5 @@
 import { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AStar } from "@sovnation/engine/pathfinding/algorithms/AStar";
 import {
   AStarRail,
@@ -71,6 +72,29 @@ describe("AStarRail", () => {
     const path = new AStarRail(map).findPath(from, goal);
     expect(path).not.toBeNull();
     expect(path).toEqual(unfiltered(map).findPath(from, goal));
+  });
+
+  it("answers as the unfiltered search does on ragged coasts", () => {
+    const random = new PseudoRandom(3);
+    let none = 0;
+    for (let round = 0; round < 25; round++) {
+      const width = random.nextInt(1, 12);
+      const height = random.nextInt(1, 7);
+      const water = random.nextInt(3, 10);
+      const map = createGameMap({
+        width,
+        height,
+        grid: Array.from({ length: width * height }, () =>
+          random.nextInt(0, 10) < water ? W : L,
+        ),
+      });
+      for (let i = 0; i < 3; i++) {
+        const tile = random.nextInt(0, width * height);
+        if (map.isLand(tile)) map.setMagnitude(tile, IMPASSABLE);
+      }
+      none += expectSameAsUnfiltered(map).none;
+    }
+    expect(none).toBeGreaterThan(0);
   });
 
   it("sees terrain written after its first search", () => {

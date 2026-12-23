@@ -42,6 +42,54 @@ const launchCaches = new WeakMap<Player, LaunchCache>();
 // one.
 const MAX_CACHED_LAUNCHES = 4096;
 
+/** Steps from a tile to those around it, nearest first. */
+interface Around {
+  dx: Int16Array;
+  dy: Int16Array;
+}
+const arounds = new Map<number, Around>();
+/** A longer reach is searched from tile to tile. */
+const MAX_AROUND = 64;
+
+/**
+ * Every tile within `reach`, by distance, and at the same distance in the
+ * order bfsNearest's search marks them: the first that suits is the one it
+ * finds. The order is the same around every tile whose reach stays on the map.
+ */
+function tilesAround(reach: number): Around {
+  const known = arounds.get(reach);
+  if (known !== undefined) return known;
+  const across = 2 * reach + 1;
+  const seen = new Uint8Array(across * across);
+  const order: { dx: number; dy: number; dist: number }[] = [];
+  const stack: { dx: number; dy: number }[] = [];
+  const mark = (dx: number, dy: number) => {
+    const dist = Math.abs(dx) + Math.abs(dy);
+    if (dist > reach) return;
+    const at = (dy + reach) * across + dx + reach;
+    if (seen[at] === 1) return;
+    seen[at] = 1;
+    stack.push({ dx, dy });
+    order.push({ dx, dy, dist });
+  };
+  mark(0, 0);
+  while (stack.length > 0) {
+    const { dx, dy } = stack.pop()!;
+    // As GameMap.forEachNeighbor: north, south, west, east.
+    mark(dx, dy - 1);
+    mark(dx, dy + 1);
+    mark(dx - 1, dy);
+    mark(dx + 1, dy);
+  }
+  order.sort((a, b) => a.dist - b.dist); // stable
+  const around = {
+    dx: Int16Array.from(order, (o) => o.dx),
+    dy: Int16Array.from(order, (o) => o.dy),
+  };
+  arounds.set(reach, around);
+  return around;
+}
+
 export class SpatialQuery {
   private boundedAStar: AStarWaterBounded | null = null;
 
@@ -72,6 +120,25 @@ export class SpatialQuery {
     // caller is individually guarded today; this keeps the trap from being
     // re-armed by a future one.
     if (!map.isValidRef(from)) return null;
+    const width = map.width();
+    const x = map.x(from);
+    const y = map.y(from);
+    if (
+      Number.isInteger(maxDist) &&
+      maxDist >= 0 &&
+      maxDist <= MAX_AROUND &&
+      x >= maxDist &&
+      y >= maxDist &&
+      x + maxDist < width &&
+      y + maxDist < map.height()
+    ) {
+      const { dx, dy } = tilesAround(maxDist);
+      for (let i = 0; i < dx.length; i++) {
+        const tile = from + dy[i] * width + dx[i];
+        if (predicate(tile)) return tile;
+      }
+      return null;
+    }
     const scratch = tileTraversalScratch(this.game);
     const gen = bumpTraversalGeneration(scratch);
     const visited = scratch.visited;

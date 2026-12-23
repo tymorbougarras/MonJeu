@@ -24,93 +24,171 @@ export class AStarRail implements PathFinder<number> {
   }
 }
 
-const UNLABELED = -2;
 const IMPASSABLE = -1;
+/** Water far from any shore: no step goes from it to another tile. */
+const ALONE = -2;
 
 /** Terrain bytes, as GameMapImpl reads them: land of the greatest magnitude. */
 const IMPASSABLE_BITS = 0x9f;
 /** Bit 6, shoreline; bit 7, above it, land. */
 const SHORELINE_BIT = 0x40;
+/** Either of them, in one of four tiles. */
+const OPEN_IN_FOUR = 0xc0c0c0c0;
 
 /**
  * Labels the tiles RailAdapter's steps join, so a search that can't succeed
- * is answered without running it. Two passable tiles share a label when a
+ * is answered without running it. Two passable tiles are of one piece when a
  * step joins them in either direction, so the tiles a search connects always
- * do. Impassable tiles get none: a search never steps out of one, so a start
- * there reaches nothing, though a goal there can still be stepped into.
+ * are. Impassable tiles are of none: a search never steps out of one, so a
+ * start there reaches nothing, though a goal there can still be stepped into.
  * Relabels after any terrain write.
  */
 class RailComponents {
-  private labels: Int32Array | null = null;
+  /** By tile: a run of tiles, or one of the two marks above. */
+  private runs: Int32Array | null = null;
+  /** By run: another one of the same piece, itself for the piece's root. */
+  private parents = new Int32Array(1 << 14);
   private version = -1;
 
   constructor(private readonly gameMap: GameMap) {}
 
   /** False only when the search would find no path. */
   mayConnect(from: number | number[], to: number): boolean {
-    const labels = this.current();
-    const goal = labels[to];
-    if (goal === IMPASSABLE) return true;
-    if (Array.isArray(from)) return from.some((f) => labels[f] === goal);
-    return labels[from] === goal;
+    const runs = this.current();
+    if (runs[to] === IMPASSABLE) return true;
+    const goal = this.pieceOf(runs, to);
+    if (Array.isArray(from)) {
+      return from.some((f) => this.pieceOf(runs, f) === goal);
+    }
+    return this.pieceOf(runs, from) === goal;
+  }
+
+  /** Equal for two tiles of one piece. */
+  private pieceOf(runs: Int32Array, tile: number): number {
+    const run = runs[tile];
+    // Each on its own: told apart by the tile, out of the roots' way.
+    if (run === ALONE) return -3 - tile;
+    return run < 0 ? run : this.root(run);
+  }
+
+  private root(run: number): number {
+    const { parents } = this;
+    while (parents[run] !== run) {
+      parents[run] = parents[parents[run]];
+      run = parents[run];
+    }
+    return run;
+  }
+
+  private join(a: number, b: number): void {
+    const from = this.root(a);
+    const to = this.root(b);
+    if (from !== to) this.parents[from] = to;
   }
 
   private current(): Int32Array {
     const version = this.gameMap.terrainVersion();
-    if (this.labels === null || this.version !== version) {
-      this.labels = DebugSpan.wrap("AStar.Rail:components", () =>
-        this.label(this.labels),
+    if (this.runs === null || this.version !== version) {
+      const { runs } = this;
+      this.runs = DebugSpan.wrap("AStar.Rail:components", () =>
+        this.label(runs),
       );
       this.version = version;
     }
-    return this.labels;
+    return this.runs;
   }
 
+  /**
+   * Row by row rather than from tile to tile outwards, and in the terrain
+   * itself: walking the whole Earth froze the game for a tenth of a second.
+   */
   private label(reuse: Int32Array | null): Int32Array {
     const map = this.gameMap;
     const width = map.width();
     const numTiles = width * map.height();
-    const labels = reuse ?? new Int32Array(numTiles);
-    // Direct terrain access, same precedent as ConnectedComponents: a method
-    // call or two for each tile of the Earth froze the game for a tenth of a
-    // second.
+    const runs = (reuse ?? new Int32Array(numTiles)).fill(ALONE);
     const { terrain } = map as unknown as { terrain: Uint8Array };
-    for (let t = 0; t < numTiles; t++) {
-      labels[t] =
-        (terrain[t] & IMPASSABLE_BITS) === IMPASSABLE_BITS
-          ? IMPASSABLE
-          : UNLABELED;
-    }
-    const queue = new Int32Array(numTiles);
-    const sides = [-width, width, -1, 1];
-    let label = 0;
-    for (let seed = 0; seed < numTiles; seed++) {
-      if (labels[seed] !== UNLABELED) continue;
-      label++;
-      labels[seed] = label;
-      queue[0] = seed;
-      let head = 0;
-      let tail = 1;
-      while (head < tail) {
-        const tile = queue[head++];
-        // A step between two passable tiles is allowed one way or the other
-        // unless both are water and neither is shoreline.
-        const open = terrain[tile] >= SHORELINE_BIT;
-        const x = tile % width;
-        for (let side = 0; side < 4; side++) {
-          if (side === 2 && x === 0) continue;
-          if (side === 3 && x === width - 1) continue;
-          const next = tile + sides[side];
-          // Off the map, there is no label at all.
-          if (labels[next] !== UNLABELED) continue;
-          if (!open && terrain[next] < SHORELINE_BIT) continue;
-          labels[next] = label;
-          queue[tail++] = next;
+    // The open sea, most of the Earth, is skipped four tiles at a time.
+    const fours =
+      terrain.byteOffset % 4 === 0
+        ? new Uint32Array(terrain.buffer, terrain.byteOffset, numTiles >> 2)
+        : null;
+
+    // Land and shorelines: a step joins any two of them side by side.
+    let count = 0;
+    let ends = new Int32Array(1 << 14);
+    for (let row = 0; row < numTiles; row += width) {
+      const rowEnd = row + width;
+      let run = -1;
+      let above = -1;
+      for (let t = row; t < rowEnd; t++) {
+        if (
+          (t & 3) === 0 &&
+          fours !== null &&
+          t + 4 <= rowEnd &&
+          (fours[t >> 2] & OPEN_IN_FOUR) === 0
+        ) {
+          run = -1;
+          t += 3;
+          continue;
+        }
+        const byte = terrain[t];
+        if (byte < SHORELINE_BIT) {
+          run = -1;
+          continue;
+        }
+        if ((byte & IMPASSABLE_BITS) === IMPASSABLE_BITS) {
+          runs[t] = IMPASSABLE;
+          run = -1;
+          continue;
+        }
+        if (run < 0) {
+          run = count++;
+          if (run === this.parents.length) {
+            this.parents = doubled(this.parents);
+            ends = doubled(ends);
+          }
+          this.parents[run] = run;
+          above = -1;
+        }
+        runs[t] = run;
+        ends[run] = t;
+        const north = row === 0 ? -1 : runs[t - width];
+        if (north >= 0 && north !== above) {
+          this.join(run, north);
+          above = north;
         }
       }
     }
-    return labels;
+    // Then the water beside each run, which joins all the runs it touches.
+    const lastRow = numTiles - width;
+    for (let run = 0; run < count; run++) {
+      const last = ends[run];
+      let t = last;
+      for (; ; t--) {
+        if (t >= width) this.reach(runs, t - width, run);
+        if (t < lastRow) this.reach(runs, t + width, run);
+        if (t % width === 0 || runs[t - 1] !== run) break;
+      }
+      if (t % width !== 0) this.reach(runs, t - 1, run);
+      if ((last + 1) % width !== 0) this.reach(runs, last + 1, run);
+    }
+    return runs;
   }
+
+  /** `tile` is one step away from a tile of `run`. */
+  private reach(runs: Int32Array, tile: number, run: number): void {
+    const there = runs[tile];
+    if (there === run) return;
+    if (there === ALONE) runs[tile] = run;
+    else if (there >= 0) this.join(there, run);
+  }
+}
+
+function doubled(list: Int32Array): Int32Array<ArrayBuffer> {
+  const grown = new Int32Array(list.length * 2);
+  grown.set(list);
+  return grown;
 }
 
 // Exported for tests only
