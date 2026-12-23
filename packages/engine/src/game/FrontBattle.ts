@@ -1,4 +1,4 @@
-import type { TileRef } from "@sovnation/engine-api/game/GameMap";
+import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerType,
   TerrainType,
@@ -11,9 +11,11 @@ import {
   garrisonOf,
   groundSlowness,
   groundWeight,
+  type HeldGround,
   lineSpeed,
 } from "@sovnation/engine-lib/game/Contact";
 import type { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import type { CellLandmasses, CellMap } from "./ArmyCells";
 import type { Column } from "./ArmyColumns";
 import { type ArmyField, FIELD_STEP, type PlayerField } from "./ArmyField";
 import type { Attack, Game, Player } from "./Game";
@@ -247,15 +249,9 @@ export class FrontBattle {
 
   /** Low ground and tiles we hold on several sides go first. */
   private orderOf(tile: TileRef): number {
-    const map = this.mg.map();
-    const n = map.neighbors4(tile, this.nbuf);
-    let ours = 0;
-    for (let i = 0; i < n; i++) {
-      if (map.ownerID(this.nbuf[i]) === this.me) ours++;
-    }
-    const mag = TERRAIN_ORDER[map.terrainType(tile)] ?? 0;
     return (
-      (this.random.nextInt(0, 7) + 10) * (1 - ours * 0.5 + mag / 2) +
+      (this.random.nextInt(0, 7) + 10) *
+        rankOf(this.mg.map(), tile, this.me, this.nbuf) +
       this.mg.ticks()
     );
   }
@@ -330,19 +326,11 @@ export class FrontBattle {
     if (fronts.length === 0) return;
     const mine = af.field(this.owner);
     const theirs = af.field(this.target);
-    const banks = fronts.map(({ p }) => this.standingFor(p.cell, col));
-    const box = boxOf(af, [...fronts.map(({ p }) => p.cell), ...banks]);
-    const us = countIn(af, mine, box, 0);
-    const them = countIn(af, theirs, box, 1);
-    // Every column against that country counts, not only this one.
-    const sent = col === null ? null : sentIn(af, col, box);
-    const own = scratch(5, box.size);
-    if (col !== null) put(own, box, col.arrived);
-    const ourLands = af.components(mine);
-    const theirLands = af.components(theirs);
-    // Nobody defends the land of a friend who left the game.
-    const left =
-      this.target.isDisconnected() && this.owner.isOnSameTeam(this.target);
+    const banks = fronts.map(({ p }) => standingFor(af, p.cell, col));
+    const cells = [...fronts.map(({ p }) => p.cell), ...banks];
+    const sent = mine.columns.filter((c) => c.target === col?.target);
+    const sides = new Sides(af, this.owner, this.target, cells, sent, col);
+    const { box, ourLands, theirLands } = sides;
     const live: {
       at: number;
       /** Where its attackers are counted. */
@@ -359,37 +347,12 @@ export class FrontBattle {
     let facing = 0;
     for (let k = 0; k < fronts.length; k++) {
       const { p, tile, mine: from } = fronts[k];
-      const at = box.at(p.cell);
-      const bank = box.at(banks[k]);
-      const land = theirLands.get(p.cell) ?? -1;
-      const ours = ourLands.get(af.cellOf(from)) ?? -1;
-      let a = 0;
-      let part = 0;
-      let x = 0;
-      let d = 0;
-      let tiles = 0;
-      let n = box.window(bank);
-      for (let k = 0; k < n; k++) {
-        if (ourLands.at(nearX[k], nearY[k]) !== ours) continue;
-        const i = near[k];
-        x += us[i];
-        part += own[i];
-        if (sent !== null) a += sent[i];
-      }
-      n = box.window(at);
-      for (let k = 0; k < n; k++) {
-        const i = near[k];
-        if (theirLands.at(nearX[k], nearY[k]) === land) {
-          d += them[i];
-          tiles += theirs.land.get(nearY[k] * af.cw + nearX[k]) ?? 0;
-        }
-      }
-      const militia = left ? 0 : MILITIA * tiles;
-      if (left) d = 0;
-      const weight = this.weightOf(tile, this.target);
+      const around = sides.around(p.cell, af.cellOf(from), banks[k]);
+      const { at, bank, land, ours, a, part, x, d, militia } = around;
+      const weight = weightOf(this.mg, tile, this.target);
       const before = p.speed;
       p.ratio = contactRatio(a, weight, d + militia);
-      p.back = contactRatio(d, this.weightOf(from, this.owner), x);
+      p.back = contactRatio(d, weightOf(this.mg, from, this.owner), x);
       // Two attacks on one place: each moves the line for its share.
       p.speed = p.open && a > 0 ? (lineSpeed(p.ratio) * part) / a : 0;
       if (p.speed === 0 && this.wonAround(p.cell)) {
@@ -408,21 +371,18 @@ export class FrontBattle {
       col.way = this.way();
       col.strong = contactRatio(sentAll, 1, facing);
     }
-    if (live.length === 0 || col === null || sent === null) return;
+    if (live.length === 0 || col === null) return;
     // All the places first, then the dead of all of them: a soldier who
     // stands in the windows of several is hit by a share of each.
     const ourDead = scratch(2, box.size);
     const theirDead = scratch(3, box.size);
-    const here = scratch(6, box.size);
-    for (const l of live) here[l.at] = 1;
+    const here = sides.mark(live);
     for (let k = 0; k < live.length; k++) {
       const { at, from, land, ours, a, part, d } = live[k];
-      let n = box.window(at);
-      let shared = 0;
-      for (let w = 0; w < n; w++) shared += here[near[w]];
-      const time = COUNT_EVERY / TICKS_PER_SECOND / shared;
+      const time = COUNT_EVERY / TICKS_PER_SECOND / sides.shared(at, here);
       const mine = (losses[k].attacker * time) / a;
       const his = d > 0 ? (losses[k].defender * time * part) / a / d : 0;
+      let n = box.window(at);
       for (let w = 0; w < n; w++) {
         if (theirLands.at(nearX[w], nearY[w]) === land) {
           theirDead[near[w]] += his;
@@ -434,30 +394,6 @@ export class FrontBattle {
       }
     }
     this.kill(col, theirs, box, ourDead, theirDead);
-  }
-
-  /**
-   * The cell around which the attackers of a place are counted: its own, or
-   * the one next to its window where they stand, when nobody is in it. Over
-   * a bridge or the ice they wait on their own bank, and their first tiles
-   * across are held from there.
-   */
-  private standingFor(cell: number, col: Column | null): number {
-    if (col === null) return cell;
-    const { af } = this;
-    let near = false;
-    let best = cell;
-    let most = 0;
-    af.forCellsAround(cell, WINDOW + 1, (c) => {
-      const m = col.arrived.get(c) ?? 0;
-      if (!(m > 0)) return;
-      if (af.cheb(c, cell) <= WINDOW) near = true;
-      else if (m > most) {
-        most = m;
-        best = c;
-      }
-    });
-    return near ? cell : best;
   }
 
   private kill(
@@ -546,41 +482,6 @@ export class FrontBattle {
     af.count(owner, f, staying);
   }
 
-  /** What each soldier of `holder` on that tile is worth. */
-  private weightOf(tile: TileRef, holder: Player): number {
-    const { mg } = this;
-    const config = mg.config();
-    return groundWeight({
-      terrain: mg.terrainType(tile),
-      post: mg.hasUnitNearby(
-        tile,
-        config.defensePostRange(),
-        UnitType.DefensePost,
-        holder.id(),
-      ),
-      ground: config.groundAt(mg.map(), tile, mg.ticks()),
-      fallout: this.falloutAt(tile),
-      traitor: holder.isTraitor() ? config.traitorDefenseDebuff() : 1,
-    });
-  }
-
-  private falloutAt(tile: TileRef): number {
-    const { mg } = this;
-    if (!mg.hasFallout(tile)) return 1;
-    return mg
-      .config()
-      .falloutDefenseModifier(mg.numTilesWithFallout() / mg.numLandTiles());
-  }
-
-  private slownessOf(tile: TileRef): number {
-    const { mg } = this;
-    return groundSlowness(
-      mg.terrainType(tile),
-      mg.config().groundAt(mg.map(), tile, mg.ticks()),
-      this.falloutAt(tile),
-    );
-  }
-
   private keep(tile: TileRef): void {
     if (this.won.has(tile)) return;
     this.won.add(tile);
@@ -619,7 +520,7 @@ export class FrontBattle {
         return true;
       }
       const tile = p.tiles[next.i];
-      const cost = this.slownessOf(tile);
+      const cost = slownessOf(this.mg, tile);
       if (p.credit < cost) return true;
       // What a narrow place can't use isn't kept for later.
       p.credit = Math.min(p.credit, PLACE_WIDTH) - cost;
@@ -676,7 +577,7 @@ export class FrontBattle {
         p.credit = 0;
         return true;
       }
-      const cost = this.slownessOf(best);
+      const cost = slownessOf(this.mg, best);
       if (p.credit < cost) return true;
       p.credit = Math.min(p.credit, PLACE_WIDTH) - cost;
       this.target.conquer(best);
@@ -743,6 +644,214 @@ const TERRAIN_ORDER: Partial<Record<TerrainType, number>> = {
   [TerrainType.Highland]: 1.5,
   [TerrainType.Mountain]: 2,
 };
+
+/** Which tiles go first: low ground, and those we hold on several sides. */
+export function rankOf(
+  map: GameMap,
+  tile: TileRef,
+  me: number,
+  buf: TileRef[] = [0, 0, 0, 0],
+): number {
+  const n = map.neighbors4(tile, buf);
+  let ours = 0;
+  for (let i = 0; i < n; i++) if (map.ownerID(buf[i]) === me) ours++;
+  const mag = TERRAIN_ORDER[map.terrainType(tile)] ?? 0;
+  return 1 - ours * 0.5 + mag / 2;
+}
+
+/** What the ground of a tile does to a battle, for `holder` (null: free). */
+export function heldGround(
+  mg: Game,
+  tile: TileRef,
+  holder: Player | null,
+): Required<HeldGround> {
+  const config = mg.config();
+  return {
+    terrain: mg.terrainType(tile),
+    post:
+      holder !== null &&
+      mg.hasUnitNearby(
+        tile,
+        config.defensePostRange(),
+        UnitType.DefensePost,
+        holder.id(),
+      ),
+    ground: config.groundAt(mg.map(), tile, mg.ticks()),
+    fallout: falloutAt(mg, tile),
+    traitor: holder?.isTraitor() === true ? config.traitorDefenseDebuff() : 1,
+  };
+}
+
+/** What each soldier of `holder` on that tile is worth. */
+function weightOf(mg: Game, tile: TileRef, holder: Player): number {
+  return groundWeight(heldGround(mg, tile, holder));
+}
+
+function falloutAt(mg: Game, tile: TileRef): number {
+  if (!mg.hasFallout(tile)) return 1;
+  return mg
+    .config()
+    .falloutDefenseModifier(mg.numTilesWithFallout() / mg.numLandTiles());
+}
+
+function slownessOf(mg: Game, tile: TileRef): number {
+  return groundSlowness(
+    mg.terrainType(tile),
+    mg.config().groundAt(mg.map(), tile, mg.ticks()),
+    falloutAt(mg, tile),
+  );
+}
+
+/**
+ * The cell around which the attackers of a place are counted: its own, or
+ * the one next to its window where they stand, when nobody is in it. Over a
+ * bridge or the ice they wait on their own bank, and their first tiles across
+ * are held from there.
+ */
+export function standingFor(
+  af: ArmyField,
+  cell: number,
+  col: Column | null,
+): number {
+  if (col === null) return cell;
+  let near = false;
+  let best = cell;
+  let most = 0;
+  af.forCellsAround(cell, WINDOW + 1, (c) => {
+    const m = col.arrived.get(c) ?? 0;
+    if (!(m > 0)) return;
+    if (af.cheb(c, cell) <= WINDOW) near = true;
+    else if (m > most) {
+      most = m;
+      best = c;
+    }
+  });
+  return near ? cell : best;
+}
+
+/** What a place counts in its window. */
+export interface Around {
+  /** Its number in the box, that of the cell its attackers are counted
+   *  around, and the landmasses the two sides count on. */
+  at: number;
+  bank: number;
+  land: number;
+  ours: number;
+  /** Attackers who have arrived, and those of one column among them. */
+  a: number;
+  part: number;
+  /** All of ours, whatever they do there. */
+  x: number;
+  /** All of theirs, and what the inhabitants are worth. */
+  d: number;
+  militia: number;
+}
+
+/** Both armies around the places of a front, cell by cell. To be read at once:
+ *  the next one asked for is written over it. */
+export class Sides {
+  readonly box: Box;
+  readonly ourLands: CellLandmasses;
+  readonly theirLands: CellLandmasses;
+  private readonly us: Float64Array;
+  private readonly them: Float64Array;
+  private readonly sent: Float64Array;
+  private readonly own: Float64Array;
+  private readonly land: CellMap;
+  private readonly cw: number;
+  /** Nobody defends the land of a friend who left the game. */
+  private readonly deserted: boolean;
+
+  /** `sent`: the columns that attack there; `own`: the one told apart. */
+  constructor(
+    af: ArmyField,
+    owner: Player,
+    target: Player,
+    places: readonly number[],
+    sent: readonly Column[],
+    own: Column | null,
+  ) {
+    const mine = af.field(owner);
+    const theirs = af.field(target);
+    const box = (this.box = boxOf(af, places));
+    this.cw = af.cw;
+    this.us = countIn(mine, box, 0);
+    this.them = countIn(theirs, box, 1);
+    this.sent = scratch(4, box.size);
+    for (const col of sent) put(this.sent, box, col.arrived);
+    this.own = scratch(5, box.size);
+    if (own !== null) put(this.own, box, own.arrived);
+    this.ourLands = af.components(mine);
+    this.theirLands = af.components(theirs);
+    this.land = theirs.land;
+    this.deserted = target.isDisconnected() && owner.isOnSameTeam(target);
+  }
+
+  /** What the place at `cell` counts, attacked from the cell `from` by those
+   *  who stand around `standing` (standingFor). */
+  around(cell: number, from: number, standing: number): Around {
+    const { box, ourLands, theirLands, us, them, sent, own, cw } = this;
+    const at = box.at(cell);
+    const bank = box.at(standing);
+    const land = theirLands.get(cell) ?? -1;
+    const ours = ourLands.get(from) ?? -1;
+    let a = 0;
+    let part = 0;
+    let x = 0;
+    let d = 0;
+    let tiles = 0;
+    let n = box.window(bank);
+    for (let w = 0; w < n; w++) {
+      if (ourLands.at(nearX[w], nearY[w]) !== ours) continue;
+      const i = near[w];
+      x += us[i];
+      part += own[i];
+      a += sent[i];
+    }
+    n = this.deserted ? 0 : box.window(at);
+    for (let w = 0; w < n; w++) {
+      if (theirLands.at(nearX[w], nearY[w]) !== land) continue;
+      d += them[near[w]];
+      tiles += this.land.get(nearY[w] * cw + nearX[w]) ?? 0;
+    }
+    const militia = MILITIA * tiles;
+    return { at, bank, land, ours, a, part, x, d, militia };
+  }
+
+  /** Those places, told apart in the box (for shared). */
+  mark(places: readonly { at: number }[]): Float64Array {
+    const here = scratch(6, this.box.size);
+    for (const { at } of places) here[at] = 1;
+    return here;
+  }
+
+  /** How many of the places `here` lie around the one `at`, itself included:
+   *  each strikes a share of the soldiers they have in common. */
+  shared(at: number, here: Float64Array): number {
+    const n = this.box.window(at);
+    let sum = 0;
+    for (let w = 0; w < n; w++) sum += here[near[w]];
+    return sum;
+  }
+
+  /** All of theirs around these places, each soldier once. */
+  facing(places: readonly Around[]): number {
+    const seen = scratch(7, this.box.size);
+    let sum = 0;
+    for (const { at, land } of this.deserted ? [] : places) {
+      const n = this.box.window(at);
+      for (let w = 0; w < n; w++) {
+        const i = near[w];
+        if (seen[i] > 0 || this.theirLands.at(nearX[w], nearY[w]) !== land) {
+          continue;
+        }
+        seen[i] = 1;
+        sum += this.them[i];
+      }
+    }
+    return sum;
+  }
+}
 
 /** What Box.window() found. */
 const near = new Int32Array((2 * WINDOW + 1) ** 2);
@@ -851,28 +960,13 @@ function put(
 }
 
 /** Every soldier of an army, whatever they do, in each cell of a box. */
-function countIn(
-  af: ArmyField,
-  f: PlayerField,
-  box: Box,
-  k: number,
-): Float64Array {
+function countIn(f: PlayerField, box: Box, k: number): Float64Array {
   const n = scratch(k, box.size);
   box.guard(f, n);
   for (const o of f.orders) put(n, box, o.carried);
   for (const col of f.columns) {
     put(n, box, col.arrived);
     put(n, box, col.carried);
-  }
-  return n;
-}
-
-/** Those of every column against the same country who have arrived. */
-function sentIn(af: ArmyField, col: Column, box: Box): Float64Array {
-  const n = scratch(4, box.size);
-  const f = af.fieldBySmallID(col.owner)!;
-  for (const other of f.columns) {
-    if (other.target === col.target) put(n, box, other.arrived);
   }
   return n;
 }

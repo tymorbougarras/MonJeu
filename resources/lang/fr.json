@@ -1231,6 +1231,17 @@
     "transfer_warning": "Cela donnera le commandement du clan au membre sélectionné. Vous deviendrez un membre ordinaire. Cette action ne peut pas être annulée.",
     "unban": "Pardonner"
   },
+  "click_forecast": {
+    "advances": "Vous avancez",
+    "against": "contre {troops}",
+    "against_post": "contre {troops} (fort : ils comptent double)",
+    "falls_back": "Vous reculez",
+    "holds": "Ça tient",
+    "joined": "Avec ce clic : {troops}",
+    "joined_in": "Avec ce clic : {troops} (tous là en {seconds} s)",
+    "sent": "Ce clic : {troops}",
+    "sent_in": "Ce clic : {troops} (tous là en {seconds} s)"
+  },
   "close_reason": {
     "account_lookup_failed": "Votre compte n'a pas pu être consulté. Merci de réessayer.",
     "banned": "Ce compte est banni.",
@@ -4227,10 +4238,6 @@
       "temper_power": "Grande puissance"
     }
   },
-  "army_front": {
-    "them": "En face {troops}",
-    "you": "Vous {troops}"
-  },
   "army_orders": {
     "attack": "Attaquer {name}",
     "barred": "Porte-avions nécessaire",
@@ -5383,10 +5390,10 @@
       "out_of_reach": "Hors de portée : pas de frontière ici"
     },
     "hard": {
-      "highland": "Hautes terres : pertes ×{loss}, temps ×{slow}",
-      "mountain": "Montagnes : pertes ×{loss}, temps ×{slow}",
-      "post": "Poste de défense : pertes ×{loss}, temps ×{slow}",
-      "traitor": "Pays traître : pertes ×{loss}, temps ×{slow}"
+      "highland": "Hautes terres : défense ×{worth}, temps ×{slow}",
+      "mountain": "Montagnes : défense ×{worth}, temps ×{slow}",
+      "post": "Poste de défense : soldats ×{worth}",
+      "traitor": "Pays traître : défense ×{worth}"
     },
     "building": {
       "works": "En construction",

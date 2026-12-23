@@ -179,7 +179,7 @@ function hugenessOf(numTiles: number): number {
   return sigmoid(log(numTiles), LARGE_TERRITORY_STEEPNESS, LOG_LARGE_TERRITORY);
 }
 
-export function terrainAttackBase(terrain: TerrainType): {
+function terrainAttackBase(terrain: TerrainType): {
   mag: number;
   tileCost: number;
 } {

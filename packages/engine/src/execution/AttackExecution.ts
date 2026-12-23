@@ -37,6 +37,7 @@ import {
   returnTroopsAt,
 } from "../game/ArmyField";
 import { attackLogicInput } from "../game/AttackInput";
+import { borderWith } from "../game/Contacts";
 import {
   type BattleSave,
   FrontBattle,
@@ -514,35 +515,9 @@ export class AttackExecution implements Execution {
     );
   }
 
-  /**
-   * An own border tile that touches the target, by land or across a bridge:
-   * the nearest to `near`, or the first when nowhere was pointed at.
-   */
+  /** The nearest to `near`, or the first when nowhere was pointed at. */
   private nearestOwnBorderTile(near: TileRef | null = null): TileRef | null {
-    let best: TileRef | null = null;
-    let least = Infinity;
-    for (const t of this._owner.borderTiles()) {
-      const d = near === null ? 0 : this.map.euclideanDistSquared(t, near);
-      if (d >= least || !this.touchesTarget(t)) continue;
-      if (near === null) return t;
-      best = t;
-      least = d;
-    }
-    return best;
-  }
-
-  private touchesTarget(t: TileRef): boolean {
-    const n = this.map.neighbors4(t, this.nbuf);
-    for (let i = 0; i < n; i++) {
-      const to = this.nbuf[i];
-      if (this.map.ownerID(to) === this.targetSmallID && this.map.isLand(to)) {
-        return true;
-      }
-    }
-    for (const far of this.map.frontsAcross(t)) {
-      if (this.map.ownerID(far) === this.targetSmallID) return true;
-    }
-    return false;
+    return borderWith(this.map, this._owner, this.targetSmallID, near);
   }
 
   private refreshToConquer() {
@@ -862,7 +837,6 @@ export class AttackExecution implements Execution {
           attackLogicInput(
             this.mg,
             this._owner,
-            null,
             troopCount,
             tileToConquer,
             borderSize,

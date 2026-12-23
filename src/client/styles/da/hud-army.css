@@ -190,24 +190,21 @@ body.in-game.sov-army-hold player-info-overlay :is(.sov-hover-card, .sov-hc) {
   opacity: 0;
 }
 
-/* Front hover: the forces on each side, beside the cursor. */
+/* Front hover: what a click would do, beside the cursor, in two lines. */
 .sov-front-odds {
   position: fixed;
   left: 0;
   top: 0;
   z-index: 3;
   pointer-events: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: var(--da-radius-ctl);
+  padding: 6px 10px;
+  border-radius: min(var(--da-radius-ctl), 12px);
   background: var(--da-surface-color);
   box-shadow:
     inset 0 0 0 1.5px var(--da-acc),
     0 4px 14px rgb(0 0 0 / 0.18);
   color: var(--da-ink);
-  font: 700 15px/1 var(--da-font-num);
+  font: 600 13px/1.5 var(--da-font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   opacity: 0;
@@ -216,17 +213,21 @@ body.in-game.sov-army-hold player-info-overlay :is(.sov-hover-card, .sov-hc) {
 .sov-front-odds.sfo-on {
   opacity: 1;
 }
-.sov-front-odds .sfo-you {
-  color: var(--da-acc);
+/* The verdict in the very colours of the figure beside a front on the map
+   (AttackingTroopsController). On a dark ground of its own, they read the same
+   in every theme. */
+.sov-front-odds b {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgb(18 21 28 / 0.9);
+  color: rgb(255 255 255);
 }
-.sov-front-odds .sfo-you.sfo-weak {
-  color: var(--da-bad);
+.sov-front-odds b[data-way="holds"] {
+  color: rgb(184 184 184);
 }
-.sov-front-odds .sfo-sep {
-  opacity: 0.6;
-}
-.sov-front-odds .sfo-them {
-  color: var(--da-sub);
+.sov-front-odds b[data-way="falls_back"] {
+  color: rgb(242 133 122);
 }
 
 /* A HUD card leaving the screen (e.g. the tutorial after its X). */

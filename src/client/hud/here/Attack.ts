@@ -13,8 +13,6 @@ import { line, type Line, type Look } from "./Look";
 
 interface Forecast {
   cost: GroundForecast;
-  /** The soldiers it was asked for. */
-  troops: number;
   boat: boolean | null;
 }
 
@@ -27,7 +25,6 @@ const FRESH = 1000;
  */
 export class Forecasts {
   private tile: TileRef | null = null;
-  private troops = 0;
   private answer: GroundForecast | null = null;
   /** Whether a boat of mine lands there; null while not known. */
   private boat: boolean | null = null;
@@ -41,9 +38,9 @@ export class Forecasts {
 
   /** The answer for that tile, or null when there is none yet. */
   of(tile: TileRef): Forecast | null {
-    const { answer, troops, boat } = this;
+    const { answer, boat } = this;
     return this.tile === tile && answer !== null
-      ? { cost: answer, troops, boat }
+      ? { cost: answer, boat }
       : null;
   }
 
@@ -62,7 +59,6 @@ export class Forecasts {
             : await me.actions(tile, [UnitType.TransportShip]);
         this.asking = false;
         this.tile = tile;
-        this.troops = troops;
         this.answer = answer;
         this.boat =
           buildableUnits?.some(
@@ -114,11 +110,9 @@ export function attackHere(look: Look): AttackHere | null {
       ...{ more: [], asks: true },
     };
   }
-  const { cost, troops, boat } = said;
-  const { open, loss, kill, pace } = cost;
-  const more = cost.hardships
-    .filter(({ what }) => HARDSHIPS[what] !== undefined)
-    .map(hardship);
+  const { cost, boat } = said;
+  const { open, troops, loss, kill, pace } = cost;
+  const more = cost.hardships.map(hardship);
   if (!open) {
     const way =
       boat === true
@@ -137,7 +131,7 @@ export function attackHere(look: Look): AttackHere | null {
   return { line: price(owner.isPlayer(), loss, kill), more, asks: true };
 }
 
-/** What each tile costs, against what it costs whoever holds it. */
+/** What the two sides lose for one another, or each tile of free land costs. */
 function price(held: boolean, loss: number, kill: number): Line {
   if (!held) {
     const men = Math.round(loss / 10);
@@ -203,18 +197,23 @@ function refusal({ game, me, tile }: Look, key: string): Line | null {
 }
 
 /** The season and the fallout are told with the ground. */
-const HARDSHIPS: Partial<Record<Hardship["what"], OfIconName>> = {
+const HARDSHIPS: Readonly<Record<Hardship["what"], OfIconName>> = {
   highland: "terrain",
   mountain: "terrain",
   post: "defense-post",
   traitor: "traitor",
 };
 
-/** "Montagnes : pertes ×1,5, 1,5 fois moins vite". */
-export function hardship({ what, loss, slow }: Hardship): Line {
-  const params = { loss: short(loss), slow: short(slow) };
-  const same = Math.abs(loss - 1) < 0.05;
-  return line(HARDSHIPS[what] ?? "warning", `hard.${what}`, params, {
-    tone: loss < 1 ? "good" : same ? undefined : "warn",
+/** "Montagnes : défense ×1,5, temps ×2". */
+function hardship({ what, worth, slow }: Hardship): Line {
+  const params = { worth: times(worth), slow: times(slow) };
+  return line(HARDSHIPS[what], `hard.${what}`, params, {
+    tone: worth < 1 ? "good" : "warn",
   });
+}
+
+/** "1,25", "1,5", "2": as many decimals as it takes, two at most. */
+function times(n: number): string {
+  const whole = (x: number) => Math.abs(x - Math.round(x)) < 0.01;
+  return renderDecimal(n, whole(n) ? 0 : whole(10 * n) ? 1 : 2);
 }

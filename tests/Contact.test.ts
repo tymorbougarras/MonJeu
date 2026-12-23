@@ -1,4 +1,5 @@
 import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
+import { ColumnState } from "@sovnation/engine-api/game/GameUpdates";
 import {
   GARRISON,
   GARRISON_MOST,
@@ -15,6 +16,7 @@ import {
   groundWeight,
   lineSpeed,
   spillOver,
+  verdictOf,
 } from "@sovnation/engine-lib/game/Contact";
 import { Ground } from "@sovnation/engine-lib/game/Seasons";
 import { describe, expect, it } from "vitest";
@@ -108,6 +110,20 @@ describe("the law of the front", () => {
     const few = contactLosses(1_000, 1_000_000, 0, 1);
     expect(few.attacker).toBeCloseTo(1_000 * KILL * LOSS_CAP);
     expect(few.defender).toBeCloseTo(1_000 * KILL);
+  });
+
+  it("is told in one word, the one the line then follows", () => {
+    for (const ratio of [0, 0.5, 0.79, 0.81, 1, 1.25, 1.26, 3, Infinity]) {
+      const on = lineSpeed(ratio) > 0;
+      const back = lineSpeed(1 / ratio) > 0;
+      expect(verdictOf(ratio)).toBe(
+        on
+          ? ColumnState.Advances
+          : back
+            ? ColumnState.FallsBack
+            : ColumnState.Holds,
+      );
+    }
   });
 
   it("goes in at once where nobody stands", () => {

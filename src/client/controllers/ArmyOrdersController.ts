@@ -12,8 +12,12 @@
  * H shows a banner ("the whole army to the borders") and lights my army
  * for a moment, so the order is seen to take effect.
  */
-import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  ColumnState,
+  GameUpdateType,
+} from "@sovnation/engine-api/game/GameUpdates";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import { verdictOf } from "@sovnation/engine-lib/game/Contact";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { attackRefusal, showRefusal } from "../hud/Refusal";
@@ -50,12 +54,6 @@ const EASE_MS = 90;
 const ORPHAN_TICKS = 20;
 /** How long the gauge takes to leave (ms), as in hud-army.css. */
 const LEAVE_MS = 220;
-/**
- * Attackers per defender facing them from which a blow is called a good one:
- * as many as they are, as on a front hovered (FrontHoverController). An
- * attack always takes some land; below that it is spent on the first line.
- */
-const GOOD_ODDS = 1;
 /** Less of them than that still on the way: they are all there. */
 const ALL_HERE = 0.02;
 
@@ -230,6 +228,7 @@ export class ArmyOrdersController implements Controller {
     phase: number;
     strike: number;
     facing: number;
+    odds: number;
     boat: boolean;
     barred: boolean;
   }) {
@@ -241,11 +240,14 @@ export class ArmyOrdersController implements Controller {
     if (h.strike > 0) {
       const other = this.game.playerBySmallID(h.strike);
       const name = other.isPlayer() ? (other as PlayerView).displayName() : "";
-      kind = this.toTroops >= h.facing * GOOD_ODDS ? "good" : "bad";
+      kind = verdictOf(h.odds) === ColumnState.Advances ? "good" : "bad";
       label = translateText("army_orders.attack", { name });
-      odds = translateText("army_orders.facing", {
-        troops: renderTroops(h.facing),
-      });
+      // Its border is gone, or closed for now: there is nobody to count.
+      if (h.facing >= 0) {
+        odds = translateText("army_orders.facing", {
+          troops: renderTroops(h.facing),
+        });
+      }
     } else if (h.strike === 0) {
       kind = "take";
       label = translateText("army_orders.take");

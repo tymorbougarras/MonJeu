@@ -10,10 +10,12 @@ import {
   armyField,
   FIELD_STEP,
   FieldDelta,
+  type FieldOrder,
   type PlayerField,
 } from "../game/ArmyField";
 import { armyNews, walkersOf } from "../game/ArmyNews";
 import { Execution, Game, Player } from "../game/Game";
+import { crowdForecast } from "../game/GroundForecast";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -156,7 +158,7 @@ export class ArmyFieldExecution implements Execution {
         tick,
         owner: id,
         walking: field.pull.walking(f),
-        held: held === null ? null : field.pull.heldState(p as Player, f, held),
+        held: held === null ? null : this.heldState(p as Player, f, held),
         sent: field.pull.takeSent(id),
         landed: field.pull.takeLanded(id),
         done,
@@ -187,6 +189,21 @@ export class ArmyFieldExecution implements Execution {
       values: mine.values,
       walkers: Float32Array.from(walkers),
     };
+  }
+
+  private heldState(
+    p: Player,
+    f: PlayerField,
+    o: FieldOrder,
+  ): ArmyPullUpdate["held"] {
+    const held = this.field!.pull.heldState(p, f, o);
+    const { strike, front } = o.pull!;
+    const foe = strike > 0 ? this.mg!.playerBySmallID(strike) : null;
+    const there = foe?.isPlayer()
+      ? crowdForecast(this.mg!, p, foe as Player, front, held.troops)
+      : null;
+    if (there === null) return { ...held, facing: -1, odds: 0 };
+    return { ...held, facing: Math.round(there.theirs), odds: there.ratio };
   }
 
   isActive(): boolean {

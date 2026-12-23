@@ -631,6 +631,12 @@ export class ArmyField {
     return home + sent;
   }
 
+  /** Whether it has looked at the map yet: a restored game does at its first
+   *  tick, and nothing asked before must have it done earlier. */
+  knowsLand(): boolean {
+    return this.landBuilt;
+  }
+
   ensureLand(): void {
     if (!this.landBuilt) this.buildLand();
   }
@@ -754,16 +760,6 @@ export class ArmyField {
       this.defenseCache.set(key, d);
     }
     return d;
-  }
-
-  /**
-   * The same as of this very moment, remembering nothing: what is asked from
-   * outside the simulation (the player's screen) must not decide what a tick
-   * finds in the memory above, or two PCs would no longer play the same game.
-   */
-  densityNow(p: Player, tile: TileRef): number {
-    this.ensureLand();
-    return this.measureDensity(p, this.cellOf(tile));
   }
 
   private measureDensity(p: Player, c0: number): number {

@@ -200,10 +200,6 @@
     "sent": "Plane on its way with {troops} troops.",
     "sent_full": "Plane on its way with {troops} troops, all it can carry."
   },
-  "army_front": {
-    "them": "Facing {troops}",
-    "you": "You {troops}"
-  },
   "army_orders": {
     "attack": "Attack {name}",
     "barred": "Needs an aircraft carrier",
@@ -1655,6 +1651,17 @@
     "transfer_warning": "This will make the selected member the new leader. You will become a regular member. This action cannot be undone.",
     "unban": "Unban"
   },
+  "click_forecast": {
+    "advances": "You advance",
+    "against": "against {troops}",
+    "against_post": "against {troops} (fort: they count double)",
+    "falls_back": "You fall back",
+    "holds": "It holds",
+    "joined": "With this click: {troops}",
+    "joined_in": "With this click: {troops} (all there in {seconds} s)",
+    "sent": "This click: {troops}",
+    "sent_in": "This click: {troops} (all there in {seconds} s)"
+  },
   "close_reason": {
     "account_lookup_failed": "Your account could not be looked up. Please try again.",
     "banned": "This account is banned.",
@@ -3006,10 +3013,10 @@
       "of": "Flies from a carrier"
     },
     "hard": {
-      "highland": "Highlands: losses ×{loss}, time ×{slow}",
-      "mountain": "Mountains: losses ×{loss}, time ×{slow}",
-      "post": "Defense post: losses ×{loss}, time ×{slow}",
-      "traitor": "Traitor: losses ×{loss}, time ×{slow}"
+      "highland": "Highlands: defense ×{worth}, time ×{slow}",
+      "mountain": "Mountains: defense ×{worth}, time ×{slow}",
+      "post": "Defense post: soldiers ×{worth}",
+      "traitor": "Traitor: defense ×{worth}"
     },
     "house": {
       "damaged": "Damaged by war",
