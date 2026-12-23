@@ -195,6 +195,99 @@ describe("what the front page says", () => {
     );
   });
 
+  it("tells the landings, the disasters and the plots", () => {
+    const more: Moment[] = [
+      {
+        k: "landing",
+        t: 5000,
+        x: 2050,
+        y: 480,
+        place: "Lyon",
+        far: 20,
+        by: 1,
+        on: 2,
+      },
+      { k: "disaster", t: 8000, what: "drought", on: 1, lost: 1 },
+      { k: "disaster", t: 9000, what: "quake", on: 1, lost: 8 },
+      { k: "secret", t: 9500, what: "embargo", on: 1 },
+      { k: "secret", t: 9900, what: "cyberattack", on: 1, n: 12 },
+    ];
+    const page = pageOf(chronicle(60, more));
+    // The world as it stands: nothing of it makes a photograph.
+    expect(page.star).toBeNull();
+    // The worst of each kind.
+    expect(page.stories.map(({ title, text }) => [title, text])).toEqual([
+      [
+        "Débarquement près de Lyon",
+        "Tymor débarque en France à la 9e minute, sous les avions d'un porte-avions.",
+      ],
+      [
+        "La terre tremble",
+        "Un séisme met en panne 8 bâtiments de Tymor à la 15e minute.",
+      ],
+      [
+        "Le grand noir",
+        "Une cyberattaque met en panne 12 bâtiments de Tymor à la 17e minute. Personne ne sait qui l'a commandée.",
+      ],
+    ]);
+    const en = pageOf(chronicle(60, more), {}, "en");
+    expect(en.stories.map((s) => s.title)).toEqual([
+      "Landing near Lyon",
+      "The earth shakes",
+      "Lights out",
+    ]);
+  });
+
+  it("says who rose against whom, in both languages", () => {
+    const rising: Moment = {
+      k: "secret",
+      t: 9000,
+      what: "guerrilla",
+      on: 3,
+      by: 1,
+    };
+    const c = chronicle(60, [rising]);
+    expect(pageOf(c).stories[0].text).toBe(
+      "Des combattants de Tymor reprennent à la 15e minute des terres tombées aux mains des États-Unis.",
+    );
+    expect(pageOf(c, {}, "en").stories[0].text).toBe(
+      "Fighters of Tymor take back land from the United States in the 15th minute.",
+    );
+  });
+
+  it("says when a battle was fought on the ice or around a bridge", () => {
+    const c = chronicle(60, [
+      battle(4000, { attacker: 1, defender: 2, weight: 6, way: "bridge" }),
+      battle(9000, { attacker: 2, defender: 1, weight: 3, way: "ice" }),
+    ]);
+    const page = pageOf(c);
+    expect(page.caption.line).toMatch(
+      /On s'y bat autour d'un pont militaire\.$/,
+    );
+    expect(page.stories[0].text).toMatch(
+      /^La France attaque Tymor à la 15e minute\. On s'y bat sur la glace\. /,
+    );
+  });
+
+  it("calls the grey armies by what they are", () => {
+    const called = (id: number) =>
+      id === 9
+        ? speak.lang === "fr"
+          ? "une armée de mercenaires"
+          : "a mercenary army"
+        : nameOf(id);
+    const c = chronicle(60, [
+      battle(4000, { attacker: 1, defender: 2, weight: 6 }),
+      battle(9000, { attacker: 9, defender: 1, weight: 3 }),
+      fall(30_000, 4, 9),
+    ]);
+    const fr = pageOf(c, { nameOf: called }).stories.map((s) => s.text);
+    expect(fr[0]).toMatch(/^Une armée de mercenaires attaque Tymor/);
+    expect(fr[1]).toMatch(/Une armée de mercenaires a pris ses dernières/);
+    const en = pageOf(c, { nameOf: called }, "en").stories.map((s) => s.text);
+    expect(en[0]).toMatch(/^A mercenary army attacks Tymor/);
+  });
+
   it("shows a MIRV over everything, with the country it fell on", () => {
     const mirv = bomb(34_000, { kind: "mirv", by: 2, on: [3], warheads: 60 });
     const page = pageOf(chronicle(60, [mirv, battle(9000)]), { winner: 3 });
@@ -355,6 +448,32 @@ describe("the front page printed", () => {
           nameOf: (id) =>
             id === 1 ? "Royaume uni du Grand Atlas" : `Pays numéro ${id}`,
         }),
+    ],
+    [
+      "a battle on the ice, a landing, a quake and a blackout",
+      () =>
+        pageOf(
+          chronicle(60, [
+            battle(4000, {
+              attacker: 1,
+              defender: 2,
+              weight: 6,
+              way: "river",
+            }),
+            {
+              k: "landing",
+              t: 5000,
+              x: 2050,
+              y: 480,
+              place: "Lyon",
+              far: 20,
+              by: 1,
+              on: 2,
+            },
+            { k: "disaster", t: 9000, what: "quake", on: 1, lost: 18 },
+            { k: "secret", t: 9900, what: "cyberattack", on: 1, n: 112 },
+          ]),
+        ),
     ],
     [
       "two stories",

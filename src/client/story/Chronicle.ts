@@ -20,6 +20,9 @@ const unitId = z
 const at = z.number().min(0).max(1e5);
 const count = z.number().min(0).max(1e12);
 
+/** How the soldiers of a battle got over the water, when they did on foot. */
+export const WAYS = ["bridge", "ice", "river"] as const;
+
 const BattleSchema = z.object({
   k: z.literal("battle"),
   /** Tick it began. */
@@ -43,6 +46,7 @@ const BattleSchema = z.object({
   /** Tick its name was given; null for one that was never great. */
   named: tick.nullable(),
   weight: count,
+  way: z.enum(WAYS).optional(),
 });
 
 export const BOMBS = ["atom", "hydrogen", "mirv"] as const;
@@ -88,6 +92,57 @@ const ShipSchema = z.object({
   with: unitId.nullable(),
 });
 
+/** Troops that took a beach, brought there by a carrier. */
+const LandingSchema = z.object({
+  k: z.literal("landing"),
+  t: tick,
+  x: at,
+  y: at,
+  /** Place.key of the closest city and how far it is, or null: far from all. */
+  place: z.string().max(60).nullable(),
+  far: at,
+  by: id,
+  on: id,
+});
+
+export const DISASTERS = [
+  "drought",
+  "flood",
+  "fire",
+  "quake",
+  "tsunami",
+] as const;
+
+const DisasterSchema = z.object({
+  k: z.literal("disaster"),
+  t: tick,
+  what: z.enum(DISASTERS),
+  on: id,
+  /** Farms without a harvest, or buildings out of service. */
+  lost: z.number().int().min(1).max(1e5),
+});
+
+export const SECRETS = [
+  "cyberattack",
+  "embargo",
+  "bounty",
+  "guerrilla",
+] as const;
+
+/** What was done in the shadows to somebody. The page is read by everyone: no
+ *  word here of who ordered it, but for the fighters who rise on their own
+ *  land. */
+const SecretSchema = z.object({
+  k: z.literal("secret"),
+  t: tick,
+  what: z.enum(SECRETS),
+  on: id,
+  /** Guerrilla: who got the land back. */
+  by: id.optional(),
+  /** Buildings switched off, tiles taken back; absent when not counted. */
+  n: z.number().int().min(1).max(1e6).optional(),
+});
+
 const WonderSchema = z.object({
   k: z.literal("wonder"),
   t: tick,
@@ -125,6 +180,9 @@ const MomentSchema = z.discriminatedUnion("k", [
   BombSchema,
   CitySchema,
   ShipSchema,
+  LandingSchema,
+  DisasterSchema,
+  SecretSchema,
   WonderSchema,
   FallSchema,
   TreatySchema,
@@ -136,6 +194,10 @@ export type Moment = z.infer<typeof MomentSchema>;
 export type BattleMoment = z.infer<typeof BattleSchema>;
 export type BombMoment = z.infer<typeof BombSchema>;
 export type ShipMoment = z.infer<typeof ShipSchema>;
+export type LandingMoment = z.infer<typeof LandingSchema>;
+export type DisasterMoment = z.infer<typeof DisasterSchema>;
+export type SecretMoment = z.infer<typeof SecretSchema>;
+export type Way = (typeof WAYS)[number];
 export type BombKind = (typeof BOMBS)[number];
 export type ShipKind = (typeof SHIPS)[number];
 
