@@ -2431,18 +2431,25 @@ export class ArmyField {
       // small island or a cape, gets what its land calls for), borders
       // with countries counting more: the line the guard keeps.
       let all = 0;
-      const w = (c: number) =>
-        (f.land.get(c) ?? 0) *
-        (f.postureEnemy.has(c)
-          ? ENEMY_BORDER_WEIGHT
-          : f.postureBank.has(c)
-            ? BANK_BORDER_WEIGHT
-            : 1);
-      for (const c of cells) all += w(c);
+      const weights = new Float64Array(cells.length);
+      for (let i = 0; i < cells.length; i++) {
+        const c = cells[i];
+        const w =
+          (f.land.get(c) ?? 0) *
+          (f.postureEnemy.has(c)
+            ? ENEMY_BORDER_WEIGHT
+            : f.postureBank.has(c)
+              ? BANK_BORDER_WEIGHT
+              : 1);
+        weights[i] = w;
+        all += w;
+      }
       if (!(all > 0)) return;
-      for (const c of cells) {
-        const v = w(c);
-        if (v > 0) this.setRest(f, c, (f.rest.get(c) ?? 0) + (delta * v) / all);
+      for (let i = 0; i < cells.length; i++) {
+        const v = weights[i];
+        if (!(v > 0)) continue;
+        const c = cells[i];
+        this.setRest(f, c, (f.rest.get(c) ?? 0) + (delta * v) / all);
       }
       return;
     }

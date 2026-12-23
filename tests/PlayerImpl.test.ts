@@ -28,6 +28,29 @@ describe("PlayerImpl", () => {
     game.config().structureMinDist = () => 10;
   });
 
+  test("a building goes to the nearest free spot of the land it is on", () => {
+    // A ragged country, with two buildings around the spot asked for.
+    for (let x = 60; x < 95; x++) {
+      for (let y = 60; y < 95; y++) {
+        if ((x * 7 + y * 3) % 11 !== 0) player.conquer(game.ref(x, y));
+      }
+    }
+    const cities = [game.ref(76, 77), game.ref(82, 74)];
+    for (const tile of cities) player.buildUnit(UnitType.City, tile, {});
+    const far = (a: number, b: number) => game.euclideanDistSquared(a, b);
+    for (const at of [game.ref(77, 77), game.ref(80, 80), game.ref(70, 75)]) {
+      if (game.owner(at) !== player) continue;
+      const free = [...player.tiles()].filter((t) =>
+        cities.every((city) => far(city, t) >= 100),
+      );
+      const nearest = Math.min(...free.map((t) => far(at, t)));
+      const spot = player.canBuild(UnitType.City, at);
+      expect(spot).not.toBe(false);
+      expect(free).toContain(spot);
+      expect(far(at, spot as number)).toBe(nearest);
+    }
+  });
+
   test("City can be upgraded", () => {
     const city = player.buildUnit(UnitType.City, game.ref(0, 0), {});
     const buCity = player
