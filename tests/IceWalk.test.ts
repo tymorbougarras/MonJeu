@@ -467,10 +467,14 @@ describe("what people are told", () => {
     settle(me, FINLAND);
     settle(them, ESTONIA);
     game.addExecution(new SeasonExecution());
+    const said = vi.spyOn(game, "displayMessage");
     expect(heard(60)).toEqual([
       "1:events_display.ice_front",
       "2:events_display.ice_front",
     ]);
+    // A click shows one's own bank of the crossing.
+    expect(said.mock.calls.map((c) => game.owner(c[7]!))).toEqual([me, them]);
+    said.mockRestore();
     expect(heard(120)).toEqual([]);
     // To the end of the winter.
     let words: string[] = [];

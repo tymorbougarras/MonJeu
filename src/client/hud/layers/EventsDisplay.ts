@@ -102,6 +102,8 @@ interface GameEvent {
   /** What was shot down, mine by one country or theirs by me: the next one of
    *  the kind adds up. */
   shotDown?: { of: string; count: number };
+  /** The countries the ice, or a dry river, joins to me or no longer will. */
+  fronts?: { key: string; ids: number[] };
   /** How many of my soldiers march to a front: the next order updates it. */
   marching?: boolean;
   /**
@@ -175,9 +177,17 @@ const SHOT_DOWN_KEYS: ReadonlySet<string> = new Set([
   "events_display.missile_intercepted",
 ]);
 
-// The capture line names this many capturers. With more, it names the two
-// that took the most and counts the rest.
-const CAPTURERS_NAMED = 3;
+/** The ice reaches several neighbours at once: one line names them all. */
+const FRONT_KEYS: ReadonlySet<string> = new Set([
+  "events_display.ice_front",
+  "events_display.ice_front_ends",
+  "events_display.river_front",
+  "events_display.river_front_ends",
+]);
+
+// A line names this many countries. With more, it names the first two (for
+// ships taken, those that took the most) and counts the rest.
+const COUNTRIES_NAMED = 3;
 /** The messages that name the army's keys, G and H. */
 const NAMES_ARMY_KEYS: ReadonlySet<string> = new Set([
   "events_display.army_massing",
@@ -1116,22 +1126,60 @@ export class EventsDisplay extends LitElement implements Controller {
         ["name"],
       );
     }
-    const named =
-      names.length <= CAPTURERS_NAMED
-        ? names
-        : names.slice(0, CAPTURERS_NAMED - 1);
-    // "2 others" stays on one line.
-    const rest =
-      named.length < names.length
-        ? translateText("events_display.other_players_count", {
-            count: names.length - named.length,
-          }).replace(/ /g, "\u00a0")
-        : undefined;
     return sentence(
       "events_display.trade_ships_captured",
-      { count: group.count, names: { values: named, rest } },
+      { count: group.count, names: this.shortList(names) },
       ["names"],
     );
+  }
+
+  private shortList(names: string[]): { values: string[]; rest?: string } {
+    if (names.length <= COUNTRIES_NAMED) return { values: names };
+    const values = names.slice(0, COUNTRIES_NAMED - 1);
+    // "2 others" stays on one line.
+    const rest = translateText("events_display.other_players_count", {
+      count: names.length - values.length,
+    }).replace(/ /g, "\u00a0");
+    return { values, rest };
+  }
+
+  // The ice moves by steps: several neighbours are joined, or parted, on the
+  // same day.
+  private addFront(event: DisplayMessageUpdate, id: number) {
+    const now = this.game.ticks();
+    const existing = this.events.find((e) => {
+      const age = now - e.createdAt;
+      return e.fronts?.key === event.message && age >= 0 && age < 80;
+    });
+    const fronts = existing?.fronts ?? { key: event.message, ids: [] };
+    if (!fronts.ids.includes(id)) fronts.ids.push(id);
+    const names = fronts.ids.map((other) =>
+      (this.game.playerBySmallID(other) as PlayerView).displayName(),
+    );
+    const line = {
+      ...sentence(
+        event.message,
+        { ...event.params, name: this.shortList(names) },
+        ["name"],
+      ),
+      createdAt: now,
+      focusID: id,
+      // A click goes to the last crossing.
+      focusTile: event.focusTile,
+    };
+    if (existing) {
+      Object.assign(existing, line);
+      this.events = [...this.events];
+      this.requestUpdate();
+      return;
+    }
+    this.addEvent({
+      ...line,
+      type: event.messageType,
+      highlight: true,
+      icon: iconOf(event.message),
+      fronts,
+    });
   }
 
   // The core simulation runs identically for every client and has no notion
@@ -1227,6 +1275,11 @@ export class EventsDisplay extends LitElement implements Controller {
 
     if (SHOT_DOWN_KEYS.has(event.message)) {
       this.addShotDown(event);
+      return;
+    }
+
+    if (FRONT_KEYS.has(event.message) && event.focusPlayerID !== undefined) {
+      this.addFront(event, event.focusPlayerID);
       return;
     }
 

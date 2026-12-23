@@ -191,6 +191,8 @@ export class SeasonExecution implements Execution {
     const joined = new Map<number, boolean>();
     /** Those of them whom a dry river joins. */
     const byRiver = new Set<number>();
+    /** Our bank of the first way to each: what a click on the news shows. */
+    const bankTo = new Map<number, TileRef>();
     for (let way = 0; way < ways.size; way++) {
       if (!ways.open(way)) continue;
       const [near, far] = ways.banks(way);
@@ -199,6 +201,7 @@ export class SeasonExecution implements Execution {
       if ((a === me) === (b === me)) continue;
       const other = a === me ? b : a;
       if (other === 0 || joined.get(other) === true) continue;
+      if (!bankTo.has(other)) bankTo.set(other, a === me ? near : far);
       let lasts = true;
       let ice = false;
       ways.eachTile(way, (tile) => {
@@ -230,6 +233,7 @@ export class SeasonExecution implements Execution {
         { name: them.displayName(), seconds: THAW_WARNING_TICKS / 10 },
         undefined,
         them.id(),
+        bankTo.get(other),
       );
     }
     if (told.size > 0) this.fronts.set(me, told);

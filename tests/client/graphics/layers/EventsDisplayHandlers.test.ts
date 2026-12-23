@@ -36,6 +36,8 @@ vi.mock("../../../../src/client/Utils", () => ({
     return params ? `${text} ${JSON.stringify(params)}` : text;
   }),
   getMessageTypeClasses: vi.fn(() => ""),
+  hasOwnTranslation: () => false,
+  getCurrentLanguage: () => "en",
   severityColors: {},
 }));
 vi.mock("@sovnation/engine-lib/Format", () => ({
@@ -586,6 +588,45 @@ describe("EventsDisplay handlers", () => {
       expect(lines()).toContain(
         'events_display.bomber_shot_down {"name":"Stranger","count":1}',
       );
+    });
+
+    it("names on one line all those the ice reaches at once", () => {
+      for (const [id, name] of [
+        [5, "Sweden"],
+        [6, "Finland"],
+        [7, "Estonia"],
+        [8, "Latvia"],
+      ] as const) {
+        byID[id] = {
+          smallID: () => id,
+          isPlayer: () => true,
+          displayName: () => name,
+        };
+      }
+      const joined = (focusPlayerID: number) =>
+        ed.onDisplayMessageEvent({
+          type: GameUpdateType.DisplayEvent,
+          message: "events_display.ice_front",
+          messageType: MessageType.WORLD_EVENT,
+          playerID: 1,
+          params: { name: "Real name", seconds: 30 },
+          focusPlayerID,
+          focusTile: focusPlayerID * 10,
+        });
+      joined(5);
+      joined(6);
+      joined(7);
+      expect(events()).toHaveLength(1);
+      expect(events()[0].description).toContain("Sweden");
+      expect(events()[0].description).toContain("Estonia");
+      expect(events()[0].description).not.toContain("Real name");
+      joined(8);
+      expect(events()).toHaveLength(1);
+      expect(events()[0].description).toContain("Finland");
+      expect(events()[0].description).toContain(
+        "events_display.other_players_count",
+      );
+      expect(events()[0]).toMatchObject({ focusID: 8, focusTile: 80 });
     });
 
     it("names the building lost, then counts those that follow", () => {
