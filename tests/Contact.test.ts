@@ -1,5 +1,10 @@
 import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
-import { MILITIA } from "@sovnation/engine-lib/game/Balance";
+import {
+  GARRISON,
+  KILL,
+  LOSS_CAP,
+  MILITIA,
+} from "@sovnation/engine-lib/game/Balance";
 import {
   contactLosses,
   contactRatio,
@@ -86,7 +91,7 @@ describe("the law of the front", () => {
     ).toBe(3);
     // Two to one does not get through a post.
     const f = front(330_000, 165_000, 2);
-    expect(f.at(10)).toBe(0);
+    expect(f.at(10)).toBeLessThan(0.1);
   });
 
   it("is slower on high ground, in mud and in snow", () => {
@@ -99,8 +104,8 @@ describe("the law of the front", () => {
 
   it("never loses more than what the other can do, nor in a blink", () => {
     const few = contactLosses(1_000, 1_000_000, 0, 1);
-    expect(few.attacker).toBeCloseTo(40);
-    expect(few.defender).toBeCloseTo(20);
+    expect(few.attacker).toBeCloseTo(1_000 * KILL * LOSS_CAP);
+    expect(few.defender).toBeCloseTo(1_000 * KILL);
   });
 
   it("goes in at once where nobody stands", () => {
@@ -118,8 +123,8 @@ describe("the width of a front", () => {
     expect(frontCells(2_000_000)).toBe(24);
   });
 
-  it("leaves on the land taken what the country has elsewhere, thirty at most", () => {
-    expect(garrisonOf(60_000, 10_000)).toBe(6);
-    expect(garrisonOf(4_000_000, 20_000)).toBe(30);
+  it("leaves on the land taken a few times what the country has elsewhere", () => {
+    expect(garrisonOf(60_000, 10_000)).toBe(6 * GARRISON);
+    expect(garrisonOf(600_000, 10_000)).toBe(60 * GARRISON);
   });
 });

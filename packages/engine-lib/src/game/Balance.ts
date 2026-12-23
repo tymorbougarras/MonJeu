@@ -59,14 +59,16 @@ export const FRONT_SPEED = 1.6;
 export const EDGE = 1.25;
 /** Share of those facing them that both sides lose each second. The dial for
  *  the dead. */
-export const KILL = 0.02;
+export const KILL = 0.025;
 /** Nobody loses more than KILL times this many times their own number. */
 export const LOSS_CAP = 2;
 /** What the inhabitants of a tile are worth to defend it: never empty, never
  *  enough to hide the soldiers put there or taken away. */
 export const MILITIA = 5;
-/** Soldiers a tile just taken keeps, at most (or the country's average). */
-export const GARRISON_MOST = 30;
+/** Soldiers a tile just taken keeps: as many times what the country has on
+ *  each of its own, on average. The land won is held, and a column wears out
+ *  as it goes. */
+export const GARRISON = 4;
 /** The ground never makes a defender worth more than this many. */
 export const GROUND_MOST = 3;
 /** A defence post: its country's soldiers around count double. */

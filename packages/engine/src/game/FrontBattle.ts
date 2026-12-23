@@ -57,7 +57,7 @@ export interface BattleSave {
   moved: number;
   dead: number;
   places: Place[];
-  won: number[];
+  won: Uint32Array;
   taken: number[];
 }
 
@@ -71,8 +71,10 @@ export interface BattleHost {
 
 export class FrontBattle {
   private places: Place[] = [];
-  /** Tiles this attack took and still holds, by cell. */
-  readonly won = new Map<number, number>();
+  /** The tiles this attack took, those taken back left out… */
+  readonly won = new Set<TileRef>();
+  /** …and how many in each cell. */
+  private readonly wonIn = new Map<number, number>();
   /** Those of the last half second: they get their garrison. */
   private taken = new Map<number, number>();
   /** The last tick a tile changed hands, or that soldiers were on their way. */
@@ -135,7 +137,7 @@ export class FrontBattle {
     for (let i = 0; i < theirs.length; i++) {
       const c = cells[i];
       const open = on.has(c);
-      if (!open && !this.won.has(c)) continue;
+      if (!open && !this.wonIn.has(c)) continue;
       const t = theirs[i];
       if (map.ownerID(t) !== this.foe || map.ownerID(ours[i]) !== this.me) {
         continue;
@@ -471,11 +473,18 @@ export class FrontBattle {
     );
   }
 
+  private keep(tile: TileRef): void {
+    if (this.won.has(tile)) return;
+    this.won.add(tile);
+    const cell = this.af.cellOf(tile);
+    this.wonIn.set(cell, (this.wonIn.get(cell) ?? 0) + 1);
+  }
+
   private wonAround(cell: number): boolean {
     if (this.won.size === 0) return false;
     let some = false;
     this.af.forCellsAround(cell, WINDOW, (c) => {
-      if ((this.won.get(c) ?? 0) > 0) some = true;
+      if (this.wonIn.has(c)) some = true;
     });
     return some;
   }
@@ -510,7 +519,7 @@ export class FrontBattle {
       this.remove(attack, p, next.i);
       this.owner.conquer(tile);
       const cell = this.af.cellOf(tile);
-      this.won.set(cell, (this.won.get(cell) ?? 0) + 1);
+      this.keep(tile);
       this.taken.set(cell, (this.taken.get(cell) ?? 0) + 1);
       this.moved = this.mg.ticks();
       const n = map.neighbors4(tile, this.nbuf);
@@ -542,7 +551,7 @@ export class FrontBattle {
         const n = map.neighbors4(t, this.nbuf);
         for (const mine of this.nbuf.slice(0, n)) {
           if (map.ownerID(mine) !== this.me) continue;
-          if (!((this.won.get(this.af.cellOf(mine)) ?? 0) > 0)) continue;
+          if (!this.won.has(mine)) continue;
           // Those he holds on several sides first, then in order.
           let his = 0;
           const k = map.neighbors4(mine, this.nbuf);
@@ -563,10 +572,11 @@ export class FrontBattle {
       if (p.credit < cost) return true;
       p.credit = Math.min(p.credit, PLACE_WIDTH) - cost;
       this.target.conquer(best);
+      this.won.delete(best);
       const cell = this.af.cellOf(best);
-      const left = this.won.get(cell)! - 1;
-      if (left > 0) this.won.set(cell, left);
-      else this.won.delete(cell);
+      const left = this.wonIn.get(cell)! - 1;
+      if (left > 0) this.wonIn.set(cell, left);
+      else this.wonIn.delete(cell);
       this.moved = this.mg.ticks();
       if (this.touching(best) !== null) this.add(attack, best, p.open);
       if (this.owner.numTilesOwned() === 0) return false;
@@ -595,7 +605,7 @@ export class FrontBattle {
         tiles: [...p.tiles],
         order: [...p.order],
       })),
-      won: [...this.won].flat(),
+      won: Uint32Array.from(this.won).sort(),
       taken: [...this.taken].flat(),
     };
   }
@@ -609,8 +619,7 @@ export class FrontBattle {
       tiles: [...p.tiles],
       order: [...p.order],
     }));
-    for (let i = 0; i < s.won.length; i += 2)
-      this.won.set(s.won[i], s.won[i + 1]);
+    for (const t of s.won) this.keep(t);
     for (let i = 0; i < s.taken.length; i += 2) {
       this.taken.set(s.taken[i], s.taken[i + 1]);
     }

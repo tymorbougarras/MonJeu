@@ -522,6 +522,12 @@ export class PlayerImpl implements Player {
     this.landing = landing;
   }
 
+  troopsSent(): number {
+    let n = 0;
+    for (const attack of this._outgoingAttacks) n += attack.troops();
+    return n;
+  }
+
   levied(): number | null {
     return levyUnderArms(this.mg, this);
   }

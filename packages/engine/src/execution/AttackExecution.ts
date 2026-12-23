@@ -1121,7 +1121,7 @@ const AttackExecutionStateSchema = z.object({
           back: zFinite(),
         }),
       ),
-      won: z.array(zInt()),
+      won: zTiles(),
       taken: z.array(zInt()),
     })
     .nullable()

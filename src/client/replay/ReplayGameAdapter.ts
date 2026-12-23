@@ -266,6 +266,11 @@ class ReplayPlayerView {
   influenceOf(kind: InfluenceKind): InfluenceView | null {
     return this.influence()?.on.find((i) => i.kind === kind) ?? null;
   }
+  troopsSent(): number {
+    let n = 0;
+    for (const attack of this.outgoingAttacks()) n += attack.troops;
+    return n;
+  }
   levied(): number | null {
     return this.influenceOf("mobilization")?.troops ?? null;
   }

@@ -758,12 +758,11 @@ export class Config {
   }
 
   /**
-   * SovNation: every troop a player holds at home. With the living army the
-   * mass at rest and on the march is the pool itself (see the engine's
-   * ArmyField), so this is the pool.
+   * SovNation: every soldier a player has to feed, on guard or sent to
+   * attack. Else a country that keeps its army out would raise a second one.
    */
   heldTroops(player: PlayerLike): number {
-    return player.troops();
+    return player.troops() + player.troopsSent();
   }
 
   troopIncreaseRate(player: PlayerLike): number {
