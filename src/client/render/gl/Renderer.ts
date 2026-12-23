@@ -634,6 +634,7 @@ export class GPURenderer {
       mapW,
       mapH,
       this.terrainBytesTex,
+      paletteData,
     );
 
     // --- Defense coverage (needs tileTex) — per-tile "defended by same-owner
@@ -1122,6 +1123,7 @@ export class GPURenderer {
     );
     // SAM radius pass stores its own copy
     this.samRadiusPass.setPaletteData(this.paletteData);
+    this.armyTintPass.setPalette(this.paletteData);
     // Name pass caches per-player colors and bakes them into slot rows
     this.namePass.refreshPlayerColors(this.paletteData);
   }

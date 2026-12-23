@@ -423,7 +423,8 @@ describe("living army", () => {
       const more = shades(other);
       let clear = 0;
       const all = [...more].filter(([c]) => (theirs.get(c) ?? 0) > 0);
-      for (const [c, v] of all) if (v - theirs.get(c)! >= 60 || v === 255) clear++;
+      for (const [c, v] of all)
+        if (v - theirs.get(c)! >= 60 || v === 255) clear++;
       expect(clear).toBe(all.length);
       expect(shades(me)).toEqual(mine);
     });

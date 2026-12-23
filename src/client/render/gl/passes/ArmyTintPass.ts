@@ -12,6 +12,7 @@ import { renderDpr, renderScale } from "../utils/Dpr";
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
 import { KeptPicture, type Sight } from "../utils/KeptPicture";
 import { TILE_DEFINES } from "../utils/TileCodec";
+import { ArmyInk } from "./ArmyInk";
 import { ArmySwarm, type View } from "./ArmySwarm";
 import { ARMY_TINT_MAX, ArmyTintState, IMPACT_MAX, Rect } from "./ArmyTint";
 
@@ -79,6 +80,7 @@ export class ArmyTintPass {
   private state: ArmyTintState | null = null;
   private uploaded = -1;
   private readonly kept: KeptPicture;
+  private readonly ink: ArmyInk;
   /** Changes when any land changes hands. */
   private lands = 0;
   private uCamera: WebGLUniformLocation | null;
@@ -102,7 +104,9 @@ export class ArmyTintPass {
     private mapW: number,
     private mapH: number,
     private terrainTex: WebGLTexture,
+    palette: Float32Array,
   ) {
+    this.ink = new ArmyInk(gl, palette);
     this.program = createProgram(
       gl,
       vertSrc,
@@ -220,6 +224,11 @@ export class ArmyTintPass {
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
   }
 
+  /** The countries' colours changed. */
+  setPalette(palette: Float32Array): void {
+    this.ink.set(palette);
+  }
+
   /** Some land changed hands since the last frame. */
   landTaken(): void {
     this.lands++;
@@ -242,8 +251,9 @@ export class ArmyTintPass {
         this.mapW,
         this.mapH,
         s.places!,
+        this.ink,
       );
-      this.swarm.prepare(view, css, nowMs);
+      this.swarm.prepare(view, css, this.lands, nowMs);
       return;
     }
     const rings = s.rings(nowMs, 0).length > 0;
@@ -358,6 +368,7 @@ export class ArmyTintPass {
   dispose(): void {
     this.kept.dispose();
     this.swarm?.dispose();
+    this.ink.dispose();
     this.gl.deleteProgram(this.program);
     this.gl.deleteVertexArray(this.vao);
     this.gl.deleteBuffer(this.quad);

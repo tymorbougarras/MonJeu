@@ -1,32 +1,25 @@
 /**
  * ArmyPlaces — what the drawing of the armies is told, whoever works it out:
- * for each cell of the map and each army in it (two at the most), how many
- * soldiers stand there, how many walk through it and which way. Nothing else
- * of the game comes in, and every soldier drawn stands for as many troops as
- * the next, in every country.
+ * for each cell of the map and each army in it (two at the most), how dark
+ * those who stand there make the land, how many walk through it and which way.
+ * Nothing else of the game comes in, and as dark or as many dots mean as many
+ * soldiers in every country.
  *
- * An amount is a share of FULL_CELL, a cell with a soldier on every pixel. It
- * goes from what it was at the last step to what it is now as the ticks go by,
- * so a paused game stands still.
+ * It goes from what it was at the last step to what it is now as the ticks go
+ * by, so a paused game stands still.
  */
 
-/** The amount of soldiers that fills a whole cell. */
-export const FULL_CELL = 255;
+/** Soldiers a dot is worth for each half tile of its side, squared. */
+export const SOLDIERS_A_DOT = 500;
+/** Side of the smallest dot, in tiles. */
+export const LEAST_DOT = 0.5;
 /** Tiles a tick at the most, for troops on the move. */
 export const FASTEST = 4;
+/** The most that is told of those who walk through a cell. */
+const MOST = 255;
 
-/** What an army has in a cell, from one step to the next. */
-export interface ArmyInCell {
-  cell: number;
-  /** smallID */
-  owner: number;
-  /** 0..FULL_CELL */
-  rest: number;
-  march: number;
-  /** The way of those that walk, tiles a tick. */
-  vx: number;
-  vy: number;
-}
+/** Numbers a group takes in the engine's list (ArmyFieldUpdate.walkers). */
+const GROUP = 7;
 
 /** A place where two armies fight, for the drawing. */
 export interface Clash {
@@ -42,13 +35,22 @@ export interface Clash {
   edge: number;
 }
 
+/** Changes of the shade of the armies: three lists, side by side. */
+export interface Shades {
+  owners: readonly number[];
+  cells: readonly number[];
+  /** 0..255 (ArmyShade) */
+  values: readonly number[];
+}
+
 export class ArmyPlaces {
   readonly cw: number;
   readonly ch: number;
   /**
-   * Two texels a cell, as the graphics card reads them (RGBA16UI):
-   * who and how many stand, [owner A, before << 8 | now, owner B, ...], and
-   * how many walk, [before << 8 | now, way, ...] with way = angle << 8 | pace.
+   * Two texels a cell, as the graphics card reads them (RGBA16UI): who, and
+   * the shade of those who stand, [owner A, before << 8 | now, owner B, ...];
+   * and how many walk, [before << 8 | now, way, ...]: 255 for a dot on every
+   * pixel, way = angle << 8 | pace.
    */
   readonly standing: Uint16Array;
   readonly walking: Uint16Array;
@@ -57,7 +59,9 @@ export class ArmyPlaces {
   clashes: readonly Clash[] = [];
   clashVersion = 0;
 
-  private used = new Set<number>();
+  /** The cells whose texels say two different things. */
+  private changed = new Set<number>();
+  private readonly walks = new Map<number, Walk>();
   private stepTick = -1;
   private stepTicks = 1;
   private lastTick = -1;
@@ -76,36 +80,85 @@ export class ArmyPlaces {
   }
 
   /**
-   * A step of the troops, over the next `stepTicks` ticks. `armies`: all that
-   * is not empty.
+   * A step of the armies, over the next `stepTicks` ticks: what changed among
+   * those who stand, and all those who walk, GROUP numbers each: [owner,
+   * column, cell, next cell, way into it (0..1), soldiers, tiles a tick].
    */
-  step(tick: number, stepTicks: number, armies: Iterable<ArmyInCell>): void {
+  step(
+    tick: number,
+    stepTicks: number,
+    shades: Shades,
+    walkers: readonly number[] = [],
+  ): void {
     const { standing: st, walking: wk } = this;
-    for (const c of this.used) {
+    for (const c of this.changed) {
       for (const k of [c * 4, c * 4 + 2]) {
-        st[k + 1] = (st[k + 1] & 255) << 8;
+        st[k + 1] = again(st[k + 1] & 255);
+        // Those who walk are told whole each time.
         wk[k] = (wk[k] & 255) << 8;
         if (st[k + 1] === 0 && wk[k] === 0) st[k] = 0;
       }
-      if (st[c * 4] === 0 && st[c * 4 + 2] === 0) this.used.delete(c);
     }
-    for (const a of armies) {
-      const k = this.slot(a);
+    const walked = this.changed;
+    this.changed = new Set();
+    for (const c of walked) if (wk[c * 4] || wk[c * 4 + 2]) this.changed.add(c);
+
+    const { owners, cells, values } = shades;
+    for (let i = 0; i < cells.length; i++) {
+      const v = byte(values[i]);
+      const k = this.slot(cells[i], owners[i], v);
       if (k < 0) continue;
-      this.used.add(a.cell);
-      st[k + 1] |= byte(a.rest);
-      wk[k] |= byte(a.march);
-      const pace = Math.hypot(a.vx, a.vy);
-      if (a.march > 0 && pace > 0) {
-        const angle = Math.atan2(a.vy, a.vx) / (2 * Math.PI);
-        wk[k + 1] =
-          (Math.floor((angle - Math.floor(angle)) * 256) << 8) |
-          byte((pace / FASTEST) * 255);
-      }
+      st[k + 1] = (st[k + 1] & 0xff00) | v;
+      this.changed.add(cells[i]);
+    }
+
+    this.gather(walkers);
+    for (const w of this.walks.values()) {
+      const much = byte((w.soldiers / this.fullOfWalkers()) * MOST);
+      const k = this.slot(w.cell, w.owner, much);
+      if (k < 0 || much === 0) continue;
+      wk[k] |= much;
+      wk[k + 1] = wayOf(w.x / w.soldiers, w.y / w.soldiers);
+      this.changed.add(w.cell);
     }
     this.stepTick = tick;
     this.stepTicks = Math.max(1, stepTicks);
     this.version++;
+  }
+
+  /** Soldiers on the move that put a dot on every pixel of a cell. */
+  fullOfWalkers(): number {
+    return SOLDIERS_A_DOT * (this.cell / LEAST_DOT) ** 2;
+  }
+
+  /** Adds up by army and cell those who walk: each group is a little in its
+   *  cell, a little in the next. */
+  private gather(walkers: readonly number[]): void {
+    const { cw, walks } = this;
+    walks.clear();
+    for (let i = 0; i + GROUP <= walkers.length; i += GROUP) {
+      const [owner, , cell, next, into, soldiers, pace] = walkers.slice(
+        i,
+        i + GROUP,
+      );
+      const dx = (next % cw) - (cell % cw);
+      const dy = Math.floor(next / cw) - Math.floor(cell / cw);
+      const long = Math.hypot(dx, dy) || 1;
+      for (const [at, n] of [
+        [cell, soldiers * (1 - into)],
+        [next, soldiers * into],
+      ]) {
+        if (n <= 0) continue;
+        const key = at * 4096 + owner;
+        let w = walks.get(key);
+        if (w === undefined) {
+          walks.set(key, (w = { cell: at, owner, soldiers: 0, x: 0, y: 0 }));
+        }
+        w.soldiers += n;
+        w.x += (dx / long) * pace * n;
+        w.y += (dy / long) * pace * n;
+      }
+    }
   }
 
   setClashes(clashes: readonly Clash[]): void {
@@ -115,36 +168,40 @@ export class ArmyPlaces {
 
   /** Where that army goes in its cell: its own place, a free one, or that of
    *  a smaller one. -1: nowhere, it is the smallest of three. */
-  private slot(a: ArmyInCell): number {
+  private slot(cell: number, owner: number, much: number): number {
     const { standing: st, walking: wk } = this;
-    const k = a.cell * 4;
-    if (k < 0 || k >= st.length || !(a.rest + a.march > 0)) return -1;
+    const k = cell * 4;
+    if (!(k >= 0 && k < st.length)) return -1;
     let least = -1;
     let leastMen = Infinity;
     for (const at of [k, k + 2]) {
-      if (st[at] === a.owner) return at;
+      if (st[at] === owner) return at;
       const men = st[at] === 0 ? -1 : (st[at + 1] & 255) + (wk[at] & 255);
       if (men < leastMen) {
         least = at;
         leastMen = men;
       }
     }
-    if (leastMen >= a.rest + a.march) return -1;
-    st[least] = a.owner;
+    if (much === 0 || leastMen >= much) return -1;
+    st[least] = owner;
     st[least + 1] = wk[least] = wk[least + 1] = 0;
     return least;
   }
 
-  /** How many soldiers those cells call for, in whole cells full of them. */
+  /** About how many dots those cells call for, in cells full of them. */
   amount(x0: number, y0: number, w: number, h: number): number {
     let sum = 0;
     for (let y = y0; y < y0 + h; y++) {
       const end = (y * this.cw + x0 + w) * 4;
-      for (let k = (y * this.cw + x0) * 4; k < end; k += 2) {
-        sum += (this.standing[k + 1] & 255) + (this.walking[k] & 255);
+      for (let k = (y * this.cw + x0) * 4; k < end; k += 4) {
+        const a = COVERED[this.standing[k + 1] & 255];
+        const b = COVERED[this.standing[k + 3] & 255];
+        const walk = (this.walking[k] & 255) + (this.walking[k + 2] & 255);
+        // Two armies in a cell share its land.
+        sum += (a && b ? (a + b) / 2 : a + b) + walk;
       }
     }
-    return sum / FULL_CELL;
+    return sum / MOST;
   }
 
   /** A game tick arrived (never while paused). */
@@ -173,6 +230,39 @@ export class ArmyPlaces {
   }
 }
 
+/** The share of the land the dots of the darkest army at rest cover; and how
+ *  much faster than the shade they thicken (army-cover.glsl). */
+export const COVER = 0.9;
+export const COVER_BEND = 1.6;
+const COVERED = Uint8Array.from(
+  { length: 256 },
+  (_, v) => COVER * (v / 255) ** COVER_BEND * 255,
+);
+
+interface Walk {
+  cell: number;
+  owner: number;
+  soldiers: number;
+  /** The sum of their ways, tiles a tick. */
+  x: number;
+  y: number;
+}
+
 function byte(v: number): number {
   return Math.min(255, Math.max(0, Math.round(v)));
+}
+
+/** The same before and now. */
+function again(v: number): number {
+  return (v << 8) | v;
+}
+
+function wayOf(x: number, y: number): number {
+  const pace = Math.hypot(x, y);
+  if (pace === 0) return 0;
+  const angle = Math.atan2(y, x) / (2 * Math.PI);
+  return (
+    (Math.floor((angle - Math.floor(angle)) * 256) << 8) |
+    byte((pace / FASTEST) * 255)
+  );
 }

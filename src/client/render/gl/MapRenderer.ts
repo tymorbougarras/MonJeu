@@ -815,7 +815,9 @@ export class MapRenderer {
     cells: readonly number[],
     values: readonly number[],
   ): void {
-    this.army().applyStep(tick, stepTicks, owners, cells, values);
+    const army = this.army();
+    army.applyStep(tick, stepTicks, owners, cells, values);
+    army.places?.step(tick, stepTicks, { owners, cells, values });
   }
 
   /** SovNation key G: a tick of the troops it moves (ArmyPullUpdate). */
@@ -887,6 +889,11 @@ export class MapRenderer {
         this.header.mapHeight,
         ARMY_FIELD_CELL,
       );
+      this.armyTint.places = new ArmyPlaces(
+        this.header.mapWidth,
+        this.header.mapHeight,
+        ARMY_FIELD_CELL,
+      );
       this.armyTint.setFocus(
         this.armyFocus.mine,
         this.armyFocus.on,
@@ -907,7 +914,9 @@ export class MapRenderer {
 
   /** SovNation living army: a game tick arrived (the tint's clock). */
   armyTick(tick: number): void {
-    this.armyTint?.onTick(tick, performance.now());
+    const now = performance.now();
+    this.armyTint?.onTick(tick, now);
+    this.armyTint?.places?.onTick(tick, now);
   }
 
   /** The ship under the pointer: its health and its rank show. */

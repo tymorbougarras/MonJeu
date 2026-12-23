@@ -20,7 +20,8 @@ import {
   uniformsOf,
 } from "../utils/GlUtils";
 import { TILE_DEFINES } from "../utils/TileCodec";
-import { type ArmyPlaces, FASTEST } from "./ArmyPlaces";
+import type { ArmyInk } from "./ArmyInk";
+import { type ArmyPlaces, COVER, COVER_BEND, FASTEST } from "./ArmyPlaces";
 
 import censusVertSrc from "../shaders/army-swarm/census.vert.glsl?raw";
 import clashFragSrc from "../shaders/army-swarm/clash.frag.glsl?raw";
@@ -31,9 +32,13 @@ import groundFragSrc from "../shaders/army-swarm/ground.frag.glsl?raw";
 import layFragSrc from "../shaders/army-swarm/lay.frag.glsl?raw";
 import pointFragSrc from "../shaders/army-swarm/point.frag.glsl?raw";
 import quadVertSrc from "../shaders/army-swarm/quad.vert.glsl?raw";
+import shareFragSrc from "../shaders/army-swarm/share.frag.glsl?raw";
 import soldierSrc from "../shaders/army-swarm/soldier.glsl?raw";
+import standingSrc from "../shaders/army-swarm/standing.glsl?raw";
 import walkFragSrc from "../shaders/army-swarm/walk.frag.glsl?raw";
 import windowSrc from "../shaders/army-swarm/window.glsl?raw";
+import coverSrc from "../shaders/army-tint/army-cover.glsl?raw";
+import inkSrc from "../shaders/army-tint/army-ink.glsl?raw";
 import tintVertSrc from "../shaders/army-tint/army-tint.vert.glsl?raw";
 
 /** Side of the square of soldiers kept: so many times itself in all. */
@@ -51,6 +56,9 @@ const CLASH = 6;
 const CLASHES_MOST = 64;
 /** Side of the picture of the shapes a resting army takes. */
 const DRIFT = 64;
+
+/** How much a soldier, and the ground in the thick of them, cover the land. */
+export const INK = { SOLDIER: 0.9, GROUND: 0.85 };
 
 interface Texture2 {
   tex: WebGLTexture;
@@ -85,6 +93,7 @@ export class ArmySwarm {
   private readonly walk: Program;
   private readonly crowd: Program;
   private readonly lay: Program;
+  private readonly shares: Program;
   private readonly empty: WebGLVertexArrayObject;
 
   private soldiers: [Texture2, Texture2];
@@ -92,6 +101,8 @@ export class ArmySwarm {
   private readonly walkingTex: Texture2;
   private sent = -1;
   private readonly censusTex: Texture2;
+  private readonly sharesTex: Texture2;
+  private sharedAt = "";
   private readonly clashTex: Texture2;
   private readonly clashVao: WebGLVertexArrayObject;
   private readonly clashBuf: WebGLBuffer;
@@ -117,18 +128,23 @@ export class ArmySwarm {
     private readonly mapW: number,
     private readonly mapH: number,
     private readonly places: ArmyPlaces,
+    private readonly ink: ArmyInk,
   ) {
     const put = (src: string) =>
       src
         .replace("//#window", () => windowSrc)
         .replace("//#soldier", () => soldierSrc)
-        .replace("//#clash", () => clashSrc);
+        .replace("//#clash", () => clashSrc)
+        .replace("//#standing", () => standingSrc)
+        .replace("//#cover", () => coverSrc)
+        .replace("//#ink", () => inkSrc);
     const constants = {
       OWNER_MASK: TILE_DEFINES.OWNER_MASK,
       FASTEST,
-      DARK: 0.45,
-      MOST: 0.58,
-      MASS: 0.2,
+      COVER,
+      COVER_BEND,
+      ...INK,
+      DUST: 0.12,
     };
     const make = (vert: string, frag: string, name: string): Program => {
       const program = createProgram(
@@ -145,6 +161,7 @@ export class ArmySwarm {
     this.walk = make(quadVertSrc, walkFragSrc, "walk");
     this.crowd = make(crowdVertSrc, pointFragSrc, "crowd");
     this.lay = make(tintVertSrc, layFragSrc, "lay");
+    this.shares = make(quadVertSrc, shareFragSrc, "shares");
     this.empty = gl.createVertexArray()!;
 
     const nobody = new Uint32Array(SIDE * SIDE * 4);
@@ -157,6 +174,7 @@ export class ArmySwarm {
     this.walkingTex = this.target(cw, ch, gl.RGBA16UI, gl.RGBA_INTEGER);
     this.censusTex = this.target(cw, ch, gl.RGBA8, gl.RGBA);
     this.clashTex = this.target(cw, ch, gl.RGBA8, gl.RGBA);
+    this.sharesTex = this.target(cw, ch, gl.RGBA8, gl.RGBA);
 
     this.driftTex = createTexture2D(gl, {
       width: DRIFT,
@@ -223,9 +241,9 @@ export class ArmySwarm {
 
   /**
    * Walks everyone on to now, before anything is drawn on screen. `zoom`: CSS
-   * px a tile.
+   * px a tile; `lands` changes when any land changes hands.
    */
-  prepare(view: View, zoom: number, nowMs: number): void {
+  prepare(view: View, zoom: number, lands: number, nowMs: number): void {
     const { places } = this;
     const clock = places.clock(nowMs);
     const block = manSide(zoom);
@@ -244,7 +262,8 @@ export class ArmySwarm {
     gl.disable(gl.BLEND);
     this.send();
     gl.bindVertexArray(this.empty);
-    this.paintGround(ticks);
+    this.shareOut(lands);
+    this.paintGround(ticks, places.alpha(nowMs));
     // A view just come to: they get in place at once.
     for (let k = changed ? SETTLE : 1; k > 0; k--) {
       this.count();
@@ -304,6 +323,30 @@ export class ArmySwarm {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.clashBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
     gl.drawArrays(gl.POINTS, 0, list.length);
+  }
+
+  /** Works out again how much of each cell in view is whose. */
+  private shareOut(lands: number): void {
+    const { gl, places, window: w } = this;
+    const at = [lands, places.version, w.x0, w.y0, w.x1, w.y1].join();
+    if (at === this.sharedAt) return;
+    this.sharedAt = at;
+    const u = this.use(this.shares);
+    this.bind(u, "uTiles", 0, this.tileTex);
+    this.bind(u, "uStanding", 1, this.standingTex.tex);
+    gl.uniform1f(u("uCell"), places.cell);
+    this.onto(this.sharesTex, places.cw, places.ch);
+    const x = Math.floor(w.x0 / places.cell);
+    const y = Math.floor(w.y0 / places.cell);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(
+      x,
+      y,
+      Math.ceil(w.x1 / places.cell) - x,
+      Math.ceil(w.y1 / places.cell) - y,
+    );
+    this.quad();
+    gl.disable(gl.SCISSOR_TEST);
   }
 
   /** Whether the ground that is ready is all there is to see. */
@@ -400,7 +443,7 @@ export class ArmySwarm {
     gl.uniform1f(u("uCell"), this.places.cell);
   }
 
-  private paintGround(ticks: number): void {
+  private paintGround(ticks: number, alpha: number): void {
     const { gl } = this;
     const u = this.use(this.ground);
     this.setWindow(u);
@@ -408,6 +451,8 @@ export class ArmySwarm {
     this.bind(u, "uGround", 1, this.grounds![0].tex);
     this.bind(u, "uCrowd", 2, this.crowdTex!.tex);
     this.bind(u, "uTerrain", 3, this.terrainTex);
+    this.bind(u, "uStanding", 4, this.standingTex.tex);
+    gl.uniform1f(u("uAlpha"), alpha);
     gl.uniform1f(u("uFade"), Math.exp(-ticks * 0.16));
     this.onto(this.grounds![1], this.round.w, this.round.h);
     this.quad();
@@ -447,6 +492,7 @@ export class ArmySwarm {
     this.bind(u, "uGround", 6, this.grounds![0].tex);
     this.bind(u, "uCrowd", 7, this.crowdTex!.tex);
     this.bind(u, "uDrift", 8, this.driftTex);
+    this.bind(u, "uShares", 9, this.sharesTex.tex);
     this.setWindow(u);
     gl.uniform1f(u("uAlpha"), alpha);
     gl.uniform1f(u("uTicks"), ticks);
@@ -492,6 +538,8 @@ export class ArmySwarm {
     this.bind(u, "uTiles", 0, this.tileTex);
     this.bind(u, "uGround", 1, this.grounds[0].tex);
     this.bind(u, "uCrowd", 2, this.crowdTex!.tex);
+    this.bind(u, "uInk", 3, this.ink.tex);
+    gl.uniform1f(u("uShare"), this.share);
     gl.uniform1ui(u("uMine"), mine);
     gl.uniform1f(u("uFocus"), focus);
     gl.bindVertexArray(quad);
@@ -507,6 +555,7 @@ export class ArmySwarm {
       this.walkingTex,
       this.censusTex,
       this.clashTex,
+      this.sharesTex,
     ]) {
       this.free(t);
     }
@@ -517,6 +566,7 @@ export class ArmySwarm {
       this.walk,
       this.crowd,
       this.lay,
+      this.shares,
     ]) {
       gl.deleteProgram(p.program);
     }

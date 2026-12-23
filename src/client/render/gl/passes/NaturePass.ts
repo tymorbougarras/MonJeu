@@ -531,7 +531,7 @@ export class NaturePass {
           army.denseAt(i + 4, j - 4) +
           army.denseAt(i - 4, j + 4) +
           army.denseAt(i + 4, j + 4);
-        if (dark > 0) all[c] = most * between(0.08, 0.6, dark / 4);
+        if (dark > 0) all[c] = most * between(0.04, 0.36, dark / 4);
       }
     }
     const data = new Float32Array(n * 4);
