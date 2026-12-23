@@ -134,23 +134,25 @@ Fight fightAt(vec2 p, uint owner) {
   return r;
 }
 
-// The shapes a resting army takes, 0..1: hollows that open, slide, part it
-// and close again.
+// The shapes a resting army takes: hollows that open, slide, part it and
+// close again. 0..1, as much ground at each height.
 float shapes(vec2 p) {
   float a = texture(uDrift, (p + uNow * vec2(0.031, -0.017)) / 56.0).r;
   float b = texture(uDrift, (p.yx + uNow * vec2(-0.023, 0.027)) / 47.0).g;
-  return 0.5 * (a + b);
+  float h = 0.5 * (a + b);
+  return h < 0.5 ? 2.0 * h * h : 1.0 - 2.0 * (1.0 - h) * (1.0 - h);
 }
 
-// How good it looks to go to `p`.
-float lures(vec2 p, uint owner, bool walks) {
+// How good it looks to go to `p`. `full`: how full of soldiers it is around
+// there: a mass that fills the ground has no shape but its own.
+float lures(vec2 p, uint owner, bool walks, float full) {
   if (ownerAt(p) != owner) return -1.0;
   ivec2 b = blockOf(p);
   vec4 g = texelFetch(uGround, b, 0);
   float man = min(1.0, 2.0 * texelFetch(uCrowd, b, 0).r);
   // Tracks draw them, but not into the thick of it.
   float tracks = g.r * (1.0 - 0.75 * g.r);
-  return walks ? 2.4 * tracks - 1.4 * g.b : 1.2 * tracks + 2.2 * shapes(p) - 0.3 * man - 0.2 * g.b;
+  return walks ? 2.4 * tracks - 1.4 * g.b : (1.2 * tracks + 2.2 * shapes(p)) * (1.0 - full) - 0.3 * man - 0.2 * g.b;
 }
 
 void callUp(inout Soldier s) {
@@ -171,8 +173,8 @@ void callUp(inout Soldier s) {
     if (dice() * 1.25 > near / max(1.0, due)) continue;
     if (!s.walks) {
       // They fill the shapes first: as much of them as there are soldiers.
-      float full = here.due.x * uBlock * uBlock / (uCell * uCell);
-      if (dice() > 0.04 + (shapes(p) - 0.75 + 0.6 * full) * 5.0) continue;
+      float full = max(here.due.x, a.c.due.x) * uBlock * uBlock / (uCell * uCell);
+      if (dice() > max(uAtOnce ? 0.02 : 0.12, 0.5 + (shapes(p) - 1.0 + 1.2 * full) * 5.0)) continue;
     }
     float each = m / max(1.0, uTries * float(looks) * 0.6);
     if (dice() > each * (uAtOnce ? 1.0 : 0.35)) continue;
@@ -252,7 +254,7 @@ void main() {
     } else {
       // Too many for the troops that are there. They don't fall one here and
       // one there: holes open.
-      float hole = uAtOnce ? 1.0 : 2.4 * smoothstep(0.62, 0.3, shapes(s.at));
+      float hole = uAtOnce ? 1.0 : 2.4 * smoothstep(0.7, 0.2, shapes(s.at));
       if (dice() < (mine - max(0.0, other)) / count * hole * (uAtOnce ? 1.0 : 0.25 * uTicks)) {
         s.gone = true;
         if (uAtOnce) s.owner = 0u;
@@ -276,9 +278,10 @@ void main() {
   }
   float far = (s.walks ? 6.0 : 3.0) * uBlock;
   const float WIDE = 0.7;
-  float ahead = lures(s.at + dir(s.way) * far, s.owner, s.walks);
-  float left = lures(s.at + dir(s.way - WIDE) * far, s.owner, s.walks);
-  float right = lures(s.at + dir(s.way + WIDE) * far, s.owner, s.walks);
+  float full = min(1.0, a.c.due.x * uBlock * uBlock / (uCell * uCell));
+  float ahead = lures(s.at + dir(s.way) * far, s.owner, s.walks, full);
+  float left = lures(s.at + dir(s.way - WIDE) * far, s.owner, s.walks, full);
+  float right = lures(s.at + dir(s.way + WIDE) * far, s.owner, s.walks, full);
   float bend = 0.0;
   if (ahead < left || ahead < right) {
     bend = left > right ? -1.0 : right > left ? 1.0 : (dice() < 0.5 ? -1.0 : 1.0);
@@ -293,9 +296,11 @@ void main() {
     float ahead = dot(a.pull.zw, dir(s.way));
     pace = length(a.c.way) * (gait + 0.35 * clamp(ahead, -1.0, 1.0));
   } else {
-    // At rest, now and then a few steps.
-    float idle = max(0.0, 0.6 + 0.9 * sin(uNow * 0.021 + rank * 90.0));
-    pace = uBlock * (0.13 * idle + 0.5 * min(1.0, length(want)));
+    // At rest most stand still. Some take a few steps, and those the hollows
+    // come to make for the others.
+    float idle = smoothstep(0.86, 1.0, sin(uNow * 0.03 + rank * 90.0));
+    float astray = 1.0 - smoothstep(-0.15, 0.1, shapes(s.at) - 1.0 + 1.2 * full);
+    pace = uBlock * (0.3 * idle + 0.35 * astray + 0.7 * clamp(length(want) - 0.12, 0.0, 0.6));
   }
   s.pace += (pace - s.pace) * min(1.0, 0.5 * uTicks);
   vec2 to = s.at + dir(s.way) * s.pace * uTicks;
@@ -304,7 +309,7 @@ void main() {
   if (there == s.owner) {
     ivec2 b1 = blockOf(to);
     // Not on another's feet, when there is room elsewhere.
-    if (blockOf(s.at) != b1 && texelFetch(uCrowd, b1, 0).r > 0.3 && dice() < 0.55) {
+    if (blockOf(s.at) != b1 && texelFetch(uCrowd, b1, 0).r > 0.3 && dice() < (s.walks ? 0.55 : 0.97)) {
       s.way += (dice() - 0.5) * (s.walks ? 1.0 : 2.0);
       s.pace *= 0.6;
     } else {
