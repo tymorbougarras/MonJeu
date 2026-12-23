@@ -24,6 +24,7 @@ import {
   SHAPES,
   thicknessAt,
 } from "../sky/CloudShapes";
+import { type DrySpell, thinned } from "../sky/DrySpells";
 import {
   type Cloud,
   type Shower,
@@ -127,6 +128,8 @@ export class SkyPass {
   private readonly weather: Weather;
   private readonly called = new CalledWeather();
   private wasCalled = false;
+  /** Where the season's events keep the rain away. */
+  spells: readonly DrySpell[] = [];
   private showers: Shower[] = [];
   private clouds: Cloud[] = [];
   private curtains: Aurora[] = [];
@@ -266,7 +269,7 @@ export class SkyPass {
     if (late < 0 || late >= EVERY || called !== this.wasCalled || called) {
       this.worked = second;
       this.wasCalled = called;
-      this.showers = falls ? this.weather.at(second, calendar) : [];
+      this.showers = falls ? this.showersAt(second, calendar) : [];
       this.clouds = passes ? this.weather.clouds(second) : [];
       this.curtains = passes
         ? auroras(second, calendar, light, this.mapW, this.mapH)
@@ -282,6 +285,10 @@ export class SkyPass {
     const from = Math.max(this.struck, second - 1);
     this.struck = second;
     if (from < second) this.strike(from, second);
+  }
+
+  private showersAt(second: number, calendar: Calendar): Shower[] {
+    return thinned(this.weather.at(second, calendar), this.spells, second);
   }
 
   hide(): void {
@@ -452,7 +459,7 @@ export class SkyPass {
     }
     let left = STEP;
     while (left < AHEAD) {
-      const then = this.weather.at(this.worked + left, this.calendar);
+      const then = this.showersAt(this.worked + left, this.calendar);
       if (this.fallsAt(then, x, y) === null) break;
       left += STEP;
     }

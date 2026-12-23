@@ -66,6 +66,15 @@ describe("SkyPass", () => {
     expect(pass.inView()?.storm).toBeGreaterThan(0.05);
   });
 
+  it("holds back the storm where a drought lasts", () => {
+    const [x, y] = [(view.minX + view.maxX) / 2, (view.minY + view.maxY) / 2];
+    const drought = { x, y, radius: 80, from: second - 50, until: second + 50 };
+    pass.spells = [drought];
+    pass.prepare(view, second, CALENDAR, DAY);
+    expect(pass.inView()?.storm).toBeLessThan(0.05);
+    expect(pass.at(x, y)?.falls).toBe("none");
+  });
+
   it("draws nothing under a clear sky", () => {
     vi.spyOn(Weather.prototype, "at").mockReturnValueOnce([]);
     vi.spyOn(Weather.prototype, "clouds").mockReturnValueOnce([]);

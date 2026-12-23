@@ -14,6 +14,7 @@ import { smooth } from "./render/gl/places/Dice";
 import type { LaidArea, SeasonPicture } from "./render/gl/seasons/Picture";
 import { Laid } from "./render/gl/seasons/Soil";
 import type { Fire } from "./render/gl/seasons/Wildfire";
+import { type DrySpell, RETURNS } from "./render/gl/sky/DrySpells";
 import { type Storm, stormOf, turnOf } from "./render/gl/storms/Storms";
 
 /** Ticks a storm is still known for once it is over, while it goes. */
@@ -61,6 +62,8 @@ export class SeasonPictures {
   private areas = new Map<string, LaidArea>();
   private storms: Storm[] = [];
   private fires: Fire[] = [];
+  /** By the id of their event, for as long as the clouds take to come back. */
+  private spells = new Map<number, DrySpell>();
   private keptTiles: readonly TileRef[] = [];
   private kept: ReadonlySet<number> = new Set();
   /** The banks of each monsoon by rank, its rivers with the first. */
@@ -90,6 +93,9 @@ export class SeasonPictures {
       );
       changed = true;
     }
+    for (const [id, { until }] of this.spells) {
+      if (now > until + RETURNS) this.spells.delete(id);
+    }
     if (this.syncEvents(game)) changed = true;
     if (game.kept !== this.keptTiles) {
       const rivers = riversOf(this.map);
@@ -103,6 +109,7 @@ export class SeasonPictures {
       storms: this.storms,
       areas: [...this.areas.values()],
       fires: this.fires,
+      dry: [...this.spells.values()],
       kept: this.kept,
     };
   }
@@ -183,6 +190,11 @@ export class SeasonPictures {
       if (e.kind === WorldEventKind.ForestFire) {
         this.fires = this.fires.filter((f) => f.id !== e.id);
       }
+      const spell = this.spells.get(e.id);
+      if (spell !== undefined) {
+        const until = Math.min(spell.until, game.ticks / 10);
+        this.spells.set(e.id, { ...spell, until });
+      }
       this.put(`event-${e.id}`, Laid.None, [], 0);
       changed = true;
     }
@@ -224,6 +236,9 @@ export class SeasonPictures {
       this.storms = [...this.storms.filter((s) => s.id !== e.id), storm];
       // Under its smoke, the fire itself.
       if (!fire) return true;
+    }
+    if (fire || e.kind === WorldEventKind.Drought) {
+      this.spells.set(e.id, { x, y, radius: e.radius, from, until });
     }
     switch (e.kind) {
       case WorldEventKind.Flood:
