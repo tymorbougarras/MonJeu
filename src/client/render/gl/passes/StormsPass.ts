@@ -15,7 +15,6 @@ import {
   placeOf,
   seedOf,
   type Storm,
-  type StormKind,
   strengthOf,
   wayOf,
 } from "../storms/Storms";
@@ -49,7 +48,7 @@ interface Look {
 }
 
 const CYCLONE: Look = { frag: cycloneFragSrc, reach: 1.2 };
-const LOOKS: Readonly<Record<StormKind, Look>> = {
+const LOOKS: Readonly<Record<Storm["kind"], Look>> = {
   hurricane: CYCLONE,
   sea: CYCLONE,
   sand: { frag: sandFragSrc, reach: 1.25 },

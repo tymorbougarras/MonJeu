@@ -187,7 +187,8 @@ export class SeasonPictures {
     const y = map.y(e.tile);
     const from = e.startAt / 10;
     const until = e.endAt / 10;
-    const kind = stormOf(e.kind);
+    const fire = e.kind === WorldEventKind.ForestFire;
+    const kind = fire ? "smoke" : stormOf(e.kind);
     if (kind !== null) {
       const to = e.to ?? e.tile;
       let toX = map.x(to);
@@ -209,7 +210,7 @@ export class SeasonPictures {
       };
       this.storms = [...this.storms.filter((s) => s.id !== e.id), storm];
       // Under its smoke, the fire itself.
-      if (kind !== "smoke") return true;
+      if (!fire) return true;
     }
     switch (e.kind) {
       case WorldEventKind.Flood:

@@ -10,11 +10,13 @@ import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { Dice } from "../places/Dice";
 import type { Strike } from "../sky/Weather";
 
-export type StormKind = "hurricane" | "sea" | "sand" | "cold" | "smoke";
+export type StormKind = "hurricane" | "sea" | "sand" | "cold";
 
 export interface Storm {
   id: number;
-  kind: StormKind;
+  /** One of the storms, or the smoke over the land a forest fire closes: it
+   *  is drawn like them, but it is none of them. */
+  kind: StormKind | "smoke";
   /** Where it strikes and where it is when it ends, tiles. */
   x: number;
   y: number;
@@ -36,8 +38,9 @@ export const FRONT = 0.88;
 /** Seconds it takes to go once it is over. */
 const GOES = 4;
 /** Seconds from one flash to the next at the least, and at the most. */
-const FLASHES: Readonly<Partial<Record<StormKind, readonly [number, number]>>> =
-  { hurricane: [2.2, 5], sea: [1.6, 4] };
+const FLASHES: Readonly<
+  Partial<Record<Storm["kind"], readonly [number, number]>>
+> = { hurricane: [2.2, 5], sea: [1.6, 4] };
 
 /** Which of the world's events are storms. */
 export function stormOf(kind: number): StormKind | null {
@@ -51,8 +54,6 @@ export function stormOf(kind: number): StormKind | null {
     case WorldEventKind.SeaIce:
     case WorldEventKind.GreatCold:
       return "cold";
-    case WorldEventKind.ForestFire:
-      return "smoke";
     default:
       return null;
   }
@@ -64,7 +65,8 @@ export function isSeasons(kind: number): boolean {
   return (
     stormOf(kind) !== null ||
     kind === WorldEventKind.Flood ||
-    kind === WorldEventKind.Drought
+    kind === WorldEventKind.Drought ||
+    kind === WorldEventKind.ForestFire
   );
 }
 
