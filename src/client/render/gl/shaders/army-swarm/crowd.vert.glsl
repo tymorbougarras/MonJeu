@@ -10,6 +10,7 @@ uniform float uCell;
 uniform float uNow;
 //#window
 //#clash
+//#ink
 
 flat out vec4 vOne;
 //#soldier
@@ -40,9 +41,10 @@ void main() {
       tone *= 1.0 + 0.3 * f.heat * max(0.0, w);
     }
   }
-  // Those who walk apart (b); a few of those who stand catch the light (g).
+  // Those who stand, and those who walk; of each, those in the light apart.
   float man = 0.5 * tone * shown;
-  vOne = s.walks ? vec4(0.0, 0.0, man, 0.0) : part(scramble(uint(gl_VertexID) + 5u)) < 0.16 ? vec4(0.0, man, 0.0, 0.0) : vec4(man, 0.0, 0.0, 0.0);
+  bool lit = part(scramble(uint(gl_VertexID) + 5u)) < litOf(s.owner);
+  vOne = man * (s.walks ? vec4(0.0, 0.0, !lit, lit) : vec4(!lit, lit, 0.0, 0.0));
   vec2 size = vec2(uRound + 1);
   gl_Position = vec4((vec2(blockOf(at)) + 0.5) / size * 2.0 - 1.0, 0.0, 1.0);
 }

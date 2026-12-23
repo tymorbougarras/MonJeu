@@ -142,8 +142,7 @@ float rankAt(vec2 p, out float far, out float strict) {
 
 // How much of a soldier is on that pixel.
 float menOn(ivec2 b) {
-  vec3 men = texelFetch(uCrowd, b & uRound, 0).rgb;
-  return men.r + men.g + men.b;
+  return dot(texelFetch(uCrowd, b & uRound, 0), vec4(1.0));
 }
 
 // How good a place `p` is to stand at: not taken, in the rank, and as long as

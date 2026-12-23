@@ -34,10 +34,10 @@ void main() {
   ivec2 b = blockOf(vTile);
   vec4 g = texelFetch(uGround, b, 0);
   if (uint(g.a * 255.0 + 0.5) != (owner & 255u)) discard;
-  vec3 man = min(vec3(1.0), 2.0 * texelFetch(uCrowd, b, 0).rgb);
+  vec4 man = min(vec4(1.0), 2.0 * texelFetch(uCrowd, b, 0));
   float high = uBody ? g.g : 0.0;
   float level = levelOf(high);
-  if (high + man.r + man.g + man.b + g.r <= 0.0) discard;
+  if (high + dot(man, vec4(1.0)) + g.r <= 0.0) discard;
 
   // The light comes from the upper left.
   vec4 up = texelFetch(uGround, (b - 1) & uRound, 0);
@@ -56,8 +56,11 @@ void main() {
   else if (edge > 0.0) c = laid(c, dark, 0.4 * thick);
   // Too small to be told apart, they darken it all together.
   c = laid(c, dark, float(SOLDIER) * float(COVER) * pow(high, float(COVER_BEND)) * (1.0 - uGrain));
-  c = laid(c, dark, float(SOLDIER) * max(man.b * mix(0.7, 1.0, uGrain), man.r * uGrain));
-  c = laid(c, mix(dark, light, level > 0.0 ? 0.85 : 0.0), float(SOLDIER) * man.g * uGrain);
+  float far = mix(0.7, 1.0, uGrain);
+  c = laid(c, dark, float(SOLDIER) * max(man.b * far, man.r * uGrain));
+  // Off the body only a dark land has soldiers in the light: there it tells them from the ground.
+  float shine = level > 0.0 ? 0.85 : 0.85 * smoothstep(0.2, 0.4, litOf(owner));
+  c = laid(c, mix(dark, light, shine), float(SOLDIER) * max(man.a * far, man.g * uGrain));
   if (c.a <= 0.0) discard;
   if (owner == uMine && uMine != 0u) {
     // Champagne light over my army for a moment after H.

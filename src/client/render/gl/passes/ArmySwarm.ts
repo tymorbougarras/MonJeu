@@ -524,6 +524,7 @@ export class ArmySwarm {
     this.bind(u, "uSoldiers", 0, this.soldiers[0].tex);
     this.bind(u, "uFront", 1, this.fronts![0].tex);
     this.bind(u, "uClashes", 2, this.clashTex.tex);
+    this.bind(u, "uInk", 3, this.ink.tex);
     gl.uniform1f(u("uNow"), this.clock % 36000);
     this.setWindow(u);
     this.onto(this.crowdTex!, this.round.w, this.round.h);

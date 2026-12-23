@@ -72,8 +72,8 @@ void main() {
     tracks(b + ivec2(1, 0)) + tracks(b - ivec2(1, 0)) +
     tracks(b + ivec2(0, 1)) + tracks(b - ivec2(0, 1))
   );
-  vec3 men = texelFetch(uCrowd, b, 0).rgb;
-  float now = mix(min(1.0, 2.0 * (men.r + men.g + men.b)), old, uFade);
+  vec4 men = texelFetch(uCrowd, b, 0);
+  float now = mix(min(1.0, 2.0 * dot(men, vec4(1.0))), old, uFade);
   float high = float(texelFetch(uTerrain, t, 0).r & 31u);
   float hard = smoothstep(14.0, 27.0, high);
   // Those who face an enemy press toward the border.

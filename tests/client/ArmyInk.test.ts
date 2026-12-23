@@ -2,6 +2,7 @@ import {
   deepened,
   inksOf,
   LIGHTS,
+  litOn,
   oklab,
 } from "../../src/client/render/gl/passes/ArmyInk";
 
@@ -57,7 +58,19 @@ describe("the colours armies are painted in", () => {
     palette.set([...lands[0], 1], 2 * 4);
     const inks = inksOf(palette, 4);
     expect(inks).toHaveLength(LIGHTS.length * 4 * 4);
-    expect(inks[2 * 4 + 3]).toBe(255);
+    expect(inks[2 * 4 + 3] / 255).toBeCloseTo(litOn(lands[0]), 2);
+    expect(inks[(4 + 2) * 4 + 3]).toBe(255);
     expect(inks[3 * 4 + 3]).toBe(0);
+  });
+
+  test("the darker the land, the more soldiers catch the light", () => {
+    const [yellow, , , red, green] = lands.map(litOn);
+    expect(yellow).toBeLessThan(0.2);
+    expect(red).toBeGreaterThan(yellow);
+    expect(green).toBeGreaterThan(yellow);
+    expect(litOn(rgb("#2b2a2a"))).toBeCloseTo(0.5);
+    // Those are lighter than the ground under them.
+    const night = rgb("#4a4a55");
+    expect(oklab(deepened(night, 2))[0]).toBeGreaterThan(1.2 * oklab(night)[0]);
   });
 });

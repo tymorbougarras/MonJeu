@@ -14,13 +14,16 @@ export const LIGHTS = [0.32, 0.39, 0.6] as const;
 /** On a pale land they are never darker than that share of its own light, */
 const ON_PALE = [0.45, 0.53, 0] as const;
 /** and on a dark one, never lighter than that one: darker than it, still its hue. */
-const ON_DARK = [0.66, 0.78, 1.1] as const;
+const ON_DARK = [0.66, 0.78, 1.35] as const;
 
 /**
  * How an army is painted: from how dark on it has a body, in how many steps,
  * and how much a soldier covers the land.
  */
 export const INK = { THIN: 0.4, LEVELS: 4, SOLDIER: 0.9 };
+/** Of its soldiers, how many catch the light: a few on a pale land, half of
+ *  them on a dark one, where the others can't be told from the ground. */
+const LIT = { PALE: 0.16, DARK: 0.5, FROM: 0.62, TO: 0.46 };
 /** How much of its hue it keeps: the land shows through its country's own
  *  colour, and is not as vivid either. */
 const VIVID = 0.8;
@@ -69,7 +72,15 @@ export function deepened(rgb: Rgb, row: number): [number, number, number] {
   return srgb([to, a * by, b * by]);
 }
 
-/** RGBA8, a texel a country, a row for each of LIGHTS. `palette`: RGBA32F, the land's colours on its first row. */
+/** The share (0..1) of the soldiers who catch the light on that land. */
+export function litOn(rgb: Rgb): number {
+  const { PALE, DARK, FROM, TO } = LIT;
+  const dark = Math.min(1, Math.max(0, (FROM - oklab(rgb)[0]) / (FROM - TO)));
+  return PALE + (DARK - PALE) * dark;
+}
+
+/** RGBA8, a texel a country, a row for each of LIGHTS; the alpha of the first
+ *  is litOn(). `palette`: RGBA32F, the land's colours on its first row. */
 export function inksOf(palette: Float32Array, wide: number): Uint8Array {
   const out = new Uint8Array(wide * LIGHTS.length * 4);
   for (let id = 0; id < wide; id++) {
@@ -81,7 +92,7 @@ export function inksOf(palette: Float32Array, wide: number): Uint8Array {
       deepened(land, row).forEach((c, i) => {
         out[at + i] = Math.round(c * 255);
       });
-      out[at + 3] = 255;
+      out[at + 3] = row === 0 ? Math.round(litOn(land) * 255) : 255;
     });
   }
   return out;
