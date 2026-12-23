@@ -217,7 +217,7 @@ function assign(
   // Beside others already there, they leave those where they are.
   sendCrew(mg, owner, mission, true, byHand, aim.place);
   command(mg, owner);
-  if (isGrounded(mg, owner)) refuse(mg, owner, "grounded_fleet");
+  if (isGrounded(mg, owner)) refuse(mg, owner, "events_display.grounded_fleet");
   return mission;
 }
 
@@ -286,13 +286,13 @@ function command(mg: Game, owner: Player): void {
 }
 
 const REFUSED: Record<FleetRefusal, string> = {
-  no_ships: "fleet_no_ships",
-  no_way: "ships_no_way",
-  not_at_war: "fleet_not_at_war",
-  no_beach: "landing_no_coast",
-  no_carrier: "needs_carrier",
-  no_passage: "fleet_no_passage",
-  no_sea: "ships_no_way",
+  no_ships: "events_display.fleet_no_ships",
+  no_way: "events_display.ships_no_way",
+  not_at_war: "events_display.fleet_not_at_war",
+  no_beach: "events_display.landing_no_coast",
+  no_carrier: "events_display.needs_carrier",
+  no_passage: "events_display.fleet_no_passage",
+  no_sea: "events_display.ships_no_way",
 };
 
 export function tellRefusal(
@@ -307,7 +307,7 @@ export function tellRefusal(
 function refuse(mg: Game, owner: Player, why: string, tile?: TileRef): void {
   if (owner.type() !== PlayerType.Human) return;
   mg.displayMessage(
-    `events_display.${why}`,
+    why,
     MessageType.ATTACK_FAILED,
     owner.id(),
     undefined,
