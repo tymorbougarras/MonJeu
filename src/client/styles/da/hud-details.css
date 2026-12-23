@@ -1,0 +1,575 @@
+/* SovNation: the small windows of the game screen (the speed, an item's card,
+   sending soldiers or gold, reporting a player) and the details every one of
+   them shares, in the three art directions. Tokens only (tokens.css). */
+
+/* A copy of a window that leaves (ghostLeave): it only plays its exit. */
+.sov-ghost,
+.sov-ghost *,
+.sov-ghost::before,
+.sov-ghost::after,
+.sov-ghost *::before,
+.sov-ghost *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ---------------------------------------------------- brackets and corners */
+
+/* Salle de crise: the amber brackets hold every window, not only the big
+   panels, on corners cut square for them (--da-radius, tokens.css). */
+:root[data-da="crise"]
+  body.in-game
+  :is(#sov-command-bar.hud-panel, .sov-speed, .ops-aim, .unit-display-tooltip) {
+  border-radius: 2px 8px !important;
+}
+:root[data-da="crise"]
+  :is(sov-top-stats .sov-nation, sov-objective .sov-goal-btn),
+:root[data-da="crise"] body.in-game game-right-sidebar aside {
+  border-radius: 2px 8px !important;
+}
+:root[data-da="crise"]
+  body.in-game
+  :is(.sov-speed, .ops-aim, .unit-display-tooltip, .sov-sub-card)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--da-brackets);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------- clock and buttons */
+
+/* The game ends soon (GameRightSidebar): the time turns to the colour of
+   danger, then beats once a second, and its panel with it at the very end. */
+.game-end-timer-last-minute,
+.game-end-timer-flash {
+  color: var(--da-bad);
+}
+.game-end-timer-flash {
+  animation: sov-timer-beat 1s var(--da-ease) infinite;
+}
+.game-end-timer-sidebar-flash::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--da-bad) !important;
+  animation: sov-timer-wash 1s ease-in-out infinite;
+}
+@keyframes sov-timer-beat {
+  0% {
+    transform: scale(1.12);
+  }
+  45%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes sov-timer-wash {
+  0%,
+  100% {
+    opacity: 0.06;
+  }
+  40% {
+    opacity: 0.34;
+  }
+}
+:root.reduce-motion
+  :is(.game-end-timer-flash, .game-end-timer-sidebar-flash::before) {
+  animation: none;
+}
+:root.reduce-motion .game-end-timer-sidebar-flash::before {
+  opacity: 0.25;
+}
+
+/* A button of the top row whose window is open, or the pause while it holds. */
+body.in-game game-right-sidebar aside > button.is-on,
+body.in-game game-right-sidebar aside > button.is-on:hover {
+  color: var(--da-sel-ink);
+  background: var(--da-sel-bg);
+  box-shadow: var(--da-sel-shadow);
+}
+
+/* --------------------------------------------------------------- the speed */
+
+body.in-game .sov-speed {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: var(--da-radius-ctl);
+  animation: var(--da-anim-pop);
+}
+.sov-speed .da-lab {
+  white-space: nowrap;
+}
+.sov-speed-steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(48px, auto);
+  gap: 2px;
+  padding: 3px;
+  background: var(--da-track);
+  border-radius: var(--da-radius-ctl);
+}
+.sov-speed-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  font: var(--da-num-weight) 13.5px/1 var(--da-font-num);
+  color: var(--da-ink);
+  white-space: nowrap;
+  border-radius: var(--da-radius-ctl);
+  cursor: var(--da-cursor-pointer);
+}
+.sov-speed-btn:hover:not([aria-pressed="true"]) {
+  background: var(--da-ctl-hover-bg);
+}
+.sov-speed-btn:active {
+  transform: var(--da-press);
+}
+.sov-speed-btn[aria-pressed="true"] {
+  color: var(--da-pri-ink);
+  background: var(--da-pri-bg);
+  box-shadow: var(--da-pri-shadow);
+  animation: var(--da-anim-stamp);
+}
+@media (min-width: 64rem) {
+  body.in-game replay-panel .sov-speed {
+    position: fixed;
+    top: calc(80px + var(--sov-doom-h, 0px) + env(safe-area-inset-top));
+    right: calc(14px + env(safe-area-inset-right));
+    z-index: 201;
+  }
+}
+
+/* ---------------------------------------------------------- an item's card */
+
+body.in-game .unit-display-tooltip {
+  max-width: 292px !important;
+}
+:root[data-da="dossier"] body.in-game .unit-display-tooltip {
+  background: var(--da-card) !important;
+  background-size: var(--da-card-size) !important;
+}
+body.in-game .unit-tip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.unit-tip-head b {
+  font-family: var(--da-font-title);
+  font-weight: var(--da-title-weight);
+  letter-spacing: var(--da-title-tracking);
+  font-size: 15px;
+}
+.unit-tip-head .da-key {
+  flex: none;
+}
+.unit-tip-price {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+  padding-inline-start: 14px;
+  font: var(--da-num-weight) 13.5px/1 var(--da-font-num);
+  color: var(--da-gold-ink) !important;
+}
+.unit-tip-desc {
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--da-sub);
+  text-wrap: pretty;
+}
+/* Why it cannot be had now: a warning in the price's own gold, a refusal of
+   the game in red. */
+.unit-tip-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 7px 9px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--da-ink) !important;
+  background: var(--da-gold-soft);
+  border-radius: var(--da-radius-sm);
+}
+.unit-tip-reason > of-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--da-warn);
+}
+/* A coin takes the colour of what it is written with, on a filled button. */
+body.in-game :is(.unit-display-qty.is-picked) .qty-price of-icon {
+  color: inherit;
+}
+/* How many you own: a new one lands on its button. */
+body.in-game unit-display [data-unit-count]:not([data-empty]) {
+  animation: var(--da-anim-stamp);
+}
+
+/* --------------------------------------------- a question inside a sheet */
+
+/* Sending soldiers or gold, reporting, the host's tools: a window over the
+   country's sheet, which dims under it. */
+.sov-sub {
+  position: absolute;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+.sov-sub-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--da-ask-veil);
+  border-radius: inherit;
+  animation: da-fade 160ms ease-out backwards;
+}
+body.in-game .hud-modal.sov-sub-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  max-height: calc(90vh / var(--hud-zoom, 1));
+  padding: 18px;
+  overflow: auto;
+  scrollbar-width: thin;
+  color: var(--da-ink);
+  background: var(--da-surface-solid) !important;
+  background-size: var(--da-surface-size) !important;
+  border-radius: var(--da-radius) !important;
+  outline: none;
+  animation: var(--da-anim-pop);
+}
+.sov-sub-title {
+  font-size: 18px;
+  line-height: 1.25;
+  color: var(--da-ink);
+}
+
+/* ------------------------------------------------ sending soldiers or gold */
+
+.sov-gift {
+  display: grid;
+  gap: 14px;
+}
+.sov-gift-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sov-gift-head .da-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+  color: var(--da-ink);
+  text-wrap: balance;
+}
+.sov-gift-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--da-acc);
+  background: var(--da-acc-soft);
+  border-radius: var(--da-icon-radius);
+}
+.sov-gift[data-mode="gold"] .sov-gift-mark {
+  color: var(--da-gold);
+  background: var(--da-gold-soft);
+}
+.sov-gift-sum {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.sov-gift-sum b {
+  font-size: 34px;
+  line-height: 1;
+  color: var(--da-ink);
+}
+.sov-gift-sum > span {
+  font-size: 15px;
+  color: var(--da-acc);
+}
+.sov-gift-sum small {
+  margin-inline-start: auto;
+  font-size: 12.5px;
+  color: var(--da-sub);
+  text-align: end;
+}
+.sov-gift-sum small .da-num {
+  color: var(--da-ink);
+}
+.sov-gift-presets {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+}
+.sov-gift-preset {
+  min-height: 36px;
+  font: var(--da-num-weight) 13.5px/1 var(--da-font-num);
+  color: var(--da-ctl-ink);
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+  border-radius: var(--da-radius-ctl);
+  cursor: var(--da-cursor-pointer);
+}
+.sov-gift-preset:hover:not(:disabled) {
+  background: var(--da-ctl-hover-bg);
+  transform: var(--da-hover);
+}
+.sov-gift-preset:active:not(:disabled) {
+  transform: var(--da-press);
+}
+.sov-gift-preset[aria-pressed="true"] {
+  color: var(--da-sel-ink);
+  background: var(--da-sel-bg);
+  box-shadow: var(--da-sel-shadow);
+}
+.sov-gift-preset:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+/* The slider: its track fills up to the thumb, whose middle runs from half
+   its width to the track's end less half its width. */
+.sov-gift-slider {
+  --half: calc(var(--da-thumb-size) / 2);
+  position: relative;
+  padding-bottom: 22px;
+}
+.sov-gift-slider > input {
+  display: block;
+  width: 100%;
+  margin: 0;
+}
+.sov-gift-slider > input::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    90deg,
+    var(--da-acc) calc(var(--half) + (100% - var(--da-thumb-size)) * var(--at)),
+    var(--da-track) 0
+  );
+}
+.sov-gift-slider > input::-moz-range-progress {
+  background: var(--da-acc);
+}
+.sov-gift-slider > input:disabled {
+  opacity: 0.5;
+}
+/* Where the ally's room ends: a mark under the track. */
+.sov-gift-room {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--half) + (100% - var(--da-thumb-size)) * var(--at));
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--da-sub);
+  transform: translateX(-50%);
+}
+.sov-gift-room > i {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 50%;
+  width: 2px;
+  height: 12px;
+  background: var(--da-warn);
+}
+.sov-gift-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--da-ink);
+  background: var(--da-gold-soft);
+  border-radius: var(--da-radius-sm);
+  animation: var(--da-anim-swap);
+}
+.sov-gift-note > of-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--da-warn);
+}
+.sov-gift-keep {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-top: 12px;
+  font-size: 13.5px;
+  color: var(--da-sub);
+  border-top: 1px solid var(--da-line);
+}
+.sov-gift-keep b {
+  font-size: 16px;
+  color: var(--da-ink);
+}
+.sov-gift-keep[data-low] b {
+  color: var(--da-bad);
+}
+.sov-gift-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* ----------------------------------------------------------- the messages */
+
+/* The seconds left as a traitor: a line of the feed like the others. */
+@media (min-width: 64rem) {
+  body.in-game #sov-feed [data-betrayal-debuff] {
+    margin-bottom: 7px;
+    color: var(--da-ink);
+    background: var(--color-hud-panel);
+    -webkit-backdrop-filter: var(--da-hud-fx);
+    backdrop-filter: var(--da-hud-fx);
+    box-shadow: var(--da-surface-shadow) !important;
+    border-radius: var(--da-toast-radius, var(--da-radius-md));
+    animation: var(--da-anim-toast);
+  }
+  body.in-game #sov-feed [data-betrayal-debuff] > div {
+    padding: 9px 12px 9px 10px !important;
+    animation: none !important;
+  }
+  :root[data-da="dossier"] body.in-game #sov-feed [data-betrayal-debuff] {
+    background: var(--da-hud-card);
+    background-size: var(--da-card-size);
+  }
+  :root[data-da="crise"] body.in-game #sov-feed [data-betrayal-debuff] {
+    border-left: 2px solid var(--da-warn);
+  }
+}
+/* One more ship, one more bomb on a line already there: it lights up. */
+.sov-feed-count {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--da-acc);
+  opacity: 0;
+  animation: sov-feed-count 300ms ease-out;
+}
+@keyframes sov-feed-count {
+  0% {
+    opacity: 0.32;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+:root.reduce-motion .sov-feed-count {
+  animation: none;
+}
+
+/* Paper for the short answers too, not the colour of the desk. */
+:root[data-da="dossier"] :is(.sov-banner, .sov-flash-card, .sov-fair) {
+  background: var(--da-card);
+  background-size: var(--da-card-size);
+}
+:root[data-da="crise"] .sov-flash-card {
+  font-family: var(--da-font-num);
+  font-size: 13px;
+  border-left: 2px solid var(--da-good);
+}
+:root[data-da="crise"] .sov-flash-card.is-red {
+  border-left-color: var(--da-bad);
+}
+/* Fair play in a free-for-all (HeadsUpMessage): read once, then closed. */
+body.in-game .hud-panel.sov-fair {
+  position: fixed;
+  top: 25%;
+  left: 50%;
+  z-index: 800;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(90vw, 40rem);
+  padding: 12px 12px 12px 18px;
+  font-size: 14px;
+  line-height: 1.4;
+  border-radius: var(--da-radius-md);
+  translate: -50% 0;
+  pointer-events: auto;
+  animation: var(--da-anim-pop);
+}
+.sov-fair p {
+  margin: 0;
+}
+.sov-fair > of-icon {
+  flex: none;
+  color: var(--da-warn);
+}
+.sov-fair > .da-btn {
+  flex: none;
+}
+
+/* What a country asks (an alliance, its renewal, peace): yes and no in the
+   direction's own materials. A yes stands out, a no only says no. */
+body.in-game [data-event-card] [data-card-action] {
+  color: var(--da-ctl-ink);
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+  border-radius: var(--da-radius-ctl);
+}
+body.in-game [data-event-card] [data-card-action]:hover:not(:disabled) {
+  background: var(--da-ctl-hover-bg);
+  transform: var(--da-hover);
+}
+body.in-game [data-event-card] [data-card-action]:active:not(:disabled) {
+  transform: var(--da-press);
+}
+body.in-game
+  [data-event-card]
+  :is([data-card-action="accept"], [data-card-action="renew"]),
+body.in-game
+  [data-event-card]
+  :is([data-card-action="accept"], [data-card-action="renew"]):hover:not(
+    :disabled
+  ) {
+  color: var(--da-good-ink);
+  background: var(--da-good-bg);
+  box-shadow: var(--da-good-shadow);
+}
+body.in-game
+  [data-event-card]
+  :is([data-card-action="accept"], [data-card-action="renew"]):hover:not(
+    :disabled
+  ) {
+  filter: brightness(1.08);
+}
+body.in-game [data-event-card] [data-card-action="reject"] {
+  color: var(--da-bad);
+}
+body.in-game
+  [data-event-card]
+  [data-card-action="reject"]:hover:not(:disabled) {
+  background: var(--da-bad-soft);
+}
+body.in-game [data-event-card] [data-card-seconds] {
+  font-family: var(--da-font-num);
+  color: var(--da-sub);
+}
+/* The line that drains is the answer's time: in the direction's accent. */
+body.in-game [data-event-card] [data-time-left] {
+  background: var(--da-acc);
+}
+/* The answer given: its sign lands on the button. */
+:root:not(.reduce-motion)
+  body.in-game
+  [data-event-card][data-answered]
+  [data-card-action]
+  of-icon {
+  animation: var(--da-anim-stamp);
+}

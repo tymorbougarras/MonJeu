@@ -78,6 +78,9 @@ export class GameRightSidebar extends LitElement implements Controller {
   // Guards the in-game "New lobby" button so a double click doesn't fire twice
   // before we navigate to the successor lobby.
   private newLobbyRequested = false;
+  /** The answer was yes: the save is being written, then the page goes. */
+  @state()
+  private leaving = false;
   private spawnBarVisible = false;
   private immunityBarVisible = false;
 
@@ -169,10 +172,14 @@ export class GameRightSidebar extends LitElement implements Controller {
   }
 
   tick() {
-    // The pause button follows the game's real state: something else can
-    // pause it (a step of the guide that waits to be read).
-    const pauses =
-      this.game.updatesSinceLastTick?.()?.[GameUpdateType.GamePaused];
+    // In a private game the host pauses for everybody: the button follows what
+    // the game says. Alone, every pause goes through PauseGameIntentEvent (init
+    // listens), and the game's word would come late: read now and then, the
+    // pause of a moment ago used to turn the button back to "Resume" while the
+    // game was already running again.
+    const pauses = this._isSinglePlayer
+      ? undefined
+      : this.game.updatesSinceLastTick?.()?.[GameUpdateType.GamePaused];
     if (pauses !== undefined && pauses.length > 0) {
       const paused = pauses[pauses.length - 1].paused;
       if (paused !== this.isPaused) {
@@ -313,8 +320,10 @@ export class GameRightSidebar extends LitElement implements Controller {
     if (isAlive) {
       const isConfirmed = await showInGameConfirm(
         translateText(leaveQuestionKey()),
+        { confirmText: translateText("game_right_sidebar.exit") },
       );
-      if (!isConfirmed) return;
+      if (!isConfirmed || this.leaving) return;
+      this.leaving = true;
       await saveBeforeLeaving();
     }
     await gamePortal.requestMidgameAd();
@@ -363,10 +372,12 @@ export class GameRightSidebar extends LitElement implements Controller {
     label: string,
     onClick: (e: Event) => void,
     disabled = false,
+    /** What it switches is on: its panel is open, the game is paused. */
+    on = false,
   ) {
     return html`<button
       type="button"
-      class="sov-top-btn cursor-pointer"
+      class="sov-top-btn cursor-pointer ${on ? "is-on" : ""}"
       title=${label}
       aria-label=${label}
       ?disabled=${disabled}
@@ -421,43 +432,6 @@ export class GameRightSidebar extends LitElement implements Controller {
         : "";
 
     return html`
-      <style>
-        @keyframes game-end-timer-text-flash {
-          0%,
-          100% {
-            color: rgb(248 113 113);
-          }
-          50% {
-            color: white;
-          }
-        }
-        @keyframes game-end-timer-sidebar-flash {
-          0%,
-          100% {
-            background-color: rgb(0 0 0 / 0.92);
-          }
-          50% {
-            background-color: rgb(185 28 28 / 0.96);
-          }
-        }
-        .game-end-timer-last-minute {
-          color: rgb(248 113 113);
-        }
-        .game-end-timer-flash {
-          animation: game-end-timer-text-flash 1s ease-in-out infinite;
-        }
-        .game-end-timer-sidebar-flash {
-          animation: game-end-timer-sidebar-flash 1s ease-in-out infinite;
-        }
-        :where(:root.reduce-motion) .game-end-timer-flash {
-          animation: none;
-          color: white;
-        }
-        :where(:root.reduce-motion) .game-end-timer-sidebar-flash {
-          animation: none;
-          background-color: rgb(185 28 28 / 0.96);
-        }
-      </style>
       <!-- Below lg the timer and the compact Overtime bar share a column the
            timer box's width, so the bar hangs flush under the timer at its
            width whatever else the sidebar shows. From lg up the column
@@ -516,8 +490,11 @@ export class GameRightSidebar extends LitElement implements Controller {
           }
           ${this.topButton(
             "exit",
-            translateText("game_right_sidebar.exit"),
+            this.leaving
+              ? translateText("saved_games.save_status.saving")
+              : translateText("game_right_sidebar.exit"),
             () => void this.onExitButtonClick(),
+            this.leaving,
           )}
         </aside>
         <overtime-panel
@@ -553,6 +530,8 @@ export class GameRightSidebar extends LitElement implements Controller {
               "speed",
               translateText("game_right_sidebar.speed"),
               () => this.toggleReplayPanel(),
+              false,
+              this._isReplayVisible,
             )
           : ""
       }
@@ -566,6 +545,8 @@ export class GameRightSidebar extends LitElement implements Controller {
                   : "game_right_sidebar.pause",
               ),
               () => this.onPauseButtonClick(),
+              false,
+              this.isPaused,
             )
           : ""
       }

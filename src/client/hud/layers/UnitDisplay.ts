@@ -27,6 +27,7 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement, nothing } from "lit";
 import "../../components/OfIcon";
 import { customElement } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import {
@@ -100,12 +101,14 @@ interface BuildNeeds {
 
 /**
  * How much of a unit's price I already have, 0 to 1, for the bar under its
- * icon: full when I can buy it, empty when it is locked.
+ * icon: full when I can buy it, empty when it is locked. By steps of a
+ * twentieth, as drawnState() reads it: the bar glides to each new value, and
+ * a treasury that rises ten times a second would keep it gliding for ever.
  */
 function affordShare(gold: Gold, price: Gold, state: BuildState): number {
   if (state === "locked") return 0;
   if (state === "ready" || price <= 0n) return 1;
-  return Math.min(1, Number((gold * 1000n) / price) / 1000);
+  return Math.min(1, Number((gold * 20n) / price) / 20);
 }
 
 /** The bombs' place in the build bar. */
@@ -796,9 +799,22 @@ export class UnitDisplay extends LitElement implements Controller {
   }
 
   willUpdate() {
+    this.leaveWithList();
     const player = this.game?.myPlayer();
     this.needs = this.buildNeeds();
     this.lastDrawnState = player ? this.drawnState(player, this.needs) : null;
+  }
+
+  /** Whatever closes the list (its cross, Escape, another panel, an order
+   * given), it leaves the same way, with the card beside it. */
+  private leaveWithList(): void {
+    if (this.tutorialMode || (this.uiState?.buildCategory ?? null) !== null) {
+      return;
+    }
+    const list = this.querySelector(".sov-fly");
+    if (list === null) return;
+    ghostLeave(this.querySelector(".unit-display-tooltip"));
+    ghostLeave(list);
   }
 
   updated() {
@@ -1157,13 +1173,16 @@ export class UnitDisplay extends LitElement implements Controller {
           showList
             ? html`<section class="sov-fly">
                 <header class="sov-fly-head">
-                  <b
-                    >${
-                      category !== null
-                        ? translateText(`build_category.${category.key}`)
-                        : translateText("unit_type.atom_bomb")
-                    }</b
-                  >
+                  ${keyed(
+                    open,
+                    html`<b
+                      >${
+                        category !== null
+                          ? translateText(`build_category.${category.key}`)
+                          : translateText("unit_type.atom_bomb")
+                      }</b
+                    >`,
+                  )}
                   ${
                     category !== null
                       ? html`<button
@@ -1193,7 +1212,10 @@ export class UnitDisplay extends LitElement implements Controller {
                     @animationend=${this.onItemSettled}
                   >
                     <div class="unit-display-grid sov-fly-list">
-                      ${this.renderBarItems(needs, true)}
+                      ${
+                        // Another category's rows come in as new ones.
+                        keyed(open, this.renderBarItems(needs, true))
+                      }
                     </div>
                   </div>
                   ${
@@ -1282,6 +1304,8 @@ export class UnitDisplay extends LitElement implements Controller {
     // Another list starts at its top.
     this.getScroller()?.scrollTo?.({ top: 0, behavior: "instant" });
     this.eventBus?.emit(new BuildBarChangedEvent());
+    // Closing, it leaves with the list.
+    if (index !== null) ghostLeave(this.querySelector(".unit-display-tooltip"));
     this._hoveredUnitTooltip = null;
     this.hoveredOrder = null;
     this.requestUpdate();
@@ -1442,6 +1466,8 @@ export class UnitDisplay extends LitElement implements Controller {
       ...QUANTITY_STEPS.filter((n) => n < max || n === 1),
       ...(max > 1 ? [max] : []),
     ];
+    // One at a time only: its price already stands at the top of the card.
+    if (steps.length < 2) return nothing;
     const picked =
       this.uiState.ghostStructure === type ? this.uiState.upgradeMultiplier : 0;
     return html`
@@ -1583,14 +1609,17 @@ export class UnitDisplay extends LitElement implements Controller {
             }
             ${
               number !== null && state !== "locked"
-                ? html`<span
-                    data-unit-count
-                    ?data-empty=${number === 0}
-                    class="${COUNT} ${ICON_STATE[state]} ${
-                      number === 0 ? COUNT_EMPTY : ""
-                    }"
-                    >${renderNumber(number)}</span
-                  >`
+                ? keyed(
+                    number,
+                    html`<span
+                      data-unit-count
+                      ?data-empty=${number === 0}
+                      class="${COUNT} ${ICON_STATE[state]} ${
+                        number === 0 ? COUNT_EMPTY : ""
+                      }"
+                      >${renderNumber(number)}</span
+                    >`,
+                  )
                 : nothing
             }
             ${
@@ -1798,15 +1827,14 @@ export class UnitDisplay extends LitElement implements Controller {
     const status = influenceStatus(this.game, me, kind);
     return html`
       <div
-        class="unit-display-tooltip hidden pointer-fine:block pointer-events-none absolute ${placement} text-white/70 text-center w-max break-words text-xs hud-modal rounded-md p-2 z-[100]"
+        class="unit-display-tooltip hidden pointer-fine:block pointer-events-none absolute ${placement} w-max break-words hud-modal z-[100]"
         style=${`left: ${left}px; top: ${top}px;`}
       >
-        <div class="font-bold text-sm text-white mb-1">
-          ${translateText(`influence.name.${kind}`)}${
-            hovered.hotkey ? ` [${hovered.hotkey}]` : ""
-          }
+        <div class="unit-tip-head">
+          <b>${translateText(`influence.name.${kind}`)}</b>
+          ${hovered.hotkey ? html`<kbd class="da-key">${hovered.hotkey}</kbd>` : nothing}
         </div>
-        <div class="p-2">
+        <div class="unit-tip-desc">
           ${translateText(`influence.desc.${kind}`, {
             seconds: INFLUENCE_TICKS[kind] / 10,
           })}
@@ -1814,8 +1842,12 @@ export class UnitDisplay extends LitElement implements Controller {
         ${
           status.state === "ready"
             ? nothing
-            : html`<div class="mb-0.5 ${REASON_STATE[status.state]}">
-                ${refusalText(statusReason(this.game, me, status))}
+            : html`<div class="unit-tip-reason ${REASON_STATE[status.state]}">
+                <of-icon
+                  name=${status.state === "locked" ? "lock" : "warning"}
+                  size="13"
+                ></of-icon>
+                <span>${refusalText(statusReason(this.game, me, status))}</span>
               </div>`
         }
         <div class="unit-display-qty-hint">
@@ -1982,7 +2014,7 @@ export class UnitDisplay extends LitElement implements Controller {
 
     return html`
       <div
-        class="unit-display-tooltip ${peek ? "block pointer-events-none" : "hidden pointer-fine:block"} absolute ${placement} text-white/70 text-center w-max break-words text-xs hud-modal rounded-md p-2 z-[100]"
+        class="unit-display-tooltip ${peek ? "block pointer-events-none" : "hidden pointer-fine:block"} absolute ${placement} w-max break-words hud-modal z-[100]"
         style=${`left: ${left}px; top: ${top}px;`}
         @mouseenter=${() => {
           this.overQuantityMenu = true;
@@ -1993,12 +2025,15 @@ export class UnitDisplay extends LitElement implements Controller {
           this.scheduleTooltipClose();
         }}
       >
-        <div class="font-bold text-sm text-white mb-1">
-          ${translateText("unit_type." + tooltip.structureKey)}${
-            tooltip.hotkey ? ` [${displayHotkey}]` : ""
-          }
+        <div class="unit-tip-head">
+          <b>${translateText("unit_type." + tooltip.structureKey)}</b>
+          ${displayHotkey ? html`<kbd class="da-key">${displayHotkey}</kbd>` : nothing}
+          <span class="unit-tip-price ${DETAILS_PRICE[state]}">
+            <of-icon name="gold" size="13"></of-icon>
+            ${renderNumber(this.cost(tooltip.unitType))}
+          </span>
         </div>
-        <div class="p-2">
+        <div class="unit-tip-desc">
           ${translateText("build_menu.desc." + tooltip.structureKey)}
         </div>
         ${
@@ -2010,9 +2045,7 @@ export class UnitDisplay extends LitElement implements Controller {
         }
         ${
           tooltip.unitType === UnitType.Warship && Platform.hasKeyboard
-            ? html`<div
-                class="mt-1 px-2 py-1 text-[10px] text-cyan-300 border-t border-white/10"
-              >
+            ? html`<div class="unit-display-qty-hint">
                 ⇧ ${translateText("build_menu.warship_shift_hint")}
               </div>`
             : null
@@ -2020,16 +2053,20 @@ export class UnitDisplay extends LitElement implements Controller {
         ${
           state === "ready"
             ? nothing
-            : html`<div class="mb-0.5 ${REASON_STATE[state]}">
-                ${this.unbuildableReason(tooltip.unitType, state, needs)}
+            : html`<div class="unit-tip-reason ${REASON_STATE[state]}">
+                <of-icon
+                  name=${state === "locked" ? "lock" : "warning"}
+                  size="13"
+                ></of-icon>
+                <span
+                  >${this.unbuildableReason(
+                    tooltip.unitType,
+                    state,
+                    needs,
+                  )}</span
+                >
               </div>`
         }
-        <div class="flex items-center justify-center gap-1">
-          <of-icon name="gold" size="13"></of-icon>
-          <span class=${DETAILS_PRICE[state]}
-            >${renderNumber(this.cost(tooltip.unitType))}</span
-          >
-        </div>
         ${
           // Nothing to buy in bulk while it can't be built at all.
           peek || state === "locked"

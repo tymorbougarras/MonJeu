@@ -141,7 +141,7 @@ body.in-game .ops-row-icon {
   color: var(--da-ctl-ink);
   background: var(--da-ctl-bg);
   box-shadow: var(--da-ctl-shadow);
-  border-radius: var(--da-icon-radius, 14px);
+  border-radius: var(--da-icon-radius);
 }
 body.in-game .ops-row-icon > of-icon {
   width: 24px;
@@ -289,7 +289,7 @@ body.in-game .ops-aim-icon {
   color: var(--da-pri-ink);
   background: var(--da-pri-bg);
   box-shadow: var(--da-pri-shadow);
-  border-radius: var(--da-icon-radius, 14px);
+  border-radius: var(--da-icon-radius);
 }
 body.in-game .ops-aim-icon > of-icon {
   width: 24px;

@@ -2170,8 +2170,8 @@ describe("what a build tile holds", () => {
       await display.updateComplete;
 
       expect(
-        display.querySelector(".unit-display-tooltip")?.textContent,
-      ).toContain("[3]");
+        display.querySelector(".unit-display-tooltip kbd")?.textContent,
+      ).toBe("3");
     } finally {
       display.remove();
     }

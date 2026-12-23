@@ -403,7 +403,13 @@ export class PlayerPanel extends LitElement implements Controller {
     this.openSendGold(other);
   }
 
+  /** A window over the sheet goes; the sheet stays. */
+  private leaveSub(): void {
+    ghostLeave(this.querySelector(".sov-sub-card"));
+  }
+
   private closeSend = () => {
+    this.leaveSub();
     this.sendTarget = null;
     this.sendMode = "none";
   };
@@ -512,6 +518,7 @@ export class PlayerPanel extends LitElement implements Controller {
   }
 
   private closeModeration = () => {
+    this.leaveSub();
     this.moderationTarget = null;
   };
 
@@ -529,6 +536,7 @@ export class PlayerPanel extends LitElement implements Controller {
   }
 
   private closeReport = () => {
+    this.leaveSub();
     this.reportTarget = null;
   };
 
