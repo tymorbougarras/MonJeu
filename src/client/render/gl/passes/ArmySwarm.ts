@@ -44,6 +44,8 @@ const MAN_PX = 1.6;
 const MARGIN = 40;
 /** Ticks of a step, at least. */
 const STEP = 0.32;
+/** Steps it takes them to be in place when the view changes. */
+const SETTLE = 5;
 /** Floats a clash takes: place, way, heat, edge. */
 const CLASH = 6;
 const CLASHES_MOST = 64;
@@ -243,9 +245,13 @@ export class ArmySwarm {
     this.send();
     gl.bindVertexArray(this.empty);
     this.paintGround(ticks);
-    this.count();
-    this.step(ticks, changed, places.alpha(nowMs));
-    this.stand();
+    // A view just come to: they get in place at once.
+    for (let k = changed ? SETTLE : 1; k > 0; k--) {
+      this.count();
+      this.step(ticks, changed, places.alpha(nowMs));
+      this.stand();
+      ticks = 0;
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);
     gl.activeTexture(gl.TEXTURE0);

@@ -187,6 +187,20 @@ void callUp(inout Soldier s) {
   }
 }
 
+// Two on the same pixel would show as one: a step aside, where there is room.
+bool aside(inout Soldier s) {
+  if (texelFetch(uCrowd, blockOf(s.at), 0).r < 0.7 || dice() < 0.4) return false;
+  float a = dice() * TURN;
+  for (int k = 0; k < 4; k++) {
+    vec2 p = s.at + dir(a + float(k) * 1.7) * uBlock * (1.0 + dice());
+    if (ownerAt(p) != s.owner) continue;
+    if (texelFetch(uCrowd, blockOf(p), 0).r > 0.2) continue;
+    s.at = p;
+    return true;
+  }
+  return false;
+}
+
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   Soldier s = soldierOf(texelFetch(uSoldiers, at, 0));
@@ -216,6 +230,11 @@ void main() {
   if (here != s.owner && (here != 0u || dice() < 0.05 * uTicks)) {
     // The land it stood on is lost.
     s.gone = true;
+    fragSoldier = packed(s);
+    return;
+  }
+
+  if (aside(s)) {
     fragSoldier = packed(s);
     return;
   }
