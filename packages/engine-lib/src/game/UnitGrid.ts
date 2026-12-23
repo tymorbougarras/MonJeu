@@ -5,6 +5,8 @@ import { SnapshotError } from "../snapshot/SnapshotType";
 
 export class UnitGrid<U extends UnitLike = UnitLike> {
   private grid: Map<UnitType, Set<U>>[][];
+  /** The same sets by type, then by cell (row-major): what a search reads. */
+  private setsByType = new Map<UnitType, (Set<U> | undefined)[]>();
   private readonly cellSize = 100;
 
   constructor(private gm: GameMap) {
@@ -64,9 +66,21 @@ export class UnitGrid<U extends UnitLike = UnitLike> {
         if (cell.has(type) || units.size !== kept.length) {
           throw new SnapshotError("unit grid lists a unit twice");
         }
-        cell.set(type, units);
+        this.putSet(x, y, type, units);
       }
     });
+  }
+
+  private putSet(gridX: number, gridY: number, type: UnitType, units: Set<U>) {
+    this.grid[gridY][gridX].set(type, units);
+    let sets = this.setsByType.get(type);
+    if (sets === undefined) {
+      sets = new Array<Set<U> | undefined>(
+        this.grid.length * this.grid[0].length,
+      ).fill(undefined);
+      this.setsByType.set(type, sets);
+    }
+    sets[gridY * this.grid[0].length + gridX] = units;
   }
 
   // Get grid coordinates from pixel coordinates
@@ -84,7 +98,7 @@ export class UnitGrid<U extends UnitLike = UnitLike> {
       if (unitSet !== undefined) {
         unitSet.add(unit);
       } else {
-        this.grid[gridY][gridX].set(unit.type(), new Set<U>([unit]));
+        this.putSet(gridX, gridY, unit.type(), new Set<U>([unit]));
       }
     }
   }
@@ -190,53 +204,42 @@ export class UnitGrid<U extends UnitLike = UnitLike> {
       searchRange,
     );
     const rangeSquared = searchRange * searchRange;
-
-    if (Array.isArray(types)) {
-      for (let cy = startGridY; cy <= endGridY; cy++) {
-        for (let cx = startGridX; cx <= endGridX; cx++) {
-          const cell = this.grid[cy][cx];
-          for (const type of types) {
-            const unitSet = cell.get(type);
-            if (unitSet === undefined) continue;
-            for (const unit of unitSet) {
-              if (!unit.isActive()) continue;
-              // Exclude units under construction by default (e.g., defense posts being built)
-              // But include them for spacing checks
-              if (!includeUnderConstruction && unit.isUnderConstruction())
-                continue;
-              const unitTile = unit.tile();
-              const dx = gm.x(unitTile) - x;
-              const dy = gm.y(unitTile) - y;
-              const distSquared = dx * dx + dy * dy;
-              if (distSquared > rangeSquared) continue;
-              const value = { unit, distSquared };
-              if (predicate !== undefined && !predicate(value)) continue;
-              nearby.push(value);
-            }
-          }
-        }
-      }
-      return nearby;
+    const cellSize = this.cellSize;
+    const across = this.grid[0].length;
+    const wanted: (Set<U> | undefined)[][] = [];
+    for (const type of typeof types === "string" ? [types] : types) {
+      const sets = this.setsByType.get(type);
+      if (sets !== undefined) wanted.push(sets);
     }
 
-    const type = types;
     for (let cy = startGridY; cy <= endGridY; cy++) {
+      const north = cy * cellSize;
+      const offY = Math.max(0, north - y, y - (north + cellSize - 1));
       for (let cx = startGridX; cx <= endGridX; cx++) {
-        const unitSet = this.grid[cy][cx].get(type as UnitType);
-        if (unitSet === undefined) continue;
-        for (const unit of unitSet) {
-          if (!unit.isActive()) continue;
-          // Exclude units under construction by default (e.g., defense posts being built)
-          // But include them for spacing checks
-          if (!includeUnderConstruction && unit.isUnderConstruction()) continue;
-          const unitTile = unit.tile();
-          const dx = gm.x(unitTile) - x;
-          const dy = gm.y(unitTile) - y;
-          const distSquared = dx * dx + dy * dy;
-          if (distSquared > rangeSquared) continue;
-          const value = { unit, distSquared };
-          if (predicate !== undefined && !predicate(value)) continue;
-          nearby.push(value);
+        // The corners of the square lie out of reach, whole cells of it.
+        const west = cx * cellSize;
+        const offX = Math.max(0, west - x, x - (west + cellSize - 1));
+        if (offX * offX + offY * offY > rangeSquared) continue;
+        for (let i = 0; i < wanted.length; i++) {
+          const unitSet = wanted[i][cy * across + cx];
+          if (unitSet === undefined || unitSet.size === 0) continue;
+          for (const unit of unitSet) {
+            // Where it is first: most of them are too far.
+            const unitTile = unit.tile();
+            const dx = gm.x(unitTile) - x;
+            const dy = gm.y(unitTile) - y;
+            const distSquared = dx * dx + dy * dy;
+            if (distSquared > rangeSquared) continue;
+            if (!unit.isActive()) continue;
+            // Exclude units under construction by default (e.g., defense posts being built)
+            // But include them for spacing checks
+            if (!includeUnderConstruction && unit.isUnderConstruction()) {
+              continue;
+            }
+            const value = { unit, distSquared };
+            if (predicate !== undefined && !predicate(value)) continue;
+            nearby.push(value);
+          }
         }
       }
     }
@@ -278,10 +281,13 @@ export class UnitGrid<U extends UnitLike = UnitLike> {
       searchRange,
     );
     const rangeSquared = searchRange * searchRange;
+    const sets = this.setsByType.get(type);
+    if (sets === undefined) return false;
+    const across = this.grid[0].length;
     for (let cy = startGridY; cy <= endGridY; cy++) {
       for (let cx = startGridX; cx <= endGridX; cx++) {
-        const unitSet = this.grid[cy][cx].get(type);
-        if (unitSet === undefined) continue;
+        const unitSet = sets[cy * across + cx];
+        if (unitSet === undefined || unitSet.size === 0) continue;
         for (const unit of unitSet) {
           if (
             this.unitIsInRange(

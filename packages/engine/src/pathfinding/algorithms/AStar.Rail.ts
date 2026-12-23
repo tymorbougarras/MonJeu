@@ -27,6 +27,11 @@ export class AStarRail implements PathFinder<number> {
 const UNLABELED = -2;
 const IMPASSABLE = -1;
 
+/** Terrain bytes, as GameMapImpl reads them: land of the greatest magnitude. */
+const IMPASSABLE_BITS = 0x9f;
+/** Bit 6, shoreline; bit 7, above it, land. */
+const SHORELINE_BIT = 0x40;
+
 /**
  * Labels the tiles RailAdapter's steps join, so a search that can't succeed
  * is answered without running it. Two passable tiles share a label when a
@@ -66,36 +71,42 @@ class RailComponents {
     const width = map.width();
     const numTiles = width * map.height();
     const labels = reuse ?? new Int32Array(numTiles);
+    // Direct terrain access, same precedent as ConnectedComponents: a method
+    // call or two for each tile of the Earth froze the game for a tenth of a
+    // second.
+    const { terrain } = map as unknown as { terrain: Uint8Array };
     for (let t = 0; t < numTiles; t++) {
-      labels[t] = map.isImpassable(t) ? IMPASSABLE : UNLABELED;
+      labels[t] =
+        (terrain[t] & IMPASSABLE_BITS) === IMPASSABLE_BITS
+          ? IMPASSABLE
+          : UNLABELED;
     }
-    // A step between two passable tiles is allowed one way or the other
-    // unless both are water and neither is shoreline.
-    const open = (t: number) => !map.isWater(t) || map.isShoreline(t);
     const queue = new Int32Array(numTiles);
+    const sides = [-width, width, -1, 1];
     let label = 0;
-    let tail = 0;
-    const visit = (tile: number, tileOpen: boolean) => {
-      if (labels[tile] !== UNLABELED) return;
-      if (!tileOpen && !open(tile)) return;
-      labels[tile] = label;
-      queue[tail++] = tile;
-    };
     for (let seed = 0; seed < numTiles; seed++) {
       if (labels[seed] !== UNLABELED) continue;
       label++;
       labels[seed] = label;
       queue[0] = seed;
       let head = 0;
-      tail = 1;
+      let tail = 1;
       while (head < tail) {
         const tile = queue[head++];
-        const tileOpen = open(tile);
+        // A step between two passable tiles is allowed one way or the other
+        // unless both are water and neither is shoreline.
+        const open = terrain[tile] >= SHORELINE_BIT;
         const x = tile % width;
-        if (tile >= width) visit(tile - width, tileOpen);
-        if (tile < numTiles - width) visit(tile + width, tileOpen);
-        if (x !== 0) visit(tile - 1, tileOpen);
-        if (x !== width - 1) visit(tile + 1, tileOpen);
+        for (let side = 0; side < 4; side++) {
+          if (side === 2 && x === 0) continue;
+          if (side === 3 && x === width - 1) continue;
+          const next = tile + sides[side];
+          // Off the map, there is no label at all.
+          if (labels[next] !== UNLABELED) continue;
+          if (!open && terrain[next] < SHORELINE_BIT) continue;
+          labels[next] = label;
+          queue[tail++] = next;
+        }
       }
     }
     return labels;

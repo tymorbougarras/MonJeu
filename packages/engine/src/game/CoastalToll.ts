@@ -58,7 +58,7 @@ export interface TollWaters {
    * stretch of the shore their owner holds today. Most ships sail far from any
    * zone, and learn it from one look here (zonesNear).
    */
-  readonly near: ReadonlyMap<number, readonly TollZone[]>;
+  readonly near: readonly (readonly TollZone[] | undefined)[];
   readonly squaresAcross: number;
 }
 
@@ -67,20 +67,31 @@ const SQUARE_BITS = 5;
 
 const NO_ZONES: readonly TollZone[] = [];
 
+/** The square of TollWaters.near that holds (x, y). */
+export function squareAt(
+  { squaresAcross }: TollWaters,
+  x: number,
+  y: number,
+): number {
+  return (y >> SQUARE_BITS) * squaresAcross + (x >> SQUARE_BITS);
+}
+
+/** The zones that may reach into that square. */
+export function zonesIn({ near }: TollWaters, square: number) {
+  return near[square] ?? NO_ZONES;
+}
+
 /** The zones that may hold (x, y): none, over most of the seas. */
 export function zonesNear(
-  { near, squaresAcross }: TollWaters,
+  waters: TollWaters,
   x: number,
   y: number,
 ): readonly TollZone[] {
-  return (
-    near.get((y >> SQUARE_BITS) * squaresAcross + (x >> SQUARE_BITS)) ??
-    NO_ZONES
-  );
+  return zonesIn(waters, squareAt(waters, x, y));
 }
 
 interface Survey extends TollWaters {
-  readonly near: Map<number, TollZone[]>;
+  readonly near: (TollZone[] | undefined)[];
   readonly byBattery: Map<Unit, TollZone>;
   readonly terrainVersion: number;
 }
@@ -159,7 +170,7 @@ export function surveyTollWaters(game: Game): TollWaters {
         after.strip.survey,
         squaresAcross,
       )) {
-        const there = near.get(square)!;
+        const there = near[square]!;
         there[there.indexOf(before)] = after;
       }
     }
@@ -183,13 +194,14 @@ function squaresOf(
   map: GameMap,
   zones: readonly TollZone[],
   squaresAcross: number,
-): Map<number, TollZone[]> {
-  const near = new Map<number, TollZone[]>();
+): (TollZone[] | undefined)[] {
+  const squaresDown = (map.height() >> SQUARE_BITS) + 1;
+  const near = new Array<TollZone[] | undefined>(
+    squaresAcross * squaresDown,
+  ).fill(undefined);
   for (const zone of zones) {
     for (const square of squaresAlong(map, zone.strip.survey, squaresAcross)) {
-      const there = near.get(square);
-      if (there === undefined) near.set(square, [zone]);
-      else there.push(zone);
+      (near[square] ??= []).push(zone);
     }
   }
   return near;
