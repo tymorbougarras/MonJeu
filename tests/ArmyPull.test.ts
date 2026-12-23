@@ -1,5 +1,9 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   type ArmyPullUpdate,
   GameUpdateType,
@@ -13,6 +17,7 @@ import {
   ArmyField,
   armyField,
   CELL,
+  FIELD_STEP,
   FieldOrder,
   OrderKind,
 } from "@sovnation/engine/game/ArmyField";
@@ -23,6 +28,7 @@ import {
   PullPhase,
 } from "@sovnation/engine/game/ArmyPull";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { crowdForecast } from "@sovnation/engine/game/GroundForecast";
 import { snapshotGame } from "@sovnation/engine/snapshot/GameSnapshot";
 import { setup } from "./util/Setup";
 import { diffSnapshots, roundTrip } from "./util/Snapshot";
@@ -205,6 +211,38 @@ describe("key G: absorption", () => {
     game.addExecution(new BorderGarrisonExecution(me, me.troops()));
     run(1000);
     expect(near(100, 90, 1)).toBeLessThan(share * 0.05);
+  });
+
+  test("held over a country, the gauge says whom they would face", () => {
+    const gauge = () =>
+      game
+        .executeNextTick()
+        [GameUpdateType.ArmyPull].find((u) => u.owner === me.smallID())!.held!;
+    order(70, 70, "grab");
+    run(40);
+    expect(gauge()).toMatchObject({ strike: -1, facing: -1 });
+    order(140, 70, "aim");
+    run(1);
+    const first = gauge();
+    const { front } = held()!.pull!;
+    const there = crowdForecast(game, me, enemy, front, first.troops)!;
+    expect(first.strike).toBe(enemy.smallID());
+    expect(first.facing / there.theirs).toBeCloseTo(1, 1);
+    expect(first.odds / there.ratio).toBeCloseTo(1, 1);
+    // A fort goes up: seen within half a second.
+    enemy.buildUnit(UnitType.DefensePost, game.ref(124, 70), {});
+    run(FIELD_STEP - 1);
+    expect(gauge().odds).toBeLessThan(first.odds * 0.7);
+    // Pointed elsewhere, it says so at once.
+    order(140, 24, "aim");
+    run(1);
+    expect(gauge().facing).not.toBe(first.facing);
+    // The border they were to cross is gone.
+    for (const t of [...enemy.tiles()]) {
+      if (game.x(t) < 130) enemy.relinquish(t);
+    }
+    run(FIELD_STEP - 1);
+    expect(gauge()).toMatchObject({ strike: enemy.smallID(), facing: -1 });
   });
 
   test("let go over a country, exactly those troops attack it", () => {
