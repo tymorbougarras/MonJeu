@@ -217,6 +217,9 @@ export class PlayerField {
   landmassVersion = -1;
   /** Not stored: whether some of `rest` may stand where it holds no land. */
   astray = true;
+  /** Not stored: an order set some of its soldiers off, or stopped them,
+   *  since the client was last told of them. */
+  stirred = false;
 
   /** @param across how many cells wide the map is */
   constructor(
@@ -906,6 +909,7 @@ export class ArmyField {
   // ---- orders ---------------------------------------------------------
 
   addOrder(f: PlayerField, o: FieldOrder): void {
+    f.stirred = true;
     f.orders.push(o);
     while (f.orders.length > MAX_ORDERS) {
       const old = f.orders.shift()!;
@@ -915,6 +919,7 @@ export class ArmyField {
 
   /** An order's marching mass stops where it stands. */
   stop(f: PlayerField, o: FieldOrder): void {
+    f.stirred = true;
     for (const [c, m] of o.carried) {
       this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
     }
@@ -2335,13 +2340,32 @@ export class ArmyField {
   delta(phase = -1): FieldDelta {
     const out: FieldDelta = { owners: [], cells: [], values: [] };
     const players = phase < 0 ? this.mg.allPlayers() : this.inPhase(phase);
-    for (const p of players) this.deltaOf(p, out);
+    for (const p of players) {
+      const f = phase < 0 ? undefined : this.players.get(p.smallID());
+      // Key G: told more often than that (ArmyFieldExecution).
+      if (f !== undefined && this.pull.active(f)) continue;
+      this.deltaOf(p, out);
+    }
     return out;
   }
 
-  private deltaOf(p: Player, out: FieldDelta): void {
+  /**
+   * The same of those whose soldiers were set off or stopped since they were
+   * last told of: seen where they stood and on their way at once, or in
+   * neither place, they would be too many or too few.
+   */
+  deltaOfStirred(out: FieldDelta): void {
+    for (const f of this.players.values()) {
+      if (!f.stirred && !this.pull.active(f)) continue;
+      const p = this.mg.playerBySmallID(f.smallID);
+      if (p.isPlayer()) this.deltaOf(p as Player, out);
+    }
+  }
+
+  deltaOf(p: Player, out: FieldDelta): void {
     const id = p.smallID();
     const f = this.players.get(id);
+    if (f !== undefined) f.stirred = false;
     let sent = this.sent.get(id);
     if (f === undefined || !p.isAlive() || p.numTilesOwned() === 0) {
       for (const c of sent?.keys() ?? []) tell(out, id, c, 0);

@@ -81,6 +81,7 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
         sent: null,
         landed: [],
         done: false,
+        army: null,
         ...more,
       },
     ];
