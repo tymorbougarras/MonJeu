@@ -14,8 +14,12 @@
 import type { TrainRun } from "../../../view/MotionPlanResolver";
 import type { RailLine } from "../../frame/RailLine";
 import type { TrainWay } from "../../frame/TrainWay";
-import type { UnitState } from "../../types";
+import { unitsOfType } from "../../frame/UnitStates";
+import { UT_FACTORY, type UnitState } from "../../types";
+import { type Stage, stageOf } from "../places/Stages";
 import { Fade } from "./Glide";
+import { Scope } from "./Scope";
+import { Age, type Car, type Composed, composed } from "./Trains";
 
 /** Tiles a tick: as it leaves, past a station, and rolling into the last. */
 const LEAVES = 0.25;
@@ -27,16 +31,25 @@ const PULLS = 16;
 const SHARE = 0.42;
 /** Ticks between two stations under which they are one. */
 const SHORT = 6;
-/** Tiles from the middle of the engine to that of the first car, then from
- *  car to car. */
-const ENGINE = 2.75;
-const CAR = 2.45;
-/** From the middle of a vehicle to its bogies. */
-const BOGIE = 0.85;
+/** From the middle of a vehicle to its bogies, against its length. */
+const BOGIE = 0.33;
+/** No train is longer than that, tiles. */
+const LONGEST = 24;
+/** Tiles from where a train starts to the station that sent it. */
+const NEAR = 3;
 /** It comes out of a station, and goes into one, over this many tiles. */
 const DOOR = 2.2;
 /** Where it turns round in a station: none of it is seen so near to there. */
 const INSIDE = 1.2;
+export interface Smoke {
+  /** Tiles ahead of the middle of the engine. */
+  readonly at: number;
+  readonly much: number;
+}
+const SMOKES: Readonly<Partial<Record<Age, Smoke>>> = {
+  [Age.Steam]: { at: 0.92, much: 1 },
+  [Age.Diesel]: { at: 0.32, much: 0.3 },
+};
 /** Ticks over which its speed is measured, on both sides. */
 const NOW = 0.25;
 /** Ticks at once, at the most: a game that is hurried on. */
@@ -212,10 +225,7 @@ export class Vehicle {
     readonly id: number,
     /** Behind the engine, which is 0. */
     readonly rank: number,
-    /** How many there are. */
-    readonly of: number,
-    /** Its engine's id: the same for the whole train. */
-    readonly train: number,
+    readonly car: Car,
     public owner = 0,
   ) {}
 
@@ -230,8 +240,10 @@ export class Vehicle {
       if (way.at[door] <= s) from = door;
       else to = Math.min(to, door - 1);
     }
-    a.go(way, s + BOGIE, from, to);
-    b.go(way, s - BOGIE, from, to);
+    // Pulled backwards, its front is behind.
+    const half = this.car.long * (this.car.reversed ? -BOGIE : BOGIE);
+    a.go(way, s + half, from, to);
+    b.go(way, s - half, from, to);
     this.x = (a.x + b.x) / 2;
     this.y = (a.y + b.y) / 2;
     this.vx = ((a.dx + b.dx) / 2) * v;
@@ -254,21 +266,27 @@ class Train {
   /** When the game was done with it; and before its time, where it was. */
   ended = false;
   calledOff: { tick: number; s: number; speed: number } | null = null;
+  readonly made: Composed;
   readonly cars: readonly Vehicle[];
   /** The leg it was on when it was last asked. */
   private leg = 0;
   /** How far its engine was at the last tick, and how fast it went. */
   s = 0;
   v = 0;
+  /** The tick it was last placed for. */
+  placed = -1;
+  readonly engine = new Spot();
 
   constructor(
     engine: number,
     readonly run: TrainRun,
+    make: (n: number) => Composed,
   ) {
     this.legs = legsOf(run);
     this.ids = [engine, ...Array.from(run.carUnitIds).reverse()];
-    this.cars = this.ids.map(
-      (id, rank) => new Vehicle(id, rank, this.ids.length, engine),
+    this.made = make(this.ids.length);
+    this.cars = this.made.cars.map(
+      (car, i) => new Vehicle(this.ids[i], i, car),
     );
     const { at } = run.line;
     this.long = at[at.length - 1];
@@ -313,17 +331,24 @@ export class Rails {
 
   private tick = -1;
 
-  /** The vehicles of every train at a tick, engines first; once a tick. */
+  constructor(private readonly mapW: number) {}
+
+  /** The vehicles of every train in `scope` at a tick, engines first; those
+   *  that were not in it yet, when it is asked again for the same tick. */
   step(
     runs: ReadonlyMap<number, TrainRun>,
     units: ReadonlyMap<number, UnitState>,
     tick: number,
+    scope = new Scope(),
   ): Vehicle[] {
     for (const [engine, run] of runs) {
       const known = this.trains.get(engine);
       if (known?.run === run || run.line.at.length < 2) continue;
       if (known) this.forget(engine, known);
-      const train = new Train(engine, run);
+      const stage = this.stageAt(run, units, engine);
+      const train = new Train(engine, run, (n) =>
+        composed(stage, run.startTick, engine, n),
+      );
       train.s = train.at(tick - 1);
       train.v = train.speed(tick - 1);
       this.trains.set(engine, train);
@@ -334,12 +359,41 @@ export class Rails {
     const ticks = since < 1 || since > MOST ? 1 : since;
     this.tick = tick;
     for (const [engine, train] of this.trains) {
+      if (train.placed === tick) continue;
       this.look(engine, train, units, tick);
-      if (!this.place(train, tick, ticks, out)) {
+      if (!this.place(train, tick, ticks, scope, out)) {
         this.forget(engine, train);
       }
     }
     return out;
+  }
+
+  /** How great the station is that sent it out: the one where its way begins,
+   *  or the nearest of its country when it was already under way. */
+  private stageAt(
+    { line }: TrainRun,
+    units: ReadonlyMap<number, UnitState>,
+    engine: number,
+  ): Stage {
+    const owner = units.get(engine)?.ownerID;
+    let level = 1;
+    let least = Infinity;
+    for (const u of unitsOfType(units, UT_FACTORY)) {
+      const x = u.pos % this.mapW;
+      const y = (u.pos - x) / this.mapW;
+      const far = Math.hypot(x - line.xs[0], y - line.ys[0]);
+      if (far >= least || (far > NEAR && u.ownerID !== owner)) continue;
+      least = far;
+      ({ level } = u);
+    }
+    return stageOf(level);
+  }
+
+  /** What this engine burns shows: how far ahead of its middle its chimney is,
+   *  and how much of it comes out, 0..1. */
+  smokeOf(engine: number): Smoke | undefined {
+    const train = this.trains.get(engine);
+    return train === undefined ? undefined : SMOKES[train.made.age];
   }
 
   private forget(engine: number, train: Train): void {
@@ -381,6 +435,7 @@ export class Rails {
     train: Train,
     tick: number,
     ticks: number,
+    scope: Scope,
     out: Vehicle[],
   ): boolean {
     const { run, cars, lost, long, owner, calledOff } = train;
@@ -390,10 +445,18 @@ export class Rails {
     const v = (train.v = train.speed(tick));
     const fades = calledOff === null ? 1 : 1 - (tick - calledOff.tick) / FADES;
     if (fades <= 0) return false;
+    train.engine.go(run.line, Math.min(head, long), 0, run.line.at.length - 1);
+    const { x, y } = train.engine;
+    if (!scope.has(x, y, LONGEST)) {
+      for (const { shows } of cars) shows.forget();
+      return head < long + LONGEST;
+    }
+    const comes = train.placed < tick - ticks;
+    train.placed = tick;
     let left = false;
     for (const car of cars) {
       if (lost.has(car.id)) continue;
-      const behind = car.rank === 0 ? 0 : ENGINE + (car.rank - 1) * CAR;
+      const { behind } = car.car;
       const s = head - behind;
       const there = thereAt(run.line, s, v);
       // All of it in the last station.
@@ -403,9 +466,11 @@ export class Rails {
       left = true;
       car.owner = owner;
       car.stand(run.line, s, v * ticks);
-      car.jumps = run.line.doors.some(
-        (d) => run.line.at[d] <= s && run.line.at[d] > before - behind,
-      );
+      car.jumps = comes;
+      for (const d of run.line.doors) {
+        const at = run.line.at[d];
+        if (at <= s && at > before - behind) car.jumps = true;
+      }
       car.there = there * fades;
       out.push(car);
     }

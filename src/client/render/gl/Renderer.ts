@@ -928,6 +928,7 @@ export class GPURenderer {
       wreck: (w) => this.unitPass.addWreck(w),
       struck: (b) => this.beastsPass.struck(b),
       roadOf: (id) => this.unitPass.roadOf(id),
+      smokeOf: (id) => this.unitPass.smokeOf(id),
       tickSeconds: () => this.unitPass.tickSeconds,
       touching: () => this.unitPass.touching,
       dayAt: (x, y) => this.dayAt(x, y),
@@ -1956,7 +1957,7 @@ export class GPURenderer {
       this.selectedUnitIds[writeIdx++] = id;
 
       // It goes with the ship as it is drawn.
-      const course = this.unitPass.courseOf(id);
+      const course = this.unitPass.courseNow(id);
       const x = unit.pos % this.mapW;
       const y = (unit.pos - x) / this.mapW;
       const at = course && placeOf(course, glide);
@@ -2398,6 +2399,9 @@ export class GPURenderer {
   }
 
   private drawBaseLayer(cam: Float32Array): void {
+    if (this.unitPass.look({ ...this.inView() })) {
+      this.barPass.updateBars(this.lastUnits);
+    }
     const gl = this.gl;
     const pe = this.settings.passEnabled;
     const [bgR, bgG, bgB] = hexToRgb(this.settings.terrain.backgroundColor) ?? [

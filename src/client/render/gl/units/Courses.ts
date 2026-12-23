@@ -34,7 +34,7 @@ import {
   UT_WARSHIP,
   type UnitState,
 } from "../../types";
-import { type Glide, glideAt, type Handover, mixOf } from "./Glide";
+import { type Glide, glideAt, type Handover, mixOf, STILL } from "./Glide";
 
 /**
  * Tiles and radians (y down), and how much of them a tick: where a unit shows
@@ -486,12 +486,7 @@ export class Courses {
   private readonly tracks = new Map<number, Track>();
   private tick = -1;
   /** What the tick that begins takes over from the last one. */
-  private over: Handover = {
-    from: 0,
-    place: [0, 0, 1, 0],
-    speed: [0, 0, 0, 1],
-    part: 1,
-  };
+  private over: Handover = STILL;
   /** The weights of a tick from now. */
   private soon: Glide = [0, 0, 1, 0];
 
@@ -595,7 +590,8 @@ export class Courses {
    *  where it was when it did, and how fast it went. */
   roadOf(unitID: number): Road | undefined {
     const t = this.tracks.get(unitID);
-    if (t === undefined) return undefined;
+    // Long out of view: nobody saw where it was.
+    if (t === undefined || this.tick - t.tick > 1) return undefined;
     if (t.tick !== this.tick) {
       const { x, y, way, vx, vy } = this.shownBy(t);
       return { x: x + 0.5, y: y + 0.5, dx: vx, dy: vy, heading: way };

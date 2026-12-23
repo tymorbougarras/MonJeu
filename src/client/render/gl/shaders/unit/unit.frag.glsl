@@ -135,8 +135,42 @@ bool spriteEffectColor(int rowBase, int owner, float coord, bool iconSpace, out 
   return true;
 }
 
-// One pixel of the unit, in its owner's colours, under the light it was
-// photographed in: violet shade, white sun.
+// Under the light it was photographed in: violet shade, white sun.
+vec3 lit(vec3 c, float k) {
+  return k <= 0.5 ? c * mix(vec3(0.42, 0.38, 0.55), vec3(1.0), k * 2.0)
+                  : mix(c, vec3(1.0), (k - 0.5) * 1.1);
+}
+
+#if TRAIN
+// Materials, in the order of train_models.py's MATERIALS (0 = nothing).
+const vec3 STOCK[19] = vec3[19](
+  vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0),  // nothing; ink, side and main: the owner's
+  vec3(0.67, 0.69, 0.73),  // steel
+  vec3(0.34, 0.36, 0.41),  // deck
+  vec3(0.96, 0.91, 0.81),  // cream
+  vec3(0.23, 0.34, 0.5),   // glass
+  vec3(1.0, 0.94, 0.67),   // lamp
+  vec3(0.69, 0.5, 0.31),   // wood
+  vec3(0.23, 0.22, 0.27),  // black
+  vec3(0.91, 0.71, 0.29),  // brass
+  vec3(0.77, 0.23, 0.2),   // red
+  vec3(0.2, 0.19, 0.23),   // coal
+  vec3(0.66, 0.36, 0.23),  // rust
+  vec3(0.25, 0.44, 0.7),   // blue
+  vec3(0.93, 0.73, 0.28),  // yellow
+  vec3(0.24, 0.58, 0.55),  // teal
+  vec3(0.96, 0.95, 0.93)   // white
+);
+
+vec4 paint(vec2 texel, vec3 hull, vec3 flank, float beat) {
+  int m = int(texel.r * 255.0 / 8.0 + 0.5);
+  if (m == 0) return vec4(0.0);
+  if (m == INK) return vec4(flank * 0.3, 1.0);
+  vec3 c = m == SIDE ? flank : m == MAIN ? hull : STOCK[m];
+  return vec4(lit(c, texel.g), 1.0);
+}
+#else
+// One pixel of the unit, in its owner's colours.
 vec4 paint(vec2 texel, vec3 hull, vec3 flank, float beat) {
   int m = int(texel.r * 255.0 / 16.0 + 0.5);
   if (m == 0) return vec4(0.0);
@@ -157,11 +191,9 @@ vec4 paint(vec2 texel, vec3 hull, vec3 flank, float beat) {
   }
   // Too fast to be seen turning.
   else if (m == PROP) return vec4(c, 0.55);
-  float k = texel.g;
-  c = k <= 0.5 ? c * mix(vec3(0.42, 0.38, 0.55), vec3(1.0), k * 2.0)
-               : mix(c, vec3(1.0), (k - 0.5) * 1.1);
-  return vec4(c, 1.0);
+  return vec4(lit(c, texel.g), 1.0);
 }
+#endif
 
 float speck(vec2 at) {
   return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);

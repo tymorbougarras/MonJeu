@@ -51,7 +51,7 @@ function play(
     return { ...alive(id), isActive, reachedTarget: !isActive };
   },
 ): Map<number, Vehicle>[] {
-  const rails = new Rails();
+  const rails = new Rails(W);
   const ticks: Map<number, Vehicle>[] = [];
   for (let tick = START; tick < START + 400; tick++) {
     const units = new Map<number, UnitState>();
@@ -116,8 +116,9 @@ describe("a train on its rails", () => {
         const a = t.get(ORDER[i - 1]);
         const b = t.get(ORDER[i]);
         if (!a || !b || b.there < 1 || a.there < 1) continue;
-        expect(apart(a, b)).toBeGreaterThan(2);
-        expect(apart(a, b)).toBeLessThan(2.9);
+        const long = b.car.behind - a.car.behind;
+        expect(apart(a, b)).toBeGreaterThan(long - 0.25);
+        expect(apart(a, b)).toBeLessThan(long + 0.25);
         // It points at the one ahead, but for the bend between them.
         const way = Math.atan2(a.y - b.y, a.x - b.x);
         expect(Math.cos(way - b.heading)).toBeGreaterThan(0.93);
@@ -171,7 +172,7 @@ describe("a train on its rails", () => {
   it("is where it should be when a game is resumed", () => {
     const way = run(FIRST, SECOND);
     const units = new Map(ORDER.map((id) => [id, alive(id)]));
-    const late = new Rails().step(new Map([[ENGINE, way]]), units, START + 25);
+    const late = new Rails(W).step(new Map([[ENGINE, way]]), units, START + 25);
     const from = play(way)[25];
     const drawn = ({ x, y, heading, vx, vy, turn, there, rank }: Vehicle) => ({
       ...{ x, y, heading, vx, vy, turn, there, rank },

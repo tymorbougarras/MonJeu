@@ -24,6 +24,11 @@ export interface Handover {
   part: number;
 }
 
+/** Nothing has moved yet. */
+export const STILL: Handover = {
+  ...{ from: 0, place: [0, 0, 1, 0], speed: [0, 0, 0, 1], part: 1 },
+};
+
 /** How much of a tick that is drawn from `from` on has been. */
 export const partOf = (along: number, from: number) =>
   Math.min(1, Math.max(0, (along - from) / (1 - from)));
@@ -105,6 +110,11 @@ export class Fade {
     else this.from = to < 1 ? 0 : 1;
     this.known = true;
     this.to = to;
+  }
+
+  /** It is not shown for a while. */
+  forget(): void {
+    this.known = false;
   }
 }
 

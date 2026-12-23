@@ -28,6 +28,7 @@ import {
 import { Bearing, type Course, shortWay, span } from "./Courses";
 import { ahead, bendAt, type Curve, curveTo, type Pose, poseAt } from "./Curve";
 import { Fade, type Handover, Slide } from "./Glide";
+import { Scope } from "./Scope";
 
 /** A runway, or a deck: from one end to the other, tiles. */
 export interface Strip {
@@ -139,6 +140,9 @@ const HURRIES = 1.9;
 const IDLES = 0.6;
 /** Its speed when the game has it stand still in the air, tiles a tick. */
 const STALLS = 1.1;
+/** Tiles around the scope in which planes are drawn too: the threads they
+ *  leave are as long. */
+const THREADS = 50;
 /** Tiles: further than that from where the game has it, it is put there. */
 const LOSES_IT = 30;
 
@@ -217,6 +221,8 @@ class Flight implements Flying {
   readonly height = new Slide(1);
   /** The tick it was last among the units. */
   seen = -1;
+  /** The tick it was last listed for. */
+  listed = -1;
   /** The tick it is due at its goal. */
   due = -1;
   jumps = false;
@@ -265,22 +271,34 @@ export class Flights {
     return this.touches;
   }
 
-  /** Every plane at a tick, once a tick; glide() before they are drawn. */
-  step(units: ReadonlyMap<number, UnitState>, tick: number): Flying[] {
+  /** Every plane in `scope` at a tick; glide() before they are drawn. Those
+   *  that were not in it yet, when it is asked again for the same tick. */
+  step(
+    units: ReadonlyMap<number, UnitState>,
+    tick: number,
+    scope = new Scope(),
+  ): Flying[] {
     this.units = units;
-    let ticks = tick - this.tick;
+    const again = tick === this.tick;
+    let ticks = again ? 1 : tick - this.tick;
     if (ticks < 1 || ticks > TOO_LONG) {
       this.flights.clear();
       ticks = 1;
     }
     this.tick = tick;
-    this.touches = [];
+    if (!again) this.touches = [];
     for (const type of PLANES) {
       for (const u of unitsOfType(units, type)) {
         if (!u.isActive || u.waitTicks > 0) continue;
         // In its hangar.
         if (type === UT_BOMBER && !u.targetable) continue;
         let f = this.flights.get(u.id);
+        if (f?.seen === tick) continue;
+        const x = u.pos % this.mapW;
+        if (!scope.has(x, (u.pos - x) / this.mapW, THREADS)) {
+          this.flights.delete(u.id);
+          continue;
+        }
         const isNew = f === undefined || f.gone >= 0;
         if (f === undefined || isNew) {
           f = new Flight(u.id, type, u.ownerID);
@@ -296,6 +314,8 @@ export class Flights {
     }
     const out: Flight[] = [];
     for (const [id, f] of this.flights) {
+      if (f.listed === tick) continue;
+      f.listed = tick;
       if (f.seen !== tick && !this.leaves(f, tick)) {
         this.flights.delete(id);
         continue;

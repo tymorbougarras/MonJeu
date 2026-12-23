@@ -797,6 +797,25 @@ export function rocketTrail(
   }
 }
 
+/** What comes out of an engine's chimney, `at` tiles ahead of its middle: it
+ *  hangs over the cars that follow, and the wind takes it. `much`: 1 for
+ *  steam, less for a diesel. */
+export function chimney(k: Kitchen, way: Way, at: number, much: number): void {
+  for (let i = count(k, 2.4 * much); i > 0; i--) {
+    const t = k.random();
+    k.particle({
+      ...on(way.x + way.dx * t, way.y + way.dy * t, way.heading, at, 0),
+      vx: between(k, 0.4, 1),
+      vz: between(k, 1.4, 2.6),
+      drag: 0.7,
+      delay: t * way.takes,
+      life: between(k, 0.5, 1.7) * (0.6 + 0.4 * much),
+      size: between(k, 0.5, 0.7 + 0.7 * much),
+      ramp: Ramp.Smoke,
+    });
+  }
+}
+
 /** Water lifted on both sides of a missile that skims the waves. */
 export function spray(k: Kitchen, way: Way, width: number): void {
   const cx = Math.cos(way.heading);

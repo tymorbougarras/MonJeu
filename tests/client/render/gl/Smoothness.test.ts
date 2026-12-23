@@ -275,7 +275,7 @@ describe.each(Object.entries(PACES))("ticks %s", (_, pace) => {
       ...{ startTick: 0, speed: 2, carUnitIds: cars, stops },
       line: cache.lineOf(path, stops),
     };
-    const rails = new Rails();
+    const rails = new Rails(W);
     const units = new Map(
       [1, ...cars].map((id) => [
         id,

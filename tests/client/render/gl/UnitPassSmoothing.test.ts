@@ -23,6 +23,7 @@ import {
 } from "../../../../src/client/render/gl/units/Flights";
 import { Fades } from "../../../../src/client/render/gl/units/Glide";
 import { Rails } from "../../../../src/client/render/gl/units/Rails";
+import { Scope } from "../../../../src/client/render/gl/units/Scope";
 import { UNIT_LOOKS } from "../../../../src/client/render/gl/units/UnitLooks";
 import { displayDpr } from "../../../../src/client/render/gl/utils/Dpr";
 import type { UnitState } from "../../../../src/client/render/types";
@@ -99,8 +100,9 @@ function play(
   const inner = {
     gl: { ARRAY_BUFFER: 0, bindBuffer: vi.fn(), bufferSubData: vi.fn() },
     courses: new Courses(W),
-    rails: new Rails(),
-    vehicles: [],
+    rails: new Rails(W),
+    trainsNow: [],
+    trains: { begin: vi.fn(), add: vi.fn(), end: vi.fn() },
     flights: new Flights(W, {
       runways: () => [],
       courseOf: () => undefined,
@@ -109,6 +111,9 @@ function play(
     planesNow: [],
     listed: { near: false, far: false },
     planned: null,
+    scope: new Scope(),
+    view: null,
+    mapW: W,
     // Seen from near, they are another pass's.
     planes: {
       begin: () => (planes.length = 0),

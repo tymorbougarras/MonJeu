@@ -67,6 +67,7 @@ class Stage {
         emit: (p) => this.particles.push(p),
         add: (b) => this.blasts.push(b),
         roadOf: (id) => this.roads.get(id),
+        smokeOf: () => undefined,
         tickSeconds: () => 0.1,
         touching: () => [],
         dayAt: () => 1,

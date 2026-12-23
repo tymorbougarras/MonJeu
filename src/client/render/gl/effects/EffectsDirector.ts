@@ -40,6 +40,7 @@ import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
 import type { Road } from "../units/Courses";
 import type { Touch } from "../units/Flights";
+import type { Smoke } from "../units/Rails";
 import { type Drawn, drawnSize, smoothHeading } from "../units/UnitLooks";
 import { Ending, type Wreck } from "../units/Wrecks";
 import { BEACON, dropBeacon, FLIES_ON, paradrop } from "./airborne";
@@ -83,6 +84,7 @@ import {
   bowSpray,
   captured,
   catapult,
+  chimney,
   dives,
   foamBurst,
   gunBurst,
@@ -284,6 +286,8 @@ const SPLASH_REACH = 0.75;
 export interface EffectOutput {
   /** Where a unit is seen, or was as it went: see Road. */
   roadOf(unitID: number): Road | undefined;
+  /** The chimney of a train's engine, if it burns something. */
+  smokeOf(engine: number): Smoke | undefined;
   /** Seconds a tick lasts. */
   tickSeconds(): number;
   /** Where the wheels of planes touch the ground during this tick. */
@@ -1225,20 +1229,9 @@ export class EffectsDirector {
       }
       return;
     }
-    if (type === UT_TRAIN) {
-      // Steam off the engine only.
-      if (u.trainType !== 0 || (this.ticks + u.id) % 2 !== 0) return;
-      if (k.random() > k.density) return;
-      k.particle({
-        x,
-        y: y - 0.4,
-        vz: 2,
-        vx: 0.5,
-        drag: 0.8,
-        life: 0.6 + k.random() * 0.5,
-        size: 0.8 + k.random() * 0.6,
-        ramp: Ramp.Smoke,
-      });
+    if (type === UT_TRAIN && u.trainType === 0) {
+      const smoke = this.out.smokeOf(u.id);
+      if (smoke !== undefined) chimney(k, way, smoke.at, smoke.much);
     }
   }
 
