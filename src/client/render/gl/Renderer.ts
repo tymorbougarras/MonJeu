@@ -647,7 +647,14 @@ export class GPURenderer {
         brush: (x, y, concern) => this.effects.brush(x, y, concern),
       },
     );
-    this.armyTintPass = new ArmyTintPass(gl, this.res.tileTex, mapW, mapH);
+    this.armyTintPass = new ArmyTintPass(
+      gl,
+      this.res.tileTex,
+      mapW,
+      mapH,
+      this.terrainBytesTex,
+      paletteData,
+    );
 
     // --- Defense coverage (needs tileTex) — per-tile "defended by same-owner
     // post" flag, stamped one instanced circle per post. Replaces the old
@@ -1174,6 +1181,7 @@ export class GPURenderer {
     );
     // SAM radius pass stores its own copy
     this.samRadiusPass.setPaletteData(this.paletteData);
+    this.armyTintPass.setPalette(this.paletteData);
     // Name pass caches per-player colors and bakes them into slot rows
     this.namePass.refreshPlayerColors(this.paletteData);
   }
@@ -2444,7 +2452,10 @@ export class GPURenderer {
     if (this.settings.passEnabled.terrain) {
       this.terrainPass.keep(sight, zoom, this.seasons(), this.altView);
     }
-    if (!this.altView) this.armyTintPass.keep(sight, zoom, performance.now());
+    if (!this.altView) {
+      const view = this.camera.getWorldBounds(0, this.effectBounds);
+      this.armyTintPass.keep(sight, view, zoom, performance.now());
+    }
   }
 
   /** SovNation globe: the land and its countries on a ball, seen from space. */

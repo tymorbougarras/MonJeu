@@ -8,6 +8,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { BOAT_WAIT } from "@sovnation/engine-lib/game/Balance";
 import { passageTiles } from "@sovnation/engine-lib/game/Passages";
 import {
   BARGE_COVER_RANGE,
@@ -16,9 +17,13 @@ import {
 } from "@sovnation/engine-lib/game/SeaRules";
 import { zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { armyField } from "../../game/ArmyField";
 import { FleetMission, shipsWanted } from "../../game/Fleet";
 import type { Execution, Game, Player, Unit } from "../../game/Game";
-import { bestShoreDeploymentSource } from "../../game/TransportShipUtils";
+import {
+  bestShoreDeploymentSource,
+  launchShore,
+} from "../../game/TransportShipUtils";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -26,7 +31,10 @@ import type {
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
 import { landingBeaches } from "../strike/LandingExecution";
-import { TransportShipExecution } from "../TransportShipExecution";
+import {
+  BOARD_RADIUS,
+  TransportShipExecution,
+} from "../TransportShipExecution";
 import { areFoesAtSea } from "../utils/NavalCombat";
 import {
   crewOf,
@@ -269,12 +277,12 @@ export class FleetExecution implements Execution {
       );
       if (place !== null) this.gatherAt(mission, place);
     }
-    if (
-      mission.beaches.length === 0 &&
-      ticks >= mission.departs &&
-      !this.wouldWaitUnderGuns(mission)
-    ) {
-      this.launch(mission);
+    if (mission.beaches.length === 0) {
+      if (mission.muster === undefined) this.muster(mission, ticks);
+      const leaves = Math.max(mission.departs, mission.muster?.by ?? 0);
+      if (ticks >= leaves && !this.wouldWaitUnderGuns(mission)) {
+        if (!this.launch(mission, target, ticks)) return;
+      }
     }
     const isCovered = guns.some(
       (s) =>
@@ -302,19 +310,52 @@ export class FleetExecution implements Execution {
   private wouldWaitUnderGuns(mission: FleetMission): boolean {
     const { mg, owner } = this;
     if (!this.isHoldingOff(mission)) return false;
-    const from = bestShoreDeploymentSource(mg, owner, mission.tile);
+    const from =
+      mission.muster?.from ??
+      bestShoreDeploymentSource(mg, owner, mission.tile);
     return (
       from !== null && isUnderGuns(mg, gunsBeingSilenced(mg, mission), from)
     );
   }
 
-  /** The boats leave, if they can. */
-  private launch(mission: FleetMission): void {
+  /**
+   * The soldiers walk to our coast, so as to be there when the boats leave:
+   * nobody appears aboard out of nowhere.
+   */
+  private muster(mission: FleetMission, ticks: number): void {
+    const { mg, owner } = this;
+    const field = armyField(mg);
+    if (field === null || ticks < mission.departs - BOAT_WAIT) return;
+    const nearest = bestShoreDeploymentSource(mg, owner, mission.tile);
+    if (nearest === null) return;
+    const troops = owner.troops() * mission.share;
+    const from = launchShore(mg, owner, mission.tile, nearest, troops, true);
+    field.orderMuster(owner, from, troops);
+    mission.muster = { from, by: ticks + BOAT_WAIT };
+  }
+
+  /** The boats leave, if they can, with those who are on the coast. False once
+   *  there is nobody to land. */
+  private launch(
+    mission: FleetMission,
+    target: Player,
+    ticks: number,
+  ): boolean {
     const { mg, owner } = this;
     const beaches = landingBeaches(mg, owner, mission.tile);
-    if (beaches.length === 0) return;
-    const each = Math.floor((owner.troops() * mission.share) / beaches.length);
-    if (each < 1) return;
+    if (beaches.length === 0) return true;
+    const from = mission.muster?.from ?? null;
+    let troops = owner.troops() * mission.share;
+    if (from !== null) {
+      const there = armyField(mg)?.restNear(owner, from, BOARD_RADIUS);
+      troops = Math.min(troops, there ?? troops);
+    }
+    const each = Math.floor(troops / beaches.length);
+    if (each < 1) {
+      this.tell("events_display.boat_no_troops_free", target, mission.tile);
+      this.becomeSupport(mission, target, ticks);
+      return false;
+    }
     for (const beach of beaches) {
       mg.addExecution(
         new TransportShipExecution(
@@ -322,13 +363,15 @@ export class FleetExecution implements Execution {
           beach,
           each,
           false,
-          null,
+          from,
           true,
+          false,
           mission.id,
         ),
       );
     }
     mission.beaches = beaches;
+    return true;
   }
 
   private boatsAtSea(mission: FleetMission): boolean {
@@ -346,6 +389,7 @@ export class FleetExecution implements Execution {
     target: Player,
     ticks: number,
   ): void {
+    this.dismiss(mission);
     mission.order = "support";
     mission.beaches = [];
     this.enter(mission, "there", ticks);
@@ -373,8 +417,16 @@ export class FleetExecution implements Execution {
     return true;
   }
 
+  /** Those left on the coast are the guard's again. */
+  private dismiss(mission: FleetMission): void {
+    if (mission.muster === undefined) return;
+    armyField(this.mg)?.dismiss(this.owner, mission.muster.from);
+    delete mission.muster;
+  }
+
   private end(mission: FleetMission): void {
     const { mg, owner } = this;
+    this.dismiss(mission);
     owner.fleetMissions = owner.fleetMissions.filter((m) => m !== mission);
     for (const ship of crewOf(owner, mission)) release(mg, ship);
   }

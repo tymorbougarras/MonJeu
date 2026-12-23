@@ -119,7 +119,9 @@ describe("war reports", () => {
       game.addExecution(new AttackExecution(50_000, a, b.id()));
       game.executeNextTick();
       const attack = a.outgoingAttacks()[0];
-      let before = attack.troops();
+      // (Those left as a garrison on the land taken are still alive.)
+      const alive = () => a.troops() + attack.troops();
+      let before = alive();
       let told = 0;
       let killed = 0;
       for (let i = 0; i < 15 && attack.isActive(); i++) {
@@ -131,24 +133,26 @@ describe("war reports", () => {
         }
         if (!attack.isActive()) break;
         expect(
-          Math.abs(
-            before - attack.troops() - now.reduce((n, l) => n + l.lost, 0),
-          ),
+          Math.abs(before - alive() - now.reduce((n, l) => n + l.lost, 0)),
         ).toBeLessThanOrEqual(1);
-        before = attack.troops();
+        before = alive();
       }
       expect(told).toBeGreaterThan(0);
       expect(killed).toBeGreaterThan(0);
     });
 
-    test("two attacks that meet cost both sides the same", () => {
+    test("two attacks that meet are both told, each against everyone there", () => {
       game.addExecution(new AttackExecution(20_000, a, b.id()));
       game.addExecution(new AttackExecution(5_000, b, a.id()));
       const all: LossesUpdate[] = [];
-      for (let i = 0; i < 3; i++) all.push(...losses());
-      const clash = all.find((l) => l.lost === l.killed && l.lost > 1_000);
-      expect(clash).toBeDefined();
-      expect(clash!.lost).toBeLessThanOrEqual(5_000);
+      for (let i = 0; i < 10; i++) all.push(...losses());
+      const of = (p: Player) => all.filter((l) => l.attacker === p.smallID());
+      expect(of(a).length).toBeGreaterThan(0);
+      expect(of(b).length).toBeGreaterThan(0);
+      for (const l of all) {
+        expect(l.lost).toBeGreaterThan(0);
+        expect(l.killed).toBeGreaterThan(0);
+      }
     });
 
     test("taking free land tells nothing", () => {

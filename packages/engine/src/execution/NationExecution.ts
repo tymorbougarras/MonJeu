@@ -331,7 +331,8 @@ export class NationExecution implements Execution {
       this.mg,
       this.player,
       this.structureBehavior.savings,
-      (other) => this.attackBehavior.shouldAttack(other),
+      (other) =>
+        this.attackBehavior.shouldAttack(other) && this.stance.mayWage(other),
       emp,
     );
     strikes.act();
@@ -345,7 +346,7 @@ export class NationExecution implements Execution {
     const { difficulty } = config.gameConfig();
     player.addGold(POWER_GOLD[difficulty]);
     const max = config.maxTroops(player);
-    const room = max - player.troops();
+    const room = config.roomForTroops(player);
     if (room > 0)
       player.addTroops(Math.min(room, max * POWER_TROOPS[difficulty]));
   }

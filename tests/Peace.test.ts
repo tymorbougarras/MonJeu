@@ -126,7 +126,7 @@ describe("War ledger", () => {
     ]);
     // One shot that took nothing.
     game.wars().hostile(a, b, game.ticks());
-    attack(n, m);
+    attack(n, m, 20_000);
     run(30);
     expect(game.wars().between(n, m)!.takenByA).toBeGreaterThan(0);
     for (const x of n.outgoingAttacks()) x.delete();

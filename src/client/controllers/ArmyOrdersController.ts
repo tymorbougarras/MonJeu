@@ -1,8 +1,8 @@
 /**
  * ArmyOrdersController — SovNation living army: what key G is doing.
  *
- * The army itself shows where it goes: its dark mass flows to the cursor and
- * its pixels run (ArmyTintPass). This adds, only while G is held:
+ * The army itself shows where it goes: its soldiers walk to the cursor
+ * (ArmySwarm). This adds, only while G is held:
  * - a ring around the cursor that fills with the share of the army absorbed;
  * - beside it, what letting go will do, that share and the troops it makes,
  *   and over a country the troops facing them, in green or red.
@@ -12,8 +12,11 @@
  * H shows a banner ("the whole army to the borders") and lights my army
  * for a moment, so the order is seen to take effect.
  */
-import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
-import { renderTroops } from "@sovnation/engine-lib/Format";
+import {
+  ColumnState,
+  GameUpdateType,
+} from "@sovnation/engine-api/game/GameUpdates";
+import { verdictOf } from "@sovnation/engine-lib/game/Contact";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { attackRefusal, closedFront, showRefusal } from "../hud/Refusal";
@@ -32,6 +35,7 @@ import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
 import { formatKeyForDisplay, renderPercent, translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
+import { roughly } from "./AttackingTroopsController";
 
 /** How long H's banner and glow stay (ms). */
 const SPREAD_SHOW_MS = 2600;
@@ -49,12 +53,8 @@ const EASE_MS = 90;
 const ORPHAN_TICKS = 20;
 /** How long the gauge takes to leave (ms), as in hud-army.css. */
 const LEAVE_MS = 220;
-/**
- * Attackers per defender facing them from which a blow is called a good one:
- * as many as they are, as on a front hovered (FrontHoverController). An
- * attack always takes some land; below that it is spent on the first line.
- */
-const GOOD_ODDS = 1;
+/** Less of them than that still on the way: they are all there. */
+const ALL_HERE = 0.02;
 
 /** Why a country is not to be attacked for now (Refusal.ts). */
 const NO_ENEMY: ReadonlySet<string> = new Set(["ally", "at_peace", "truce"]);
@@ -66,6 +66,7 @@ interface Gauge {
   label: HTMLElement;
   share: HTMLElement;
   odds: HTMLElement;
+  come: HTMLElement;
 }
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -140,7 +141,7 @@ export class ArmyOrdersController implements Controller {
           this.ear.at(u.landed[0], ARMY),
         );
       } else if (u.done) this.march.stop();
-      else if (!this.holding && u.flow.length > 0) {
+      else if (!this.holding && u.walking) {
         // Let go, they are heard where they go, for as long as it is in view.
         const near = this.ear.at(this.goal, ARMY)?.gain ?? 0;
         this.march.walk(this.toShare, true, near);
@@ -155,7 +156,7 @@ export class ArmyOrdersController implements Controller {
       this.toTroops = h.troops;
       this.toShare = h.total > 0 ? Math.min(1, h.troops / h.total) : 0;
       this.say(h);
-      this.march.walk(this.toShare, u.flow.length > 0);
+      this.march.walk(this.toShare, u.walking);
     }
   }
 
@@ -189,7 +190,7 @@ export class ArmyOrdersController implements Controller {
     g.root.className = "sov-army-gauge";
     g.root.dataset.kind = "absorb";
     g.label.textContent = translateText("army_orders.gather");
-    g.odds.textContent = "";
+    g.odds.textContent = g.come.textContent = "";
     this.draw();
     this.place();
     void g.root.offsetWidth;
@@ -225,9 +226,12 @@ export class ArmyOrdersController implements Controller {
   /** What letting go would do now, and against how many. */
   private say(h: {
     at: number;
+    troops: number;
+    here: number;
     phase: number;
     strike: number;
     facing: number;
+    odds: number;
     boat: boolean;
     barred: boolean;
   }) {
@@ -243,11 +247,14 @@ export class ArmyOrdersController implements Controller {
     } else if (h.strike > 0) {
       const other = this.game.playerBySmallID(h.strike);
       const name = other.isPlayer() ? (other as PlayerView).displayName() : "";
-      kind = this.toTroops >= h.facing * GOOD_ODDS ? "good" : "bad";
+      kind = verdictOf(h.odds) === ColumnState.Advances ? "good" : "bad";
       label = translateText("army_orders.attack", { name });
-      odds = translateText("army_orders.facing", {
-        troops: renderTroops(h.facing),
-      });
+      // Its border is gone, or closed for now: there is nobody to count.
+      if (h.facing >= 0) {
+        odds = translateText("army_orders.facing", {
+          troops: roughly(h.facing),
+        });
+      }
     } else if (h.strike === 0) {
       kind = "take";
       label = translateText("army_orders.take");
@@ -264,6 +271,16 @@ export class ArmyOrdersController implements Controller {
     g.root.dataset.kind = kind;
     if (g.label.textContent !== label) g.label.textContent = label;
     if (g.odds.textContent !== odds) g.odds.textContent = odds;
+    // How many of them have come, and how many are still on the way.
+    const coming = h.troops - h.here;
+    const come =
+      coming > h.troops * ALL_HERE
+        ? translateText("army_orders.come", {
+            here: roughly(h.here),
+            coming: roughly(coming),
+          })
+        : "";
+    if (g.come.textContent !== come) g.come.textContent = come;
   }
 
   /** Why those let go here attack nobody although it is someone else's land:
@@ -298,7 +315,7 @@ export class ArmyOrdersController implements Controller {
   private draw() {
     const g = this.gauge;
     if (g === null) return;
-    const text = `${renderPercent(this.share * 100)} · ${renderTroops(this.troops)}`;
+    const text = `${renderPercent(this.share * 100)} · ${roughly(this.troops)}`;
     if (g.share.textContent !== text) g.share.textContent = text;
     g.ring.style.strokeDashoffset = (RING_LENGTH * (1 - this.share)).toFixed(1);
   }
@@ -342,6 +359,7 @@ export class ArmyOrdersController implements Controller {
       ring,
       label: line("sag-label"),
       share: line("sag-share"),
+      come: line("sag-come"),
       odds: line("sag-odds"),
     };
     root.append(svg, card);
@@ -359,11 +377,11 @@ export class ArmyOrdersController implements Controller {
     const text =
       attacks > 0
         ? translateText("army_orders.spread_defend", {
-            troops: renderTroops(me.troops()),
+            troops: roughly(me.troops()),
             count: attacks,
           })
         : translateText("army_orders.spread", {
-            troops: renderTroops(me.troops()),
+            troops: roughly(me.troops()),
           });
     let b = this.banner;
     if (b === null) {

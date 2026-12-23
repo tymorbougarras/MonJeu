@@ -7,7 +7,10 @@ import type {
   InfluenceKind,
   InfluenceTick,
 } from "@sovnation/engine-api/game/Influences";
-import type { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
+import type {
+  PlayerLike,
+  UnitLike,
+} from "@sovnation/engine-api/game/ReadViews";
 
 // SovNation "Influence": every number of the six (what each one is, and why
 // nobody knows who pays, is in engine-api/game/Influences.ts). The client
@@ -15,7 +18,9 @@ import type { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
 //
 // A price follows what is done, not who does it: the bigger the country, the
 // more it costs to shut it down. Ordering the same thing again and again
-// costs more each time.
+// costs more each time, and so does anything done to a country that has just
+// been through something, whoever did it. And no country is under more than
+// two at once: one after another, they used to wipe it off the map.
 
 /** How long each one lasts at most (ticks). */
 export const INFLUENCE_TICKS: Readonly<Record<InfluenceKind, Tick>> = {
@@ -46,6 +51,24 @@ export const INFLUENCE_REPEAT_TICKS = 3000;
 /** ...by this share, each. */
 export const INFLUENCE_REPEAT_RAISE = 0.5;
 
+/**
+ * How many one country is under at once, whoever ordered them. What it does
+ * to itself doesn't count, nor a guerrilla (a defence), nor a bounty: a small
+ * sum put on a friend's head would keep everything else away from them.
+ */
+export const INFLUENCE_AT_ONCE = 2;
+/**
+ * Its place stays taken this long after the moment it is due to end, even if
+ * it ended before: a company of mercenaries that was beaten isn't replaced
+ * the minute after.
+ */
+export const INFLUENCE_REST_TICKS = 600;
+
+/** Whether `kind` takes one of the two places. */
+export function takesAPlace(kind: InfluenceKind): boolean {
+  return kind === "mercenaries" || kind === "embargo" || kind === "cyberattack";
+}
+
 /** What the next order of `kind` costs more than the first one (1: as much). */
 export function repeatFactor(
   uses: readonly InfluenceTick[],
@@ -56,6 +79,11 @@ export function repeatFactor(
   for (const use of uses) {
     if (use.kind === kind && now - use.tick < INFLUENCE_REPEAT_TICKS) recent++;
   }
+  return raiseAfter(recent);
+}
+
+/** What an order costs more after `recent` others that raise it. */
+export function raiseAfter(recent: number): number {
   return 1 + recent * INFLUENCE_REPEAT_RAISE;
 }
 
@@ -135,11 +163,19 @@ export const LEVY_POUR_TICKS = 150;
 /** ...and go home over the last moments. */
 export const LEVY_HOME_TICKS = 50;
 
-/** Levels of its towns in service: what its levy and its price follow. */
+/**
+ * Whether people live in `city`: without power it still does, unlike one being
+ * built or just captured.
+ */
+export function isPeopled(city: UnitLike): boolean {
+  return !city.isUnderConstruction() || city.isDisabled();
+}
+
+/** Levels of its peopled towns: what its levy and its price follow. */
 export function townLevels(player: PlayerLike): number {
   let levels = 0;
   for (const city of player.units(UnitType.City)) {
-    if (!city.isUnderConstruction()) levels += city.level();
+    if (isPeopled(city)) levels += city.level();
   }
   return levels;
 }
@@ -163,7 +199,10 @@ export const GUERRILLA_MIN_TILES = 30;
 export const MERCENARY_SHARE = 0.35;
 export const MERCENARY_MIN = 60_000;
 export const MERCENARY_MAX = 2_000_000;
-/** Gold to hire a thousand, then what they take each second they fight. */
+/**
+ * Gold to hire a thousand, then what they take each second they fight: both
+ * are dearer when the price is raised.
+ */
 export const MERCENARY_HIRE_PER_1000 = 900;
 export const MERCENARY_PAY_PER_1000 = 12;
 /** War is their trade: what a tile costs them, in men and in time. */
@@ -180,6 +219,12 @@ export const MERCENARY_MAX_COMPANIES = 2;
 export function mercenariesAgainst(target: PlayerLike): number {
   const share = Math.floor(target.troops() * MERCENARY_SHARE);
   return Math.max(MERCENARY_MIN, Math.min(MERCENARY_MAX, share));
+}
+
+/** Gold such a company takes each second it fights. */
+export function mercenaryPay(target: PlayerLike, factor: number): number {
+  const thousands = mercenariesAgainst(target) / 1000;
+  return Math.floor(thousands * MERCENARY_PAY_PER_1000 * factor);
 }
 
 // ---------------------------------------------------------------- prices

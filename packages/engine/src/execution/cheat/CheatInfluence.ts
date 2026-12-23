@@ -38,6 +38,7 @@ const WHY: Readonly<Record<InfluenceBlock, CheatRefusal>> = {
   peace: "at_peace",
   truce: "no_target",
   sheltered: "no_target",
+  crowded: "no_target",
   too_little: "no_target",
   gold: "no_target",
 };

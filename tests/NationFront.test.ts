@@ -37,6 +37,7 @@ function borderWar(
   ours: number,
   theirs: number,
   type = PlayerType.Nation,
+  troops = 200_000,
 ) {
   const width = 160;
   game = createGame(
@@ -58,7 +59,7 @@ function borderWar(
     (game.x(t) < BORDER ? nation : enemy).conquer(t);
   });
   nation.setTroops(200_000);
-  enemy.setTroops(200_000);
+  enemy.setTroops(troops);
   game.addExecution(new ArmyFieldExecution());
   for (let i = 0; i < 20; i++) game.executeNextTick();
   stand(nation, game.ref(BORDER - 4, ours));
@@ -119,19 +120,18 @@ describe("Where a nation attacks", () => {
   );
 
   it("Easy runs into the army that waits for it", () => {
-    borderWar(Difficulty.Easy, 64, 64);
+    borderWar(Difficulty.Easy, 64, 64, PlayerType.Nation, 30_000);
     expect(behavior.sendAttack(enemy, true)).toBe(true);
     expect(Math.abs(front() - 64)).toBeLessThan(20);
   });
 
-  it("strikes from where its army stands when no stretch is better", () => {
-    borderWar(Difficulty.Impossible, 104, 0);
-    expect(behavior.sendAttack(enemy, true)).toBe(true);
-    expect(Math.abs(front() - 104)).toBeLessThanOrEqual(16);
+  it("nobody runs into an army it can't beat", () => {
+    borderWar(Difficulty.Easy, 64, 64);
+    expect(behavior.sendAttack(enemy, true)).toBe(false);
   });
 
   it.each([8, 120])(
-    "meets the attack on it where it comes in (y = %i)",
+    "strikes back where the attacker left few, not where it comes in (y = %i)",
     (y) => {
       borderWar(Difficulty.Hard, 64, y);
       game.addExecution(
@@ -142,14 +142,13 @@ describe("Where a nation attacks", () => {
           null,
           true,
           game.ref(BORDER - 1, y),
-          false,
         ),
       );
       game.executeNextTick();
       game.executeNextTick();
       expect(attackOf(enemy, nation)).toBeDefined();
       behavior["retaliate"]();
-      expect(Math.abs(front() - y)).toBeLessThanOrEqual(16);
+      expect(Math.abs(front() - y)).toBeGreaterThan(20);
     },
   );
 
@@ -157,6 +156,55 @@ describe("Where a nation attacks", () => {
     borderWar(Difficulty.Impossible, 64, 64);
     expect(behavior.strike(enemy, game.ref(BORDER + 20, y))).toBe(true);
     expect(Math.abs(front() - y)).toBeLessThanOrEqual(16);
+  });
+});
+
+describe("Sending more", () => {
+  /** An attack of `sent` at y = 64, where the enemy has `held`, once it is all there. */
+  function attackOn(difficulty: Difficulty, sent: number, held: number) {
+    borderWar(difficulty, 64, 64, PlayerType.Nation, held);
+    game.addExecution(
+      new AttackExecution(
+        sent,
+        nation,
+        enemy.id(),
+        null,
+        true,
+        game.ref(BORDER, 64),
+      ),
+    );
+    const field = armyField(game)!;
+    for (let i = 0; i < 100; i++) {
+      game.executeNextTick();
+      const [col] = field.field(nation).columns;
+      if (col !== undefined && col.strong >= 0 && col.coming() < sent / 100) {
+        return col;
+      }
+    }
+    throw new Error("nobody got there");
+  }
+  const waves = () => orders().filter((e) => e instanceof AttackExecution);
+
+  it("Hard sends a second wave where the first is not enough, three at the most", () => {
+    const col = attackOn(Difficulty.Hard, 50_000, 30_000);
+    expect(col.strong).toBeGreaterThan(0.8);
+    expect(col.strong).toBeLessThan(1.5);
+    const before = waves().length;
+    for (let i = 0; i < 10; i++) behavior["sendWaves"]();
+    expect(waves().length - before).toBe(3);
+    const [wave] = waves().slice(-1);
+    expect(wave["startTroops"]).toBeLessThan(100_000);
+  });
+
+  it("nobody sends more where it goes well, nor Easy anywhere", () => {
+    attackOn(Difficulty.Impossible, 90_000, 20_000);
+    let before = waves().length;
+    behavior["sendWaves"]();
+    expect(waves().length).toBe(before);
+    attackOn(Difficulty.Easy, 50_000, 30_000);
+    before = waves().length;
+    behavior["sendWaves"]();
+    expect(waves().length).toBe(before);
   });
 });
 
@@ -171,7 +219,6 @@ describe("Calling an attack back", () => {
         null,
         true,
         game.ref(BORDER, 64),
-        false,
       ),
     );
     game.executeNextTick();

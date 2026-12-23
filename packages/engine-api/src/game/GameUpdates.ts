@@ -646,52 +646,104 @@ export interface ArmyFieldUpdate {
   stepTicks: number;
   owners: number[];
   cells: number[];
-  /** Darkness 0..255. */
+  /** How many soldiers stand there: a shade of 0..255 (ArmyShade.shadeOf). */
   values: number[];
   /**
    * Troops on the march, as [smallID, troops] pairs, for every player with
-   * any (the others have none). The rest of a player's troops are at rest.
+   * any (the others have none). The rest of a player's troops are at rest;
+   * those of its attacks are in `columns`.
    */
   marching: number[];
+  /**
+   * Every group of soldiers on the move, whole each time, WALKER_FIELDS
+   * numbers each: the owner's smallID, the column it walks in (0: the guard,
+   * at home), its cell, the next one on its way (its own when it has none),
+   * how far it is into it (0 to 1), how many they are, and how fast they walk
+   * now, in tiles a tick (0: they wait).
+   */
+  walkers: Float32Array;
+  /** Every attack under way or on its way, whole each time. */
+  columns: ArmyColumn[];
+  /** Every boat that waits for its soldiers on a coast, whole each time. */
+  boats: ArmyBoat[];
+  /**
+   * Where they fight, whole each time, FIGHT_FIELDS numbers each: the cell
+   * (of the land attacked), the attacker's and the defender's smallIDs, how
+   * many attackers there are there for each defender (over EDGE they
+   * advance), and the other way round (over EDGE they are pushed back).
+   * None where no attacker has come yet.
+   */
+  fights: number[];
+}
+
+export const WALKER_FIELDS = 7;
+export const FIGHT_FIELDS = 5;
+
+/** What a column of soldiers does at the front. */
+export enum ColumnState {
+  Holds = 0,
+  Advances = 1,
+  FallsBack = 2,
+}
+
+/** The soldiers sent to one front: those who fight there, those who come. */
+export interface ArmyColumn {
+  id: number;
+  /** AttackUpdate.id. */
+  attack: string;
+  owner: number;
+  /** The smallID of whom they attack, 0 for free land. */
+  target: number;
+  /** At the front. */
+  front: number;
+  /** On their way there. */
+  coming: number;
+  state: ColumnState;
+  /** The owner's side of the middle of the front. */
+  at: TileRef;
+}
+
+/** A boat about to leave: its soldiers are among `walkers`, column 0. */
+export interface ArmyBoat {
+  owner: number;
+  /** The coast it leaves from, and where it goes. */
+  at: TileRef;
+  to: TileRef;
+  /** Soldiers there, and on their way there. */
+  there: number;
+  coming: number;
+  /** Ticks after which it leaves with those who are there. */
+  left: number;
 }
 
 /**
  * SovNation key G: the troops one player's G holds, or has just let go, sent
- * every tick while they move (ArmyField comes every FIELD_STEP ticks only,
- * and leaves that player out meanwhile).
+ * every tick while they move. Where they are is in ArmyFieldUpdate, with all
+ * the others, and in `army` between two of these.
  */
 export interface ArmyPullUpdate {
   type: GameUpdateType.ArmyPull;
   tick: number;
   /** The player's smallID. */
   owner: number;
-  /** Its army's darkness (0..255) in the cells where it changed. */
-  cells: number[];
-  values: number[];
-  /**
-   * Where the troops on the move head: [cell, dx, dy, density] each ((dx,
-   * dy) their way in a tick on plains, in thousandths of a cell; density 64
-   * for the country's average).
-   */
-  flow: number[];
-  /**
-   * [cell, darkness] of the troops that stay behind, for each cell some of
-   * G's are in: what `values` says there, without G's.
-   */
-  left: number[];
-  /** Troops that just left their place for G: [cell, troops] each. */
-  called: number[];
+  /** Whether some of them are on the way. */
+  walking: boolean;
   /** The army G holds now; null once let go (or lost). */
   held: {
     /** Troops absorbed, and all the army there was to absorb from. */
     troops: number;
     total: number;
+    /** Of those absorbed, how many stand where they gather; the others are on
+     *  their way. */
+    here: number;
     /** 0: absorbing; 1: aiming. */
     phase: number;
     /** Whom letting go attacks: smallID, 0 free land, -1 nobody. */
     strike: number;
-    /** Defenders facing that front (-1: nobody to face). */
+    /** Defenders facing that front (-1: there is no front there now). */
     facing: number;
+    /** Attackers for each of them, were G let go: verdictOf(). */
+    odds: number;
     /** Whether letting go sends boats. */
     boat: boolean;
     /** Across an ocean, where it takes a carrier to land: no boat goes. */
@@ -710,6 +762,12 @@ export interface ArmyPullUpdate {
   landed: number[];
   /** Nothing of it moves any more: the last update of this gesture. */
   done: boolean;
+  /**
+   * That player's army as it is now, its guard and its attacks too, the way
+   * ArmyFieldUpdate tells of it: the shades that changed since it was last
+   * told of, and every group on the move. Null when nothing is told now.
+   */
+  army: { cells: number[]; values: number[]; walkers: Float32Array } | null;
 }
 
 /** Side of a troop field cell, in tiles. */

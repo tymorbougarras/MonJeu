@@ -58,12 +58,12 @@ describe("TrainStation", () => {
 
     unit = {
       owner: vi.fn().mockReturnValue(player),
+      heldBy: vi.fn().mockReturnValue(null),
       level: vi.fn().mockReturnValue(1),
       tile: vi.fn().mockReturnValue({ x: 0, y: 0 }),
       type: vi.fn(),
       isActive: vi.fn().mockReturnValue(true),
       isDisabled: vi.fn().mockReturnValue(false),
-      heldBy: vi.fn().mockReturnValue(null),
     } as any;
 
     trainExecution = {

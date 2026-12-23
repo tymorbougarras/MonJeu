@@ -25,6 +25,7 @@ import {
   SnapshotResultMessage,
   TransportShipSpawnResultMessage,
   ArmyFrontResultMessage,
+  ClickForecastResultMessage,
   FleetForecastsResultMessage,
   GroundForecastResultMessage,
   InfluenceAimsResultMessage,
@@ -498,19 +499,37 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
         throw new Error("Game runner not initialized");
       }
       try {
-        const r = (await gameRunner).armyFront(
-          message.playerID,
-          message.targetSmallID,
-          message.tile,
-        );
+        const runner = await gameRunner;
         sendMessage({
           type: "army_front_result",
           id: message.id,
-          mine: r.mine,
-          theirs: r.theirs,
+          ...runner.armyFront(
+            message.playerID,
+            message.targetSmallID,
+            message.tile,
+          ),
         } as ArmyFrontResultMessage);
       } catch (error) {
         console.error("Failed to read the army front:", error);
+      }
+      break;
+    case "click_forecast":
+      if (!gameRunner) {
+        throw new Error("Game runner not initialized");
+      }
+      try {
+        sendMessage({
+          type: "click_forecast_result",
+          id: message.id,
+          forecast: (await gameRunner).clickForecast(
+            message.playerID,
+            message.targetSmallID,
+            message.tile,
+            message.troops,
+          ),
+        } as ClickForecastResultMessage);
+      } catch (error) {
+        console.error("Failed to forecast a click:", error);
       }
       break;
     case "fleet_forecasts":

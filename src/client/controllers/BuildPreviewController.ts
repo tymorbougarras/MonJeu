@@ -308,10 +308,13 @@ function samThreatens(
   teammateIds: ReadonlySet<number>,
   allyIds: ReadonlySet<number>,
   betrayedIds: ReadonlySet<number>,
+  now: number,
 ): boolean {
   if (!s.isActive()) return false;
   const owner = s.owner();
   if (owner === myPlayer) return false;
+  // Nor does a country at peace with me (SAMLauncherExecution).
+  if (myPlayer.peaceUntil(owner) > now) return false;
   return samThreatensNukePreview(
     owner.smallID(),
     teammateIds,
@@ -344,10 +347,11 @@ function collectThreateningSams(
   to: TileRef,
 ): SAMInfo[] {
   const sams: SAMInfo[] = [];
+  const now = game.ticks();
   const samUnits = game.units(UnitType.SAMLauncher);
   for (let i = 0; i < samUnits.length; i++) {
     const s = samUnits[i];
-    if (!samThreatens(s, myPlayer, teammateIds, allyIds, betrayedIds)) {
+    if (!samThreatens(s, myPlayer, teammateIds, allyIds, betrayedIds, now)) {
       continue;
     }
     if (offForThatLong(game, s, from, to)) continue;

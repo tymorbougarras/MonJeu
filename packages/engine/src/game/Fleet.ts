@@ -52,6 +52,9 @@ export interface FleetMission {
   share: number;
   /** A landing: the tick its boats leave, to come up behind the ships. */
   departs: number;
+  /** A landing: our coast its soldiers walk to, and the tick by which they are
+   *  all there. */
+  muster?: { from: TileRef; by: number };
   /** A landing: where its boats go, once they have left. */
   beaches: TileRef[];
   /** The enemy ship it is to sink, or null. */
@@ -125,4 +128,5 @@ export const FleetMissionSchema = z.object({
     .array(z.object({ ship: zInt(), building: zInt(), post: zTile() }))
     .optional(),
   holdsOff: z.object({ goal: zTile(), until: zInt().nullable() }).optional(),
+  muster: z.object({ from: zTile(), by: zInt() }).optional(),
 });

@@ -17,6 +17,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
+  type ArmyBoat,
   GameUpdateType,
   GameUpdateViewData,
   SpawnPhaseEndUpdate,
@@ -95,6 +96,8 @@ function readCosmeticVisibility(): CosmeticVisibility {
 
 export class GameView implements GameLike {
   private lastUpdate: GameUpdateViewData | null;
+  /** SovNation: the boats that wait for their soldiers, everyone's. */
+  boatsWaiting: readonly ArmyBoat[] = [];
   private startTick: Tick | null = null;
   private smallIDToID = new Map<number, PlayerID>();
   private _players = new Map<PlayerID, PlayerView>();
@@ -328,6 +331,11 @@ export class GameView implements GameLike {
     // Nuke blast-radius tiles (for nukeable layer destruction).
     const packedNukes = gu.packedNukeImpacts;
     this.nukeImpactTiles = packedNukes ? Array.from(packedNukes) : [];
+
+    // What the army says of the boats about to leave holds until it says more.
+    for (const u of gu.updates?.[GameUpdateType.ArmyField] ?? []) {
+      this.boatsWaiting = u.boats;
+    }
 
     if (gu.packedMotionPlans) {
       this.motion.applyRecords(unpackMotionPlans(gu.packedMotionPlans));

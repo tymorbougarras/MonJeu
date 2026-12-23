@@ -2,41 +2,21 @@
 precision highp float;
 precision highp usampler2D;
 
-// SovNation living army: a country's troops darken its own colour where
-// they stand. The engine's troop field (cells of CELL tiles) is blended
-// between cells (no squares) and between two field steps (uAlpha follows
-// game ticks, so a paused game stands still). Pixel-art finish: an ordered
-// dither turns the darkness into a few steps of darker pixels, more of them
-// where the mass is denser. Black at most uMax opaque over the colour: the
-// country's own hue, at most that much darker, never black. Other
-// countries' armies read a little lighter than mine; for a moment after H
-// (uFocus), mine glows champagne and the others fade.
+// SovNation living army, seen from afar: the body each army makes, in its
+// country's own hue, and its soldiers too small to be told apart, as dark all
+// together as they are up close (lay.frag). It goes from one step of the
+// troops to the next with the game's ticks, so a paused game stands still.
 //
-// The troops key G moves are drawn over it as soldiers (army-march); dust
-// rises where they land (uRings).
+// Dust rises where troops land.
 
 //#shade
+//#body
+//#ink
 
-uniform float uBlock; // side of a pixel of dust, in tiles
-uniform vec4 uRings[RINGS]; // x, y, radius (tiles), strength
-uniform int uRingCount;
+//#dust
 
 in vec2 vTile;
 out vec4 fragColor;
-
-// The dust running out over pixel `t` (0..1).
-float dustAt(vec2 t) {
-  float light = 0.0;
-  for (int i = 0; i < uRingCount; i++) {
-    vec4 r = uRings[i];
-    float d = abs(distance(t, r.xy) - r.z);
-    float w = max(1.5 * uBlock, r.z * 0.16);
-    light = max(light, r.w * (1.0 - smoothstep(0.0, w, d)));
-  }
-  return light;
-}
-
-const vec3 DUST = vec3(0.86, 0.8, 0.68);
 
 void main() {
   ivec2 t = ivec2(floor(vTile));
@@ -45,23 +25,20 @@ void main() {
   uint owner = texelFetch(uTiles, t, 0).r & OWNER;
   if (owner == 0u) discard;
 
-  if (uRingCount > 0) {
-    vec2 block = floor(vec2(t) / uBlock);
-    float dust = 0.7 * dustAt((block + 0.5) * uBlock);
-    if (dust > bayer4(ivec2(block))) {
-      fragColor = vec4(DUST, 0.4);
-      return;
-    }
-  }
-
-  float q = shadeAt(t, owner);
-
-  if (q <= 0.0) discard;
-  if (uMine != 0u && owner == uMine) {
-    // Champagne light over my army while G is held, dark otherwise.
-    vec3 lit = vec3(0.95, 0.86, 0.62);
-    fragColor = vec4(lit * uFocus, uMax * q * (1.0 + 0.4 * uFocus));
+  if (dusty(floor(vTile))) {
+    fragColor = vec4(DUST_LIT, 0.4);
     return;
   }
-  fragColor = vec4(0.0, 0.0, 0.0, uMax * q * (0.8 - 0.5 * uFocus));
+
+  float dark = shadeAt(t, owner);
+  if (dark <= 0.004) discard;
+  float thick = thickOf(levelOf(bodyAt(vec2(t) + 0.5, dark, 0.0)));
+  vec4 c = vec4(inkOf(owner, 1), thick);
+  c = laid(c, inkOf(owner, 0), float(SOLDIER) * float(COVER) * pow(dark, float(COVER_BEND)));
+  if (uMine != 0u && owner == uMine) {
+    // Champagne light over my army for a moment after H.
+    fragColor = vec4(mix(c.rgb, vec3(0.95, 0.86, 0.62), 0.7 * uFocus), c.a);
+    return;
+  }
+  fragColor = vec4(c.rgb, c.a * (1.0 - 0.5 * uFocus));
 }

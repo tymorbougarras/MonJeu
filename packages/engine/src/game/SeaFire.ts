@@ -12,9 +12,9 @@ import type { Game, Player } from "./Game";
 
 /**
  * SovNation: ships off a coast weigh in the fighting on it. Three within
- * SEA_FIRE_RANGE of a tile make it half as dear to take, in soldiers and in
- * time; as many of the defender's make up for them, and three alone make it
- * half as dear again. Only the two countries that fight count, not their
+ * SEA_FIRE_RANGE of a tile make those who hold it worth half as much; as many
+ * of the defender's make up for them, and three alone make them worth half as
+ * much again (the law of the front, engine-lib's Contact). Only the two countries that fight count, not their
  * allies, and free land and tribes know nothing of it.
  */
 export interface SeaFire {
@@ -84,7 +84,7 @@ export function seaFire(
   return { attacker: ours, defender: theirs };
 }
 
-/** What the ships off that tile make of its price, in percent. */
+/** What the ships off that tile make of each who holds it, in percent. */
 export function seaFireAt(
   mg: Game,
   { attacker, defender }: SeaFire,

@@ -16,7 +16,7 @@ import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 
-const HYDRO_PRICE = 6_000_000n;
+const HYDRO_PRICE = 5_000_000n;
 
 /**
  * Full-height stripes on the 200x200 all-land map, left to right:
@@ -127,7 +127,7 @@ describe("Nations setting gold aside for nukes at a runaway leader", () => {
     [Difficulty.Easy, 0n, 0n],
     [Difficulty.Medium, 1_000_000n, 2_000_000n],
     [Difficulty.Hard, 2_000_000n, 4_000_000n],
-    [Difficulty.Impossible, 3_000_000n, 6_000_000n],
+    [Difficulty.Impossible, 3_000_000n, 5_000_000n],
   ])(
     "%s keeps %d of 10M income from structures, %d of 20M",
     async (difficulty, afterOne, afterTwo) => {
@@ -175,7 +175,7 @@ describe("Nations nuking a runaway leader", () => {
       Difficulty.Impossible,
     );
     leader.buildUnit(UnitType.City, game.ref(50, 100), {});
-    // 10M of a MIRV and a hydrogen bomb's 21M, with income enough to save the rest
+    // 10M of a MIRV and a hydrogen bomb's 20M, with income enough to save the rest
     setGold(30_000_000n);
     nation.removeGold(20_000_000n);
     const behavior = nukeBehavior(game, nation);

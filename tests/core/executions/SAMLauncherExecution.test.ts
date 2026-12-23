@@ -6,6 +6,7 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameID } from "@sovnation/engine-api/Schemas";
 import { NukeType } from "@sovnation/engine-api/StatsSchemas";
+import { findEnemySamsCoveringTile } from "@sovnation/engine/execution/nation/NationNukePlanning";
 import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
 import { SAMLauncherExecution } from "@sovnation/engine/execution/SAMLauncherExecution";
 import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
@@ -113,6 +114,31 @@ describe("SAM", () => {
     executeTicks(game, 3);
 
     expect(attacker.units(UnitType.AtomBomb)).toHaveLength(0);
+  });
+
+  test("a country at peace lets the bombs of the other fly over, not its warheads", async () => {
+    const sam = defender.buildUnit(UnitType.SAMLauncher, game.ref(1, 1), {});
+    game.addExecution(new SAMLauncherExecution(defender, null, sam));
+    game.wars().sign(attacker, defender, game.ticks(), game.ticks() + 1000);
+    const over = {
+      targetTile: game.ref(3, 1),
+      trajectory: [game.ref(1, 1), game.ref(2, 1), game.ref(3, 1)],
+    };
+    attacker.buildUnit(UnitType.AtomBomb, game.ref(1, 1), over);
+    executeTicks(game, 3);
+    expect(attacker.units(UnitType.AtomBomb)).toHaveLength(1);
+    // Nations plan their bombs by the same rule.
+    const covers = () =>
+      findEnemySamsCoveringTile(game, attacker, game.ref(3, 1));
+    expect(covers()).toEqual([]);
+
+    attacker.buildUnit(UnitType.MIRVWarhead, game.ref(1, 1), over);
+    executeTicks(game, 3);
+    expect(attacker.units(UnitType.MIRVWarhead)).toHaveLength(0);
+
+    game.wars().sign(attacker, defender, game.ticks(), game.ticks());
+    executeTicks(game, 1);
+    expect(covers()).toEqual([sam]);
   });
 
   test("sam should only get one nuke at a time", async () => {

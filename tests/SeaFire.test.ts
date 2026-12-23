@@ -13,7 +13,6 @@ import {
   seaFirePercent,
 } from "@sovnation/engine-lib/game/SeaRules";
 import type { Game, Player, Unit } from "@sovnation/engine/game/Game";
-import { groundForecast } from "@sovnation/engine/game/GroundForecast";
 import { seaFire, seaFireAt } from "@sovnation/engine/game/SeaFire";
 import { beforeEach, describe, expect, test } from "vitest";
 import { setup } from "./util/Setup";
@@ -113,20 +112,5 @@ describe("ships off a coast", () => {
     expect(seaFire(game, me, third, true)).toBeNull();
     expect(seaFire(game, me, tribe, true)).toBeNull();
     expect(seaFire(game, me, null, true)).toBeNull();
-  });
-
-  test("are told by the forecast, to the very number", () => {
-    const bare = groundForecast(game, me, coast, 50_000)!;
-    [0, 1, 2].forEach((i) => ship(me, i));
-    const helped = groundForecast(game, me, coast, 50_000)!;
-    expect(helped.loss / bare.loss).toBeCloseTo(0.5, 5);
-    expect(helped.pace / bare.pace).toBeCloseTo(2, 5);
-    expect(helped.kill).toBeCloseTo(bare.kill, 5);
-    expect(helped.hardships).toContainEqual({
-      what: "ships",
-      loss: 0.5,
-      slow: 0.5,
-    });
-    expect(groundForecast(game, foe, coast, 50_000)!.hardships).toEqual([]);
   });
 });

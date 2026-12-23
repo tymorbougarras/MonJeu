@@ -85,8 +85,9 @@ const UPDATE_TYPE_ROUTING: Record<
   DonateEvent: "misc",
   NukeLaunchBlocked: "dropped",
   WorldEvent: "misc",
-  ArmyField: "misc",
-  ArmyPull: "misc",
+  // The viewer draws no army, and they are heavy.
+  ArmyField: "dropped",
+  ArmyPull: "dropped",
   Peace: "misc",
   Wonder: "misc",
   Cheat: "misc",

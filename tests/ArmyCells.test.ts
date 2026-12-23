@@ -112,6 +112,24 @@ describe("army cells", () => {
     }
   });
 
+  test("a way goes round some cells, and through them when there is no other", () => {
+    // Ten cells by five, and a wall in the middle with a gap at the bottom.
+    const held = new HeldCells();
+    for (let x = 0; x < 10; x++) for (let y = 0; y < 5; y++) held.add(x, y);
+    const wall = [0, 1, 2, 3].map((y) => y * ACROSS + 5);
+    const round = CellDistances.from(held, [9], ACROSS, wall);
+    expect(CellDistances.from(held, [9], ACROSS).get(4)).toBe(5);
+    expect(round.get(4)).toBe(8);
+    // Those in the wall get out of it.
+    expect(round.get(5)).toBe(4);
+    const closed = CellDistances.from(held, [9], ACROSS, [
+      ...wall,
+      4 * ACROSS + 5,
+    ]);
+    expect(closed.get(4)).toBe(5);
+    expect(closed.get(0)).toBe(9);
+  });
+
   test("landmasses, numbered in the order of their first cell", () => {
     const random = new PseudoRandom(13);
     for (let round = 0; round < 30; round++) {

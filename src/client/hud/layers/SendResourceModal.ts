@@ -151,9 +151,7 @@ export class SendResourceModal extends LitElement {
     if (!this.isTargetAlive()) return 0;
     if (this.mode !== "troops") return null;
     if (!this.gameView || !this.target) return null;
-    const current = this.toNum(this.target.troops());
-    const max = this.toNum(this.gameView.config().maxTroops(this.target));
-    return Math.max(0, max - current);
+    return this.toNum(this.gameView.config().roomForTroops(this.target));
   }
 
   private getPercentBasis(): number {

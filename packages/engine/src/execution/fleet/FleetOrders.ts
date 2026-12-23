@@ -299,6 +299,8 @@ function assign(
   raid(mg, owner, mission);
   if (mission.beaches.length === 0) {
     mission.departs = mg.ticks() + boatsLead(mg, aim, ships, mission.raids);
+    // Its soldiers may have to walk to another coast.
+    delete mission.muster;
   }
   // Beside others already there, they leave those where they are.
   sendCrew(mg, owner, mission, true, byHand, aim.place);

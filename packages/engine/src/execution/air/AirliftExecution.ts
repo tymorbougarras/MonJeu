@@ -15,7 +15,7 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
-import { returnTroopsAt } from "../../game/ArmyField";
+import { armyField, returnTroopsAt } from "../../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../../game/Game";
 import { isGrounded } from "../../game/influence/Embargo";
 import { worldEvents } from "../../game/WorldEventState";
@@ -140,8 +140,18 @@ export class AirliftExecution implements Execution {
       this.active = false;
       return;
     }
-    // buildUnit takes them from the army: they were taken twice before.
+    // Those nearest the runway board; buildUnit takes them from the total.
     this.troops = Math.floor(troops);
+    const field = armyField(mg);
+    if (field !== null) {
+      const taken = field.take(this.owner_, base.tile(), this.troops, Infinity);
+      this.troops = Math.floor(taken);
+      field.deposit(this.owner_, base.tile(), taken - this.troops);
+      if (this.troops < 1) {
+        this.active = false;
+        return;
+      }
+    }
     this.plane = this.owner_.buildUnit(UnitType.TransportPlane, base.tile(), {
       troops: this.troops,
       targetTile: this.dst,

@@ -114,6 +114,9 @@ export interface WorldEventInfo {
   troopLoss?: number;
   /** March speed of armies inside the zone (1 = normal). */
   armySpeed?: number;
+  /** Within so many World 4000 tiles of its centre no soldier walks: those
+   *  caught there wait until it has gone by. */
+  eye?: number;
   /** Planes can't take off from or land in the zone. */
   groundsAir?: boolean;
   /** Ports in the zone send no trade ships. */
@@ -163,6 +166,9 @@ export const WORLD_EVENT_WARNING_TICKS = 50;
 export const WATER_TURNS_TICKS = 3;
 /** Most events running at once. */
 export const WORLD_EVENT_MAX_ACTIVE = 2;
+/** WorldEventInfo.eye of the storms that travel: over any place in less than
+ *  half a minute. */
+const STORM_EYE = 25;
 /** A coup takes at most this share of its victim's land. */
 export const COUP_MAX_SHARE = 0.02;
 /** Radius (tiles) of the land a coup takes. */
@@ -202,6 +208,7 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
     radius: 70,
     seconds: 90,
     weight: 3,
+    eye: STORM_EYE,
     groundsAir: true,
     shipDamage: 4,
     transportLoss: 0.015,
@@ -224,6 +231,7 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
     radius: 50,
     seconds: 90,
     weight: 3,
+    eye: STORM_EYE,
     groundsAir: true,
     closesPorts: true,
     shipDamage: 6,
@@ -645,7 +653,7 @@ function inZone(
 }
 
 /** Banks up to that rank (Rivers.ts) are under water in a flood. */
-const FLOOD_RANK = 3;
+export const FLOOD_RANK = 3;
 
 /** Whether only a bridge keeps the land at `tile` out of a flood that rages
  *  there. */

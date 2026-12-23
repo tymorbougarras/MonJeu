@@ -165,6 +165,17 @@ describe("DangerWatch", () => {
     expect(world.kinds()).toEqual([]);
   });
 
+  it("announces an attack that began small once more have joined it", () => {
+    const world = new World();
+    world.incoming = [world.attackBy(3, 100)];
+    expect(world.kinds()).toEqual([]);
+    world.now += 5;
+    world.incoming = [world.attackBy(3, 600)];
+    expect(world.kinds()).toEqual(["attack"]);
+    world.now += 500;
+    expect(world.kinds()).toEqual([]);
+  });
+
   it.each([
     ["a small one", (w: World) => w.attackBy(3, 150)],
     ["one by a tribe", (w: World) => w.attackBy(9)],

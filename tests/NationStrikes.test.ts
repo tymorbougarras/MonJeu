@@ -23,6 +23,7 @@ import {
 } from "@sovnation/engine/execution/nation/NationStrikeBehavior";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { portBlockader } from "@sovnation/engine/execution/PortBlockade";
+import { RetreatExecution } from "@sovnation/engine/execution/RetreatExecution";
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { underCoastalGuns } from "@sovnation/engine/game/CoastalToll";
@@ -221,10 +222,13 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     const sub = ship(UnitType.Submarine, 2210, 670);
     them.buildUnit(UnitType.City, landOf(them, 2086, 614), {});
     executeTicks(game, 2);
-    game.addExecution(new AttackExecution(20_000, them, nation.id()));
-    executeTicks(game, 2);
-    for (const a of them.outgoingAttacks()) a.orderRetreat();
-    executeTicks(game, 60);
+    war();
+    for (const a of them.outgoingAttacks()) {
+      game.addExecution(new RetreatExecution(them, a.id()));
+    }
+    for (let i = 0; i < 300 && nation.incomingAttacks().length > 0; i++) {
+      executeTicks(game, 1);
+    }
     expect(nation.incomingAttacks()).toEqual([]);
     expect(
       game.euclideanDistSquared(sub.tile(), landOf(them, 2086, 614)),

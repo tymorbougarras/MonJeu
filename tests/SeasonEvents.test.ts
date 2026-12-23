@@ -654,7 +654,7 @@ describe("troops set down in a sandstorm", () => {
     game.addExecution(
       new AttackExecution(20_000, me, them.id(), land, false, null),
     );
-    executeTicks(game, 5);
+    executeTicks(game, 60);
     expect(them.numTilesOwned()).toBeLessThan(theirs);
   });
 });

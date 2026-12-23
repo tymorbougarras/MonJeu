@@ -9,11 +9,15 @@ import {
   PlayerType,
   Relation,
   Structures,
-  TerrainType,
   TerraNullius,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import type { Ground } from "@sovnation/engine-lib/game/Seasons";
+import { MILITIA } from "@sovnation/engine-lib/game/Balance";
+import {
+  contactRatio,
+  garrisonOf,
+  tileCost,
+} from "@sovnation/engine-lib/game/Contact";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { Versioned } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import {
@@ -21,15 +25,22 @@ import {
   boundingBoxCenter,
   calculateBoundingBoxCenter,
 } from "@sovnation/engine-lib/Util";
-import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
-import { armyField, LOCAL_RADIUS, type Landmasses } from "../../game/ArmyField";
+import type { Column } from "../../game/ArmyColumns";
+import { armyField, type Landmasses } from "../../game/ArmyField";
 import { bridges } from "../../game/Bridges";
 import { contactsOf } from "../../game/Contacts";
 import { Attack, Game, Player, Unit } from "../../game/Game";
-import { seaFire, seaFireAt } from "../../game/SeaFire";
+import {
+  atOnePlace,
+  heldAt,
+  placeSlowness,
+  placeWeight,
+} from "../../game/PlaceForecast";
+import { type SeaFire, seaFire } from "../../game/SeaFire";
 import { shoresTowards } from "../../game/Shores";
 import {
   canBuildTransportShip,
+  mainlandBoatsOut,
   targetTransportTile,
 } from "../../game/TransportShipUtils";
 import { PathFinding } from "../../pathfinding/PathFinder";
@@ -47,7 +58,6 @@ import {
   type BoatRoute,
 } from "../utils/AiAttackBehavior";
 import { planBotAttacks, walledInBots } from "./BotAnnexation";
-import { isGreatPower } from "./GreatPowers";
 import type { NationBridges } from "./NationBridges";
 import { NationEmojiBehavior } from "./NationEmojiBehavior";
 import type { Assault } from "./NationEmp";
@@ -128,15 +138,34 @@ const PEACE_RESPITE_TICKS = 2 * 600;
 const FRONT_DEPTH = 16;
 
 /** Most contact tiles sampled along each shared border, spread over all of it */
-const FRONT_SAMPLES = 8;
+const FRONT_SAMPLES = 12;
 
-/** Stretches of a shared border compared before the army gathers at the one that costs it least, keyed by difficulty */
-const FRONTS_COMPARED: Record<Difficulty, number> = {
+/** Places of a shared border looked at before it strikes the weakest, keyed by difficulty: most of what sets the levels apart */
+const PLACES_COMPARED: Record<Difficulty, number> = {
   [Difficulty.Easy]: 1,
-  [Difficulty.Medium]: 2,
-  [Difficulty.Hard]: 4,
-  [Difficulty.Impossible]: 8,
+  [Difficulty.Medium]: 3,
+  [Difficulty.Hard]: 6,
+  [Difficulty.Impossible]: 10,
 };
+
+/** It sends the smallest of these shares of its troops at home that is ATTACK_ODDS against one there; if none is, nobody */
+const ATTACK_SHARES = [0.2, 0.3, 0.4, 0.5];
+const ATTACK_ODDS = 2;
+
+/** A front that neither moves nor breaks, between these odds, gets another wave: up to so many, keyed by difficulty */
+const STUCK_ODDS: readonly [number, number] = [0.8, 1.5];
+const MORE_WAVES: Record<Difficulty, number> = {
+  [Difficulty.Easy]: 0,
+  [Difficulty.Medium]: 1,
+  [Difficulty.Hard]: 3,
+  [Difficulty.Impossible]: 3,
+};
+
+/** Outnumbered beyond this, with nobody more to come, an attack is called off */
+const LOST_ODDS = 0.5;
+
+/** Fewer than this share of an attack still on the way: they are all there */
+const STRAGGLERS = 0.05;
 
 /** Share of the troops at home one boat to a country carries, keyed by difficulty */
 const BOAT_LOAD: Record<Difficulty, number> = {
@@ -144,14 +173,6 @@ const BOAT_LOAD: Record<Difficulty, number> = {
   [Difficulty.Medium]: 0.2,
   [Difficulty.Hard]: 0.2,
   [Difficulty.Impossible]: 0.25,
-};
-
-/** An attack down to this share of the troops the enemy has before it is lost: what is left is worth more at home, keyed by difficulty */
-const LOST_ODDS: Record<Difficulty, number> = {
-  [Difficulty.Easy]: 0.05,
-  [Difficulty.Medium]: 0.1,
-  [Difficulty.Hard]: 0.15,
-  [Difficulty.Impossible]: 0.2,
 };
 
 /** 1 in N decisions a nation looks at how its attacks fare, keyed by difficulty */
@@ -203,7 +224,18 @@ const MAX_WAR_TRIES = 3;
 /** The island search gives up after this many nearest players: a blockaded nation planned a boat to every one */
 const MAX_ISLAND_TARGETS = 20;
 
+/** Hard & Impossible take a bot with so many against one */
+const BOT_ODDS = 3;
+
+/** Tiles of theirs in what a place counts, on a straight border: half of 24 by 24 */
+const WINDOW_TILES = 288;
+
 type Box = { min: Cell; max: Cell } | null | undefined;
+
+/** Everyone sent is at the front, or nearly. */
+function allThere(col: Column): boolean {
+  return col.coming() <= col.total() * STRAGGLERS;
+}
 
 // Fewest tiles between two boxes (unknown boxes count as touching)
 function boxGap(a: Box, b: Box): number {
@@ -217,6 +249,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private botAttackTroopsSent: number = 0;
   // Our boat attacks (landed beachheads) already followed up by land, while they last
   private followedLandings: Attack[] = [];
+  // Waves added to each running attack, by its id
+  private waves = new Map<string, number>();
   // Only set during a maybeAttack call: our land neighbors
   private landNeighbors: Set<Player> | null = null;
   /** During a decision: the neighbours a peace holds it back from for now. */
@@ -247,7 +281,12 @@ export class NationAttackBehavior extends AiAttackBehavior {
   }
 
   snapshot(w: SnapshotWriter): Versioned {
-    return this.writeRecord(w, this.botAttackTroopsSent, this.followedLandings);
+    return this.writeRecord(
+      w,
+      this.botAttackTroopsSent,
+      this.followedLandings,
+      [...this.waves],
+    );
   }
 
   /** Fills a prototype-only shell; only assigns (see README). */
@@ -274,6 +313,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     this.bridges = null;
     this.botAttackTroopsSent = s.botAttackTroopsSent;
     this.followedLandings = s.followedLandings.map((i) => r.attack(i));
+    this.waves = new Map(s.waves);
   }
 
   /** Attacks if it wants to; returns the attack on a country it ordered, if any. */
@@ -285,6 +325,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     let landFront = false;
     try {
       this.recallAttacks();
+      this.sendWaves();
       this.chooseAttack();
       landFront = this.hasLandFront();
     } finally {
@@ -302,8 +343,9 @@ export class NationAttackBehavior extends AiAttackBehavior {
   }
 
   /**
-   * Calls back the attacks on countries that are lost, and, except on Easy,
-   * the biggest one when those who attack us outnumber what is left at home.
+   * Calls back the attacks on countries that are lost (outnumbered twice over
+   * with nobody more to come), and, except on Easy, the biggest one when
+   * those who attack us outnumber what is left at home.
    * A landing has nowhere to go back to: it fights to the end.
    */
   private recallAttacks(): void {
@@ -331,7 +373,13 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
     let away: Attack | null = null;
     for (const attack of attacks) {
-      if (attack.troops() < this.troopsBefore(attack) * LOST_ODDS[difficulty]) {
+      const col = this.columnOf(attack);
+      if (
+        col !== null &&
+        allThere(col) &&
+        col.strong >= 0 &&
+        col.strong < LOST_ODDS
+      ) {
         recall(attack);
       } else if (
         !attackers.has(attack.target() as Player) &&
@@ -349,19 +397,44 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
   }
 
-  // The troops the target of `attack` holds along the line it fights on
-  private troopsBefore(attack: Attack): number {
-    const target = attack.target();
+  private columnOf(attack: Attack): Column | null {
     const field = armyField(this.game);
-    if (field === null || !target.isPlayer()) return 0;
-    for (const tile of attack.borderTiles()) {
-      const band = attack.borderSize() * FRONT_DEPTH;
-      return (
-        field.localDensity(target, tile) *
-        Math.min(target.numTilesOwned(), band)
-      );
+    return field?.columns.of(this.player.smallID(), attack.id()) ?? null;
+  }
+
+  /**
+   * A front that neither moves nor breaks once everyone is there gets
+   * another wave: what it takes to be ATTACK_ODDS against one.
+   */
+  private sendWaves(): void {
+    const { difficulty } = this.game.config().gameConfig();
+    const attacks = this.player.outgoingAttacks();
+    const running = new Set(attacks.map((a) => a.id()));
+    for (const id of this.waves.keys()) {
+      if (!running.has(id)) this.waves.delete(id);
     }
-    return 0;
+    for (const attack of attacks) {
+      const target = attack.target();
+      if (
+        attack.retreating() ||
+        !target.isPlayer() ||
+        target.type() === PlayerType.Bot
+      ) {
+        continue;
+      }
+      const sent = this.waves.get(attack.id()) ?? 0;
+      const col = this.columnOf(attack);
+      if (sent >= MORE_WAVES[difficulty] || col === null || !allThere(col)) {
+        continue;
+      }
+      const [least, most] = STUCK_ODDS;
+      if (col.strong < least || col.strong >= most) continue;
+      const wave = col.atFront() * (ATTACK_ODDS / col.strong - 1);
+      if (wave > this.strikeTroops(target)) continue;
+      if (this.sendLandAttack(target, () => wave, target, col.front)) {
+        this.waves.set(attack.id(), sent + 1);
+      }
+    }
   }
 
   // Called every tick. Hard & Impossible boats to free land and tribes are beachheads: the
@@ -544,10 +617,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     // Check if we've already sent out the maximum number of transport ships
-    if (
-      this.player.unitCount(UnitType.TransportShip) >=
-      this.game.config().boatMaxNumber()
-    ) {
+    if (mainlandBoatsOut(this.game, this.player)) {
       return;
     }
 
@@ -644,7 +714,9 @@ export class NationAttackBehavior extends AiAttackBehavior {
       if (
         owner.isPlayer() &&
         owner.type() !== PlayerType.Bot &&
-        (this.stance.tired() || !this.shouldAttack(owner))
+        (this.stance.tired() ||
+          !this.stance.mayWage(owner) ||
+          !this.shouldAttack(owner))
       ) {
         if (!highInterestOnly) unreachablePlayers.add(owner.id());
         continue;
@@ -756,10 +828,12 @@ export class NationAttackBehavior extends AiAttackBehavior {
    * the water, on Hard when there is no land front, on Impossible always;
    * Medium only sails to the nearest one) by the land a war would
    * take, as a share of ours, times what makes it worth more: a grudge,
-   * the feared conqueror, a neighbour in trouble. A war needs enough troops
-   * against what the neighbour holds on that border (minOdds) and enough
-   * land (appetite), both set by the temperament and the difficulty. Of
-   * those worth it, one with a wonder comes before its like (NationWonders).
+   * the feared conqueror, a neighbour in trouble. A war needs a place where
+   * it would be ATTACK_ODDS against one, enough troops against what the
+   * neighbour holds on that border (minOdds) and enough land (appetite),
+   * both set by the temperament and the difficulty. Of those worth it, one
+   * with a wonder comes before its like (NationWonders). One war at a time,
+   * two for the clearly stronger (NationStance.mayWage).
    */
   private weighNeighbours(borderingEnemies: Player[]): boolean {
     const stance = this.stance;
@@ -789,18 +863,24 @@ export class NationAttackBehavior extends AiAttackBehavior {
     let eyed: Player | null = null;
     let eyedScore = 0;
     for (const target of candidates) {
-      const troops = this.warTroops(target);
+      if (!stance.mayWage(target) || this.isWinning(target)) continue;
+      const most = this.warTroops(target);
+      if (most < 1) continue;
+      const byLand = this.bordersByLand(target);
+      const place = byLand ? this.strikePlace(target) : null;
+      const troops =
+        place === null ? most : this.enoughFor(target, place.theirs, most);
       if (troops < 1) continue;
       const grudge = Math.min(2, stance.grudge(target));
       const fear = Math.min(2, stance.fear(target));
       const tiles = Math.min(
         target.numTilesOwned(),
-        troops / Math.max(0.01, this.tileLoss(target, troops)),
+        troops / this.tileCost(target, troops, place?.theirs),
       );
       const lure = bountyLure(this.game, this.player, target, tiles);
       let score =
         (tiles / ourTiles / groundSlowness(this.game, this.halfWay(target))) *
-        (this.bordersByLand(target) ? 1 : OVERSEAS_GAIN_SHARE) *
+        (byLand ? 1 : OVERSEAS_GAIN_SHARE) *
         (1 +
           traits.revenge * grudge +
           traits.coalition * fear +
@@ -819,7 +899,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
         if (attack.attacker() !== this.player) pressure += attack.troops();
       }
       const odds =
-        (troops + pressure * Math.min(1, (fear >= 1 ? 1 : 0.5) + hunt)) /
+        (most + pressure * Math.min(1, (fear >= 1 ? 1 : 0.5) + hunt)) /
         Math.max(1, this.frontForce(target));
       // A person at rest is an army at full strength: each tile of theirs costs
       // dear, so the bar for what a war must bring falls with the odds
@@ -943,6 +1023,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     let troops = Math.min(
       this.homeTroops() - maxTroops * this.reserveRatio,
       this.troopSendCap(target),
+      this.homeTroops() * ATTACK_SHARES[ATTACK_SHARES.length - 1],
     );
     if (
       target.type() === PlayerType.Human &&
@@ -1013,56 +1094,40 @@ export class NationAttackBehavior extends AiAttackBehavior {
     );
   }
 
-  // Troops a stack this size loses per tile of target's: half-way along our border with it,
-  // or at `tile`, one of its tiles there
-  private tileLoss(
+  /** The ships that weigh in our attack on `target`. */
+  private ships(target: Player): SeaFire | null {
+    return seaFire(this.game, this.player, target);
+  }
+
+  /**
+   * What each tile of target's costs an attack of that many: at `tile`, one
+   * of its tiles on our border, or half-way along it.
+   */
+  private tileCost(
     target: Player,
-    stack: number,
+    troops: number,
     tile: TileRef | null = this.halfWay(target),
   ): number {
     const field = armyField(this.game);
+    const ours = Math.max(1, this.player.numTilesOwned());
     const tiles = Math.max(1, target.numTilesOwned());
-    const density =
-      tile !== null && field !== null
-        ? field.localDensity(target, tile)
-        : target.troops() / tiles;
-    const ships = seaFire(this.game, this.player, target);
-    return this.game.config().attackLogic({
-      terrain: tile !== null ? this.game.terrainType(tile) : TerrainType.Plains,
-      attackTroops: Math.max(1, stack),
-      attacker: {
-        type: this.player.type(),
-        numTiles: this.player.numTilesOwned(),
-        elite: isGreatPower(this.game, this.player),
-      },
-      defender: {
-        type: target.type(),
-        numTiles: tiles,
-        troops: density * tiles,
-        isTraitor: target.isTraitor(),
-        isDisconnectedTeammate: false,
-      },
-      defenderHasDefensePost:
-        tile !== null &&
-        this.game.hasUnitNearby(
-          tile,
-          this.game.config().defensePostRange(),
-          UnitType.DefensePost,
-          target.id(),
-        ),
-      ground:
-        tile !== null
-          ? this.game
-              .config()
-              .groundAt(this.game.map(), tile, this.game.ticks())
-          : undefined,
-      falloutRatio: null,
-      seaPercent:
-        tile !== null && ships !== null
-          ? seaFireAt(this.game, ships, tile)
-          : undefined,
-      borderSize: 1,
-    }).attackerTroopLoss;
+    const garrison = garrisonOf(this.player.troops(), ours);
+    const there = atOnePlace(this.player, troops);
+    if (field === null || tile === null) {
+      // Across the water: as thick there as anywhere on its land.
+      const held =
+        (target.troops() / tiles + MILITIA) * Math.min(WINDOW_TILES, tiles);
+      return Math.max(1, tileCost(there, held, 1, garrison));
+    }
+    return Math.max(
+      1,
+      tileCost(
+        there,
+        heldAt(this.game, field, target, tile, this.ships(target)),
+        placeSlowness(this.game, tile),
+        garrison,
+      ),
+    );
   }
 
   private halfWay(target: Player): TileRef | null {
@@ -1227,6 +1292,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       return (
         leader !== null &&
         this.shouldAttack(leader) &&
+        this.stance.mayWage(leader) &&
         this.sendLandAttack(leader, undefined, leader)
       );
     };
@@ -1304,49 +1370,29 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
   }
 
-  // Cancels the attacker's incoming troops. If we can also match its home army
-  // while keeping back what troopSendCap wants for every other neighbor, pushes
-  // into its land with at least that much (the attacker isn't a threat then,
-  // its army is busy with us). Otherwise only cancels, as far as the reserve allows.
-  // Never dips below the expand ratio: troop growth nearly stops near zero.
+  /**
+   * Strikes back at the attacker where it is weakest: whoever sends much has
+   * a thin border left. As many as come at us stay home, and what holds back
+   * every other neighbour; it never dips below the expand ratio, as growth
+   * nearly stops near zero.
+   */
   private sendRetaliation(attacker: Player): boolean {
     let incoming = 0;
-    let biggest: Attack | null = null;
     for (const attack of this.player.incomingAttacks()) {
-      if (attack.attacker() !== attacker) continue;
-      incoming += attack.troops();
-      if (
-        attack.sourceTile() === null &&
-        attack.troops() > (biggest?.troops() ?? 0)
-      ) {
-        biggest = attack;
+      if (!this.ignoresAttacksFrom(attack.attacker())) {
+        incoming += attack.troops();
       }
-    }
-    let pressing = 0;
-    for (const attack of this.player.outgoingAttacks()) {
-      if (attack.target() === attacker) pressing += attack.troops();
     }
     const troops = this.homeTroops();
     const maxTroops = this.game.config().maxTroops(this.player);
     const spare = Math.min(
-      troops - maxTroops * this.expandRatio,
+      troops - Math.max(maxTroops * this.expandRatio, incoming),
       this.neighborTroopCap(attacker),
     );
-    const aboveReserve = troops - maxTroops * this.reserveRatio;
-    const counter = incoming + Math.max(0, attacker.troops() - pressing);
-    const send =
-      spare >= counter
-        ? Math.max(counter, Math.min(aboveReserve, spare))
-        : Math.min(incoming, Math.max(spare, aboveReserve));
-    // Two attacks only cancel out where they meet
-    const sent = this.sendLandAttack(
-      attacker,
-      () => send,
-      attacker,
-      biggest?.frontTile() ?? biggest?.clusteredPositions()[0],
-    );
     // A colony overseas defends itself: the army at home goes on with its own wars
-    return sent && !this.armyIsOverseas(attacker);
+    return (
+      this.strikeWeakSpot(attacker, spare) && !this.armyIsOverseas(attacker)
+    );
   }
 
   /** Troops a strike on target could send now: above the reserve, and within troopSendCap without target. */
@@ -1362,6 +1408,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   strike(target: Player, hole?: TileRef): boolean {
     if (
       this.player.isPeacefulWith(target) ||
+      !this.stance.mayWage(target) ||
       !this.player.sharesBorderWith(target)
     ) {
       return false;
@@ -1471,8 +1518,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (
       this.game.config().gameConfig().difficulty === Difficulty.Easy ||
       this.game.config().isUnitDisabled(UnitType.TransportShip) ||
-      this.player.unitCount(UnitType.TransportShip) >=
-        this.game.config().boatMaxNumber()
+      mainlandBoatsOut(this.game, this.player)
     ) {
       return [];
     }
@@ -1688,10 +1734,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     // Check if we've already sent out the maximum number of transport ships
-    if (
-      this.player.unitCount(UnitType.TransportShip) >=
-      this.game.config().boatMaxNumber()
-    ) {
+    if (mainlandBoatsOut(this.game, this.player)) {
       return null;
     }
 
@@ -1858,7 +1901,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
    * For Hard & Impossible nations in FFA: returns true if `troops` is less
    * than 20% of the target's troop count, meaning the attack is too weak to
    * be worthwhile; less against prey, which a handful of small neighbours
-   * dares attack together (see preyBoldness).  Team games are exempt.
+   * dares attack together (see preyBoldness).  Team games are exempt, and so
+   * is an attack by land: it counts who holds the place it strikes.
    */
   private isAttackTooWeak(troops: number, target: Player): boolean {
     if (this.game.config().gameConfig().gameMode === GameMode.Team)
@@ -1966,6 +2010,9 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
     let troops;
     const isBotAttack = target.isPlayer() && target.type() === PlayerType.Bot;
+    if (target.isPlayer() && !isBotAttack && !this.stance.mayWage(target)) {
+      return null;
+    }
     if (isBotAttack) {
       troops = this.calculateBotAttackTroops(
         target,
@@ -2002,7 +2049,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
       target.isPlayer() && target === opponent
         ? this.incomingTroops(target)
         : 0;
-    if (target.isPlayer() && this.isAttackTooWeak(troops + pileOn, target)) {
+    if (
+      target.isPlayer() &&
+      !this.bordersByLand(target) &&
+      this.isAttackTooWeak(troops + pileOn, target)
+    ) {
       return null;
     }
 
@@ -2151,7 +2202,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     return false;
   }
 
-  /** Team games: takes a bordering enemy still idle on its spawn past the grace, which a small stack conquers whole (INSTANT_CONQUEST_TILES). */
+  /** Team games: takes a bordering enemy still idle on its spawn past the grace, if it can: its land falls whole with its first tile (INSTANT_CONQUEST_TILES). */
   strikeIdleSpawn(): boolean {
     const { difficulty, gameMode } = this.game.config().gameConfig();
     const grace = IDLE_SPAWN_GRACE_SECONDS[difficulty];
@@ -2173,11 +2224,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       ) {
         continue;
       }
-      return this.sendLandAttack(
-        target,
-        () => Math.max(1, Math.floor(this.homeTroops() / 100)),
-        target,
-      );
+      return this.strikeWeakSpot(target, this.homeTroops() / 2);
     }
     return false;
   }
@@ -2231,78 +2278,145 @@ export class NationAttackBehavior extends AiAttackBehavior {
   }
 
   /**
-   * Where our army gathers against `target`, and the troops that can walk
-   * there: near `near` if given, else where the attack costs the fewest
-   * troops a tile, half that where the army stands ready already.
+   * Where we strike `target`, and the troops that can walk there: near `near`
+   * if given, else where our attack on it runs already, else where the
+   * fewest hold it for the time its ground takes.
    */
-  private musterPoint(
+  private strikePlace(
     target: Player | TerraNullius,
-    stack: number,
     near?: TileRef,
-  ): { tile: TileRef; troops: number } | null {
+  ): { ours: TileRef; theirs: TileRef; troops: number } | null {
     const front = this.frontOnFoot(target);
-    if (front === null || !target.isPlayer()) return null;
+    const field = armyField(this.game);
+    if (front === null || field === null || !target.isPlayer()) return null;
     const { contact, troops } = front;
     const open = front.stretches.filter((i) => this.isOpen(contact, i));
     const stretches = open.length > 0 ? open : front.stretches;
-    const cost = (i: number) => {
-      if (near !== undefined) {
-        return this.game.euclideanDistSquared(contact.ours[i], near);
-      }
-      const ready =
-        armyField(this.game)!.restNear(
-          this.player,
-          contact.ours[i],
-          LOCAL_RADIUS,
-        ) / Math.max(1, stack);
-      return (
-        (this.tileLoss(target, stack, contact.samples[i]) *
-          groundSlowness(this.game, contact.samples[i])) /
-        (1 + Math.min(1, ready))
-      );
-    };
+    const at = near ?? this.runningFront(target);
+    const ships = this.ships(target);
+    const cost = (i: number) =>
+      at !== null
+        ? this.game.euclideanDistSquared(contact.ours[i], at)
+        : heldAt(this.game, field, target, contact.samples[i], ships) *
+          placeSlowness(this.game, contact.samples[i]);
     // Spread along the border: for a single one, half-way
     const compared =
-      near !== undefined
+      at !== null
         ? stretches.length
         : Math.min(
             stretches.length,
-            FRONTS_COMPARED[this.game.config().gameConfig().difficulty],
+            PLACES_COMPARED[this.game.config().gameConfig().difficulty],
           );
-    let tile: TileRef | null = null;
+    let best = -1;
     let least = Infinity;
+    let off = Infinity;
     for (let k = 0; k < compared; k++) {
       const i =
         stretches[Math.floor(((k + 0.5) * stretches.length) / compared)];
       const c = compared === 1 ? 0 : cost(i);
-      if (tile === null || c < least) {
+      // Of two as weak, the one nearer the middle of the border.
+      const away = Math.abs(2 * k + 1 - compared);
+      if (best < 0 || c < least || (c === least && away < off)) {
         least = c;
-        tile = contact.ours[i];
+        off = away;
+        best = i;
       }
     }
-    return tile === null ? null : { tile, troops };
+    if (best < 0) return null;
+    return { ours: contact.ours[best], theirs: contact.samples[best], troops };
   }
 
-  // An attack on a country takes the troops that can walk to it, no others
+  /** Whether our attack on `target` does without more: on its way, or going well. */
+  private isWinning(target: Player): boolean {
+    return this.player.outgoingAttacks().some((attack) => {
+      if (attack.target() !== target) return false;
+      const col = this.columnOf(attack);
+      return col !== null && (!allThere(col) || col.strong >= STUCK_ODDS[1]);
+    });
+  }
+
+  /** Where our attack on `target` fights, if one does. */
+  private runningFront(target: Player): TileRef | null {
+    for (const attack of this.player.outgoingAttacks()) {
+      if (attack.target() !== target || attack.retreating()) continue;
+      const col = this.columnOf(attack);
+      if (col !== null && !col.gone) return col.front;
+    }
+    return null;
+  }
+
+  /**
+   * The fewest it takes to be ATTACK_ODDS against one at `tile` of target's
+   * (less against prey, see preyBoldness), those we have there included:
+   * one of ATTACK_SHARES of our troops at home, `most` at the most. 0: even
+   * that isn't enough.
+   */
+  private enoughFor(target: Player, tile: TileRef, most: number): number {
+    const field = armyField(this.game);
+    if (field === null) return most;
+    const held = heldAt(this.game, field, target, tile, this.ships(target));
+    const need = ATTACK_ODDS / preyBoldness(this.game, target);
+    let there = 0;
+    for (const attack of this.player.outgoingAttacks()) {
+      if (attack.target() === target && !attack.retreating()) {
+        there += attack.troops();
+      }
+    }
+    const home = this.homeTroops();
+    for (const share of ATTACK_SHARES) {
+      const troops = Math.min(home * share, most);
+      const ratio = contactRatio(
+        atOnePlace(this.player, there + troops),
+        1,
+        held,
+      );
+      if (ratio >= need) return troops;
+    }
+    return 0;
+  }
+
+  /** Attacks `target` where it is weakest, or near `near`, with `most` troops at the most. */
+  private strikeWeakSpot(
+    target: Player,
+    most: number,
+    near?: TileRef,
+  ): boolean {
+    const place = this.strikePlace(target, near);
+    if (place === null || this.isFrontShut(target)) return false;
+    const troops = this.enoughFor(
+      target,
+      place.theirs,
+      Math.min(most, place.troops),
+    );
+    return super.sendLandAttack(target, () => troops, target, place.ours);
+  }
+
+  // An attack on a country takes the troops that can walk to it, no others: as many as
+  // sendTroops says, else as few as it takes there (enoughFor)
   protected override sendLandAttack(
     target: Player | TerraNullius,
-    sendTroops = (reserveTroops: number) => this.homeTroops() - reserveTroops,
+    sendTroops?: (reserveTroops: number) => number,
     opponent?: Player,
     near?: TileRef,
   ): boolean {
     if (target.isPlayer() && this.isFrontShut(target)) return false;
-    const muster = this.musterPoint(
-      target,
-      Math.max(1, sendTroops(this.reserveTroops(target))),
-      near,
-    );
-    if (muster === null)
+    const place = this.strikePlace(target, near);
+    if (place === null || !target.isPlayer()) {
       return super.sendLandAttack(target, sendTroops, opponent);
+    }
+    const { ours, theirs, troops } = place;
     return super.sendLandAttack(
       target,
-      (reserveTroops) => Math.min(sendTroops(reserveTroops), muster.troops),
+      (reserve) =>
+        sendTroops !== undefined
+          ? Math.min(sendTroops(reserve), troops)
+          : this.enoughFor(
+              target,
+              theirs,
+              Math.min(this.homeTroops() - reserve, troops),
+            ),
       opponent,
-      muster.tile,
+      ours,
     );
   }
 
@@ -2462,10 +2576,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   // Enemies across the water (not bordering us) whose main territory is within boat range
   // of ours; whether a boat really gets there is left to canReach
   private overseasTargets(borderingEnemies: Player[]): Player[] {
-    if (
-      this.player.unitCount(UnitType.TransportShip) >=
-      this.game.config().boatMaxNumber()
-    ) {
+    if (mainlandBoatsOut(this.game, this.player)) {
       return [];
     }
     const range = this.maxBoatRoute();
@@ -2534,28 +2645,42 @@ export class NationAttackBehavior extends AiAttackBehavior {
       }
       case Difficulty.Hard:
       case Difficulty.Impossible: {
-        // Top up what already attacks the bot, or wait until we can send it all
-        const troops =
-          this.botAttackTroopsNeeded(target) * 1.3 -
-          this.ourStackAgainst(target);
-        return troops <= maxTroops ? troops : 0;
+        // Top up what already attacks the bot. Too few for that, but enough to win: all we can
+        const needed = this.botAttackTroopsNeeded(target);
+        const troops = needed - this.ourStackAgainst(target);
+        if (troops <= maxTroops) return troops;
+        return (needed * ATTACK_ODDS) / BOT_ODDS <= maxTroops ? maxTroops : 0;
       }
       default:
         assertNever(difficulty);
     }
   }
 
-  // Keeps the attack at its cheapest loss rate until the bot collapses below 100 tiles
+  // Three against one all along, down to the 100 tiles under which a bot collapses
   private botAttackTroopsNeeded(bot: Player): number {
-    const stack = Math.max(1, bot.troops() / CHEAPEST_TROOP_RATIO);
-    const tiles = Math.max(0, bot.numTilesOwned() - 100);
-    return Math.max(stack, tiles * this.botTileLoss(bot, stack));
+    const tiles = Math.max(1, bot.numTilesOwned());
+    const average = bot.troops() / tiles + MILITIA;
+    const left = Math.max(0, tiles - 100);
+    let stack = 0;
+    let cost = 0;
+    const lands = this.botGrounds(bot);
+    for (const { weight, slowness } of lands) {
+      const held = weight * average * Math.min(WINDOW_TILES, tiles);
+      const garrison = garrisonOf(
+        this.player.troops(),
+        Math.max(1, this.player.numTilesOwned()),
+        true,
+      );
+      stack += (held * BOT_ODDS) / atOnePlace(this.player, 1);
+      cost += tileCost(held * BOT_ODDS, held, slowness, garrison);
+    }
+    return Math.max(stack, left * cost) / lands.length;
   }
 
-  // Troops lost per tile at that stack: Impossible reads the terrain on a 6x6 grid
-  // over the bot's land, Hard assumes highland
-  private botTileLoss(bot: Player, stack: number): number {
-    const lands: { terrain: TerrainType; ground?: Ground }[] = [];
+  // What the bot's land makes of its defenders: Impossible reads it on a 6x6 grid,
+  // Hard assumes highland
+  private botGrounds(bot: Player): { weight: number; slowness: number }[] {
+    const lands: { weight: number; slowness: number }[] = [];
     const box = bot.largestClusterBoundingBox;
     const { difficulty } = this.game.config().gameConfig();
     if (difficulty === Difficulty.Impossible && box) {
@@ -2567,41 +2692,16 @@ export class NationAttackBehavior extends AiAttackBehavior {
             box.min.x + Math.floor(((2 * i + 1) * width) / 12),
             box.min.y + Math.floor(((2 * j + 1) * height) / 12),
           );
-          if (this.game.ownerID(tile) === bot.smallID()) {
-            lands.push({
-              terrain: this.game.terrainType(tile),
-              ground: this.game
-                .config()
-                .groundAt(this.game.map(), tile, this.game.ticks()),
-            });
-          }
+          if (this.game.ownerID(tile) !== bot.smallID()) continue;
+          lands.push({
+            weight: placeWeight(this.game, tile, bot),
+            slowness: placeSlowness(this.game, tile),
+          });
         }
       }
     }
-    if (lands.length === 0) lands.push({ terrain: TerrainType.Highland });
-    let loss = 0;
-    for (const { terrain, ground } of lands) {
-      loss += this.game.config().attackLogic({
-        terrain,
-        ground,
-        attackTroops: stack,
-        attacker: {
-          type: this.player.type(),
-          numTiles: this.player.numTilesOwned(),
-        },
-        defender: {
-          type: bot.type(),
-          numTiles: bot.numTilesOwned(),
-          troops: bot.troops(),
-          isTraitor: bot.isTraitor(),
-          isDisconnectedTeammate: false,
-        },
-        defenderHasDefensePost: false,
-        falloutRatio: null,
-        borderSize: 1,
-      }).attackerTroopLoss;
-    }
-    return loss / lands.length;
+    if (lands.length === 0) lands.push({ weight: 1.25, slowness: 1.5 });
+    return lands;
   }
 
   // Land attacks on the same target merge, so these troops join the next one we send,
@@ -2678,8 +2778,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
     // Find teammate with lowest troop percentage (troops / maxTroops)
     const teammatesWithTroopPercentage = teammates
       .map((teammate) => {
-        const maxTroops = this.game.config().maxTroops(teammate);
-        const troopPercentage = teammate.troops() / Math.max(maxTroops, 1);
+        const config = this.game.config();
+        const maxTroops = config.maxTroops(teammate);
+        const held = config.heldTroops(teammate);
+        const troopPercentage = held / Math.max(maxTroops, 1);
         return { teammate, troopPercentage };
       })
       .sort((a, b) => a.troopPercentage - b.troopPercentage);

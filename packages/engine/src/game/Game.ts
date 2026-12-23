@@ -57,6 +57,7 @@ import type { Bridgehead } from "../execution/Bridgehead";
 import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
+import type { Column } from "./ArmyColumns";
 import type { ConquestLedger } from "./ConquestLedger";
 import type { FleetMission } from "./Fleet";
 import type { InfluenceBook } from "./influence/InfluenceBook";
@@ -226,9 +227,17 @@ export interface Attack {
   executeRetreat(): void;
   target(): Player | TerraNullius;
   attacker(): Player;
+  /** Its soldiers, those on the way there and those who fight. */
   troops(): number;
+  /** Those who fight. */
+  atFront(): number;
+  /** Where they stand (null: a game without an army field). */
+  column(): Column | null;
   setTroops(troops: number): void;
+  /** That share (0..1) of its soldiers dies, wherever they are. */
+  lose(share: number): void;
   isActive(): boolean;
+  /** It is over; whoever it still had is lost. */
   delete(): void;
   // The tile the attack originated from, mostly used for boat attacks.
   sourceTile(): TileRef | null;
@@ -520,7 +529,11 @@ export interface Player extends PlayerLike {
   /** SovNation: its landing under way, for its owner's screen. */
   setLanding(landing: LandingStatus | null): void;
   readonly landing: LandingStatus | null;
+  /** SovNation: where its boats that wait for their soldiers will land. */
+  boatsWaiting(): readonly TileRef[];
   lastTileChange(): Tick;
+  /** Has its land looked at again: an attack may find it walled in. */
+  stirLand(): void;
   /** Counter bumped on every ownership change of one of this player's tiles (also when its border set can change). */
   tileChangeVersion(): number;
   /** Whether its structures may have lost their land since this was asked. */
@@ -615,6 +628,8 @@ export interface Player extends PlayerLike {
   findUnitToUpgrade(type: UnitType, targetTile: TileRef): Unit | false;
   canUpgradeUnit(unit: Unit): boolean;
   upgradeUnit(unit: Unit): void;
+  /** How many more SAM launchers it may own, by its size (samLimit). */
+  samsLeft(): number;
   captureUnit(unit: Unit): void;
 
   // Relations & Diplomacy

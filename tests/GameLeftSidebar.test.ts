@@ -506,17 +506,16 @@ describe("GameLeftSidebar", () => {
         '[data-sidebar-button="view"]',
       ) as HTMLElement;
 
-    const space = (type: "keydown" | "keyup") =>
-      document.body.dispatchEvent(
-        new KeyboardEvent(type, { key: " ", code: "Space", bubbles: true }),
-      );
-    space("keydown");
+    const space = (type: "keydown" | "keyup", at: number) => {
+      const of = { key: " ", code: "Space", bubbles: true };
+      const e = new KeyboardEvent(type, of);
+      Object.defineProperty(e, "timeStamp", { value: at });
+      document.body.dispatchEvent(e);
+    };
+    space("keydown", 0);
     await sidebar.updateComplete;
     expect(button().getAttribute("aria-pressed")).toBe("true");
-    const later = performance.now() + SHORT_PRESS_MS;
-    const now = vi.spyOn(performance, "now").mockReturnValue(later);
-    space("keyup");
-    now.mockRestore();
+    space("keyup", SHORT_PRESS_MS);
     await sidebar.updateComplete;
     expect(button().getAttribute("aria-pressed")).toBe("false");
 

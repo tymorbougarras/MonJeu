@@ -16,8 +16,11 @@ import {
   isOwnInfluence,
 } from "@sovnation/engine-api/game/Influences";
 import {
+  INFLUENCE_REST_TICKS,
   INFLUENCE_SAFE_TICKS,
+  raiseAfter,
   repeatFactor,
+  takesAPlace,
 } from "@sovnation/engine-lib/game/InfluenceRules";
 import type { Game, Player } from "../Game";
 import { bountyKind, payForCountry, payForLand } from "./Bounty";
@@ -64,7 +67,10 @@ export interface InfluenceAsk {
    * pause after the last one) and doesn't raise the price of the next one.
    */
   free: boolean;
-  /** What the price is multiplied by, for ordering it again and again. */
+  /**
+   * What the price is multiplied by: for ordering it again and again, and
+   * for whatever was done to that country lately.
+   */
   factor: number;
 }
 
@@ -77,6 +83,8 @@ export interface Aimed {
   size: number;
   /** Small id of the country it falls on, when that isn't the target. */
   on?: number;
+  /** Gold it takes each second it runs. */
+  perSecond?: number;
 }
 
 /** Asked for each time: these files know each other. */
@@ -117,6 +125,7 @@ function resolve(
     price: 0,
     tile: null,
     size: 0,
+    perSecond: 0,
   };
   const no = (block: InfluenceBlock, until = 0) => ({
     aim: { ...aim, block, until },
@@ -139,7 +148,12 @@ function resolve(
     tile,
     gold: Math.floor(order.gold),
     free,
-    factor: repeatFactor(book.usesOf(author.smallID()), kind, now),
+    // One's own defence costs no more for having been struck.
+    factor: own
+      ? repeatFactor(book.usesOf(author.smallID()), kind, now)
+      : raiseAfter(
+          book.recentAgainst(author.smallID(), target.smallID(), kind, now),
+        ),
   };
   aim.target = target.smallID();
   const shared = own ? null : sharedBlock(mg, author, target, free);
@@ -151,10 +165,17 @@ function resolve(
   aim.tile = aimed.tile;
   aim.size = aimed.size;
   aim.target = aimed.on ?? aim.target;
-  const safe = free ? 0 : safeUntil(mg, author, target, kind);
+  aim.perSecond = free ? 0 : (aimed.perSecond ?? 0);
+  const waits = !free && !mg.config().cheatApplies("ready", author);
+  const safe = waits ? book.safeUntil(target.smallID(), kind) : 0;
+  const place =
+    waits && takesAPlace(kind) ? book.placeFrom(target.smallID(), now) : 0;
   if (safe > now) {
     aim.block = "sheltered";
     aim.until = safe;
+  } else if (place > now && aimed.block !== "running") {
+    aim.block = "crowded";
+    aim.until = place;
   } else if (aimed.block !== null) {
     aim.block = aimed.block;
     aim.until = aimed.until ?? 0;
@@ -177,16 +198,6 @@ function sharedBlock(
   return target.isImmune() && !free ? "truce" : null;
 }
 
-function safeUntil(
-  mg: Game,
-  author: Player,
-  target: Player,
-  kind: InfluenceKind,
-): Tick {
-  if (mg.config().cheatApplies("ready", author)) return 0;
-  return mg.influences().safeUntil(target.smallID(), kind);
-}
-
 function countryOf(mg: Game, id: string | null): Player | null {
   return id !== null && mg.hasPlayer(id) ? mg.player(id) : null;
 }
@@ -207,8 +218,24 @@ export function orderInfluence(
   rulesOf(order.kind).begin(ask, aimed, paid);
   if (order.kind !== "bounty" && !free) {
     mg.influences().noteUse(author.smallID(), order.kind, mg.ticks());
+    if (takesAPlace(order.kind)) noteBlow(mg, author, ask.target);
   }
   return aim;
+}
+
+/** What `author` just did to `target` holds a place there, and is counted. */
+function noteBlow(mg: Game, author: Player, target: Player): void {
+  const book = mg.influences();
+  const on = book.on(target.smallID());
+  if (on.length === 0) return;
+  const { kind, until } = on[on.length - 1];
+  book.noteBlow({
+    kind,
+    author: author.smallID(),
+    target: target.smallID(),
+    tick: mg.ticks(),
+    until: until + INFLUENCE_REST_TICKS,
+  });
 }
 
 /**

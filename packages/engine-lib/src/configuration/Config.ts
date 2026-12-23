@@ -27,6 +27,7 @@ import {
   TROOPS_PER_CITY,
   TROOPS_PER_LAND,
   TRAITOR_SECONDS,
+  OVER_CAP_LEAVE,
   TROOP_REGEN_MULT,
   endgameOpensAtSeconds,
 } from "../game/Balance";
@@ -703,7 +704,12 @@ export class Config {
 
   /** maxTroops without what cities add */
   maxTroopsWithoutCities(player: PlayerLike): number {
-    return this.troopCap(player, 0);
+    return this.maxTroopsWith(player, 0);
+  }
+
+  /** maxTroops with cities of `cityLevels` in all, no levy and no cheat. */
+  maxTroopsWith(player: PlayerLike, cityLevels: number): number {
+    return this.troopCap(player, cityLevels);
   }
 
   /** Levels of its built cities, with or without those out of service. */
@@ -754,12 +760,17 @@ export class Config {
   }
 
   /**
-   * SovNation: every troop a player holds at home. With the living army the
-   * mass at rest and on the march is the pool itself (see the engine's
-   * ArmyField), so this is the pool.
+   * SovNation: every soldier a player has to feed, on guard, sent to attack,
+   * at sea or in the air. Else a country that keeps its army out would raise
+   * a second one.
    */
   heldTroops(player: PlayerLike): number {
-    return player.troops();
+    return player.troops() + player.troopsSent();
+  }
+
+  /** How many more it can feed (a gift, a hire). */
+  roomForTroops(player: PlayerLike): number {
+    return Math.max(0, this.maxTroops(player) - this.heldTroops(player));
   }
 
   troopIncreaseRate(player: PlayerLike): number {
@@ -773,6 +784,10 @@ export class Config {
       // `max` itself where a cheat holds it above what the land feeds.
       max = Math.max(max, this.housedTroops(player));
       if (held <= max) return 0;
+      // Those too many go home little by little: a border doesn't empty in
+      // the tick a city falls.
+      const leaving = Math.max(10, (held - max) * OVER_CAP_LEAVE);
+      return -Math.min(held - max, leaving, player.troops());
     }
 
     // The onboarding tutorial keeps the pace it was tuned for.
@@ -807,9 +822,8 @@ export class Config {
 
     toAdd *= this.farmRegenMultiplier(player);
 
-    // Never above the cap, counting the armies; over it (land lost), the
-    // pool shrinks back, but never below zero.
-    return Math.max(Math.min(held + toAdd, max) - held, -player.troops());
+    // Never above the cap, counting the armies.
+    return Math.min(held + toAdd, max) - held;
   }
 
   /**

@@ -8,6 +8,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { SEA_FIRE_RANGE } from "@sovnation/engine-lib/game/SeaRules";
+import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatteryExecution";
 import {
@@ -16,8 +17,10 @@ import {
   SinkShipExecution,
 } from "@sovnation/engine/execution/fleet/FleetOrderExecution";
 import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
+import { BOARD_RADIUS } from "@sovnation/engine/execution/TransportShipExecution";
 import { isCovered } from "@sovnation/engine/execution/utils/NavalCombat";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
+import { armyField } from "@sovnation/engine/game/ArmyField";
 import { fightingFront } from "@sovnation/engine/game/FightingFront";
 import type { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -265,6 +268,34 @@ describe("a landing", () => {
     executeTicks(game, 600);
     expect(foe.numTilesOwned()).toBeLessThan(foeLand);
     expect(me.fleetMissions[0]?.order ?? "support").toBe("support");
+  });
+
+  test("takes the soldiers who have walked to the coast", () => {
+    game.addExecution(new ArmyFieldExecution());
+    me.addTroops(200_000);
+    executeTicks(game, 60);
+    const field = armyField(game)!;
+    fleet(4);
+    give("land", shore(foe, 420), [4, 0, 0], 0.25);
+    const mission = me.fleetMissions[0];
+    const boats = () => me.units(UnitType.TransportShip);
+    while (mission.muster === undefined) executeTicks(game, 1);
+    const { from, by } = mission.muster;
+    expect(game.owner(from)).toBe(me);
+    expect(by).toBeGreaterThan(game.ticks());
+    const wanted = me.troops() * 0.25;
+    while (game.ticks() < by) {
+      executeTicks(game, 1);
+      expect(boats()).toHaveLength(0);
+    }
+    const there = field.restNear(me, from, BOARD_RADIUS);
+    expect(there).toBeGreaterThan(wanted / 2);
+    while (boats().length === 0) executeTicks(game, 1);
+    const aboard = boats().reduce((sum, b) => sum + b.troops(), 0);
+    expect(aboard).toBeGreaterThan(wanted / 2);
+    expect(aboard).toBeLessThanOrEqual(there + 1);
+    // They left the coast to be aboard.
+    expect(field.restNear(me, from, BOARD_RADIUS)).toBeLessThan(there / 2);
   });
 
   test("keeps its boats out of reach when the guns win", () => {
