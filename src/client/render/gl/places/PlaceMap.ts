@@ -438,7 +438,7 @@ export class PlaceMap implements Stage, Wilderness {
   }
 
   /** Has a place looked at again, `wait` seconds from now. */
-  private again(id: number, wait: number): void {
+  again(id: number, wait: number): void {
     const known = this.known.get(id);
     if (known === undefined) return;
     const now = this.now();
@@ -526,6 +526,7 @@ export class PlaceMap implements Stage, Wilderness {
     for (const claim of ground.claims) this.claims.remove(claim);
     if (place === null) return;
     this.from(now);
+    if (place.works !== null) this.hurry(place.works);
     const style = this.land.styleAt(site.x, site.y);
     for (const b of place.bundles()) {
       const seed = Math.floor(
@@ -960,6 +961,16 @@ export class PlaceMap implements Stage, Wilderness {
     for (const s of bundle.spans) {
       const { x, y } = middleOf(s);
       this.mark(s, x, y, gone + 0.2);
+    }
+  }
+
+  hurry({ things, patches }: Bundle): void {
+    const gone = this.base || 0.001;
+    for (const t of things) {
+      if (t.gone > gone) this.mark(t, t.x, t.y, gone);
+    }
+    for (const p of patches) {
+      if (p.gone > gone) this.mark(p, p.x + p.w / 2, p.y + p.h / 2, gone);
     }
   }
 

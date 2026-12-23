@@ -33,7 +33,8 @@ import {
   spotOf,
   type Thing,
 } from "./Plan";
-import { SCAFFOLD_LASTS, scaffoldOf, stageOf } from "./Stages";
+import { raiseBehindWorks } from "./Scaffold";
+import { stageOf } from "./Stages";
 import { type Road, type Style, STYLES } from "./Styles";
 
 /** From how close a picture is worth drawing, screen pixels a tile. */
@@ -79,8 +80,10 @@ interface Plot {
   tier: number;
   built: Bundle | null;
   notBefore: number;
-  /** What stood there was torn down. */
+  /** What stood there was torn down... */
   lost: boolean;
+  /** ...and it was a skyscraper: another will stand there, not elsewhere. */
+  high: boolean;
 }
 
 export class Town implements Place {
@@ -99,6 +102,7 @@ export class Town implements Place {
   private pictureOfHeart = "";
   /** The stage its heart is at, 0 before it is finished. */
   private stands = 0;
+  works: Bundle | null = null;
   private pavement: Bundle | null = null;
   private pavementLooks = "";
   private level = 0;
@@ -182,30 +186,37 @@ export class Town implements Place {
     let order = 0;
     // What stands goes before what is still to come, or to come back.
     let room = want;
-    for (const { built: b } of this.plots) if (b?.standing) room--;
-    // The highest have no room on every plot: the next one is asked, then.
-    let high = 0;
-    const tierOf = (i: number) =>
-      high < mix.high ? 4 : tierAt(Math.max(0, i - high), mix);
-    const stands = ({ tier }: Plot) => {
-      if (tier === 4) high++;
-    };
-    this.wanting = false;
     for (const plot of this.plots) {
-      if (plot.built !== null && !plot.built.standing) {
+      if (plot.built?.standing) room--;
+      else if (plot.built !== null) {
         // It was torn down: by a bomb, a railway or a new neighbour.
         plot.built = null;
+        plot.high = plot.tier === 4;
         plot.tier = -1;
         plot.notBefore = now + PATIENCE;
         plot.lost = true;
       }
+    }
+    // The highest have no room on every plot: the next one is asked, then.
+    const isHigh = (p: Plot) => p.tier === 4 || (p.lost && p.high);
+    const highs = () => this.plots.filter(isHigh).length;
+    let passed = 0;
+    const tierOf = (i: number, plot: Plot | null = null) =>
+      mix.high > 0 && (highs() < mix.high || (plot !== null && isHigh(plot)))
+        ? 4
+        : tierAt(Math.max(0, i - passed), mix);
+    const stands = (plot: Plot) => {
+      if (isHigh(plot)) passed++;
+    };
+    this.wanting = false;
+    for (const plot of this.plots) {
       if (plot.built !== null && built >= want) {
         this.stage.raze(plot.built, dice(plot.seed) * 1.5);
         plot.built = null;
         plot.tier = -1;
         continue;
       }
-      const tier = tierOf(built + lost);
+      const tier = tierOf(built + lost, plot);
       if (plot.built !== null) {
         built++;
         // Nobody builds on in the middle of a war, nor on a ruin.
@@ -222,6 +233,7 @@ export class Town implements Place {
         if (plot.lost) {
           lost++;
           room--;
+          stands(plot);
         }
         waits = true;
       } else if (plot.notBefore > now) {
@@ -255,7 +267,10 @@ export class Town implements Place {
           built++;
         } else {
           plot.notBefore = now + PATIENCE;
-          if (plot.lost) lost++;
+          if (plot.lost) {
+            lost++;
+            stands(plot);
+          }
         }
       }
     }
@@ -299,11 +314,14 @@ export class Town implements Place {
     // Founded on a wonder, it needs no other heart.
     const wonder = this.stage.claims.hits(core).some(isLandmark);
     const name = site.rising ? "works" : wonder ? "" : from[seed % from.length];
-    // Even one that keeps its heart is seen to grow.
+    // Even one that keeps its heart is seen to grow, and to grow back.
+    if (!site.rising) this.stands = Math.min(this.stands, stage);
     const same = this.stands === 0 || stage <= this.stands || name === "";
     if (same && name === this.pictureOfHeart && this.heart?.standing) return;
     const had = this.heart;
     if (had !== null && had.standing) this.stage.raze(had, 0);
+    if (this.works !== null) this.stage.hurry(this.works);
+    this.works = null;
     const b = bundleOf(site.id, true);
     if (name !== "") {
       b.things.push(this.thing(picture(name), x, y, seed & 255, LEAST.heart));
@@ -327,16 +345,9 @@ export class Town implements Place {
     this.stands = site.rising ? 0 : stage;
     if (had === null || name === "" || stands === 0 || this.stands <= stands) {
       this.stage.raise(b, had === null ? 0 : 0.35);
-      return;
+    } else {
+      this.works = raiseBehindWorks(this.stage, b, stage);
     }
-    const works = bundleOf(site.id, true);
-    works.things.push(
-      this.thing(picture(scaffoldOf(stage)), x, y, seed & 255, LEAST.heart),
-    );
-    works.patches.push(...b.patches.map((patch) => ({ ...patch })));
-    this.stage.raise(works, 0.35);
-    this.stage.raze(works, SCAFFOLD_LASTS);
-    this.stage.raise(b, SCAFFOLD_LASTS);
   }
 
   /** A large city paves the land between its houses: it shows from afar. */
@@ -510,6 +521,7 @@ export class Town implements Place {
         built: null,
         notBefore: 0,
         lost: false,
+        high: false,
       });
     }
     return out;
@@ -539,6 +551,7 @@ export class Town implements Place {
         if (b === null) continue;
         if (this.stage.lost(b, dice(plot.seed, 31))) {
           plot.lost = true;
+          plot.high = t === 4;
           return false;
         }
         if (plot.built !== null) this.stage.raze(plot.built, delay);
