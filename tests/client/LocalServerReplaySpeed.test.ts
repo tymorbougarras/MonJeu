@@ -114,6 +114,44 @@ describe("LocalServer replay speed", () => {
     looks.mockRestore();
   });
 
+  it("keeps the pace of the game when timers go off late", () => {
+    vi.useFakeTimers();
+    server = new LocalServer(
+      {
+        gameID: "gameID12",
+        playerName: "TestUser",
+        playerClanTag: null,
+        gameStartInfo: makeGameStartInfo(),
+      } as any,
+      false,
+      new EventBus(),
+    );
+    let turns = 0;
+    server.updateCallback(
+      () => {},
+      (msg: ServerMessage) => {
+        if (msg.type !== "turn") return;
+        turns++;
+        server.turnComplete();
+      },
+    );
+    const real = globalThis.setTimeout;
+    const late = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation(((go: () => void, ms: number) =>
+        real(go, ms + 25)) as any);
+    server.start();
+    vi.advanceTimersByTime(5000);
+    expect(turns).toBeGreaterThanOrEqual(49);
+    expect(turns).toBeLessThanOrEqual(51);
+    // Nor does it catch up on a long stop.
+    vi.setSystemTime(Date.now() + 3000);
+    turns = 0;
+    vi.advanceTimersByTime(1000);
+    expect(turns).toBeLessThanOrEqual(11);
+    late.mockRestore();
+  });
+
   it("emitting ReplaySpeedChangeEvent stretches the turn interval", () => {
     vi.useFakeTimers();
     const bus = new EventBus();
