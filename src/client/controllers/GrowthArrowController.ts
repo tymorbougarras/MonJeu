@@ -14,6 +14,7 @@ import { growthPrice } from "../hud/GrowthPrice";
 import { upgradeRefusal } from "../hud/Refusal";
 import {
   AlternateViewEvent,
+  ContextMenuEvent,
   MouseMoveEvent,
   UnitSelectionEvent,
 } from "../InputHandler";
@@ -26,12 +27,22 @@ import type { GameView, UnitView } from "../view";
 /** The pointer has to rest on the building this long (ms): crossing the map
  *  lights nothing. */
 const RESTS = 200;
-/** On its way to the arrow it may leave the building, this near (px). */
+/** On its way to the arrow it may leave the building, this near (px)... */
 const NEAR = 40;
+/** ...or for this long (ms): the icon hangs far below a large building. */
+const LINGERS = 600;
+/** The pointer is looked at this often (ms) when the game has no ticks. */
+const LOOKS = 100;
+/** A level asked for is waited for this long, ticks: then one may ask again. */
+const ORDER_TICKS = 20;
 /** Where the arrow is: beside the building's own ground, up on its right;
  *  tiles from its middle, and pixels. */
 const ASIDE = { tiles: 2.6, px: 15 };
 const UP = { tiles: 1.6, px: 4 };
+/** Half of the button, and what it leaves free beside the pointer (px): seen
+ *  from afar it would come right under it, and take a click meant for the map. */
+const HALF = 18;
+const FREE = 6;
 
 /** The arrow, a character a pixel: line, gold, light, shade. */
 const ARROW = [
@@ -65,6 +76,13 @@ export class GrowthArrowController implements Controller {
   private hidden = false;
   private button: HTMLButtonElement | null = null;
   private building: UnitView | null = null;
+  /** When the pointer was last on that building, or by its arrow. */
+  private lastOn = 0;
+  /** How much further on its right the arrow stands, to be clear of the pointer (px). */
+  private clear = 0;
+  /** The level asked for by the last click, not there yet. */
+  private ordered: { id: number; level: number; at: number } | null = null;
+  private again: ReturnType<typeof setTimeout> | null = null;
   private frame: number | null = null;
 
   constructor(
@@ -76,8 +94,14 @@ export class GrowthArrowController implements Controller {
   ) {}
 
   init() {
-    this.eventBus.on(MouseMoveEvent, ({ x, y }) => (this.pointer = { x, y }));
-    this.eventBus.on(UnitSelectionEvent, (e) => (this.selected = e.isSelected));
+    this.eventBus.on(MouseMoveEvent, ({ x, y }) => {
+      this.pointer = { x, y };
+      this.lookSoon();
+    });
+    // A box drawn round no ship at all selects nothing.
+    this.eventBus.on(UnitSelectionEvent, (e) => {
+      this.selected = e.isSelected && (e.unit !== null || e.units.length > 0);
+    });
     this.eventBus.on(AlternateViewEvent, (e) => {
       this.hidden = e.alternateView;
     });
@@ -87,7 +111,25 @@ export class GrowthArrowController implements Controller {
     this.show(this.pointed());
   }
 
+  /** A paused game has no ticks: the pointer is followed all the same. */
+  private lookSoon() {
+    this.again ??= setTimeout(() => {
+      this.again = null;
+      this.tick();
+      if (this.isWaiting()) this.lookSoon();
+    }, LOOKS);
+  }
+
+  /** Whether the arrow is about to come or to go, the pointer still. */
+  private isWaiting(): boolean {
+    const now = performance.now();
+    const since = this.building === null ? this.under?.since : this.lastOn;
+    return since !== undefined && now - since < LINGERS;
+  }
+
   dispose() {
+    if (this.again !== null) clearTimeout(this.again);
+    this.again = null;
     this.show(null);
     this.button?.remove();
     this.button = null;
@@ -100,25 +142,32 @@ export class GrowthArrowController implements Controller {
       this.under = null;
       return null;
     }
-    if (building !== null && this.nearArrow()) {
+    const { x, y } = this.pointer!;
+    const over = document.elementFromPoint(x, y);
+    const now = performance.now();
+    if (building !== null && over?.closest(".sov-grow-arrow")) {
+      this.lastOn = now;
       return this.pays(building) ? building : null;
     }
-    const { x, y } = this.pointer!;
-    if (!onMap(x, y)) {
+    if (!over?.closest("#game-input-overlay")) {
       this.under = null;
       return null;
     }
     const at = this.transformHandler.screenToWorldCoordinatesFloat(x, y);
     const id = this.view.buildingAt(at.x, at.y);
-    if (id === null) {
-      this.under = null;
-      return null;
+    if (id === null) this.under = null;
+    else if (this.under?.id !== id) this.under = { id, since: now };
+    if (building !== null && (id === building.id() || this.nearArrow())) {
+      this.lastOn = now;
     }
-    const now = performance.now();
-    if (this.under?.id !== id) this.under = { id, since: now };
-    const unit = this.game.unit(id);
-    if (unit === undefined || !this.pays(unit)) return null;
-    return unit === building || now - this.under.since >= RESTS ? unit : null;
+    // It stays while the pointer goes to it, over whatever is on the way.
+    if (this.under === null || now - this.under.since < RESTS) {
+      const stays =
+        building !== null && now - this.lastOn < LINGERS && this.pays(building);
+      return stays ? building : null;
+    }
+    const unit = this.game.unit(this.under.id);
+    return unit !== undefined && this.pays(unit) ? unit : null;
   }
 
   /** Whether the pointer has nothing else to do. */
@@ -148,13 +197,22 @@ export class GrowthArrowController implements Controller {
     );
   }
 
-  /** On the arrow, or on its way there: nothing of the HUD between. */
   private nearArrow(): boolean {
     const { building, pointer } = this;
     if (building === null || pointer === null) return false;
     const { x, y } = this.place(building);
-    const far = Math.hypot(x - pointer.x, y - pointer.y);
-    return far <= NEAR && onMap(pointer.x, pointer.y);
+    return Math.hypot(x - pointer.x, y - pointer.y) <= NEAR;
+  }
+
+  /** Whether the level asked for is still to come. */
+  private waits({ id, level }: { id: number; level: number }): boolean {
+    const { ordered } = this;
+    return (
+      ordered !== null &&
+      ordered.id === id &&
+      ordered.level === level &&
+      this.game.ticks() - ordered.at < ORDER_TICKS
+    );
   }
 
   private place(building: UnitView): { x: number; y: number } {
@@ -164,7 +222,7 @@ export class GrowthArrowController implements Controller {
       new Cell(this.game.x(tile) + 0.5, this.game.y(tile) + 0.5),
     );
     return {
-      x: x + ASIDE.tiles * scale + ASIDE.px,
+      x: x + ASIDE.tiles * scale + ASIDE.px + this.clear,
       y: y - UP.tiles * scale - UP.px,
     };
   }
@@ -179,6 +237,8 @@ export class GrowthArrowController implements Controller {
     }
     if (building !== this.building) {
       this.building = building;
+      this.lastOn = performance.now();
+      this.standClear(building);
       this.button ??= this.makeButton();
       const words = `${translateText("radial_menu.upgrade")} · ${stageName(building.type(), building.level())}`;
       this.button.setAttribute("aria-label", words);
@@ -187,7 +247,21 @@ export class GrowthArrowController implements Controller {
       // Under the HUD, over the map.
       document.body.prepend(this.button);
     }
+    this.button!.disabled = this.waits({
+      id: building.id(),
+      level: building.level(),
+    });
     this.follow();
+  }
+
+  private standClear(building: UnitView) {
+    this.clear = 0;
+    if (this.pointer === null) return;
+    const { x, y } = this.place(building);
+    const [dx, dy] = [this.pointer.x - x, this.pointer.y - y];
+    if (Math.abs(dx) < HALF + FREE && Math.abs(dy) < HALF + FREE) {
+      this.clear = dx + HALF + FREE;
+    }
   }
 
   private readonly follow = () => {
@@ -205,24 +279,25 @@ export class GrowthArrowController implements Controller {
     button.tabIndex = -1;
     button.innerHTML = arrowPicture();
     button.addEventListener("click", () => this.grow());
-    button.addEventListener("contextmenu", (e) => e.preventDefault());
+    // What it hides still has its wheel.
+    button.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      this.eventBus.emit(new ContextMenuEvent(e.clientX, e.clientY));
+    });
     return button;
   }
 
   private grow() {
-    const { building } = this;
-    if (building === null || !this.pays(building)) return;
+    const { building, button } = this;
+    if (building === null || !this.isFree() || !this.pays(building)) return;
+    const [id, level] = [building.id(), building.level()];
+    if (this.waits({ id, level })) return;
+    this.ordered = { id, level, at: this.game.ticks() };
+    button!.disabled = true;
     this.eventBus.emit(
-      new SendUpgradeStructureIntentEvent(building.id(), building.type(), 1),
+      new SendUpgradeStructureIntentEvent(id, building.type(), 1),
     );
   }
-}
-
-/** Whether the pointer is on the map, or on the arrow, and not on a panel, a
- *  menu or the wheel. */
-function onMap(x: number, y: number): boolean {
-  const over = document.elementFromPoint(x, y);
-  return !!over?.closest("#game-input-overlay, .sov-grow-arrow");
 }
 
 function arrowPicture(): string {

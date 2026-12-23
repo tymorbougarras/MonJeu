@@ -25,6 +25,7 @@ describe("GrowthTipController", () => {
     level: () => 1,
     tile: () => id,
     isUnderConstruction: () => false,
+    markedForDeletion: () => false,
   });
 
   function newGame() {

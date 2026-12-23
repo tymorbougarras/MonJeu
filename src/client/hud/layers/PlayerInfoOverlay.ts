@@ -357,10 +357,14 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     );
   }
 
+  private static onGrowArrow(x: number, y: number): boolean {
+    const el = document.elementFromPoint(x, y);
+    return !!el?.closest(".sov-grow-arrow");
+  }
+
   private onCornerMove(x: number, y: number) {
     this.cursor = { x, y };
-    // The arrow that enlarges a building leaves the card on that building.
-    if (document.elementFromPoint(x, y)?.closest(".sov-grow-arrow")) return;
+    if (PlayerInfoOverlay.onGrowArrow(x, y)) return;
     if (!PlayerInfoOverlay.overMap(x, y)) {
       if (this.trailing !== null) clearTimeout(this.trailing);
       this.trailing = null;
@@ -470,6 +474,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   private lookAgain() {
     if (PlayerInfoOverlay.cornerMode()) {
       const { x, y } = this.cursor;
+      // On the arrow that enlarges a building, the card stays on it.
+      if (PlayerInfoOverlay.onGrowArrow(x, y)) return this.show();
       if (!PlayerInfoOverlay.overMap(x, y)) return this.hide();
       this.at = this.transform.screenToWorldCoordinatesFloat(x, y);
     }

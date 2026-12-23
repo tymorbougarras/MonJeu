@@ -41,12 +41,13 @@ export function nextStage(
   return { name: stageName(type, from), steps: from - level };
 }
 
-/** Whether a `building` that stands and works can be made larger at all. */
+/** Whether a `building` that stands and stays can be made larger at all. */
 export function canGrow(building: UnitView): boolean {
   return (
     Structures.has(building.type()) &&
     hasLevels(building.type()) &&
-    !building.isUnderConstruction()
+    !building.isUnderConstruction() &&
+    building.markedForDeletion() === false
   );
 }
 

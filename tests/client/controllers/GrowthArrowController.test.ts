@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GrowthArrowController } from "../../../src/client/controllers/GrowthArrowController";
 import {
   AlternateViewEvent,
+  ContextMenuEvent,
   MouseMoveEvent,
+  UnitSelectionEvent,
 } from "../../../src/client/InputHandler";
 import { SendUpgradeStructureIntentEvent } from "../../../src/client/Transport";
 import type { UIState } from "../../../src/client/UIState";
@@ -24,6 +26,8 @@ describe("GrowthArrowController", () => {
   let controller: GrowthArrowController;
   let sent: SendUpgradeStructureIntentEvent[];
   let me: ReturnType<typeof country>;
+  let now: number;
+  let units: ReturnType<typeof building>[];
 
   function country(id: number) {
     return {
@@ -47,11 +51,12 @@ describe("GrowthArrowController", () => {
   ) => ({
     id: () => id,
     type: () => type,
-    level: () => 2,
+    level: vi.fn(() => 2),
     tile: () => 100 * WIDE + x,
     owner: () => owner,
     isActive: () => true,
     isUnderConstruction: () => false,
+    markedForDeletion: vi.fn((): number | false => false),
     isConverting: () => false,
     isDisabled: () => false,
     secondsOff: () => 0,
@@ -74,7 +79,8 @@ describe("GrowthArrowController", () => {
     vi.useFakeTimers();
     gold = 200_000n;
     me = country(1);
-    const units = [
+    now = 1000;
+    units = [
       building(1, 100, me),
       building(2, 300, country(2)),
       building(3, 500, me, UnitType.DefensePost),
@@ -97,7 +103,7 @@ describe("GrowthArrowController", () => {
       {
         x: (t: number) => t % WIDE,
         y: (t: number) => Math.floor(t / WIDE),
-        ticks: () => 1000,
+        ticks: () => now,
         myPlayer: () => me,
         unit: (id: number) => units[id - 1],
         config: () => ({ isUnitDisabled: () => false }),
@@ -176,10 +182,14 @@ describe("GrowthArrowController", () => {
 
   it("waits for the pointer on its way to it, and goes when it leaves", async () => {
     await rests(100);
-    // Off the building, on the arrow or just short of it.
+    // Off the building, just short of it.
     await rests(115, 96);
     expect(arrow()).not.toBeNull();
-    await rests(200);
+    // Its icon may be far below: it waits a little, never long.
+    eventBus.emit(new MouseMoveEvent(130, 180));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(arrow()).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(400);
     expect(arrow()).toBeNull();
   });
 
@@ -203,5 +213,83 @@ describe("GrowthArrowController", () => {
     eventBus.emit(new AlternateViewEvent(true));
     controller.tick();
     expect(arrow()).toBeNull();
+  });
+
+  it("goes to the building next to it as soon as the pointer rests there", async () => {
+    units.push(building(4, 118, me, UnitType.Port));
+    me.buildables.mockImplementation(async () =>
+      [UnitType.City, UnitType.Port].map(
+        (type) =>
+          ({
+            type,
+            cost: PRICE,
+            upgradeCosts: [PRICE],
+          }) as never as BuildableUnit,
+      ),
+    );
+    await rests(100);
+    await rests(118, 112);
+    arrow()!.click();
+    expect(sent.map((e) => e.unitId)).toEqual([4]);
+  });
+
+  it("never comes under the pointer", async () => {
+    await rests(107, 95);
+    const [x] = /-?\d+/.exec(arrow()!.style.transform)!;
+    expect(Number(x) - 107).toBeGreaterThanOrEqual(24);
+  });
+
+  it("follows the pointer in a paused game, which has no ticks", async () => {
+    eventBus.emit(new MouseMoveEvent(100, 100));
+    await vi.advanceTimersByTimeAsync(700);
+    eventBus.emit(new MouseMoveEvent(101, 100));
+    await vi.advanceTimersByTimeAsync(700);
+    expect(arrow()).not.toBeNull();
+    eventBus.emit(new MouseMoveEvent(700, 100));
+    await vi.advanceTimersByTimeAsync(900);
+    expect(arrow()).toBeNull();
+  });
+
+  it("asks for one level at a time", async () => {
+    await rests(100);
+    arrow()!.click();
+    arrow()!.click();
+    await rests(100);
+    arrow()!.click();
+    expect(sent).toHaveLength(1);
+    // The level came.
+    units[0].level.mockReturnValue(3);
+    await rests(100);
+    arrow()!.click();
+    // It never came: one may ask again.
+    now += 30;
+    await rests(100);
+    arrow()!.click();
+    expect(sent).toHaveLength(3);
+  });
+
+  it("is not kept away by a box drawn round no ship", async () => {
+    eventBus.emit(new UnitSelectionEvent(null, true, []));
+    await rests(100);
+    expect(arrow()).not.toBeNull();
+    eventBus.emit(new UnitSelectionEvent(null, true, [{} as never]));
+    await rests(100);
+    expect(arrow()).toBeNull();
+  });
+
+  it("does not come over a building that is being pulled down", async () => {
+    units[0].markedForDeletion.mockReturnValue(1200);
+    await rests(100);
+    expect(arrow()).toBeNull();
+  });
+
+  it("a right click on it still opens the wheel", async () => {
+    const opened = vi.fn();
+    eventBus.on(ContextMenuEvent, opened);
+    await rests(100);
+    arrow()!.dispatchEvent(
+      new MouseEvent("contextmenu", { clientX: 120, clientY: 90 }),
+    );
+    expect(opened).toHaveBeenCalledWith(new ContextMenuEvent(120, 90));
   });
 });

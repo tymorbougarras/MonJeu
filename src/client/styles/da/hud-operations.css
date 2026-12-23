@@ -579,6 +579,11 @@ heads-up-message .sov-flash-action {
 .sov-grow-arrow:active > svg {
   translate: 0 2px;
 }
+/* The level is asked for: it comes with the next turn. */
+.sov-grow-arrow:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
 :root:not(.reduce-motion) .sov-grow-arrow > svg {
   animation: sov-grow-arrow-in 0.16s ease-out;
 }

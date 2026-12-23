@@ -10,6 +10,7 @@ import type { EventBus } from "@sovnation/shared/EventBus";
 import type { Controller } from "../Controller";
 import { canGrow } from "../hud/BuildingGrowth";
 import { growthPrice } from "../hud/GrowthPrice";
+import { Platform } from "../Platform";
 import { GoToPositionEvent } from "../TransformHandler";
 import { SendUpgradeStructureIntentEvent } from "../Transport";
 import { armedOrder, type UIState } from "../UIState";
@@ -32,7 +33,8 @@ export class GrowthTipController implements Controller {
   ) {}
 
   init() {
-    this.done = this.isKnown();
+    // The arrow it speaks of comes under a mouse only.
+    this.done = this.isKnown() || Platform.isTouch;
     this.eventBus.on(SendUpgradeStructureIntentEvent, () => this.know());
   }
 
