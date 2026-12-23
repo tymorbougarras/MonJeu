@@ -78,6 +78,8 @@ const DAY: Daylight = { sun: { mode: "off" }, ambient: 1, night: 0.4 };
 /** Where it asks about the war. */
 interface War {
   fronts(): Iterable<Stretch>;
+  /** Whether there is a wood there, tiles. */
+  wooded(x: number, y: number): boolean;
   torn(): Iterable<Scar>;
 }
 
@@ -112,7 +114,11 @@ export class BeastsPass {
   ) {
     const light = (x: number, y: number) =>
       lightAt(this.light, x / mapW, y / mapH);
-    this.beasts = new Beasts({ land, claims, lightAt: light }, mapW, mapH);
+    this.beasts = new Beasts(
+      { land, claims, lightAt: light, wooded: war.wooded },
+      mapW,
+      mapH,
+    );
     this.table = createTexture2D(gl, {
       width: 2,
       height: SPECIES.length * 2,

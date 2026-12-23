@@ -8,7 +8,7 @@
  * Lengths are atlas pixels, PX to a tile.
  */
 
-import { Dress, Ground, Wood } from "./Plan";
+import { Bed, Ground } from "./Plan";
 import { Lay } from "./Styles";
 
 /** How long people have lived there. */
@@ -53,7 +53,7 @@ export interface Spread {
   w: number;
   h: number;
   of?: string;
-  dress?: Dress | Lay | Wood;
+  dress?: Lay | Bed;
   /** Off the middle. */
   at?: readonly [number, number];
 }
@@ -104,14 +104,8 @@ const homes = (least: number, most: number, of: Names = ["@house"]): Put => ({
   yard: true,
   least: 2.7,
 });
-const wood = (w: number, h: number): Spread => ({ lay: Ground.Forest, w, h });
-/** One of many glades with nothing but trees. */
-const WOODS: Spread = { lay: Ground.Forest, w: 0, h: 0, dress: Wood.Joined };
-/** Whether it is a wood that joins those around it. */
-export const joins = (kind: Kind): boolean =>
-  kind.ages[0]?.[1].includes(WOODS) === true;
 const pond = (w: number, h: number): Spread => ({ lay: Ground.Pond, w, h });
-const bloom = (w: number, h: number, dress = Dress.Plain): Spread => ({
+const bloom = (w: number, h: number, dress = Bed.Sown): Spread => ({
   lay: Ground.Bloom,
   w,
   h,
@@ -132,26 +126,8 @@ const settled = (...pieces: Piece[]) => [[Age.Settled, pieces]] as const;
 
 /** Everywhere. */
 const COMMON = {
-  wood: {
-    where: "land",
-    ages: wild(WOODS, some(["@tree"], 3, 5, 34)),
-  },
-  firwood: {
-    where: "land",
-    ages: wild(WOODS, some(["fir", "fir2", "fir"], 4, 7, 36)),
-  },
-  birchwood: {
-    where: "land",
-    ages: wild(WOODS, some(["birch", "fir"], 4, 7, 36)),
-  },
-  grove: { where: "land", ages: wild(some(["@tree"], 5, 8, 20)) },
   /** Nothing but grass: the animals like it. */
   open: { where: "land", ages: [] },
-  copse: { where: "land", ages: wild(some(["@tree"], 2, 3, 26)) },
-  rocks: {
-    where: "hills",
-    ages: wild(one("rocks"), some(["@tree"], 1, 3)),
-  },
   /** Open land, then a farm. */
   pasture: {
     where: "land",
@@ -249,15 +225,6 @@ const COMMON = {
     ages: [[Age.Grown, [one("beach"), some(["@tree"], 1, 3)]]],
   },
   lighthouse: { where: "coast", ages: settled(one("lighthouse")) },
-  dolphins: {
-    where: "sea",
-    lat: [-48, 48],
-    ages: wild({ put: ["dolphins"], within: 10, wet: true, rare: true }),
-  },
-  whale: {
-    where: "deep",
-    ages: wild({ put: ["whale"], within: 10, wet: true, rare: true }),
-  },
   iceberg: {
     where: "deep",
     lat: [61, 90],
@@ -298,13 +265,16 @@ const OWN = {
     ages: wild(one("oldtower"), some(["@tree"], 2, 4)),
   },
   flowers: { where: "plain", ages: settled(bloom(66, 52), homes(1, 1)) },
-  meadow: { where: "land", ages: wild(bloom(40, 32), some(["@tree"], 1, 3)) },
+  meadow: {
+    where: "land",
+    ages: wild(bloom(40, 32, Bed.Meadow), some(["@tree"], 1, 3)),
+  },
   tulips: {
     where: "plain",
     lived: true,
     ages: [
-      [Age.Settled, [bloom(72, 54, Dress.Lane), one("windmill")]],
-      [Age.Grown, [bloom(84, 60, Dress.Lane), one("windmill"), homes(1, 2)]],
+      [Age.Settled, [bloom(72, 54, Bed.Bands), one("windmill")]],
+      [Age.Grown, [bloom(84, 60, Bed.Bands), one("windmill"), homes(1, 2)]],
     ],
   },
   mills: {
@@ -349,7 +319,6 @@ const OWN = {
     where: "plain",
     ages: settled({ put: ["haystacks"], n: [2, 3], within: 24, least: 3 }),
   },
-  birches: { where: "land", ages: wild(some(["birch"], 9, 13, 28)) },
   chimneys: {
     where: "land",
     ages: [
@@ -375,11 +344,6 @@ const OWN = {
     lived: true,
     ages: settled({ put: ["igloo"], n: [2, 3], within: 22, least: 3 }),
   },
-  thicket: {
-    where: "land",
-    ages: wild(wood(54, 40), some(["fir"], 2, 4)),
-  },
-  firs: { where: "land", ages: wild(some(["fir", "fir2"], 4, 6)) },
   herders: { where: "land", lived: true, ages: settled(one("chum")) },
   // ------------------------------------------------------------ the desert
   oasis: {
@@ -391,7 +355,6 @@ const OWN = {
     ],
   },
   tents: { where: "land", lived: true, ages: settled(one("blacktent")) },
-  palms: { where: "plain", ages: settled(some(["palm"], 9, 13, 28)) },
   sphinx: { where: "land", ages: wild(one("sphinx")) },
   // --------------------------------------------------------------- Tunisia
   aqueduct: {
@@ -456,42 +419,29 @@ const OWN = {
   },
   losttemple: {
     where: "land",
-    ages: wild(wood(66, 48), one("losttemple"), some(["@tree"], 2, 4)),
+    ages: wild(one("losttemple"), some(["@tree"], 2, 4)),
   },
   karst: {
     where: "land",
     ages: wild({ put: ["karst"], n: [1, 2], within: 22, least: 2.4 }),
   },
-  bamboo: { where: "land", ages: wild(some(["bamboo"], 5, 8, 22)) },
   shrine: {
     where: "land",
     ages: settled(one("shrine", true), some(["blossom", "@tree"], 3, 4)),
   },
-  blossoms: { where: "land", ages: wild(some(["blossom"], 7, 10, 26)) },
   stilts: {
     where: "coast",
     lived: true,
     ages: settled({ put: ["stilts"], n: [1, 2], within: 30, least: 2.6 }),
   },
   // ------------------------------------------------------ the great plains
-  savanna: { where: "land", ages: wild(some(["acacia"], 2, 4, 28)) },
   waterhole: {
     where: "land",
     ages: wild(pond(24, 15), some(["acacia"], 1, 2, 28)),
   },
-  baobabs: {
-    where: "land",
-    ages: wild({ put: ["baobab"], n: [2, 3], within: 24, least: 2.6 }),
-  },
   kraal: { where: "land", lived: true, ages: settled(one("kraal", true)) },
-  jungle: {
-    where: "land",
-    ages: wild(WOODS, some(["@tree"], 5, 8, 34)),
-  },
-  uluru: { where: "land", ages: wild(one("reddome")) },
   station: { where: "plain", lived: true, ages: settled(homes(1, 1)) },
   moai: { where: "coast", ages: wild(one("moai")) },
-  cacti: { where: "land", ages: wild(some(["cactus"], 5, 8, 26)) },
   totems: {
     where: "land",
     lived: true,
@@ -505,14 +455,14 @@ const OWN = {
     where: "land",
     lived: true,
     ages: [
-      [Age.Wild, [wood(66, 48), some(["fir"], 2, 4)]],
-      [Age.Settled, [wood(56, 42), one("logs"), homes(1, 1, ["cabin"])]],
+      [Age.Wild, [some(["fir"], 2, 4)]],
+      [Age.Settled, [one("logs"), homes(1, 1, ["cabin"])]],
     ],
   },
   stadium: { where: "plain", ages: [[Age.Modern, [one("stadium")]]] },
   pyramid: {
     where: "land",
-    ages: wild(wood(66, 50), one("junglepyramid"), some(["@tree"], 2, 4)),
+    ages: wild(one("junglepyramid"), some(["@tree"], 2, 4)),
   },
   lagoon: { where: "land", ages: wild(pond(34, 20)) },
   ranch: { where: "plain", lived: true, ages: [[Age.Grown, [homes(1, 1)]]] },
@@ -528,11 +478,11 @@ export const KINDS: Readonly<Record<KindName, Kind>> = { ...COMMON, ...OWN };
 
 /** What any part of the world may draw; a name may come more than once. */
 export const SHARED: readonly KindName[] = [
-  "grove",
-  "grove",
-  "copse",
-  "copse",
-  "rocks",
+  "open",
+  "open",
+  "open",
+  "open",
+  "open",
   "pasture",
   "pasture",
   "hamlet",
@@ -556,7 +506,7 @@ export const SHORE: readonly KindName[] = [
   "beach",
   "lighthouse",
 ];
-export const WATERS: readonly KindName[] = ["dolphins", "whale", "iceberg"];
+export const WATERS: readonly KindName[] = ["iceberg"];
 
 export interface Deck {
   /** What only lives here; drawn as often as what is shared. */
@@ -566,9 +516,6 @@ export interface Deck {
   boat: KindName;
   /** How much of the land has something on it, 0..1. */
   life: number;
-  /** What its woods are, and how much of the land they cover; none in deserts. */
-  woods: KindName | null;
-  wooded: number;
 }
 
 /** By the name of the style (Styles.ts). */
@@ -578,359 +525,269 @@ export const DECKS: Readonly<Record<string, Deck>> = {
     sights: ["stones", "oldtower"],
     boat: "sailboat",
     life: 0.6,
-    woods: "wood",
-    wooded: 0.3,
   },
   french: {
     own: ["flowers", "flowers", "vines", "vines", "mills"],
     sights: ["oldtower"],
     boat: "sailboat",
     life: 0.62,
-    woods: "wood",
-    wooded: 0.32,
   },
   dutch: {
     own: ["tulips", "tulips", "mills"],
     sights: [],
     boat: "sailboat",
     life: 0.62,
-    woods: "wood",
-    wooded: 0.24,
   },
   central: {
     own: ["haystacks", "flowers", "loggers"],
     sights: ["oldtower"],
     boat: "sailboat",
     life: 0.6,
-    woods: "wood",
-    wooded: 0.38,
   },
   alpine: {
     own: ["alp", "alp", "peak", "meadow"],
     sights: [],
     boat: "sailboat",
     life: 0.62,
-    woods: "firwood",
-    wooded: 0.36,
   },
   iberian: {
     own: ["olives", "olives", "vines", "mills"],
     sights: ["oldtower"],
     boat: "sailboat",
     life: 0.55,
-    woods: "wood",
-    wooded: 0.25,
   },
   italian: {
     own: ["cypresses", "cypresses", "vines", "flowers"],
     sights: ["ruins"],
     boat: "sailboat",
     life: 0.6,
-    woods: "wood",
-    wooded: 0.28,
   },
   aegean: {
     own: ["olives", "olives", "bothy"],
     sights: ["ruins"],
     boat: "sailboat",
     life: 0.55,
-    woods: "wood",
-    wooded: 0.22,
   },
   ottoman: {
     own: ["chimneys", "bothy", "bothy", "meadow"],
     sights: ["chimneys", "ruins"],
     boat: "sailboat",
     life: 0.55,
-    woods: "wood",
-    wooded: 0.26,
   },
   slavic: {
-    own: ["birches", "birches", "haystacks", "flowers", "thicket"],
+    own: ["open", "open", "haystacks", "flowers", "open"],
     sights: [],
     boat: "sailboat",
     life: 0.58,
-    woods: "birchwood",
-    wooded: 0.42,
   },
   nordic: {
-    own: ["open", "firs", "racks", "meadow"],
+    own: ["open", "open", "racks", "meadow"],
     sights: ["geyser"],
     boat: "sailboat",
     life: 0.55,
-    woods: "firwood",
-    wooded: 0.44,
   },
   arctic: {
     own: ["igloos", "open", "open", "racks"],
     sights: [],
     boat: "canoe",
     life: 0.34,
-    woods: null,
-    wooded: 0,
   },
   siberian: {
-    own: ["herders", "herders", "birches", "thicket", "firs"],
+    own: ["herders", "herders", "open", "open", "open"],
     sights: [],
     boat: "sailboat",
     life: 0.45,
-    woods: "birchwood",
-    wooded: 0.48,
   },
   maghreb: {
-    own: ["olives", "palms", "tents", "open"],
+    own: ["olives", "open", "tents", "open"],
     sights: ["ruins"],
     boat: "dhow",
     life: 0.5,
-    woods: "wood",
-    wooded: 0.16,
   },
   tunisian: {
     own: ["olives", "olives", "potters", "peppers", "bothy"],
     sights: ["aqueduct", "ruins", "lagoon"],
     boat: "felucca",
     life: 0.52,
-    woods: "wood",
-    wooded: 0.14,
   },
   jerid: {
-    own: ["oasis", "oasis", "palms", "pits", "open"],
+    own: ["oasis", "oasis", "open", "pits", "open"],
     sights: ["mesa"],
     boat: "felucca",
     life: 0.42,
-    woods: null,
-    wooded: 0,
   },
   saharan: {
     own: ["oasis", "oasis", "open", "open", "tents"],
     sights: ["mesa"],
     boat: "dhow",
     life: 0.36,
-    woods: null,
-    wooded: 0,
   },
   nile: {
-    own: ["palms", "palms", "open"],
+    own: ["open", "open", "open"],
     sights: ["sphinx", "ruins"],
     boat: "dhow",
     life: 0.42,
-    woods: null,
-    wooded: 0,
   },
   levant: {
     own: ["olives", "tents", "bothy"],
     sights: ["ruins"],
     boat: "dhow",
     life: 0.48,
-    woods: "wood",
-    wooded: 0.18,
   },
   gulf: {
     own: ["oasis", "open", "open", "tents", "tents"],
     sights: [],
     boat: "dhow",
     life: 0.36,
-    woods: null,
-    wooded: 0,
   },
   persian: {
     own: ["flowers", "open", "yurts", "bothy"],
     sights: ["ruins"],
     boat: "dhow",
     life: 0.45,
-    woods: "wood",
-    wooded: 0.16,
   },
   steppe: {
     own: ["yurts", "yurts", "open", "open", "meadow"],
     sights: [],
     boat: "sailboat",
     life: 0.5,
-    woods: "wood",
-    wooded: 0.16,
   },
   indian: {
-    own: ["gopuram", "gopuram", "copse", "flowers", "paddies"],
+    own: ["gopuram", "gopuram", "open", "flowers", "paddies"],
     sights: [],
     boat: "dhow",
     life: 0.6,
-    woods: "wood",
-    wooded: 0.3,
   },
   dravidian: {
-    own: ["tea", "tea", "gopuram", "copse", "palms"],
+    own: ["tea", "tea", "gopuram", "open", "open"],
     sights: ["losttemple"],
     boat: "dhow",
     life: 0.62,
-    woods: "jungle",
-    wooded: 0.36,
   },
   himalayan: {
     own: ["prayers", "prayers", "open", "open", "terraces"],
     sights: [],
     boat: "canoe",
     life: 0.5,
-    woods: "firwood",
-    wooded: 0.28,
   },
   siamese: {
-    own: ["paddies", "paddies", "copse", "stilts"],
+    own: ["paddies", "paddies", "open", "stilts"],
     sights: ["losttemple"],
     boat: "junk",
     life: 0.64,
-    woods: "jungle",
-    wooded: 0.4,
   },
   malay: {
-    own: ["terraces", "terraces", "jungle", "stilts"],
+    own: ["terraces", "terraces", "open", "stilts"],
     sights: ["losttemple"],
     boat: "canoe",
     life: 0.66,
-    woods: "jungle",
-    wooded: 0.5,
   },
   chinese: {
-    own: ["karst", "karst", "bamboo", "paddies", "tea"],
+    own: ["karst", "karst", "open", "paddies", "tea"],
     sights: ["prayers"],
     boat: "junk",
     life: 0.62,
-    woods: "wood",
-    wooded: 0.34,
   },
   korean: {
     own: ["meadow", "meadow", "shrine", "terraces"],
     sights: [],
     boat: "junk",
     life: 0.6,
-    woods: "wood",
-    wooded: 0.4,
   },
   japanese: {
-    own: ["blossoms", "blossoms", "shrine", "bamboo", "tea"],
+    own: ["open", "open", "shrine", "open", "tea"],
     sights: ["shrine"],
     boat: "junk",
     life: 0.64,
-    woods: "firwood",
-    wooded: 0.42,
   },
   sahel: {
-    own: ["baobabs", "baobabs", "open", "kraal"],
+    own: ["open", "open", "open", "kraal"],
     sights: [],
     boat: "canoe",
     life: 0.46,
-    woods: "wood",
-    wooded: 0.14,
   },
   savanna: {
-    own: ["savanna", "savanna", "waterhole", "kraal", "open"],
+    own: ["open", "open", "waterhole", "kraal", "open"],
     sights: [],
     boat: "dhow",
     life: 0.58,
-    woods: "wood",
-    wooded: 0.22,
   },
   guinean: {
-    own: ["jungle", "jungle", "baobabs", "palms", "stilts"],
+    own: ["open", "open", "open", "open", "stilts"],
     sights: [],
     boat: "canoe",
     life: 0.66,
-    woods: "jungle",
-    wooded: 0.5,
   },
   cape: {
     own: ["vines", "open", "waterhole", "meadow", "open"],
     sights: [],
     boat: "sailboat",
     life: 0.54,
-    woods: "wood",
-    wooded: 0.2,
   },
   australian: {
     own: ["open", "open", "station", "meadow"],
-    sights: ["uluru"],
+    sights: ["open"],
     boat: "sailboat",
     life: 0.42,
-    woods: "wood",
-    wooded: 0.2,
   },
   polynesian: {
-    own: ["stilts", "stilts", "palms", "meadow"],
+    own: ["stilts", "stilts", "open", "meadow"],
     sights: ["moai"],
     boat: "canoe",
     life: 0.6,
-    woods: "jungle",
-    wooded: 0.36,
   },
   atlantic: {
     own: ["loggers", "haystacks", "flowers"],
     sights: ["stadium"],
     boat: "sailboat",
     life: 0.58,
-    woods: "wood",
-    wooded: 0.4,
   },
   western: {
-    own: ["mesa", "cacti", "cacti", "open", "flowers"],
+    own: ["mesa", "open", "open", "open", "flowers"],
     sights: ["mesa", "geyser"],
     boat: "sailboat",
     life: 0.5,
-    woods: "wood",
-    wooded: 0.22,
   },
   canadian: {
-    own: ["totems", "loggers", "loggers", "firs", "thicket"],
+    own: ["totems", "loggers", "loggers", "open", "open"],
     sights: [],
     boat: "canoe",
     life: 0.55,
-    woods: "firwood",
-    wooded: 0.48,
   },
   mexican: {
-    own: ["cacti", "cacti", "flowers"],
+    own: ["open", "open", "flowers"],
     sights: ["pyramid", "mesa"],
     boat: "sailboat",
     life: 0.52,
-    woods: "wood",
-    wooded: 0.26,
   },
   caribbean: {
-    own: ["palms", "palms", "lagoon", "coffee", "stilts"],
+    own: ["open", "open", "lagoon", "coffee", "stilts"],
     sights: [],
     boat: "sailboat",
     life: 0.62,
-    woods: "jungle",
-    wooded: 0.36,
   },
   andean: {
     own: ["open", "open", "terraces", "peak", "meadow"],
     sights: [],
     boat: "canoe",
     life: 0.5,
-    woods: "wood",
-    wooded: 0.24,
   },
   amazonian: {
-    own: ["jungle", "jungle", "lagoon"],
+    own: ["open", "open", "lagoon"],
     sights: ["pyramid"],
     boat: "canoe",
     life: 0.72,
-    woods: "jungle",
-    wooded: 0.62,
   },
   brazilian: {
-    own: ["blossoms", "coffee", "coffee", "ranch", "jungle"],
+    own: ["open", "coffee", "coffee", "ranch", "open"],
     sights: ["stadium"],
     boat: "sailboat",
     life: 0.6,
-    woods: "jungle",
-    wooded: 0.4,
   },
   platine: {
-    own: ["ranch", "ranch", "open", "blossoms", "open"],
+    own: ["ranch", "ranch", "open", "open", "open"],
     sights: ["stadium"],
     boat: "sailboat",
     life: 0.52,
-    woods: "wood",
-    wooded: 0.22,
   },
 };

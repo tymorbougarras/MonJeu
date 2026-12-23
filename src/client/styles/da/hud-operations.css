@@ -32,7 +32,8 @@ body.in-game .ops-float > * {
     padding-inline-end: 262px;
   }
 }
-body.sov-ops-over-ranking sov-ranking {
+body.sov-ops-over-ranking sov-ranking,
+body.sov-ops-over-attacks attacks-display {
   visibility: hidden;
 }
 
@@ -143,8 +144,8 @@ body.in-game .ops-row-icon {
   border-radius: var(--da-icon-radius, 14px);
 }
 body.in-game .ops-row-icon > of-icon {
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
 }
 body.in-game .ops-row-icon > .ops-key {
   position: absolute;
@@ -184,6 +185,8 @@ body.in-game .ops-row-note {
   font-size: 12px;
   font-weight: 650;
   line-height: 1.2;
+  /* A country's name can be one long word. */
+  overflow-wrap: anywhere;
   color: var(--da-sub);
 }
 body.in-game .ops-row-price {
@@ -238,8 +241,8 @@ body.in-game .ops-buy:hover {
   box-shadow: var(--da-pri-shadow);
 }
 body.in-game .ops-buy > of-icon {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 
 body.in-game .ops-chain {
@@ -289,8 +292,8 @@ body.in-game .ops-aim-icon {
   border-radius: var(--da-icon-radius, 14px);
 }
 body.in-game .ops-aim-icon > of-icon {
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
 }
 body.in-game .ops-aim-text {
   display: flex;

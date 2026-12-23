@@ -7,14 +7,14 @@
  * The map is cut in glades, one scene to each at most. What a glade draws from
  * the decks of its region (Decks.ts) never changes; how far it has grown
  * depends on how long its land has been held. Whoever builds takes the ground
- * (Held.Wild), and war burns what people lived in.
+ * (Held.Wild), and war burns what people worked on, and breaks their houses
+ * (Ravages.ts).
  */
 
 import {
   Age,
   type Deck,
   DECKS,
-  joins,
   type Kind,
   type KindName,
   KINDS,
@@ -27,10 +27,10 @@ import {
   WATERS,
   type Where,
 } from "./Decks";
-import { Dice, dice, smooth } from "./Dice";
+import { Dice, dice } from "./Dice";
 import { HEM } from "./Estate";
 import { material } from "./Paints";
-import { type Picture, PX, picture } from "./PlaceAtlas";
+import { brokenOf, type Picture, PX, picture } from "./PlaceAtlas";
 import {
   type Bundle,
   bundleOf,
@@ -48,14 +48,11 @@ import {
   solid,
   Spare,
   State,
-  Wood,
 } from "./Plan";
 import { earthAt, STYLES } from "./Styles";
 
 /** Side of a glade, tiles. */
 export const GLADE = 14;
-/** How far a wood may go into the next glades, pixels (ground.frag.glsl). */
-const STRAY = 46;
 /** Side of the land that has one sight at most, glades. */
 const APART = 4;
 /** How often it has one. */
@@ -84,10 +81,13 @@ const BURNT = 0.45;
 /** Share of the sea that has something on it, near the shore and far out. */
 const AT_SEA = 0.16;
 const FAR_OUT = 0.07;
+/** Share of the glades in a wood with nothing but trees. */
+const IN_WOODS = 0.8;
 
 interface Glade {
   key: number;
   kind: Kind | null;
+  name?: KindName;
   deck: Deck;
   style: number;
   /** Its middle, tiles. */
@@ -102,6 +102,8 @@ interface Glade {
   fallow: number;
   /** When it was last in view. */
   seen: number;
+  /** The village that a bomb took. */
+  lost?: Bundle;
 }
 
 /** Where the wild is put up and taken down (PlaceMap.ts). */
@@ -111,13 +113,18 @@ export interface Wilderness {
   /** At these seconds of the clock. */
   put(bundle: Bundle, born: number): void;
   clear(bundle: Bundle, gone: number): void;
+  /** What war and peace have made of its houses by now. */
+  weather(bundle: Bundle): void;
+  /** A bomb took a house of it, or what stood there before; `luck`: some come
+   *  back sooner than others. */
+  bereft(bundle: Bundle, luck: number): boolean;
+  /** Whether there is a wood there. */
+  wooded(x: number, y: number): boolean;
   /** A town of `owner`'s within so many tiles. */
   townNear(x: number, y: number, owner: number, within: number): boolean;
 }
 
-/** 0..1: how likely trees are there. */
-const woodedAt = (x: number, y: number): number =>
-  smooth(x / 52, y / 52, 71) * 0.7 + smooth(x / 19, y / 19, 72) * 0.3;
+const isHouse = (p: Picture): boolean => brokenOf(p).length > 0;
 
 export class Wild {
   private readonly glades = new Map<number, Glade>();
@@ -175,6 +182,18 @@ export class Wild {
     this.conquered(key, now());
   }
 
+  /** What scene that is, near this tile; undefined when it is none of them. */
+  kindOf(bundle: Bundle, x: number, y: number): KindName | undefined {
+    const [i, j] = [Math.floor(x / GLADE), Math.floor(y / GLADE)];
+    for (let b = j - 1; b <= j + 1; b++) {
+      for (let a = i - 1; a <= i + 1; a++) {
+        const g = this.glades.get(b * this.wide + a);
+        if (g !== undefined && g.bundle === bundle) return g.name;
+      }
+    }
+    return undefined;
+  }
+
   /** Tracks were laid or taken up in these rows of tiles. */
   railsLaid(
     from: number,
@@ -189,10 +208,14 @@ export class Wild {
     }
   }
 
-  /** War went over it: some of what people lived in burns. */
+  /**
+   * War went over it: some of what people worked on burns. Their houses are
+   * not so easily gone, they break one by one (Ravages.ts).
+   */
   private conquered(key: number, now: number): void {
     const g = this.glades.get(key);
     if (g?.bundle?.standing !== true || g.kind?.lived !== true) return;
+    if (g.bundle.things.some((t) => isHouse(t.whole ?? t.picture))) return;
     if (dice(key, Math.floor(this.clock)) > BURNT) return;
     const embers = bundleOf(NOBODY);
     for (const t of g.bundle.things) {
@@ -269,7 +292,10 @@ export class Wild {
       seen: -1,
     };
     const name = this.draw(g);
-    if (name !== null) g.kind = KINDS[name];
+    if (name !== null) {
+      g.kind = KINDS[name];
+      g.name = name;
+    }
     this.glades.set(key, g);
     return g;
   }
@@ -296,14 +322,8 @@ export class Wild {
     }
     const sight = this.sight(key, deck);
     if (sight !== null && fits(sight)) return sight;
-    // Woods are where they are for many glades around.
-    if (
-      deck.woods !== null &&
-      height < 22 &&
-      woodedAt(x, y) < 0.17 + 0.52 * deck.wooded
-    ) {
-      return deck.woods;
-    }
+    // A wood is enough to look at (nature/Flora.ts).
+    if (this.at.wooded(x, y) && roll.next() < IN_WOODS) return null;
     const barren = height >= 20 ? 0.6 : 1;
     if (roll.next() > deck.life * barren) return null;
     // The shore has its own ways.
@@ -369,10 +389,24 @@ export class Wild {
       // Burnt, or built over.
       const burnt = this.at.land.ownerAt(g.x, g.y) === 0;
       g.fallow = now + (burnt ? FALLOW : CROWDED);
+      g.lost = g.bundle;
       g.bundle = null;
       g.stage = -1;
     }
+    if (g.bundle !== null) {
+      this.at.weather(g.bundle);
+      // Nobody builds on before all of it is whole again.
+      if (g.bundle.harmed) return;
+    }
     if (now < g.fallow) return;
+    const luck = dice(g.key, 31);
+    if (g.lost !== undefined) {
+      if (this.at.bereft(g.lost, luck)) {
+        g.fallow = now + CROWDED;
+        return;
+      }
+      g.lost = undefined;
+    }
     const age = this.ageOf(g);
     const { ages } = g.kind!;
     let stage = -1;
@@ -382,7 +416,8 @@ export class Wild {
     // It has been so for a while if nobody was looking.
     const fresh = g.seen >= 0 && now - g.seen < 2 * LOOK;
     const at = fresh ? now : this.long;
-    if (next === null) {
+    // People come back to burnt land last (Ravages.ts).
+    if (next === null || (g.bundle === null && this.at.bereft(next, luck))) {
       g.fallow = now + CROWDED;
       return;
     }
@@ -429,62 +464,23 @@ export class Wild {
   }
 
   private lay(b: Bundle, g: Glade, s: Spread): void {
-    const wood = s.lay === Ground.Forest;
-    const joined = wood && s.dress === Wood.Joined;
     const [dx, dy] = s.at ?? [0, 0];
-    const side = GLADE * PX;
-    const r: Rect = joined
-      ? {
-          x: (g.key % this.wide) * side,
-          y: Math.floor(g.key / this.wide) * side,
-          w: side,
-          h: side,
-        }
-      : {
-          x: (g.x + 0.5) * PX + dx - s.w / 2,
-          y: (g.y + 0.5) * PX + dy - s.h / 2,
-          w: s.w,
-          h: s.h,
-        };
+    const r: Rect = {
+      x: (g.x + 0.5) * PX + dx - s.w / 2,
+      y: (g.y + 0.5) * PX + dy - s.h / 2,
+      w: s.w,
+      h: s.h,
+    };
     const core = grown(r, -r.w * 0.18);
     if (!solid(this.at.land, core)) return;
-    // Woods run into one another, other things keep apart.
     // A road may run through anything but water.
     const road = s.lay !== Ground.Pond;
-    if (!this.clear(core, g, wood, road)) return;
+    if (!this.clear(core, g, road)) return;
     // Fields end in whole pieces, a little inside their square.
-    const more = joined ? STRAY : s.lay === Ground.Pond ? 0 : HEM;
-    const all = grown(r, more);
-    const patch = this.patch(g, s.lay, s.of ?? "soil", all, s.dress);
-    if (joined) {
-      // Trees need neither of the two: they tell the shader its neighbours.
-      const sides = this.woodsRound(g.key);
-      patch.material = sides & 63;
-      patch.wide = sides >> 6;
-    }
-    b.patches.push(patch);
+    const all = grown(r, s.lay === Ground.Pond ? 0 : HEM);
+    b.patches.push(this.patch(g, s.lay, s.of ?? "soil", all, s.dress));
     // Things may stand in it, other glades' may not.
     b.claims.push({ ...core, held: Held.Wild, bundle: b, soft: road });
-  }
-
-  /** Which of the eight glades round it are woods too, a bit for each. */
-  private woodsRound(key: number): number {
-    const x = key % this.wide;
-    const y = Math.floor(key / this.wide);
-    let sides = 0;
-    let bit = 1;
-    for (let j = y - 1; j <= y + 1; j++) {
-      for (let i = x - 1; i <= x + 1; i++) {
-        if (i === x && j === y) continue;
-        if (i >= 0 && j >= 0 && i < this.wide && j < this.tall) {
-          const at = j * this.wide + i;
-          const { kind } = this.glades.get(at) ?? this.found(at);
-          if (kind !== null && joins(kind)) sides |= bit;
-        }
-        bit <<= 1;
-      }
-    }
-    return sides;
   }
 
   private patch(
@@ -599,6 +595,8 @@ export class Wild {
         h: d + roam * ROAM + (roam > 0 ? 0 : Math.min(p.rise, 7)),
       };
       if (piece.wet ? !this.afloat(around) : !solid(land, around)) return false;
+      // Nobody lives on nobody's land.
+      if (isHouse(p) && !this.held(foot)) return false;
       // Beasts may graze together, houses may not touch.
       if (!this.clear(grown(around, 2), g)) return false;
       if (roam === 0) {
@@ -641,20 +639,20 @@ export class Wild {
    * Nobody holds any of it but the glade itself, from before; or, if that is
    * all it asks for, nobody who builds, or builds more than a road.
    */
-  private clear(
-    r: Rect,
-    { bundle }: Glade,
-    among = false,
-    road = false,
-  ): boolean {
+  private clear(r: Rect, { bundle }: Glade, road = false): boolean {
     return this.at.claims
       .hits(r)
-      .every(
-        (c) =>
-          c.bundle === bundle ||
-          (among && c.held === Held.Wild) ||
-          (road && c.held === Held.Street),
-      );
+      .every((c) => c.bundle === bundle || (road && c.held === Held.Street));
+  }
+
+  /** Some country has all of it. */
+  private held(r: Rect): boolean {
+    for (let y = Math.floor(r.y / PX); y * PX < r.y + r.h; y++) {
+      for (let x = Math.floor(r.x / PX); x * PX < r.x + r.w; x++) {
+        if (this.at.land.ownerAt(x, y) === 0) return false;
+      }
+    }
+    return true;
   }
 
   private afloat(r: Rect): boolean {

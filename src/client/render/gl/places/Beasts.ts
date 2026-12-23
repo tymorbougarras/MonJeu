@@ -253,6 +253,8 @@ export interface Bounds {
 export interface Countryside {
   readonly land: Land;
   readonly claims: Claims;
+  /** Trees stand close together there: nobody would see a beast. */
+  wooded(x: number, y: number): boolean;
   /** 1 by day, 0 by night. */
   lightAt(x: number, y: number): number;
 }
@@ -757,6 +759,12 @@ export class Beasts {
    *  way; a bush that shows up once they live there (`home`) is no reason to
    *  leave. */
   private quiet(ground: Rect, kind: Species, home = false): boolean {
+    for (let i = 0; i <= 4 && !home; i++) {
+      // The middle and the four corners.
+      const x = ground.x + ground.w * (i === 4 ? 0.5 : i % 2);
+      const y = ground.y + ground.h * (i === 4 ? 0.5 : i >> 1);
+      if (this.at.wooded(x / PX, y / PX)) return false;
+    }
     // Who lives by a pond stands in its bundle.
     const water = kind.home === Home.Water;
     for (const claim of this.at.claims.hits(grown(ground, 3))) {
@@ -1473,6 +1481,7 @@ export class Beasts {
       w: Math.abs(to[0] - x) + 12,
       h: Math.abs(to[1] - y) + 8,
     };
+    if (this.at.wooded(to[0] / PX, to[1] / PX)) return false;
     const near = this.at.claims.hits(box);
     if (near.length === 0) return true;
     for (let i = 1; i <= tiles; i++) {

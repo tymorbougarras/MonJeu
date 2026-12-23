@@ -236,6 +236,38 @@ describe("Chronicler", () => {
     expect(countOf(t.chronicler.finished(), "city")).toBe(521);
   });
 
+  it("tells whom a MIRV fell on and with how many warheads, though the land is burnt", () => {
+    const t = new Told();
+    const at = (i: number) => (400 + (i % 20) * 12) * W + 2000 + i * 3;
+    const around: [number, number, number][] = [];
+    for (let y = 380; y < 660; y += 1) {
+      for (let x = 1990; x < 2260; x += 1) around.push([x, y, 2]);
+    }
+    t.next([], around);
+    const { MIRVWarhead } = UnitType;
+    const warhead = (i: number, of: object = {}) =>
+      makeUnitUpdate({
+        id: 100 + i,
+        ownerID: 1,
+        unitType: MIRVWarhead,
+        pos: at(i),
+        ...of,
+      });
+    t.next(Array.from({ length: 80 }, (_, i) => warhead(i)));
+    for (let i = 0; i < 80; i++) {
+      const [x, y] = [at(i) % W, Math.floor(at(i) / W)];
+      const burnt: [number, number, number][] = [];
+      for (let d = -5; d <= 5; d++) {
+        for (let e = -5; e <= 5; e++) burnt.push([x + d, y + e, 0]);
+      }
+      t.next([warhead(i, { isActive: false, reachedTarget: true })], burnt);
+    }
+    const [mirv, ...others] = t.moments("bomb");
+    expect(others).toEqual([]);
+    expect(mirv).toMatchObject({ kind: "mirv", by: 1, on: [2], warheads: 80 });
+    expect(mirv.more).toHaveLength(120);
+  });
+
   it("says where time was jumped over", () => {
     const t = new Told();
     t.next();

@@ -74,6 +74,25 @@ describe("WarScars", () => {
     expect(scars.scars.size).toBe(0);
   });
 
+  it("tells what lies on a tile, and whether they still fight there", () => {
+    fight(900, 0.4);
+    const marks = seen(scars);
+    const pit = marks.find((m) => m.mark === Mark.Pit)!;
+    expect(scars.markAt(pit.x, pit.y)).toMatchObject({
+      mark: "crater",
+      fresh: true,
+    });
+    const trench = marks.find((m) => m.mark === Mark.Trench)!;
+    expect(scars.markAt(trench.x, trench.y)?.mark).toBe("trench");
+    expect(scars.markAt(5, 5)).toBeNull();
+    expect(scars.markAt(-1, 5)).toBeNull();
+    const last = now;
+    fight(400, 0);
+    const old = scars.markAt(pit.x, pit.y)!;
+    expect(old.fresh).toBe(false);
+    expect(last - old.since).toBeLessThanOrEqual(5);
+  });
+
   it("leaves almost nothing where the line rushes through", () => {
     // Two tiles a second, a hard fight all along.
     for (; now < 300; now += 5) {

@@ -328,6 +328,22 @@ export class OperationsBoard extends LitElement implements Controller {
       "--sov-ops-h",
       float === null ? "0px" : `${float.offsetHeight + 10}px`,
     );
+    this.clearAttacks(float !== null);
+  }
+
+  /**
+   * On a low window the board leaves the attacks under way no room but the
+   * top row's: they wait until it closes.
+   */
+  private clearAttacks(open: boolean) {
+    const rect = (s: string) =>
+      document.querySelector(s)?.getBoundingClientRect();
+    const attacks = open ? rect("attacks-display") : undefined;
+    const top = rect("sov-top-stats")?.bottom ?? 0;
+    document.body.classList.toggle(
+      "sov-ops-over-attacks",
+      attacks !== undefined && attacks.height > 0 && attacks.top < top,
+    );
   }
 
   /** Where the board and the ranking would share a spot, the ranking waits. */

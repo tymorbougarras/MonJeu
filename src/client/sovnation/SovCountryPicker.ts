@@ -6,7 +6,7 @@ import { flagTones } from "../theme/SovTones";
 import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
 import { daIcon } from "./DaIcons";
-import { countryName } from "./NationNames";
+import { countryName, nationOfFlag } from "./NationNames";
 
 /** What "My colour" starts from: the game's violet. */
 const DEFAULT_OWN_COLOR = "#8b3fd9";
@@ -16,11 +16,15 @@ interface Country {
   name: string;
 }
 
-/** The countries of the Earth map: the ones a player can play as. */
-const COUNTRIES: Country[] = (
+/**
+ * The countries of the Earth map: the ones a player can play as. A region
+ * flying its country's flag (Hawaii) isn't a second one of them.
+ */
+export const COUNTRIES: Country[] = (
   manifest.nations as { flag?: string; name: string }[]
 )
   .filter((n): n is Country & { flag: string } => n.flag !== undefined)
+  .filter((n) => nationOfFlag(n.flag)?.name === n.name)
   .map((n) => ({ code: n.flag, name: n.name }))
   .sort((a, b) => a.name.localeCompare(b.name));
 

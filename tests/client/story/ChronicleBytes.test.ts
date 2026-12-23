@@ -5,8 +5,17 @@ import {
 } from "@sovnation/engine/snapshot/SnapshotCodec";
 import {
   chronicleIn,
+  ravagesIn,
   withChronicle,
+  withRavages,
 } from "../../../src/client/story/ChronicleBytes";
+import type { Chronicler } from "../../../src/client/story/Chronicler";
+import {
+  keepChronicler,
+  keepRavages,
+  withStory,
+} from "../../../src/client/story/Recorder";
+import type { GameView } from "../../../src/client/view/GameView";
 import { setup } from "../../util/Setup";
 import { diffGraphs, restoreTestGame, roundTrip } from "../../util/Snapshot";
 
@@ -44,10 +53,47 @@ describe("the chronicle in a save", () => {
     expect(chronicleIn(new Uint8Array(0))).toBeNull();
   });
 
+  it("comes with what war did, each where it is looked for", () => {
+    const value = { format: 1, tick: 5, list: [1, "a"] };
+    const save = encodeSnapshotValue(value);
+    for (const harm of [told.slice(0, 9), told.slice(3, 40_000)]) {
+      const one = withRavages(save, harm);
+      expect(ravagesIn(one)).toEqual(harm);
+      expect(chronicleIn(one)).toBeNull();
+      const both = withChronicle(one, told);
+      expect(ravagesIn(both)).toEqual(harm);
+      // Where every version of the game looks for it.
+      expect(chronicleIn(both)).toEqual(told);
+      expect(decodeSnapshotValue(both)).toMatchObject(value);
+      expect(withRavages(both, harm)).toBe(both);
+      // A part of a larger buffer, as a file that was read.
+      const large = new Uint8Array(both.length + 7);
+      large.set(both, 5);
+      const part = large.subarray(5, 5 + both.length);
+      expect(ravagesIn(part)).toEqual(harm);
+      expect(chronicleIn(part)).toEqual(told);
+    }
+    expect(ravagesIn(save)).toBeNull();
+    expect(ravagesIn(withChronicle(save, told))).toBeNull();
+    expect(withRavages(save, null)).toBe(save);
+  });
+
+  it("is written with every save of the game", () => {
+    const game = {} as GameView;
+    const save = encodeSnapshotValue({ tick: 5 });
+    expect(withStory(game, save)).toBe(save);
+    keepRavages(game, { write: () => told.slice(0, 20) });
+    expect(ravagesIn(withStory(game, save))).toEqual(told.slice(0, 20));
+    keepChronicler(game, { write: () => told } as unknown as Chronicler);
+    const both = withStory(game, save);
+    expect(ravagesIn(both)).toEqual(told.slice(0, 20));
+    expect(chronicleIn(both)).toEqual(told);
+  });
+
   it("changes nothing of the game that is restored", async () => {
     const game = await setup("plains");
     const { bytes } = await roundTrip(game, "plains");
-    const both = withChronicle(bytes, told);
+    const both = withChronicle(withRavages(bytes, told.slice(9)), told);
     expect(readSnapshotHeader(both)).toEqual(readSnapshotHeader(bytes));
     const restored = await restoreTestGame(both, "plains");
     expect(diffGraphs(game, restored)).toEqual([]);

@@ -55,7 +55,7 @@ export class Rivers {
   readonly width: number;
   readonly height: number;
   /** Per cell: WATER for a river's own; for a bank its rank, and the monsoon
-   *  that floods it above. */
+   *  that floods it above. A cell can be both. */
   private readonly cells: Uint8Array;
   private readonly zones: readonly Zone[];
   private readonly mapWidth: number;
@@ -88,8 +88,8 @@ export class Rivers {
     return (this.cells[cell] & WATER) !== 0;
   }
 
-  /** How far from the river its bank is there, 1 to FLOOD_RANKS; 0 where no
-   *  flood ever comes. */
+  /** How far from the river the land of that cell is, 1 to FLOOD_RANKS; 0
+   *  where no flood ever comes. */
   rank(cell: number): number {
     return this.cells[cell] & RANK;
   }
@@ -120,8 +120,7 @@ export class Rivers {
         const cell = cy * width + cx;
         const t = cy * 2 * w + cx * 2;
         let wet = false;
-        let dry = false;
-        let hill = false;
+        let low = false;
         let sea = false;
         for (let i = 0; i < 4; i++) {
           const byte = terrain(t + (i & 1) + (i >> 1) * w);
@@ -130,13 +129,13 @@ export class Rivers {
             wet = true;
             sea ||= magnitude >= DEEP;
           } else {
-            dry = true;
-            hill ||= magnitude >= HILL;
+            low ||= magnitude < HILL;
           }
         }
         if (wet) water[cell] = 1;
         if (sea) deep[cell] = 1;
-        if (dry && !hill) plain[cell] = 1;
+        // One tile of plain is enough: no army slips by at a hill's foot.
+        if (low) plain[cell] = 1;
       }
     }
     const sea = this.widen(this.widen(deep, 1), width);
@@ -144,7 +143,8 @@ export class Rivers {
     const seen = new Uint8Array(cells.length);
     for (let cell = 0; cell < cells.length; cell++) {
       if (water[cell] === 0 || sea[cell] !== 0) continue;
-      cells[cell] = WATER;
+      // The land in a cell that is half river is its first bank.
+      cells[cell] = WATER | plain[cell];
       seen[cell] = 1;
       front.push(cell);
     }

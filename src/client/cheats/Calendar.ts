@@ -6,14 +6,12 @@
 import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { harvestOf, HARVESTS } from "@sovnation/engine-lib/game/Harvest";
-import {
-  YEAR_TICKS,
-  yearAt,
-  yearTickAt,
-} from "@sovnation/engine-lib/game/Seasons";
+import { YEAR_TICKS, yearTickAt } from "@sovnation/engine-lib/game/Seasons";
 import { lonLatToTile } from "@sovnation/engine-lib/game/WorldEvents";
 import { GoToPositionEvent } from "../TransformHandler";
 import type { CheatDesk } from "./CheatDesk";
+
+export { monthAt, monthName } from "../GameMonth";
 
 export const YEAR_SEASONS = ["spring", "summer", "autumn", "winter"] as const;
 export type YearSeason = (typeof YEAR_SEASONS)[number];
@@ -29,11 +27,6 @@ export const HEART: Readonly<Record<YearSeason, number>> = {
 /** The season of a month, in the north of the Earth. */
 export function seasonOf(month: number): YearSeason {
   return YEAR_SEASONS[Math.floor(((month + 10) % 12) / 3)];
-}
-
-/** 0..11: the month at this tick of a game. */
-export function monthAt(ticks: number, shift: number): number {
-  return Math.floor(yearAt(ticks, shift) * 12);
 }
 
 /** Ticks to move the calendar by, for the middle of that month to be now. */
@@ -99,14 +92,6 @@ function homeOf(desk: CheatDesk): TileRef {
   const name = me?.nameLocation();
   const [x, y] = [Math.round(name?.x ?? 0), Math.round(name?.y ?? 0)];
   return game.isValidCoord(x, y) ? game.ref(x, y) : 0;
-}
-
-export function monthName(month: number): string {
-  const lang = document.documentElement.lang || "en";
-  return new Intl.DateTimeFormat(lang, {
-    month: "long",
-    timeZone: "UTC",
-  }).format(Date.UTC(2000, month, 15));
 }
 
 export function turnCalendar(
