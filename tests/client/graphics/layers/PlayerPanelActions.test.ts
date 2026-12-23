@@ -98,6 +98,7 @@ function makeGame() {
   return {
     myPlayer: () => my,
     playerViews: () => [my, other],
+    owner: () => ({ ...other, isPlayer: () => true }),
     config: () => ({
       gameConfig: () => ({ gameType: GameType.Public }),
       isReplay: () => false,

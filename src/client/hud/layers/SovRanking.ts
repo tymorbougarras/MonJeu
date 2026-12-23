@@ -273,7 +273,7 @@ export class SovRanking extends LitElement implements Controller {
       <button
         type="button"
         class="sov-rank-add"
-        ?hidden=${r.huntable === null}
+        ?data-none=${r.huntable === null}
         aria-disabled=${r.huntable === false}
         aria-label=${translateText("influence.put_bounty_on", { name: r.name })}
         title=${translateText("influence.put_bounty_on", { name: r.name })}

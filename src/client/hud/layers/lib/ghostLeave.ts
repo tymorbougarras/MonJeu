@@ -20,7 +20,11 @@ function stillCopy(el: HTMLElement): HTMLElement {
   const from = [...el.querySelectorAll("*")];
   const to = [...copy.querySelectorAll("*")];
   for (let i = 0; i < from.length && i < to.length; i++) {
-    if (from[i].localName.includes("-"))
+    // A film would load a second time, for a copy that lasts a moment.
+    if (from[i].matches("iframe, video, audio")) {
+      to[i].removeAttribute("src");
+      to[i].replaceWith(plainBox(from[i], to[i]));
+    } else if (from[i].localName.includes("-"))
       to[i].replaceWith(plainBox(from[i], to[i]));
   }
   return el.localName.includes("-") ? plainBox(el, copy) : copy;
@@ -35,8 +39,23 @@ function plainBox(original: Element, copy: Element): HTMLElement {
   box.style.display = look.display;
   box.style.width = look.width;
   box.style.height = look.height;
+  // A rule on the element's own tag (an icon's tint) no longer matches.
+  box.style.color = look.color;
   box.append(...copy.childNodes);
   return box;
+}
+
+/** Whether a list it scrolls in hides most of it: nobody sees it leave. */
+function scrolledAway(el: HTMLElement, box: DOMRect): boolean {
+  const y = box.top + box.height / 2;
+  for (let up = el.parentElement; up && up !== document.body;) {
+    if (getComputedStyle(up).overflowY !== "visible") {
+      const seen = up.getBoundingClientRect();
+      if (y < seen.top || y > seen.bottom) return true;
+    }
+    up = up.parentElement;
+  }
+  return false;
 }
 
 /**
@@ -54,10 +73,13 @@ export function ghostLeave(
   kind: "panel" | "toast" = "panel",
 ): void {
   if (!(el instanceof HTMLElement) || !el.isConnected) return;
+  // Animations stand still in a page nobody looks at: the copies would pile
+  // up there until the player comes back.
+  if (document.hidden) return;
   const motion = daLeave(kind);
   if (motion === null || typeof el.animate !== "function") return;
   const box = el.getBoundingClientRect();
-  if (box.width < 4 || box.height < 4) return;
+  if (box.width < 4 || box.height < 4 || scrolledAway(el, box)) return;
   const ghost = stillCopy(el);
   for (const named of [ghost, ...ghost.querySelectorAll("[id]")]) {
     named.removeAttribute("id");
@@ -98,6 +120,7 @@ export function ghostLeave(
  * costs one flat layer. Call it with ghostLeave, before the change. */
 export function veilLeave(el: Element | null | undefined): void {
   if (!(el instanceof HTMLElement) || !el.isConnected) return;
+  if (document.hidden) return;
   if (motionReduced() || typeof el.animate !== "function") return;
   const shade = document.createElement("div");
   shade.className = "sov-ghost";
@@ -137,6 +160,7 @@ export async function smoothFold(
 ): Promise<void> {
   if (
     !(panel instanceof HTMLElement) ||
+    document.hidden ||
     motionReduced() ||
     typeof panel.animate !== "function"
   ) {

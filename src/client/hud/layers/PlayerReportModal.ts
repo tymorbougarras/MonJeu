@@ -41,6 +41,8 @@ export class PlayerReportModal extends LitElement {
   private handleKeydown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
+      // This window only: the country's sheet under it stays.
+      e.stopPropagation();
       this.closeModal();
     }
   };

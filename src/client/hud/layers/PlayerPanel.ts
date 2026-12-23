@@ -306,7 +306,10 @@ export class PlayerPanel extends LitElement implements Controller {
     this.suppressNextHide = false;
     this.actions = actions;
     this.tile = tile;
-    this.country = this.g.owner(tile) as PlayerView;
+    // Nobody's by now, when a bomb fell between the click and this: the
+    // sheet has no country, and closes.
+    const owner = this.g.owner(tile);
+    this.country = owner.isPlayer() ? (owner as PlayerView) : null;
     this.sendMode = "none";
     this.sendTarget = null;
     this.moderationTarget = null;
@@ -427,6 +430,7 @@ export class PlayerPanel extends LitElement implements Controller {
   }
 
   private closeSend = () => {
+    if (this.sendMode === "none") return;
     this.leaveSub();
     this.sendTarget = null;
     this.sendMode = "none";
@@ -435,8 +439,12 @@ export class PlayerPanel extends LitElement implements Controller {
   private confirmSend = (
     e: CustomEvent<{ amount: number; closePanel?: boolean }>,
   ) => {
-    this.closeSend();
-    if (e.detail?.closePanel) this.hide();
+    if (e.detail?.closePanel) {
+      // The whole sheet leaves, its window with it: one copy, not two.
+      this.sendMode = "none";
+      this.sendTarget = null;
+      this.hide();
+    } else this.closeSend();
   };
 
   private handleEmbargoClick(
@@ -551,6 +559,7 @@ export class PlayerPanel extends LitElement implements Controller {
   }
 
   private closeModeration = () => {
+    if (this.moderationTarget === null) return;
     this.leaveSub();
     this.moderationTarget = null;
   };
@@ -558,7 +567,7 @@ export class PlayerPanel extends LitElement implements Controller {
   private handleModerationKicked = (e: CustomEvent<{ playerId?: string }>) => {
     const playerId = e.detail?.playerId;
     if (playerId) this.kickedPlayerIDs.add(String(playerId));
-    this.closeModeration();
+    this.moderationTarget = null;
     this.hide();
   };
 
@@ -569,6 +578,7 @@ export class PlayerPanel extends LitElement implements Controller {
   }
 
   private closeReport = () => {
+    if (this.reportTarget === null) return;
     this.leaveSub();
     this.reportTarget = null;
   };

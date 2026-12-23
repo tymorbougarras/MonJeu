@@ -68,4 +68,78 @@ describe("a question over the game", () => {
       window.removeEventListener("keydown", game);
     }
   });
+
+  const press = (
+    type: "keydown" | "keyup" | "keypress",
+    key: string,
+    init: KeyboardEventInit = {},
+  ) => {
+    const e = new KeyboardEvent(type, {
+      key,
+      code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+    (document.activeElement ?? document.body).dispatchEvent(e);
+    return e;
+  };
+  const opened = () => new Promise((r) => setTimeout(r));
+
+  it("keeps a key's release too, but gives back one held since before", async () => {
+    const heard: string[] = [];
+    const game = (e: Event) =>
+      heard.push(`${e.type} ${(e as KeyboardEvent).key}`);
+    window.addEventListener("keydown", game);
+    window.addEventListener("keyup", game);
+    try {
+      press("keydown", "g");
+      const answer = showInGameConfirm("Leave the game?");
+      await opened();
+      // The game breaks an alliance on L's release, not on its press.
+      press("keydown", "l");
+      press("keyup", "l");
+      // G was held before the question: still down, then let go.
+      press("keydown", "g", { repeat: true });
+      press("keyup", "g");
+      // Escape answers; its release comes after the question is gone.
+      press("keydown", "Escape");
+      expect(await answer).toBe(false);
+      press("keyup", "Escape");
+      expect(heard).toEqual(["keydown g", "keyup g"]);
+      press("keydown", "l");
+      press("keyup", "l");
+      expect(heard.slice(2)).toEqual(["keydown l", "keyup l"]);
+    } finally {
+      window.removeEventListener("keydown", game);
+      window.removeEventListener("keyup", game);
+    }
+  });
+
+  it("is not answered by the Enter that opened it", async () => {
+    const answer = showInGameConfirm("Change your name?");
+    await opened();
+    expect(press("keypress", "Enter").defaultPrevented).toBe(true);
+    expect(press("keydown", "Enter", { repeat: true }).defaultPrevented).toBe(
+      true,
+    );
+    // A new press of Enter is an answer.
+    expect(press("keydown", "Enter").defaultPrevented).toBe(false);
+    expect(press("keypress", "Enter").defaultPrevented).toBe(false);
+    press("keydown", "Escape");
+    await answer;
+  });
+
+  it("hands the keys to the question under it at once, even while it leaves", async () => {
+    const answers: string[] = [];
+    void showInGameConfirm("First?").then((a) => answers.push(`first ${a}`));
+    await opened();
+    // jsdom has no animations: the leaving copy is what one would leave.
+    const copy = document.createElement("div");
+    copy.innerHTML = `<div class="da-ask" data-leaving></div>`;
+    document.body.appendChild(copy);
+    press("keydown", "Escape");
+    await opened();
+    expect(answers).toEqual(["first false"]);
+  });
 });

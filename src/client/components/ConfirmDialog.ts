@@ -7,6 +7,33 @@ import "./OfIcon";
 /** How long the veil takes to clear once the card has started to leave. */
 const VEIL_OUT_MS = 200;
 
+/** The dialog that answers: the last one opened, not one that is leaving. */
+const OPEN_ASK = ".da-ask:not([data-leaving])";
+
+/**
+ * Keys pressed while a question was up. Their release is the question's too,
+ * even once it is answered: the game gives most of its orders on the release.
+ * A key held since before (a pan, G) is not in here, so its release goes
+ * through and the game lets go of it.
+ */
+const takenKeys = new Set<string>();
+let watching = false;
+
+function watchReleases(): void {
+  if (watching) return;
+  watching = true;
+  window.addEventListener("keydown", (e) => takenKeys.delete(e.code), {
+    capture: true,
+  });
+  window.addEventListener(
+    "keyup",
+    (e) => {
+      if (takenKeys.delete(e.code)) e.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
+}
+
 /**
  * A reusable inline confirmation / acknowledgement dialog.
  *
@@ -61,17 +88,25 @@ export class ConfirmDialog extends LitElement {
   /** What had the focus before, to give it back. */
   private focusBefore: Element | null = null;
 
+  /** A key was pressed since it opened. The Enter that opened it is still
+   * down: the browser would send its click to the button just focused. */
+  private sawKey = false;
+
   connectedCallback() {
     super.connectedCallback();
     this.focusBefore = document.activeElement;
     this.portal = document.createElement("div");
     document.body.appendChild(this.portal);
+    this.sawKey = false;
+    watchReleases();
     window.addEventListener("keydown", this.onKeyDown, { capture: true });
+    window.addEventListener("keypress", this.onKeyPress, { capture: true });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("keydown", this.onKeyDown, { capture: true });
+    window.removeEventListener("keypress", this.onKeyPress, { capture: true });
     if (this.portal) this.clear(this.portal);
     this.portal = null;
     if (
@@ -96,6 +131,7 @@ export class ConfirmDialog extends LitElement {
       return;
     }
     portal.inert = true;
+    veil.dataset.leaving = "";
     veil.style.pointerEvents = "none";
     veil.animate(
       [
@@ -120,14 +156,29 @@ export class ConfirmDialog extends LitElement {
       ?.focus({ preventScroll: true });
   }
 
+  /** Several can be open at once: the last one answers. */
+  private answers(): boolean {
+    const last = [...document.querySelectorAll(OPEN_ASK)].pop();
+    return last !== undefined && this.portal?.contains(last) === true;
+  }
+
+  private onKeyPress = (e: KeyboardEvent): void => {
+    if (e.key === "Enter" && !this.sawKey && this.answers()) e.preventDefault();
+  };
+
   private onKeyDown = (e: KeyboardEvent): void => {
-    // Several can be open at once: the last one answers.
-    const all = document.querySelectorAll(".da-ask");
-    if (this.portal === null || !this.portal.contains(all[all.length - 1]))
-      return;
+    if (this.portal === null || !this.answers()) return;
     // The browser's own keys (reload, copy…) stay the browser's.
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     e.stopImmediatePropagation();
+    if (e.repeat) {
+      // A key kept down answers nothing.
+      if (e.target instanceof HTMLButtonElement && e.key !== "Tab")
+        e.preventDefault();
+    } else {
+      this.sawKey = true;
+      takenKeys.add(e.code);
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       if (!this.disabled) this.handleCancel();

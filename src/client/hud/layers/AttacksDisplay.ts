@@ -87,6 +87,10 @@ const PRESSED_MS = 1500;
 
 const incomingAttackKey = (attack: AttackUpdate) => `in-attack-${attack.id}`;
 const incomingBoatKey = (boat: UnitView) => `in-boat-${boat.id()}`;
+/** What a land attack is about, whatever its id: who against whom. A boat is
+ * its own. */
+const frontOf = (row: AttackRow) =>
+  row.kind === "boat" ? row.key : `${row.dir}-${row.kind}-${row.name}`;
 
 /** One line of the list: an attack or a boat, mine or coming at me. */
 interface AttackRow {
@@ -245,6 +249,9 @@ export class AttacksDisplay extends LitElement implements Controller {
     this.incomingSeen = incoming;
   }
 
+  /** Rows that took over from one already there: they make no entrance. */
+  private readonly goingOn = new Set<string>();
+
   private press(key: string, act: () => void) {
     this.pressed.set(key, performance.now());
     act();
@@ -259,11 +266,23 @@ export class AttacksDisplay extends LitElement implements Controller {
     return false;
   }
 
-  /** A row whose attack is over leaves; the others close up behind it. */
-  private leaveRows(kept: ReadonlySet<string>) {
+  /**
+   * A row whose attack is over leaves; the others close up behind it. An
+   * attack that is reinforced goes on under a new id: its row is not over.
+   */
+  private leaveRows(rows: readonly AttackRow[]) {
     if (this.game.isCatchingUp()) return;
+    const kept = new Set(rows.map((row) => row.key));
+    const fronts = new Map(rows.map((row) => [frontOf(row), row.key]));
     for (const row of this.querySelectorAll<HTMLElement>("[data-attack-key]")) {
-      if (!kept.has(row.dataset.attackKey!)) ghostLeave(row, "toast");
+      const { attackKey, attackFront } = row.dataset;
+      if (kept.has(attackKey!)) continue;
+      const goesOn = fronts.get(attackFront!);
+      if (goesOn === undefined) ghostLeave(row, "toast");
+      else this.goingOn.add(goesOn);
+    }
+    for (const key of this.goingOn) {
+      if (!kept.has(key)) this.goingOn.delete(key);
     }
   }
 
@@ -496,10 +515,12 @@ export class AttacksDisplay extends LitElement implements Controller {
       <div
         data-attack-row
         data-attack-key=${row.key}
+        data-attack-front=${frontOf(row)}
         data-attack-dir=${row.dir}
         data-attack-kind=${row.kind}
         ?data-retreating=${retreating}
         ?data-attack-arrived=${arrived}
+        ?data-attack-goes-on=${this.goingOn.has(row.key)}
         translate="no"
         class=${ROW}
       >
@@ -561,7 +582,7 @@ export class AttacksDisplay extends LitElement implements Controller {
       ...this.landAttackRows(),
       ...this.outgoingBoatRows(),
     ];
-    this.leaveRows(new Set(rows.map((row) => row.key)));
+    this.leaveRows(rows);
     if (rows.length === 0) {
       return html``;
     }

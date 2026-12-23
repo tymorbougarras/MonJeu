@@ -288,8 +288,29 @@ export class ActionableEvents extends LitElement implements Controller {
     ];
   }
 
+  /**
+   * Cards that nobody answered go: their time ran out, the offer was taken
+   * back, or it was settled elsewhere (the wheel, a key). They leave, they
+   * don't blink off.
+   */
+  private keepOnly(kept: (event: ActionableEvent) => boolean): boolean {
+    const gone = this.events.filter((event) => !kept(event));
+    if (gone.length === 0) return false;
+    if (!this.game.isCatchingUp()) {
+      for (const event of gone) {
+        ghostLeave(
+          this.querySelector(`[data-event-card][data-card-id="${event.id}"]`),
+          "toast",
+        );
+      }
+    }
+    this.events = this.events.filter(kept);
+    this.requestUpdate();
+    return true;
+  }
+
   private removeAllianceRenewalEvents(allianceID: number) {
-    this.events = this.events.filter(
+    this.keepOnly(
       (event) =>
         !isOpen(event) ||
         !(
@@ -348,7 +369,7 @@ export class ActionableEvents extends LitElement implements Controller {
       }
     }
 
-    const remainingEvents = this.events.filter(
+    const changed = this.keepOnly(
       (event) =>
         !isOpen(event) ||
         ((event.duration === undefined ||
@@ -365,18 +386,7 @@ export class ActionableEvents extends LitElement implements Controller {
               ).isRequestingAllianceWith(this.game.myPlayer() as PlayerView)))),
     );
 
-    if (this.events.length !== remainingEvents.length) {
-      // Time ran out, or the offer was taken back: the card leaves.
-      for (const event of this.events) {
-        if (remainingEvents.includes(event)) continue;
-        ghostLeave(
-          this.querySelector(`[data-event-card][data-card-id="${event.id}"]`),
-          "toast",
-        );
-      }
-      this.events = remainingEvents;
-      this.requestUpdate();
-    } else if (this.events.length > 0) {
+    if (!changed && this.events.length > 0) {
       // The time left on open cards moves with every tick.
       this.requestUpdate();
     }
@@ -522,7 +532,7 @@ export class ActionableEvents extends LitElement implements Controller {
     // The incoming alliance request was resolved (accepted or rejected), so
     // remove any pending request card from that player.
     const requestorID = update.request.requestorID;
-    const remaining = this.events.filter(
+    this.keepOnly(
       (event) =>
         !isOpen(event) ||
         !(
@@ -530,10 +540,6 @@ export class ActionableEvents extends LitElement implements Controller {
           event.focusID === requestorID
         ),
     );
-    if (remaining.length !== this.events.length) {
-      this.events = remaining;
-      this.requestUpdate();
-    }
   }
 
   /** SovNation: a country at war with me offers to stop. */
@@ -542,13 +548,12 @@ export class ActionableEvents extends LitElement implements Controller {
     if (!myPlayer || update.to !== myPlayer.smallID()) return;
     if (update.event !== "offer") {
       // Answered (by the wheel, say) or run out: nothing left to ask.
-      this.events = this.events.filter(
+      this.keepOnly(
         (event) =>
           !isOpen(event) ||
           event.type !== MessageType.PEACE ||
           event.requestorID !== update.from,
       );
-      this.requestUpdate();
       return;
     }
     const other = this.game.playerBySmallID(update.from) as PlayerView;

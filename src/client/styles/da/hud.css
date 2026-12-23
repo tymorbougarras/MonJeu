@@ -1080,8 +1080,7 @@ sov-ranking .sov-rank-add:hover:not(:disabled) {
   background: var(--da-pri-bg);
   box-shadow: var(--da-pri-shadow);
 }
-sov-ranking .sov-rank-add[hidden] {
-  display: grid;
+sov-ranking .sov-rank-add[data-none] {
   visibility: hidden;
 }
 /* Not now, but the click says why. */
@@ -1665,6 +1664,8 @@ body.in-game [data-attack-row] {
   padding: 0 4px 0 8px;
   font-size: 13px;
   border-radius: var(--da-radius-ctl) !important;
+}
+body.in-game [data-attack-row]:not([data-attack-goes-on], .sov-ghost) {
   animation: var(--da-anim-toast);
 }
 body.in-game [data-attack-row] [data-attack-action="goto"] {

@@ -737,8 +737,27 @@ describe("events-display", () => {
   });
 
   describe("a row that goes", () => {
-    const end = (row: HTMLElement, type = "animationend") =>
-      row.dispatchEvent(new Event(type, { bubbles: true }));
+    const end = (
+      row: HTMLElement,
+      type = "animationend",
+      animationName = "da-row-out-atlas",
+    ) =>
+      row.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true }), { animationName }),
+      );
+
+    it("folds even when its own entrance is cut short by the fold", async () => {
+      attackRequest("first", 0);
+      await advanceTo(1);
+      await advanceTo(85);
+      const [row] = leaving();
+      end(row, "animationcancel", "da-atlas-toast");
+      await display.updateComplete;
+      expect(leaving()).toEqual([row]);
+      end(row);
+      await display.updateComplete;
+      expect(leaving()).toEqual([]);
+    });
 
     it("folds away in its place, inert, and goes when its animation ends", async () => {
       attackRequest("first", 0);
@@ -838,7 +857,7 @@ describe("events-display", () => {
       expect(leaving().map((r) => r.textContent?.trim())).toEqual([
         "routine 0",
       ]);
-      leaving()[0].dispatchEvent(new Event("animationend", { bubbles: true }));
+      end(leaving()[0]);
 
       await advanceTo(81);
       expect(leaving().map((r) => r.textContent?.trim())).toEqual([
@@ -869,7 +888,7 @@ describe("events-display", () => {
       expect(leaving().map((r) => r.textContent?.trim())).toEqual([
         "routine 0",
       ]);
-      leaving()[0].dispatchEvent(new Event("animationend", { bubbles: true }));
+      end(leaving()[0]);
       await advanceTo(6);
       expect(leaving()).toEqual([]);
       expect(rows()).toHaveLength(4);

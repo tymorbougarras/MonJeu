@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { smoothFold } from "../../src/client/hud/layers/lib/ghostLeave";
+import {
+  ghostLeave,
+  smoothFold,
+} from "../../src/client/hud/layers/lib/ghostLeave";
 
 /** jsdom plays no animation: these end at once and remember who they moved. */
 interface Played {
@@ -55,5 +58,46 @@ describe("smoothFold", () => {
       (a) => a.frames[a.frames.length - 1].opacity === 1,
     );
     expect(back.map((a) => a.target)).toEqual([list]);
+  });
+});
+
+describe("ghostLeave", () => {
+  const at = (top: number, height: number) =>
+    ({
+      top,
+      height,
+      bottom: top + height,
+      left: 0,
+      right: 200,
+      width: 200,
+    }) as DOMRect;
+  const ghosts = () => [...document.querySelectorAll(".sov-ghost")];
+
+  function list(rowTop: number): HTMLElement {
+    document.body.innerHTML = `<div class="scroll" style="overflow-y:auto">
+      <p class="row">row<iframe src="about:blank"></iframe></p></div>`;
+    const scroll = document.querySelector<HTMLElement>(".scroll")!;
+    const row = document.querySelector<HTMLElement>(".row")!;
+    scroll.getBoundingClientRect = () => at(100, 90);
+    row.getBoundingClientRect = () => at(rowTop, 30);
+    return row;
+  }
+
+  it("draws a copy where the card stood, and loads no film twice", () => {
+    ghostLeave(list(120), "toast");
+    expect(ghosts()).toHaveLength(1);
+    expect(ghosts()[0].querySelector("iframe")).toBeNull();
+  });
+
+  it("draws nothing for a row its list has scrolled out of sight", () => {
+    ghostLeave(list(220), "toast");
+    expect(ghosts()).toHaveLength(0);
+  });
+
+  it("draws nothing in a page nobody looks at", () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    ghostLeave(list(120), "toast");
+    expect(ghosts()).toHaveLength(0);
+    hidden.mockRestore();
   });
 });

@@ -796,6 +796,8 @@ export class EventsDisplay extends LitElement implements Controller {
   private endLeaving(e: AnimationEvent, event: GameEvent) {
     // The row's content may still be easing in; its end bubbles up here.
     if (e.target !== e.currentTarget) return;
+    // Its own entrance, cut short by the fold, ends here too.
+    if (!/^(da-row-out|event-out)/.test(e.animationName)) return;
     this.leaving = this.leaving.filter((other) => other !== event);
     // Folded, so no longer on screen: it cannot fold again.
     this.drawn.delete(event);
