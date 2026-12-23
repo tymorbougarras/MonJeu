@@ -2,6 +2,7 @@
 always wood over water, so it is never taken for a building on firm ground."""
 
 from dsp import *
+from field import place as spot
 from parts import *
 from registry import cue
 
@@ -53,13 +54,13 @@ def crossed(rng, i):
     d, beat = 9.6, 0.4
     layers = []
     for k in range(int(d / beat)):
-        s = step(rng, 7, 0.045)
-        layers.append((s, k * beat, 0.34))
+        s = lp(step(rng, 9, 0.06), 1500)
+        layers.append((s, k * beat, 0.24))
         for p in rng.uniform(-0.6, 0.6, 2):
-            layers.append((plank(rng, rng.choice([196, 208, 220, 235]), 0.6), k * beat + abs(rng.normal(0, 0.03)), 0.2, p))
+            layers.append((lp(plank(rng, rng.choice([131, 139, 147, 156]), 0.5), 1300), k * beat + abs(rng.normal(0, 0.04)), 0.26, p))
     for at, p in ((1.1, -0.4), (4.3, 0.35), (7.6, -0.1)):
         layers.append((creak(rng, 0.7, 190), at, 0.13, p))
-    layers.append((lapping(rng, d, 1.2, 900), 0, 0.2))
+    layers.append((lp(spot("stream", d + 0.6, 6), 1800), 0, 0.12))
     x = bal(d + 0.6, *layers)
     return loop(hp(x, 95, 1), 0.6)
 

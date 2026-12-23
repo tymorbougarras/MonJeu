@@ -203,8 +203,8 @@ describe("BridgeSoundController", () => {
     const mine = level();
     owners.set(NEAR, { ...OTHER, outgoingAttacks: () => attacks });
     step(30);
-    expect(level()).toBeGreaterThan(0.2);
-    expect(level()).toBeLessThan(mine * 0.7);
+    expect(level()).toBeGreaterThan(0.05);
+    expect(level()).toBeLessThan(mine * 0.3);
     near = null;
     step();
     expect(level()).toBe(0);

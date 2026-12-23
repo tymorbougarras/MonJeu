@@ -7,19 +7,23 @@ import { BattleNameController } from "../controllers/BattleNameController";
 import { BridgeSoundController } from "../controllers/BridgeSoundController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
 import { BurningGroundController } from "../controllers/BurningGroundController";
+import { CalendarSoundController } from "../controllers/CalendarSoundController";
 import { FamousShipController } from "../controllers/FamousShipController";
 import { FrontHoverController } from "../controllers/FrontHoverController";
 import { FrontSoundController } from "../controllers/FrontSoundController";
 import { GlobeSoundController } from "../controllers/GlobeSoundController";
 import { GrowthArrowController } from "../controllers/GrowthArrowController";
 import { GrowthTipController } from "../controllers/GrowthTipController";
+import { HandSoundController } from "../controllers/HandSoundController";
 import { HoverHighlightController } from "../controllers/HoverHighlightController";
 import { HullController } from "../controllers/HullController";
 import { IceSoundController } from "../controllers/IceSoundController";
 import { InfluenceSoundController } from "../controllers/InfluenceSoundController";
+import { LifeSoundController } from "../controllers/LifeSoundController";
 import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
 import { OrderSoundController } from "../controllers/OrderSoundController";
+import { PauseSoundController } from "../controllers/PauseSoundController";
 import { PurseController } from "../controllers/PurseController";
 import { ReachController } from "../controllers/ReachController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
@@ -433,6 +437,7 @@ export function createRenderer(
   onboardingOverlay.transformHandler = transformHandler;
   onboardingOverlay.uiState = uiState;
 
+  const ambience = new AmbienceController(game, ear, view);
   const layers: Controller[] = [
     new WarshipSelectionController(
       game,
@@ -466,6 +471,8 @@ export function createRenderer(
     new ViewModeController(eventBus, view),
     new AttackingTroopsController(game, eventBus, userSettings, view),
     new ArmyOrdersController(game, eventBus, view, uiState, ear),
+    // Before all that makes a sound of what happens in a tick.
+    new PauseSoundController(game, eventBus),
     new SoundEffectController(game, eventBus, ear),
     new OrderSoundController(game, eventBus, ear),
     new FrontSoundController(game, eventBus, ear),
@@ -474,8 +481,11 @@ export function createRenderer(
     new IceSoundController(game, eventBus, ear),
     new InfluenceSoundController(game, eventBus, ear),
     new StorySoundController(game, eventBus, ear),
-    new AmbienceController(game, ear, view),
-    new ThunderController(view, ear),
+    new HandSoundController(eventBus),
+    new CalendarSoundController(game),
+    ambience,
+    new LifeSoundController(game, ear, view, () => ambience.isDark()),
+    new ThunderController(view, ear, game),
     new GlobeSoundController(eventBus, transformHandler),
     ...(mapLayerController ? [mapLayerController] : []),
     eventsDisplay,

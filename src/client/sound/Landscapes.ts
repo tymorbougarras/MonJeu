@@ -41,14 +41,16 @@ const BY_REGION: Partial<Record<Landscape, readonly string[]>> = {
 /** Degrees from the equator past which it is cold, whatever the region. */
 const COLD_FROM = 63;
 
-/** How loud the night's insects are there: none on the snow. */
-export const CRICKETS: Readonly<Record<Landscape, number>> = {
-  "amb/land": 1,
-  "amb/south": 1,
-  "amb/savanna": 1,
-  "amb/jungle": 0.7,
-  "amb/desert": 0.3,
-  "amb/cold": 0,
+/** The same country once it is dark. */
+export const NIGHTS: Readonly<
+  Record<Landscape, BedName & `amb/night${string}`>
+> = {
+  "amb/land": "amb/night",
+  "amb/south": "amb/night-south",
+  "amb/savanna": "amb/night-savanna",
+  "amb/jungle": "amb/night-jungle",
+  "amb/desert": "amb/night-desert",
+  "amb/cold": "amb/night-cold",
 };
 
 /** Degrees from the equator under which there are no seasons. */

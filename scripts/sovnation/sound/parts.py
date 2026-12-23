@@ -223,6 +223,18 @@ def coin(rng, hz=2350, dur=0.32):
     return mix(dur, (brass(hz, rng, dur, 0.2, 0.35), 0, 0.5), (wood(420, rng, 0.12, 0.3, 0.05), 0, 0.35))
 
 
+def purse(rng, n=4, spread=0.16, low=1.0):
+    """Coins that fall on their neighbours: small discs, no two alike, on the
+    leather they are poured from. Nothing in it holds a note."""
+    d = spread + 0.35
+    out = [(lp(wood(330 * low, rng, 0.12, 0.2, 0.05), 1500), 0, 0.4), (rustle(rng, 0.12, 700, 2600, 20), 0, 0.14)]
+    for k in range(n):
+        hz = rng.uniform(1500, 2500) * low
+        disc = modal([hz, hz * 1.71, hz * 2.63, hz * 3.9], [0.075, 0.06, 0.045, 0.03], [1, 0.75, 0.5, 0.25], 0.2, rng)
+        out.append((norm(disc), spread * (k + rng.uniform(0, 0.5)) / n, rng.uniform(0.3, 0.6) * (1 - 0.4 * k / n)))
+    return mix(d, *out)
+
+
 def creak(rng, dur=0.5, hz=240, up=1.25):
     """Rope, plank or hull under load."""
     rate = ramp([(0, 26), (dur * 0.6, 52), (dur, 30)], dur) * (0.85 + 0.3 * wander(dur, 6, rng))

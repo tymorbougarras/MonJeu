@@ -58,8 +58,9 @@ def post(rng, i):
 
 @cue("sam", -24, F)
 def sam(rng, i):
-    ping = glass(1396.91, rng, 0.7, 0.55, 0.15, 0.006)
-    return place(rng, 1.4, (servo(rng, 0.42, 150, 290), 0.05, 0.2, -0.15), (clank(rng, 430, 0.4, 0.2, 0.4), 0.46, 0.42), (norm(ping), 0.66, 0.16, 0.2), hz=185)
+    """The mount turns, locks, and its eye opens."""
+    eye = norm(glass(698.46, rng, 0.9, 0.7, 0.05, 0.03)) * env([(0, 0), (0.08, 1), (0.9, 0)], 0.9, 2)
+    return place(rng, 1.7, (mix(0.5, *[(wood(430 + 30 * k, rng, 0.08, 0.3, 0.03), 0.055 * k, 0.5 + 0.08 * k) for k in range(7)]), 0.05, 0.26, -0.15), (clank(rng, 330, 0.4, 0.2, 0.5), 0.5, 0.44), (whoosh(rng, 0.5, 300, 1300, 0.4), 0.62, 0.14, 0.2), (eye, 0.7, 0.13, 0.2), hz=185)
 
 
 @cue("silo", -23, F)
@@ -123,8 +124,8 @@ def gas(rng, i):
 
 @cue("gold", -24, F)
 def gold(rng, i):
-    pick = lambda h: mix(0.35, (norm(metal(h, rng, 0.35, 0.18, 0.5)), 0, 0.4), (norm(crackle(0.16, rng, 120, 400, 2400)), 0.01, 0.3), (thump(150, 0.08, rng), 0, 0.4))
-    return place(rng, 1.6, (pick(980), 0.05, 0.45, -0.2), (pick(1040), 0.35, 0.45, 0.15), (coin(rng, 2093), 0.66, 0.34), (coin(rng, 2637), 0.74, 0.26, 0.15), (coin(rng, 2349), 0.84, 0.18, -0.1), hz=190)
+    pick = lambda h: mix(0.35, (norm(metal(h, rng, 0.35, 0.12, 0.35)), 0, 0.3), (lp(crackle(0.16, rng, 70, 400, 1900), 1900), 0.01, 0.3), (wood(210, rng, 0.2, 0.3, 0.07), 0, 0.5), (thump(150, 0.08, rng), 0, 0.4))
+    return place(rng, 1.7, (pick(980), 0.05, 0.45, -0.2), (pick(900), 0.35, 0.45, 0.15), (rustle(rng, 0.35, 500, 2200, 18), 0.5, 0.2), (purse(rng, 5, 0.24, 0.85), 0.72, 0.42), hz=190)
 
 
 @cue("grain", -25, F)

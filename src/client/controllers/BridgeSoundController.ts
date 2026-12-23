@@ -15,11 +15,10 @@ import { PauseGameIntentEvent } from "../Transport";
 import type { GameView, PlayerView, UnitView } from "../view";
 
 /** How much of the map a bridge covers, in tiles, and the least that is left
- *  of mine as long as some of it shows. */
+ *  of mine as long as some of it shows. Other people's is a murmur, close by
+ *  (sound/Ear.ts). */
 const DECK = 14;
 const MINE = 0.5;
-/** Other people's wars pass over theirs lower. */
-const OTHERS = 0.55;
 
 /** What an attack sounds like on a bridge, from a patrol to a whole army. */
 const PATROL = 0.4;
@@ -116,10 +115,11 @@ export class BridgeSoundController implements Controller {
       if (bridge.crowd < 0.02) continue;
       const at = this.ear.at(bridge.middle, {
         size: DECK,
-        least: mine ? MINE : 0,
+        least: MINE,
+        others: !mine,
       });
       if (at === null) continue;
-      const loud = bridge.crowd * at.gain * (mine ? 1 : OTHERS);
+      const loud = bridge.crowd * at.gain;
       level += loud;
       pan += loud * at.pan;
     }
@@ -181,7 +181,8 @@ export class BridgeSoundController implements Controller {
     if (this.game.isCatchingUp()) return;
     const at = this.ear.at(bridge.middle, {
       size: DECK,
-      least: mine ? MINE : 0,
+      least: MINE,
+      others: !mine,
     });
     if (at === null) return;
     const cue = barred ? "bridge/barred" : "bridge/reopen";

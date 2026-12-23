@@ -741,10 +741,13 @@ export class InputHandler {
     });
     this.addKeybindAndEvent(this.keybinds.swapDirection, () => {
       const nextDirection = !this.uiState.rocketDirectionUp;
+      playCue("ui/tick");
       this.eventBus.emit(new SwapRocketDirectionEvent(nextDirection));
     });
     this.addKeybindAndEvent(this.keybinds.showStats, () => {
-      this.userSettings.setShowStats(!this.userSettings.showStats());
+      const on = !this.userSettings.showStats();
+      playCue(on ? "ui/on" : "ui/off");
+      this.userSettings.setShowStats(on);
     });
     this.addKeybindAndEvent(this.keybinds.toggleView, () => {
       // A short press leaves the study view open until the next one, a long
@@ -1046,6 +1049,7 @@ export class InputHandler {
         }
 
         if (this.keybindMatchesEvent(e, this.keybinds.preventStacking)) {
+          if (!this.uiState.preventStacking) playCue("ui/tick");
           this.uiState.preventStacking = true;
         }
         // SovNation G: the army follows the cursor while the key is held.

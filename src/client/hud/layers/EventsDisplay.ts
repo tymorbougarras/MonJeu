@@ -19,7 +19,6 @@ import {
   WORLD_EVENTS,
   WorldEventKind,
   WorldEventPhase,
-  eventCentre,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { html, LitElement } from "lit";
@@ -32,6 +31,7 @@ import type { OfIconName } from "../../components/OfIcon";
 import "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { NewsEvent } from "../../story/StoryEvents";
+import { worldEventTouchesMe } from "../../TouchesMe";
 import { SendAllianceRequestIntentEvent } from "../../Transport";
 import { UserSettings } from "../../UserSettings";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
@@ -299,6 +299,7 @@ const PEACE_SOUNDS: Partial<Record<PeaceUpdate["event"], SoundEffect>> = {
   refused: "state/peace-refused",
   expired: "state/peace-expired",
   over: "state/peace-over",
+  faded: "alert/notice",
 };
 
 // The icon of each message type. A Record, so a new type does not build
@@ -1670,59 +1671,11 @@ export class EventsDisplay extends LitElement implements Controller {
   /** World events whose warning was shown (their end shows too). */
   private worldEventsShown = new Set<number>();
 
-  /**
-   * Whether a world event reaches my land or my units: everywhere events
-   * always do; the others when they cover a tile of mine or a unit of mine
-   * (a margin of a few tiles: it is near enough to matter), or will as they
-   * travel.
-   */
+  /** Whether a world event is news for me (TouchesMe.ts). */
   private worldEventTouchesMe(update: WorldEventUpdate): boolean {
-    if (update.radius <= 0) return true;
-    const me = this.game.myPlayer();
-    if (me === null) return false;
     // Out of the game, I have land nowhere and look everywhere.
-    if (!me.isAlive()) return true;
-    const r = update.radius + 6;
-    const { startAt, endAt, to } = update;
-    // A storm that travels: all along its way, a radius at a time.
-    const steps =
-      to === undefined
-        ? 0
-        : Math.ceil(
-            Math.sqrt(this.game.euclideanDistSquared(update.tile, to)) / r,
-          );
-    const centres = [update.tile];
-    for (let i = 1; i <= steps; i++) {
-      const at = startAt + ((endAt - startAt) * i) / steps;
-      centres.push(eventCentre(this.game, update, at));
-    }
-    const mine = me.smallID();
-    const w = this.game.width();
-    const h = this.game.height();
-    const r2 = r * r;
-    return centres.some((centre) => {
-      const cx = this.game.x(centre);
-      const cy = this.game.y(centre);
-      for (const u of me.units()) {
-        const dx = this.game.x(u.tile()) - cx;
-        const dy = this.game.y(u.tile()) - cy;
-        if (dx * dx + dy * dy <= r2) return true;
-      }
-      // Every other tile is enough to catch any piece of land worth naming.
-      for (let y = Math.max(0, cy - r); y <= Math.min(h - 1, cy + r); y += 2) {
-        for (
-          let x = Math.max(0, cx - r);
-          x <= Math.min(w - 1, cx + r);
-          x += 2
-        ) {
-          const dx = x - cx;
-          const dy = y - cy;
-          if (dx * dx + dy * dy > r2) continue;
-          if (this.game.ownerID(this.game.ref(x, y)) === mine) return true;
-        }
-      }
-      return false;
-    });
+    if (this.game.myPlayer()?.isAlive() === false) return true;
+    return worldEventTouchesMe(this.game, update);
   }
 
   onDonateEvent(update: DonateEventUpdate) {

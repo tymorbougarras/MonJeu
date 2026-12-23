@@ -85,6 +85,7 @@ function stubControls(
   } = {},
 ): AudioControls & {
   calls: CueCategory[];
+  tasted: string[];
   finish: () => void;
   fail: () => void;
 } {
@@ -92,6 +93,8 @@ function stubControls(
   let breaks: ((reason: Error) => void) | null = null;
   const controls = {
     calls: [] as CueCategory[],
+    tasted: [] as string[],
+    taste: (category: string) => void controls.tasted.push(category),
     previewCue(category: CueCategory) {
       controls.calls.push(category);
       if (!opts.manual) return Promise.resolve();
@@ -196,6 +199,23 @@ describe("user-setting audio tab", () => {
     expect(cues).toEqual([]);
   });
 
+  it("lets every channel be heard as its slider moves", async () => {
+    const controls = stubControls({ manual: true });
+    setAudioControls(controls);
+    const el = await mountAudioTab();
+    for (const channel of ["master", "music", "ambience", "interface"]) {
+      slide(el, channel, 40);
+    }
+    // The interface ticks by itself (sound/DeskSounds.ts).
+    expect(controls.tasted).toEqual(["master", "music", "ambience"]);
+    expect(controls.calls).toEqual([]);
+    // One at a time: the one that plays follows the slider.
+    for (const value of [30, 40, 50]) slide(el, "alerts", value);
+    expect(controls.calls).toEqual(["alerts"]);
+    slide(el, "effects", 30);
+    expect(controls.calls).toEqual(["alerts", "effects"]);
+  });
+
   it("does not tick when a value is set programmatically", async () => {
     const cues: SoundEffect[] = [];
     new UserSettings().setAudioVolume("music", 0.8);
@@ -272,6 +292,7 @@ describe("user-setting audio tab", () => {
     setAudioControls({
       previewCue: () => new Promise<void>(() => {}),
       isAudible: () => true,
+      taste: () => {},
     });
     const el = await mountAudioTab();
 

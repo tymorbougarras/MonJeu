@@ -1502,7 +1502,6 @@ export class ClientGameRunner {
     // A resume waiting for a top-up's Plutonium never opens the Store now.
     setGameInProgress(true);
 
-    this.soundManager.playBackgroundMusic();
     console.log("starting client game");
 
     this.isActive = true;
@@ -1557,6 +1556,8 @@ export class ClientGameRunner {
     }
 
     this.renderer.initialize();
+    // After it: a saved game opens paused, and its music waits.
+    this.soundManager.playBackgroundMusic();
     this.input.initialize();
     this.crowdControl?.start();
     this.worker.start((gu: GameUpdateViewData | ErrorUpdate) => {

@@ -106,7 +106,84 @@ describe("the desk under the hand", () => {
     window.dispatchEvent(
       new CustomEvent("show-message", { detail: { color: "green" } }),
     );
-    expect(heard.cues).toEqual(["ui/refuse"]);
+    expect(heard.cues).toEqual(["ui/refuse", "ui/note"]);
+  });
+
+  describe("without a click", () => {
+    const over = (el: Element, pointerType = "mouse") => {
+      const e = new MouseEvent("pointerover", { bubbles: true });
+      Object.defineProperty(e, "pointerType", { value: pointerType });
+      el.dispatchEvent(e);
+    };
+    beforeEach(() => vi.advanceTimersByTime(5_000));
+
+    it("breathes when the mouse stops on a button, once", () => {
+      const button = put("<button><i>x</i></button>");
+      over(button);
+      vi.advanceTimersByTime(200);
+      over(button.querySelector("i")!);
+      vi.advanceTimersByTime(200);
+      expect(heard.cues).toEqual(["ui/hover"]);
+    });
+
+    it("isn't heard crossing a whole bar, nor under a finger", () => {
+      const bar = put(`<div>${"<button>x</button>".repeat(12)}</div>`);
+      for (const b of bar.children) {
+        over(b);
+        vi.advanceTimersByTime(15);
+      }
+      vi.advanceTimersByTime(200);
+      expect(heard.cues).toEqual(["ui/hover"]);
+      over(bar);
+      over(bar.children[0], "touch");
+      vi.advanceTimersByTime(200);
+      expect(heard.cues).toHaveLength(1);
+    });
+
+    it("leaves alone what is off, what asks for silence, what a click brings", () => {
+      for (const html of [
+        "<button disabled>x</button>",
+        '<button data-sound="none">x</button>',
+      ]) {
+        over(put(html));
+        vi.advanceTimersByTime(200);
+      }
+      const button = put("<button>x</button>");
+      window.dispatchEvent(new Event("pointerdown"));
+      over(button);
+      vi.advanceTimersByTime(200);
+      expect(heard.cues).toEqual([]);
+    });
+
+    it("types what is written, not what slides or is ticked", () => {
+      for (const html of [
+        "<input>",
+        '<input type="text">',
+        "<textarea></textarea>",
+        '<input type="checkbox">',
+      ]) {
+        put(html).dispatchEvent(new Event("input", { bubbles: true }));
+        vi.advanceTimersByTime(100);
+      }
+      expect(heard.cues).toEqual(["ui/key", "ui/key", "ui/key"]);
+    });
+
+    it("counts the notches of a list that goes by, not of the map's zoom", () => {
+      const list = put('<div style="overflow-y: auto"><p>x</p></div>');
+      const roll = (el: Element, deltaY: number) => {
+        el.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY }));
+        vi.advanceTimersByTime(100);
+      };
+      roll(list, 120);
+      expect(heard.cues).toEqual([]);
+      Object.defineProperty(list, "scrollHeight", { value: 900 });
+      Object.defineProperty(list, "clientHeight", { value: 300 });
+      for (let i = 0; i < 6; i++) roll(list.firstElementChild!, 40);
+      expect(heard.cues).toEqual(["ui/scroll", "ui/scroll"]);
+      // Already at the top.
+      roll(list, -120);
+      expect(heard.cues).toHaveLength(2);
+    });
   });
 
   it("goes quiet when it is taken off", () => {

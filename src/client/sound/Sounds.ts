@@ -56,6 +56,12 @@ const steady = (takes: number): Cue => ({
   weight: 0,
   wears: true,
 });
+/** What lives on the map: the first to give way. */
+const small = (takes?: number): Cue => ({
+  channel: "effects",
+  weight: 0,
+  ...(takes === undefined ? {} : { takes }),
+});
 const alert: Cue = { channel: "alerts" };
 const alarm = (every: number): Cue => ({ channel: "alerts", weight: 2, every });
 const news = (every: number): Cue => ({ channel: "alerts", every });
@@ -71,6 +77,16 @@ const CUES = {
   "ui/refuse": desk,
   "ui/confirm": desk,
   "ui/end": desk,
+  "ui/hover": desk,
+  "ui/key": { ...desk, takes: 3 },
+  "ui/scroll": desk,
+  "ui/note": desk,
+  "ui/done": desk,
+  "ui/grab": desk,
+  "ui/drop": desk,
+  "ui/glide": desk,
+  "ui/study": desk,
+  "ui/study-off": desk,
   "ui/wheel-open": desk,
   "ui/wheel-few": desk,
   "ui/wheel-some": desk,
@@ -101,7 +117,7 @@ const CUES = {
   "state/peace-expired": alert,
   "state/peace-over": alarm(3),
   "state/message": news(3),
-  "state/emoji": news(1.5),
+  "state/emoji": news(12),
   "state/gift-in": alert,
   "state/gift-out": field,
   "state/gold": steady(3),
@@ -115,6 +131,8 @@ const CUES = {
   "state/front-page": field,
   "state/pause": desk,
   "state/resume": desk,
+  "state/count": { ...desk, takes: 2 },
+  "state/truce-over": alert,
 
   "alert/skirmish": { ...news(12), under: "alert/attacked" },
   // How often a danger lights up is DangerWatch's to say: these only never
@@ -150,6 +168,40 @@ const CUES = {
   "wonder/taken": field,
   "wonder/lost": field,
 
+  "life/cow": small(2),
+  "life/bellow": small(),
+  "life/ewe": small(2),
+  "life/goat": small(2),
+  "life/horse": small(2),
+  "life/donkey": small(),
+  "life/graze": small(2),
+  "life/fox": small(2),
+  "life/grass": small(2),
+  "life/elephant": small(),
+  "life/lion": small(),
+  "life/hops": small(2),
+  "life/geese": small(2),
+  "life/stork": small(),
+  "life/whale": small(),
+  "life/leap": small(2),
+  "life/seal": small(),
+  "life/gulls": small(),
+  "life/ducks": small(2),
+  "life/frogs": small(2),
+  "life/fish": small(2),
+  "life/deep": small(2),
+  "life/wreck": small(2),
+  "life/nets": small(2),
+  "life/oil": small(),
+  "life/yard": small(3),
+  "life/crow": small(2),
+  "life/memorial": small(),
+  "life/whistle-america": small(),
+  "life/whistle-europe": small(),
+  "life/whistle-asia": small(),
+  "life/whistle-steam": small(),
+  "life/crossing": small(),
+
   "globe/rise": field,
   "globe/dive": field,
   "globe/notch": steady(3),
@@ -174,6 +226,7 @@ const CUES = {
   "order/target": field,
   "order/influence": field,
   "order/aim": minor,
+  "order/repair": minor,
 
   "build/city": field,
   "build/farm": field,
@@ -202,6 +255,8 @@ const CUES = {
   "build/town": minor,
   "build/upgrade": field,
   "build/town-grows": field,
+  "build/stage-2": field,
+  "build/stage-3": field,
   "build/sell": field,
   "build/captured": field,
   "build/lost": field,
@@ -262,6 +317,8 @@ const CUES = {
   "war/intercept": { channel: "effects", takes: 2 },
   "war/sea-launch": { channel: "effects", takes: 2 },
   "war/bomb-stick": { channel: "effects", takes: 2 },
+  "war/warning-shot": { channel: "effects", takes: 2 },
+  "war/prize": field,
   "war/shell": steady(4),
   "war/shell-hit": steady(3),
   "war/battery-shell": steady(2),
@@ -309,6 +366,10 @@ const CUES = {
   "world/harvest": news(6),
   "world/monsoon": news(6),
   "world/monsoon-ends": news(6),
+  "world/spring": minor,
+  "world/summer": minor,
+  "world/autumn": minor,
+  "world/winter": minor,
   "world/thunder": { channel: "effects", takes: 3, weight: 0 },
   "world/fireworks": { channel: "effects", takes: 2, weight: 0 },
 } as const satisfies Record<string, Cue>;
@@ -327,6 +388,8 @@ export interface CueOptions {
   from?: number;
   /** 0–1: how much the distance muffles it. */
   far?: number;
+  /** It happens between others: two of them at most, behind all the rest. */
+  others?: true;
 }
 
 /** Heard within seconds of a page or of a game opening, and all the time
@@ -391,6 +454,28 @@ export class PlaySoundEffectEvent implements GameEvent {
   ) {}
 }
 
+/**
+ * What answers the player's own hand: a paused game still does. All the rest
+ * is what happens in it.
+ */
+export function answersHand(name: SoundEffect): boolean {
+  return (
+    categoryOf(name) === "interface" ||
+    /^(order|globe)\//.test(name) ||
+    name === "state/front-page"
+  );
+}
+
+/** The game stands still, or goes on (PauseSoundController). */
+export class GameStillEvent implements GameEvent {
+  constructor(
+    public readonly still: boolean,
+    /** The game says so itself: until then it was only asked for, and a tick
+     *  or two may still come. */
+    public readonly settled: boolean,
+  ) {}
+}
+
 /* ------------------------------------------------------------------ beds */
 
 interface Bed {
@@ -411,28 +496,61 @@ const march: Bed = { channel: "effects", round: 4, follow: 0.12 };
 
 /** Sounds that last: they loop, and only their level moves (sound/Beds.ts). */
 const BEDS = {
-  "amb/space": place(18),
   "amb/sky": place(17),
-  "amb/sea": place(16),
-  "amb/land": place(16),
-  "amb/south": place(17),
-  "amb/savanna": place(17),
-  "amb/jungle": place(17),
+  "amb/space": place(18),
+  "amb/sea": place(24),
+  "amb/land": place(24),
   "amb/desert": place(17),
   "amb/cold": place(17),
-  "amb/rain": place(17),
-  "amb/storm": place(17),
-  "amb/night": place(14),
-  "amb/city": place(16),
-  "amb/factory": place(14),
-  "amb/port": place(16),
-  "amb/airport": place(18),
-  "amb/farm": place(16),
+  "amb/jungle": place(24),
+  "amb/savanna": place(24),
+  "amb/south": place(24),
+  "amb/rain": place(22),
+  "amb/storm": place(22),
+  "amb/flood": place(16),
+  "amb/night": place(26),
+  "amb/night-south": place(26),
+  "amb/night-savanna": place(26),
+  "amb/night-jungle": place(26),
+  "amb/night-desert": place(26),
+  "amb/night-cold": place(26),
+  "amb/night-sea": place(26),
+  "amb/night-city": place(26),
+  "amb/city": place(20),
+  "amb/factory": place(20),
+  "amb/train": place(14),
+  "amb/port": place(24),
+  "amb/fishery": place(22),
+  "amb/ship": place(18),
+  "amb/deep": place(18),
+  "amb/plane": place(14),
+  "amb/jet": place(14),
+  "amb/airport": place(22),
+  "amb/farm": place(24),
+  "amb/grain": place(22),
+  "amb/plantation": place(22),
   "amb/silo": place(14),
   "amb/radar": place(14),
   "amb/pump": place(14),
-  "amb/mine": place(15),
-  "amb/forest": place(16),
+  "amb/gas": place(18),
+  "amb/mine": place(18),
+  "amb/quarry": place(18),
+  "amb/uranium": place(18),
+  "amb/forest": place(24),
+  "amb/woods": place(28),
+  "amb/falls": place(16),
+  "amb/river": place(24),
+  "amb/volcano": place(18),
+  "amb/spring": place(18),
+  "amb/reef": place(18),
+  "amb/village": place(24),
+  "amb/works": place(18),
+  "amb/post": place(18),
+  "amb/battery": place(22),
+  "amb/bridge": place(20),
+  "amb/snow": place(18),
+  "amb/aurora": place(18),
+  "amb/locusts": place(16),
   "war/front-advance": { ...front, round: 9.3 },
   "war/front-skirmish": { ...front, round: 12 },
   "war/front-battle": { ...front, round: 13 },
