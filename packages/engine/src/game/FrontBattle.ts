@@ -359,8 +359,8 @@ export class FrontBattle {
       const { p, tile, mine: from } = fronts[k];
       const at = box.at(p.cell);
       const bank = box.at(banks[k]);
-      const land = theirLands.get(p.cell);
-      const ours = ourLands.get(af.cellOf(from));
+      const land = theirLands.get(p.cell) ?? -1;
+      const ours = ourLands.get(af.cellOf(from)) ?? -1;
       let a = 0;
       let part = 0;
       let x = 0;
@@ -368,7 +368,7 @@ export class FrontBattle {
       let tiles = 0;
       let n = box.window(bank);
       for (let k = 0; k < n; k++) {
-        if (ourLands.get(nearCells[k]) !== ours) continue;
+        if (ourLands.at(nearX[k], nearY[k]) !== ours) continue;
         const i = near[k];
         x += us[i];
         part += own[i];
@@ -377,10 +377,9 @@ export class FrontBattle {
       n = box.window(at);
       for (let k = 0; k < n; k++) {
         const i = near[k];
-        const cell = nearCells[k];
-        if (theirLands.get(cell) === land) {
+        if (theirLands.at(nearX[k], nearY[k]) === land) {
           d += them[i];
-          tiles += theirs.land.get(cell) ?? 0;
+          tiles += theirs.land.get(nearY[k] * af.cw + nearX[k]) ?? 0;
         }
       }
       const militia = left ? 0 : MILITIA * tiles;
@@ -398,15 +397,7 @@ export class FrontBattle {
       if (p.speed !== 0) this.moving.push(p);
       fights.push(p.cell, p.ratio, p.back);
       if (!(part > 0)) continue;
-      live.push({
-        at,
-        from: bank,
-        land: land ?? -1,
-        ours: ours ?? -1,
-        a,
-        part,
-        d,
-      });
+      live.push({ at, from: bank, land, ours, a, part, d });
       losses.push(contactLosses(a, d, militia, weight));
     }
     if (col !== null) col.way = this.way();
@@ -426,11 +417,13 @@ export class FrontBattle {
       const mine = (losses[k].attacker * time) / a;
       const his = d > 0 ? (losses[k].defender * time * part) / a / d : 0;
       for (let w = 0; w < n; w++) {
-        if (theirLands.get(nearCells[w]) === land) theirDead[near[w]] += his;
+        if (theirLands.at(nearX[w], nearY[w]) === land) {
+          theirDead[near[w]] += his;
+        }
       }
       n = box.window(from);
       for (let w = 0; w < n; w++) {
-        if (ourLands.get(nearCells[w]) === ours) ourDead[near[w]] += mine;
+        if (ourLands.at(nearX[w], nearY[w]) === ours) ourDead[near[w]] += mine;
       }
     }
     this.kill(col, theirs, box, ourDead, theirDead);
@@ -746,7 +739,8 @@ const TERRAIN_ORDER: Partial<Record<TerrainType, number>> = {
 
 /** What Box.window() found. */
 const near = new Int32Array((2 * WINDOW + 1) ** 2);
-const nearCells = new Int32Array(near.length);
+const nearX = new Int32Array(near.length);
+const nearY = new Int32Array(near.length);
 
 /** The cells around some places, numbered row by row. */
 class Box {
@@ -775,8 +769,8 @@ class Box {
     return (this.y0 + (i - x) / this.w) * this.cw + this.x0 + x;
   }
 
-  /** The cells around one: their numbers in `near`, themselves in
-   *  `nearCells`. How many. */
+  /** The cells around one: their numbers in `near`, where they are in
+   *  `nearX` and `nearY`. How many. */
   window(at: number): number {
     let n = 0;
     const x = at % this.w;
@@ -787,7 +781,8 @@ class Box {
       for (let i = x - WINDOW; i <= x + WINDOW; i++) {
         if (i < 0 || i >= this.w) continue;
         near[n] = row + i;
-        nearCells[n++] = (this.y0 + j) * this.cw + this.x0 + i;
+        nearX[n] = this.x0 + i;
+        nearY[n++] = this.y0 + j;
       }
     }
     return n;
