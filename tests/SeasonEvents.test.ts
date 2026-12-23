@@ -331,15 +331,20 @@ describe("the monsoons", () => {
   test("are told to whom they drown, as they come and as they go", () => {
     share(GANGES, 6, () => me);
     share(MISSISSIPPI, 6, () => them);
-    /** Around the first day of that month. */
-    const told = (month: number) => {
+    /** Around the first day of that month, or `early` ticks before. */
+    const told = (month: number, early = 0) => {
       const config = game.config() as CalendarConfig;
       config.shift +=
-        (month - 1) * 1_000 - 3 - yearTickAt(game.ticks(), config.shift);
+        (month - 1) * 1_000 -
+        early -
+        3 -
+        yearTickAt(game.ticks(), config.shift);
       // Of any year but the first.
       config.shift += 2 * YEAR_TICKS;
       return heard(6).filter((w) => w.includes("monsoon"));
     };
+    // Half a minute ahead: time to finish an attack or to throw a bridge.
+    expect(told(6, 300)).toEqual(["me_id:events_display.monsoon_soon_asia"]);
     expect(told(6)).toEqual(["me_id:events_display.monsoon"]);
     expect(told(8)).toEqual([]);
     expect(told(10)).toEqual(["me_id:events_display.monsoon_ends"]);

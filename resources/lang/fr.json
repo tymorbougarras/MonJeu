@@ -1595,6 +1595,8 @@
     "missile_intercepted": "Votre batterie antimissile a intercepté : {unit}",
     "monsoon": "La mousson est là : les grands fleuves noient leurs rives. On ne les attaque plus à pied, sauf par un pont militaire : débarquez, ou jetez-en un. Les armées y avancent lentement.",
     "monsoon_ends": "Fin des pluies : les rives des fleuves sont sèches, on peut de nouveau y attaquer.",
+    "monsoon_soon_amazon": "Dans {seconds} s, les pluies noient les rives de l'Amazone : finissez-y vos attaques, ou jetez un pont militaire.",
+    "monsoon_soon_asia": "Dans {seconds} s, la mousson noie les rives des grands fleuves d'Asie : finissez-y vos attaques, ou jetez un pont militaire.",
     "naval_invasion_inbound": "Invasion navale : {name} ({troops})",
     "no_boats_available": "Aucun bateau disponible, max {max}",
     "received_gold_from_captured_plane": "Avion marchand pris ({name}) : {gold} d'or reçu",

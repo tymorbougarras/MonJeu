@@ -39,6 +39,8 @@ const LOOK_TICKS = 10;
 const FRONT_TICKS = 50;
 /** How long before the thaw the way over the ice is called short (30 s). */
 const THAW_WARNING_TICKS = 300;
+/** Time to throw a bridge, or to finish an attack, before the rains. */
+const RAINS_WARNING_TICKS = 300;
 
 /** Ships the ice catches, those that matter most first. */
 const SHIPS: readonly UnitType[] = [
@@ -116,24 +118,56 @@ export class SeasonExecution implements Execution {
     }
   }
 
-  /** Tells who holds banks of the great rivers that a monsoon drowns them, and
-   *  that they are out of the water again. */
+  /** Tells who holds banks of the great rivers that a monsoon is about to
+   *  drown them, that it does, and that they are out of the water again. */
   private tellOfRains(mg: Game, ticks: number): void {
-    const now = mg.config().seasonAt(ticks)!.flood;
-    const before = mg.config().seasonAt(ticks - 1)!.flood;
-    if (now === before) return;
-    for (const zone of [Monsoon.Asia, Monsoon.Amazon]) {
+    const rains = (at: number) => mg.config().seasonAt(at)!.flood;
+    const now = rains(ticks);
+    const before = rains(ticks - 1);
+    const soon = rains(ticks + RAINS_WARNING_TICKS);
+    const sooner = rains(ticks + RAINS_WARNING_TICKS - 1);
+    if (now === before && soon === sooner) return;
+    for (const zone of [Monsoon.Asia, Monsoon.Amazon] as const) {
       const wet = now[zone] > 0;
-      if (wet === before[zone] > 0) continue;
-      for (const id of ownersOfBanks(mg, zone)) {
-        const player = mg.playerBySmallID(id);
-        if (!player.isPlayer() || player.type() !== PlayerType.Human) continue;
-        mg.displayMessage(
+      if (wet !== before[zone] > 0) {
+        this.tellBanks(
+          mg,
+          zone,
           wet ? "events_display.monsoon" : "events_display.monsoon_ends",
-          MessageType.WORLD_EVENT,
-          player.id(),
         );
       }
+      if (soon[zone] > 0 && sooner[zone] === 0) {
+        this.tellBanks(
+          mg,
+          zone,
+          zone === Monsoon.Asia
+            ? "events_display.monsoon_soon_asia"
+            : "events_display.monsoon_soon_amazon",
+          { seconds: RAINS_WARNING_TICKS / 10 },
+        );
+      }
+    }
+  }
+
+  private tellBanks(
+    mg: Game,
+    zone: Monsoon,
+    line: string,
+    params?: Record<string, number>,
+  ): void {
+    for (const [id, bank] of ownersOfBanks(mg, zone)) {
+      const player = mg.playerBySmallID(id);
+      if (!player.isPlayer() || player.type() !== PlayerType.Human) continue;
+      mg.displayMessage(
+        line,
+        MessageType.WORLD_EVENT,
+        player.id(),
+        undefined,
+        params,
+        undefined,
+        undefined,
+        bank,
+      );
     }
   }
 
@@ -281,17 +315,18 @@ export class SeasonExecution implements Execution {
 }
 
 /** Who holds the banks that a monsoon drowns (small ids). */
-function ownersOfBanks(mg: Game, zone: Monsoon): Set<number> {
+function ownersOfBanks(mg: Game, zone: Monsoon): Map<number, TileRef> {
   const map = mg.map();
   const rivers = riversOf(map);
-  const owners = new Set<number>();
+  const owners = new Map<number, TileRef>();
   for (let cell = 0; cell < rivers.width * rivers.height; cell++) {
     if (rivers.rank(cell) === 0 || rivers.monsoon(cell) !== zone) continue;
     const x = (cell % rivers.width) * CLIMATE_CELL;
     const y = Math.floor(cell / rivers.width) * CLIMATE_CELL;
     if (!map.isValidCoord(x, y)) continue;
-    const owner = map.ownerID(map.ref(x, y));
-    if (owner !== 0) owners.add(owner);
+    const bank = map.ref(x, y);
+    const owner = map.ownerID(bank);
+    if (owner !== 0 && !owners.has(owner)) owners.set(owner, bank);
   }
   return owners;
 }

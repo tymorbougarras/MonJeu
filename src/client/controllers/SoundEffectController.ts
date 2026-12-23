@@ -325,6 +325,8 @@ export const NEWS: Readonly<Record<string, SoundEffect>> = {
   harvest_ruined_forest_fire: "alert/bad-news",
   monsoon: "world/monsoon",
   monsoon_ends: "world/monsoon-ends",
+  monsoon_soon_asia: "alert/notice",
+  monsoon_soon_amazon: "alert/notice",
   bounty_won: "influence/bounty-paid",
   bounty_unclaimed: "alert/notice",
   embargo_well_lost: "alert/bad-news",

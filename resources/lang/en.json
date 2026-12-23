@@ -2231,6 +2231,8 @@
     "mobilization_over": "Mobilization over: your people go home, your land earns again.",
     "monsoon": "The monsoon is here: the great rivers drown their banks. Nobody attacks across them on foot, except by a military bridge: land there, or throw one. Marches are slow.",
     "monsoon_ends": "The rains are over: the river banks are dry again, attacks go through.",
+    "monsoon_soon_amazon": "The rains drown the banks of the Amazon in {seconds} s: finish your attacks there, or throw a military bridge.",
+    "monsoon_soon_asia": "The monsoon drowns the banks of Asia's great rivers in {seconds} s: finish your attacks there, or throw a military bridge.",
     "naval_invasion_inbound": "Naval invasion incoming from {name} ({troops})",
     "needs_carrier": "Another continent, across an ocean: send an aircraft carrier near that coast first.",
     "no_boats_available": "No boats available, max {max}",
