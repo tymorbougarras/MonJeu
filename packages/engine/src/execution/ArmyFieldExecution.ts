@@ -158,7 +158,7 @@ export class ArmyFieldExecution implements Execution {
         tick,
         owner: id,
         walking: field.pull.walking(f),
-        held: held === null ? null : this.heldState(p as Player, f, held),
+        held: held === null ? null : this.heldState(p as Player, f, held, tick),
         sent: field.pull.takeSent(id),
         landed: field.pull.takeLanded(id),
         done,
@@ -191,19 +191,48 @@ export class ArmyFieldExecution implements Execution {
     };
   }
 
+  /** Whom each G held would face, as last counted (for the screens only). */
+  private faced = new Map<
+    number,
+    {
+      strike: number;
+      front: TileRef;
+      tick: number;
+      facing: number;
+      odds: number;
+    }
+  >();
+
   private heldState(
     p: Player,
     f: PlayerField,
     o: FieldOrder,
+    tick: number,
   ): ArmyPullUpdate["held"] {
     const held = this.field!.pull.heldState(p, f, o);
     const { strike, front } = o.pull!;
     const foe = strike > 0 ? this.mg!.playerBySmallID(strike) : null;
-    const there = foe?.isPlayer()
-      ? crowdForecast(this.mg!, p, foe as Player, front, held.troops)
-      : null;
-    if (there === null) return { ...held, facing: -1, odds: 0 };
-    return { ...held, facing: Math.round(there.theirs), odds: there.ratio };
+    if (!foe?.isPlayer()) return { ...held, facing: -1, odds: 0 };
+    // A long border takes time to read, at every tick on every machine: no
+    // more often than a battle counts, unless it is pointed elsewhere.
+    let now = this.faced.get(p.smallID());
+    if (
+      now?.front !== front ||
+      now.strike !== strike ||
+      tick - now.tick >= FIELD_STEP
+    ) {
+      const there = crowdForecast(
+        this.mg!,
+        p,
+        foe as Player,
+        front,
+        held.troops,
+      );
+      const facing = there === null ? -1 : Math.round(there.theirs);
+      now = { strike, front, tick, facing, odds: there?.ratio ?? 0 };
+      this.faced.set(p.smallID(), now);
+    }
+    return { ...held, facing: now.facing, odds: now.odds };
   }
 
   isActive(): boolean {
@@ -228,6 +257,7 @@ export class ArmyFieldExecution implements Execution {
     // Not stored: the restored field sends every cell anew anyway.
     this.gathered = { owners: [], cells: [], values: [] };
     this.pulled = [];
+    this.faced = new Map();
     this.hadMarching = false;
     this.untold = true;
     this.pending = null;
