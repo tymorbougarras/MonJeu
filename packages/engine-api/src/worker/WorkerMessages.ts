@@ -4,6 +4,7 @@ import { TileRef } from "../game/GameMap";
 import {
   BuildableUnit,
   Difficulty,
+  GroundForecast,
   HumanDisconnects,
   HumanStatsSnapshot,
   PlayerActions,
@@ -46,6 +47,8 @@ export type WorkerMessageType =
   | "transport_ship_spawn_result"
   | "army_front"
   | "army_front_result"
+  | "ground_forecast"
+  | "ground_forecast_result"
   | "influence_aims"
   | "influence_aims_result"
   | "snapshot"
@@ -258,6 +261,20 @@ export interface ArmyFrontResultMessage extends BaseWorkerMessage {
   theirs: number;
 }
 
+/** SovNation: what an attack with `troops` would cost on `tile`. */
+export interface GroundForecastMessage extends BaseWorkerMessage {
+  type: "ground_forecast";
+  playerID: PlayerID;
+  tile: TileRef;
+  troops: number;
+}
+
+export interface GroundForecastResultMessage extends BaseWorkerMessage {
+  type: "ground_forecast_result";
+  /** Null where there is nothing to take: the sea, a wall of ice. */
+  forecast: GroundForecast | null;
+}
+
 /** SovNation: what each of these Influence orders would do, and cost, now. */
 export interface InfluenceAimsMessage extends BaseWorkerMessage {
   type: "influence_aims";
@@ -370,6 +387,7 @@ export type MainThreadMessage =
   | AttackClusteredPositionsMessage
   | TransportShipSpawnMessage
   | ArmyFrontMessage
+  | GroundForecastMessage
   | InfluenceAimsMessage
   | SnapshotMessage
   | ReadSnapshotHeaderMessage
@@ -395,6 +413,7 @@ export type WorkerMessage =
   | AttackClusteredPositionsResultMessage
   | TransportShipSpawnResultMessage
   | ArmyFrontResultMessage
+  | GroundForecastResultMessage
   | InfluenceAimsResultMessage
   | SnapshotResultMessage
   | ReadSnapshotHeaderResultMessage

@@ -6,6 +6,7 @@ import {
   Cell,
   HumanDisconnects,
   HumanStatsSnapshot,
+  GroundForecast,
   PlayerActions,
   PlayerBorderTiles,
   PlayerBuildableUnitType,
@@ -619,6 +620,33 @@ export class WorkerClient {
         playerID,
         targetSmallID,
         tile,
+      });
+    });
+  }
+
+  /** SovNation: what an attack with `troops` would cost on `tile`. */
+  groundForecast(
+    playerID: PlayerID,
+    tile: TileRef,
+    troops: number,
+  ): Promise<GroundForecast | null> {
+    return new Promise((resolve, reject) => {
+      if (!this.isInitialized) {
+        reject(new Error("Worker not initialized"));
+        return;
+      }
+      const messageId = generateID();
+      this.messageHandlers.set(messageId, (message) => {
+        if (message.type === "ground_forecast_result") {
+          resolve(message.forecast);
+        }
+      });
+      this.worker!.postMessage({
+        type: "ground_forecast",
+        id: messageId,
+        playerID,
+        tile,
+        troops,
       });
     });
   }

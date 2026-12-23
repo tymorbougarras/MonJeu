@@ -28,6 +28,8 @@ vi.mock("../../../../src/client/Utils", () => ({
   getSvgAspectRatio: vi.fn(() => 1),
   formatKeyForDisplay: vi.fn(() => "F"),
   renderPercent: vi.fn(() => "0%"),
+  renderClock: vi.fn(() => "0:00"),
+  renderDecimal: vi.fn(() => "0"),
 }));
 vi.mock("@sovnation/engine-lib/Format", () => ({
   renderNumber: vi.fn(() => "0"),
@@ -81,6 +83,7 @@ describe("PlayerInfoOverlay", () => {
   let overlay: PlayerInfoOverlay;
 
   const hovered = {
+    territoryColor: () => ({ toRgbString: () => "red" }),
     isPlayer: () => true,
     profile: () => Promise.resolve(null),
     getTraitorRemainingTicks: () => 0,
@@ -124,7 +127,7 @@ describe("PlayerInfoOverlay", () => {
     overlay = new PlayerInfoOverlay();
     overlay.eventBus = { on: vi.fn() } as never;
     overlay.transform = {
-      screenToWorldCoordinates: () => ({ x: 5, y: 5 }),
+      screenToWorldCoordinatesFloat: () => ({ x: 5, y: 5 }),
       onGlobe: () => false,
     } as never;
     overlay.init();
@@ -134,6 +137,7 @@ describe("PlayerInfoOverlay", () => {
     overlay.game = makeGame({
       isFriendly: () => true,
       isAlliedWith: () => false,
+      isAlive: () => true,
       smallID: () => 1,
     }) as never;
 
@@ -157,7 +161,14 @@ describe("PlayerInfoOverlay", () => {
   });
 
   it("names a ship under the cursor, but only its country from space", () => {
+    let now = 0;
+    const subject = () => overlay["told"]?.subject?.key ?? null;
     const ship = {
+      id: () => 7,
+      isUnderConstruction: () => false,
+      hasHealth: () => false,
+      targetUnitId: () => undefined,
+      targetTile: () => undefined,
       isActive: () => true,
       type: () => UnitType.Warship,
       tile: () => 42,
@@ -166,12 +177,13 @@ describe("PlayerInfoOverlay", () => {
     };
     const view = (onGlobe: boolean) =>
       ({
-        screenToWorldCoordinates: () => ({ x: 5, y: 5 }),
+        screenToWorldCoordinatesFloat: () => ({ x: 5, y: 5 }),
         onGlobe: () => onGlobe,
         scale: 1,
       }) as never;
     overlay.game = {
       ...makeGame(null),
+      ticks: () => now,
       units: () => [ship],
       x: () => 5,
       y: () => 5,
@@ -179,15 +191,16 @@ describe("PlayerInfoOverlay", () => {
 
     overlay.transform = view(false);
     overlay.maybeShow(10, 10);
-    expect((overlay as unknown as { unit: unknown }).unit).toBe(ship);
+    expect(subject()).toBe("u7");
 
     // Up on the globe with the pointer still: the ship's card goes.
     overlay.transform = view(true);
+    now = 5;
     overlay.tick();
-    expect((overlay as unknown as { unit: unknown }).unit).toBeNull();
+    expect(subject()).toBeNull();
 
     overlay.maybeShow(10, 10);
-    expect((overlay as unknown as { unit: unknown }).unit).toBeNull();
+    expect(subject()).toBeNull();
     expect((overlay as unknown as { player: unknown }).player).toBe(hovered);
   });
 
@@ -210,6 +223,7 @@ describe("PlayerInfoOverlay", () => {
     const game = makeGame({
       isFriendly: () => false,
       isAlliedWith: () => false,
+      isAlive: () => true,
       smallID: () => 1,
     });
     overlay.game = game as never;
@@ -251,6 +265,7 @@ describe("PlayerInfoOverlay", () => {
         me ?? {
           isFriendly: () => false,
           isAlliedWith: () => false,
+          isAlive: () => true,
           smallID: () => 1,
           actions: async () => ({ buildableUnits: [] }),
         },
@@ -282,6 +297,7 @@ describe("PlayerInfoOverlay", () => {
         ...hovered,
         isFriendly: () => true,
         isAlliedWith: () => false,
+        isAlive: () => true,
       });
       expect(out).not.toContain("player_panel.chat");
       expect(out).toContain("player_panel.emotes");
@@ -305,6 +321,7 @@ describe("PlayerInfoOverlay", () => {
         {
           isFriendly: () => false,
           isAlliedWith: () => false,
+          isAlive: () => true,
           smallID: () => 1,
         },
         true,
@@ -369,6 +386,7 @@ describe("PlayerInfoOverlay", () => {
       overlay.game = makeGame({
         isFriendly: () => false,
         isAlliedWith: () => false,
+        isAlive: () => true,
         smallID: () => 1,
         actions,
       }) as never;
@@ -490,6 +508,7 @@ describe("PlayerInfoOverlay", () => {
       const game = makeGame({
         isFriendly: () => false,
         isAlliedWith: () => false,
+        isAlive: () => true,
         smallID: () => 1,
         actions,
       });
@@ -518,6 +537,7 @@ describe("PlayerInfoOverlay", () => {
         ...hovered,
         isFriendly: () => true,
         isAlliedWith: () => false,
+        isAlive: () => true,
         actions: vi.fn(),
       };
       const game = makeGame(me);
@@ -556,6 +576,7 @@ describe("PlayerInfoOverlay", () => {
     const me = (actions: () => Promise<unknown>) => ({
       isFriendly: () => false,
       isAlliedWith: () => false,
+      isAlive: () => true,
       isAtWarWith: () => false,
       peaceUntil: () => 0,
       smallID: () => 1,
@@ -670,6 +691,8 @@ describe("PlayerInfoOverlay", () => {
     it("names a bomber under the cursor", () => {
       wide(1300);
       const bomber = {
+        id: () => 8,
+        isUnderConstruction: () => false,
         isActive: () => true,
         type: () => UnitType.Bomber,
         tile: () => 42,
@@ -690,16 +713,14 @@ describe("PlayerInfoOverlay", () => {
         y: () => 5,
       } as never;
       overlay.transform = {
-        screenToWorldCoordinates: () => ({ x: 5, y: 5 }),
+        screenToWorldCoordinatesFloat: () => ({ x: 5, y: 5 }),
         onGlobe: () => false,
         scale: 1,
       } as never;
       overlay.maybeShow(10, 10);
-      expect(overlay["unit"]).toBe(bomber);
+      expect(overlay["told"]?.subject?.key).toBe("u8");
       const out = flatten(
-        (
-          overlay as unknown as { renderUnitInfo(u: unknown): unknown }
-        ).renderUnitInfo(bomber),
+        (overlay as unknown as { renderHere(): unknown }).renderHere(),
       );
       expect(out).toContain("unit_type.bomber");
       expect(out).toContain("Bob");

@@ -1,7 +1,8 @@
 import type { WonderUpdate } from "@sovnation/engine-api/game/GameUpdates";
 import { WONDERS } from "@sovnation/engine-lib/game/Wonders";
 import { render } from "lit";
-import { wonderCard, WonderSpots } from "../../src/client/hud/WonderCard";
+import { sheetCard } from "../../src/client/hud/here/HereCard";
+import { wonderSheet, WonderSpots } from "../../src/client/hud/WonderCard";
 import type { Chronicler } from "../../src/client/story/Chronicler";
 import { keepChronicler } from "../../src/client/story/Recorder";
 import type { GameView } from "../../src/client/view";
@@ -34,8 +35,9 @@ function scene(wonders = true) {
   } as unknown as Chronicler);
   const card = (n: number) => {
     const at = document.createElement("div");
-    render(wonderCard(game, n), at);
-    return at.querySelector("[data-wonder]") as HTMLElement;
+    const sheet = wonderSheet(game, n);
+    render(sheetCard(sheet, [...sheet.lines, ...sheet.more], game), at);
+    return at.querySelector(".sov-here") as HTMLElement;
   };
   return { game, now, card };
 }
@@ -60,7 +62,7 @@ describe("WonderSpots", () => {
   });
 });
 
-describe("wonderCard", () => {
+describe("the card of a wonder", () => {
   it("says whose it is and what it brings", () => {
     const { now, card } = scene();
     expect(card(fuji).textContent).toContain("wonder.nobody");

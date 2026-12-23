@@ -13,5 +13,10 @@ out vec4 fragColor;
 void main() {
   vec4 c = texture(uCache, vUV);
   if (c.a == 0.0) discard;
-  fragColor = vec4(c.rgb, c.a * uThick * vThere);
+  // A plant (GROWN in looks.glsl), or a known place (KNOWN); one in the sea has
+  // no country's colour to let through.
+  float full = c.a < 0.8
+    ? c.a / 0.7 * uThick * vThere
+    : min(1.0, uThick * (c.a < 0.95 ? 1.14 : 2.1)) * mix(1.0, vThere, 0.35);
+  fragColor = vec4(c.rgb, full);
 }

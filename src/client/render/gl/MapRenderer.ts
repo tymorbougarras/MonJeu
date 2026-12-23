@@ -55,12 +55,16 @@ import type { GunLayer } from "./passes/GunWatersPass";
 import type { SpawnCenter } from "./passes/SpawnOverlayPass";
 import type { AttackTroopLabel, MapTitle } from "./passes/WorldTextPass";
 import type { Zone } from "./passes/ZonePass";
+import type { Sighting } from "./places/Beasts";
 import type { Standing } from "./places/Plan";
 import { Ravages } from "./places/Ravages";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
+import type { SeaSeen } from "./sea/SeaAt";
+import type { SeasonPicture } from "./seasons/Picture";
 import type { CalledSky } from "./sky/Called";
-import type { SkyInView, Strike } from "./sky/Weather";
+import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
+import type { Trace } from "./traces/WarScars";
 import { setRenderScale } from "./utils/Dpr";
 
 /** A context loss and what came of it, for telemetry. */
@@ -186,6 +190,9 @@ export class MapRenderer {
     this.renderer.setPolarClimate(this.polar);
     this.renderer.setWonders(this.wonders);
     this.renderer.setInfluences(this.influences);
+    if (this.seasonPicture !== null) {
+      this.renderer.setSeasonPicture(this.seasonPicture);
+    }
     this.renderer.setMemorials(this.memorials);
     this.renderer.setRavages(this.ravages);
     this.renderer.onLightning(this.thunder);
@@ -317,10 +324,36 @@ export class MapRenderer {
     return this.renderer?.standingAt(x, y) ?? null;
   }
 
+  /** The building whose token or picture is there, by its id. */
+  buildingAt(x: number, y: number): number | null {
+    return this.renderer?.buildingAt(x, y) ?? null;
+  }
+
+  /** The animal drawn there, or at most `within` tiles away. */
+  beastAt(x: number, y: number, within: number): Sighting | null {
+    return this.renderer?.beastAt(x, y, within) ?? null;
+  }
+
+  /** What the sky does over a tile, as it is drawn. */
+  skyAt(x: number, y: number): SkyAt | null {
+    return this.renderer?.skyAt(x, y) ?? null;
+  }
+
+  /** What a war has left on a tile. */
+  traceAt(x: number, y: number): Trace | null {
+    return this.renderer?.traceAt(x, y) ?? null;
+  }
+
   /** What grows at that point, and what war left of it: a tree, a bush, bare
    *  ground (nature/NatureAt.ts). Null at sea, or on another map than Earth. */
   natureAt(x: number, y: number): NatureSeen | null {
     return this.renderer?.natureAt(x, y) ?? null;
+  }
+
+  /** What lives or lies at that point of the water, as it is drawn, and what
+   *  the war left of it: a turtle, a reef, a wreck (sea/SeaAt.ts). */
+  seaAt(x: number, y: number): SeaSeen | null {
+    return this.renderer?.seaAt(x, y) ?? null;
   }
 
   get contextLossCount(): number {
@@ -629,6 +662,14 @@ export class MapRenderer {
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
     this.renderer?.setWorldEvents(events);
+  }
+
+  private seasonPicture: SeasonPicture | null = null;
+
+  /** SovNation: storms, floods, fires and the like, all of them. */
+  setSeasonPicture(picture: SeasonPicture): void {
+    this.seasonPicture = picture;
+    this.renderer?.setSeasonPicture(picture);
   }
 
   private influences: readonly InfluenceVisual[] = [];

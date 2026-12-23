@@ -93,3 +93,33 @@ export const GROUND_RULES: Readonly<Record<Ground, GroundRule>> = {
   // Nobody attacks there on foot (ClosedGround.ts); this is for a landing.
   [Ground.Flood]: { march: 2.2, loss: 1, slow: 1.6 },
 };
+
+/**
+ * Over its own land an army feels only this share of the terrain's slowness
+ * (marchCost), and never more than MAX_MARCH_COST: at full cost it crawled
+ * over mountains, as if stuck. Attacks keep the full cost.
+ */
+export const TERRAIN_MARCH_SHARE = 0.4;
+export const MAX_MARCH_COST = 2.2;
+/** The most mud or snow makes of it: an army never looks stuck. */
+export const MAX_GROUND_COST = 3;
+
+/**
+ * How many plains cells one cell of land is worth to a march over one's own
+ * land, from the relief's full cost (marchCost).
+ */
+export function homeMarchCost(terrainCost: number): number {
+  return Math.min(MAX_MARCH_COST, 1 + (terrainCost - 1) * TERRAIN_MARCH_SHARE);
+}
+
+/** The same with what the season makes of the ground. */
+export function fieldMarchCost(
+  map: GameMap,
+  tile: TileRef,
+  ground: Ground,
+): number {
+  return Math.min(
+    MAX_GROUND_COST,
+    homeMarchCost(marchCost(map, tile)) * GROUND_RULES[ground].march,
+  );
+}

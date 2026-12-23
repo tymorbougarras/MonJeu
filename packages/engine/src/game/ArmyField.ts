@@ -1,8 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
-import { GROUND_RULES, marchCost } from "@sovnation/engine-lib/game/Climate";
+import { fieldMarchCost } from "@sovnation/engine-lib/game/Climate";
 import { nearestSharedBorderTile } from "@sovnation/engine-lib/game/Front";
-import type { Ground } from "@sovnation/engine-lib/game/Seasons";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
 import { CellDistances, CellLandmasses, CellMap, HeldCells } from "./ArmyCells";
 import { ArmyPull, type PullState } from "./ArmyPull";
@@ -10,25 +9,6 @@ import { bridges } from "./Bridges";
 import type { Game, Player } from "./Game";
 import { iceDecks } from "./IceDecks";
 import { worldEvents } from "./WorldEventState";
-
-/**
- * How many plains cells one cell of land is worth to a march over our own
- * land, from the relief's full cost (Climate's marchCost).
- */
-export function homeMarchCost(terrainCost: number): number {
-  return Math.min(MAX_MARCH_COST, 1 + (terrainCost - 1) * TERRAIN_MARCH_SHARE);
-}
-
-export function fieldMarchCost(
-  map: ReturnType<Game["map"]>,
-  tile: TileRef,
-  ground: Ground,
-): number {
-  return Math.min(
-    MAX_GROUND_COST,
-    homeMarchCost(marchCost(map, tile)) * GROUND_RULES[ground].march,
-  );
-}
 
 export interface Landmasses {
   of(tile: TileRef): number | undefined;
@@ -73,15 +53,6 @@ export const FIELD_STEP = 5;
  * per half second is 10 tiles a second at 10 ticks a second.
  */
 export const MARCH_CELLS = 0.625;
-/**
- * Over its own land the army feels only this share of the terrain's slowness
- * (Climate's marchCost), and never more than MAX_MARCH_COST: at full cost it
- * crawled over mountains, as if stuck. Attacks keep the full cost.
- */
-export const TERRAIN_MARCH_SHARE = 0.4;
-export const MAX_MARCH_COST = 2.2;
-/** The most mud or snow makes of it: an army never looks stuck. */
-export const MAX_GROUND_COST = 3;
 /** An AI's reinforcements march this many times faster (one cell a step). */
 export const FORCED_MARCH = 1.6;
 /** Cells (Chebyshev) around a click whose mass leaves at once to attack. */
@@ -572,6 +543,16 @@ export class ArmyField {
       this.defenseCache.set(key, d);
     }
     return d;
+  }
+
+  /**
+   * The same as of this very moment, remembering nothing: what is asked from
+   * outside the simulation (the player's screen) must not decide what a tick
+   * finds in the memory above, or two PCs would no longer play the same game.
+   */
+  densityNow(p: Player, tile: TileRef): number {
+    this.ensureLand();
+    return this.measureDensity(p, this.cellOf(tile));
   }
 
   private measureDensity(p: Player, c0: number): number {

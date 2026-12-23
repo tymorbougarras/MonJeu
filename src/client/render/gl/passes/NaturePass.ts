@@ -26,6 +26,7 @@ import {
   PLANT_MATERIALS,
   SHADES,
 } from "../nature/NatureAtlas";
+import { burntOf, type Sight, type Sights } from "../nature/Sights";
 import { PX } from "../places/PlaceAtlas";
 import type { Bounds } from "../places/PlaceMap";
 import { createProgram, shaderSrc, uniformsOf } from "../utils/GlUtils";
@@ -38,11 +39,15 @@ import {
 import type { ArmyTintState } from "./ArmyTint";
 import type { EffectLevel } from "./EffectsPass";
 
+import sightInfo from "resources/atlases/nature-sights.json";
 import worldInfo from "resources/atlases/nature-world.json";
 import fragSrc from "../shaders/nature/flora.frag.glsl?raw";
 import vertSrc from "../shaders/nature/flora.vert.glsl?raw";
 import landFragSrc from "../shaders/nature/land.frag.glsl?raw";
 import landVertSrc from "../shaders/nature/land.vert.glsl?raw";
+import looksSrc from "../shaders/nature/looks.glsl?raw";
+import sightFragSrc from "../shaders/nature/sight.frag.glsl?raw";
+import sightVertSrc from "../shaders/nature/sight.vert.glsl?raw";
 
 /** Below this many screen pixels a tile, there is none; from the second on,
  *  all of it. By the map's quality. */
@@ -55,23 +60,33 @@ const SEEN: Record<EffectLevel, readonly [number, number]> = {
  *  share of a frame when they are long: a slow machine waits no longer. */
 const BUDGET = [1.2, 6] as const;
 const SHARE = 0.07;
-/** ...of which for what is not in view. */
-const AHEAD = 0.25;
+/** Frames between two looks at what is not in view yet, and how far around it
+ *  that goes, tiles. */
+const AHEAD = 12;
+const AROUND = 60;
+/** From afar, only the middle of the view: half of it, tiles. */
+const MIDDLE = [420, 240];
 /** ...and while nothing of what is in view is known yet. */
 const FIRST = 6;
 
-/** Chunks drawn again a frame, for the season to show: more of them when they
- *  are small. */
-const TURNED = 2;
+/** Seconds between two lots of chunks drawn again for the season to show, and
+ *  how many lots all of the view is. */
+const TURNS = 1;
+const LOTS = 12;
+/** Seconds between two looks at where the army stands. */
+const MARCHES = 1;
 /** Chunks a frame while another size of the cache is made ready. */
 const READIED = 60;
 /** Times a second that flames flicker. */
 const FLICKERS = 6;
+/** ...and that water moves where it falls, from that many screen pixels a tile
+ *  on. */
+const FALLS = 6;
+const FALLS_FROM = 6;
+/** Numbers to a part of a sight: sight.vert.glsl. */
+const PART = 12;
 /** Seconds a chunk takes to appear when it was in view before it was known. */
 const APPEARS = 0.7;
-
-/** A view of nothing. */
-const NOWHERE: Bounds = { minX: 0, minY: 0, maxX: -1, maxY: -1 };
 
 interface Instances {
   vao: WebGLVertexArrayObject;
@@ -99,10 +114,17 @@ export class NaturePass {
   private readonly uniforms: (name: string) => WebGLUniformLocation | null;
   private readonly land: WebGLProgram;
   private readonly landUniforms: (name: string) => WebGLUniformLocation | null;
+  private readonly sight: WebGLProgram;
+  private readonly sightUniforms: (name: string) => WebGLUniformLocation | null;
   private readonly quad: WebGLBuffer;
   /** Chunks in view, and those to draw into the cache. */
   private readonly inView: Instances;
   private readonly toDraw: Instances;
+  /** Known places (nature/Sights.ts), a part to each chunk they lie in. */
+  private readonly parts: Instances;
+  private sightAtlas: WebGLTexture | null = null;
+  private fell = 0;
+  private still = false;
   private layout: WebGLTexture | null = null;
   private plots: WebGLTexture | null = null;
   private atlas: WebGLTexture | null = null;
@@ -110,7 +132,7 @@ export class NaturePass {
   private cache: Cache | null = null;
   /** The next one, while it is made ready. */
   private coming: Cache | null = null;
-  private readonly most: number;
+  private readonly largest: number;
   private count = 0;
   /** When each chunk appeared, seconds; 0 before that. */
   private born = new Float32Array(0);
@@ -119,7 +141,19 @@ export class NaturePass {
   private at: number[] = [];
   private was = "";
   private fading = 0;
+  /** Some of the chunks in view are to be drawn again. */
+  private dirty = true;
+  /** How thick the army stands at the corners of each: when that was last
+   *  asked, of what, and how much of the trees it takes at most. */
+  private readonly armyBuf: WebGLBuffer;
+  private marched = -1;
+  private asked = 0;
+  private most = 0;
+  /** When flames and leaves were last drawn again, seconds. */
+  private flared = 0;
+  private turned = 0;
   private turn = 0;
+  private frame = 0;
   private last = 0;
   private zoom = 1;
   private range = SEEN.full;
@@ -135,12 +169,13 @@ export class NaturePass {
     private readonly mapW: number,
     private readonly mapH: number,
     private readonly soil: Soil,
+    private readonly sights: Sights,
   ) {
     const rows = Math.ceil(mapH / CHUNK_H) * PLOTS[0];
     this.program = createProgram(
       gl,
       shaderSrc(vertSrc, { CHUNK_W, CHUNK_H, PX }),
-      shaderSrc(withSeasons(fragSrc), {
+      shaderSrc(withLooks(fragSrc), {
         PX,
         TURN_W,
         TURN_H,
@@ -166,7 +201,22 @@ export class NaturePass {
       "NaturePass.land",
     );
     this.landUniforms = uniformsOf(gl, this.land);
-    this.most = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+    this.sight = createProgram(
+      gl,
+      shaderSrc(sightVertSrc, { CHUNK_W, CHUNK_H, PX }),
+      shaderSrc(withLooks(sightFragSrc), {
+        PX,
+        SHADES,
+        SIGHTS_W: sightInfo.size[0],
+        SIGHTS_H: sightInfo.size[1],
+        M_SHADOW: PLANT_MATERIALS.indexOf("shadow"),
+        M_FALL: PLANT_MATERIALS.indexOf("fall"),
+        M_WATER: PLANT_MATERIALS.indexOf("turq"),
+      }),
+      "NaturePass.sight",
+    );
+    this.sightUniforms = uniformsOf(gl, this.sight);
+    this.largest = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
     this.quad = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.bufferData(
@@ -174,11 +224,20 @@ export class NaturePass {
       new Float32Array([0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1]),
       gl.STATIC_DRAW,
     );
-    this.inView = this.instances();
-    this.toDraw = this.instances();
+    this.inView = this.instances([3]);
+    this.toDraw = this.instances([2]);
+    this.parts = this.instances([4, 4, 4]);
+    this.armyBuf = gl.createBuffer()!;
+    gl.bindVertexArray(this.inView.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.armyBuf);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(2, 1);
+    gl.bindVertexArray(null);
   }
 
-  private instances(): Instances {
+  /** `sizes`: of what each instance is told, one after the other. */
+  private instances(sizes: readonly number[]): Instances {
     const { gl } = this;
     const vao = gl.createVertexArray()!;
     const buf = gl.createBuffer()!;
@@ -187,20 +246,22 @@ export class NaturePass {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 0);
-    gl.vertexAttribDivisor(1, 1);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 28, 12);
-    gl.vertexAttribDivisor(2, 1);
+    const all = sizes.reduce((n, size) => n + size, 0) * 4;
+    let from = 0;
+    sizes.forEach((size, i) => {
+      gl.enableVertexAttribArray(1 + i);
+      gl.vertexAttribPointer(1 + i, size, gl.FLOAT, false, all, from);
+      gl.vertexAttribDivisor(1 + i, 1);
+      from += size * 4;
+    });
     gl.bindVertexArray(null);
     return { vao, buf };
   }
 
   /** Only the Earth is known tree by tree: fetched when a game is on it. */
   async load(): Promise<Flora | null> {
-    const [world, atlas, palette] = await Promise.all(
-      ["world", "atlas", "palette"].map((name) =>
+    const [world, atlas, palette, sights] = await Promise.all(
+      ["world", "atlas", "palette", "sights"].map((name) =>
         picture(assetUrl(`atlases/nature-${name}.png`)),
       ),
     );
@@ -215,6 +276,7 @@ export class NaturePass {
     );
     this.atlas = this.colours(atlas);
     this.palette = this.colours(palette);
+    this.sightAtlas = this.colours(sights);
     const known: NatureWorld = {
       wide: world.width,
       tall: world.height,
@@ -324,6 +386,11 @@ export class NaturePass {
     this.range = SEEN[level];
   }
 
+  /** Whether water falls, or only seems to. */
+  setStill(still: boolean): void {
+    this.still = still;
+  }
+
   /** Where the troops stand. */
   setArmy(army: ArmyTintState): void {
     this.army = army;
@@ -335,11 +402,19 @@ export class NaturePass {
 
   /** Seconds of the game. */
   tick(clock: number): void {
-    this.flora?.tick(clock);
+    const { flora } = this;
+    if (flora === null) return;
+    flora.tick(clock);
+    // One of the known places a turn: is it built on, does it heal.
+    const other = this.sights.tend(clock, flora.harms);
+    if (!other) return;
+    this.forget(flora, this.sights.chunksOf(other));
+    this.was = "";
   }
 
   hide(): void {
     this.count = 0;
+    this.was = "";
   }
 
   /** Works out what grows in view, and draws what is not in the cache yet.
@@ -356,13 +431,25 @@ export class NaturePass {
     this.last = clock;
     if (zoom <= this.range[0]) {
       this.hide();
-      // The rest of the world meanwhile: it is there when one comes nearer.
-      const until = clock + usual * 0.5;
-      this.send(flora, flora.work(NOWHERE, until), NOWHERE);
+      // What one is most likely to come nearer to.
+      const x = (view.minX + view.maxX) / 2;
+      const y = (view.minY + view.maxY) / 2;
+      this.lookAhead(flora, {
+        minX: Math.max(view.minX, x - MIDDLE[0]),
+        maxX: Math.min(view.maxX, x + MIDDLE[0]),
+        minY: Math.max(view.minY, y - MIDDLE[1]),
+        maxY: Math.min(view.maxY, y + MIDDLE[1]),
+      });
       return;
     }
     const budget = this.count === 0 ? FIRST : usual;
-    this.send(flora, flora.work(view, clock + budget, AHEAD), view);
+    this.send(flora, flora.work(view, clock + budget), view);
+    this.lookAhead(flora, {
+      minX: view.minX - AROUND,
+      minY: view.minY - AROUND,
+      maxX: view.maxX + AROUND,
+      maxY: view.maxY + AROUND,
+    });
     const cell = (v: number, side: number, end: number) =>
       Math.min(end - 1, Math.max(0, Math.floor(v / side)));
     const x0 = cell(view.minX, CHUNK_W, flora.wide);
@@ -371,77 +458,91 @@ export class NaturePass {
     const y1 = cell(view.maxY, CHUNK_H, flora.tall);
     this.fits(x1 - x0 + 1, y1 - y0 + 1);
     const now = this.seconds();
-    // Nothing moved, grew or marched: what was sent last still holds.
-    const most = 0.8 - 0.4 * between(5, 9, zoom);
-    const is = [x0, y0, x1, y1, flora.version, this.army?.version, most];
-    if (is.join() === this.was && now > this.fading && this.count > 0) {
-      this.bringUp(flora, this.at);
-      return;
+    const is = `${x0} ${y0} ${x1} ${y1} ${flora.version}`;
+    const moved = is !== this.was;
+    if (moved) {
+      this.was = is;
+      const at: number[] = [];
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          if (flora.shows(x, y) || this.sights.shows(y * flora.wide + x)) {
+            at.push(x, y);
+          }
+        }
+      }
+      this.at = at;
+      this.count = at.length / 2;
+      this.dirty = true;
     }
-    this.was = is.join();
-    const at: number[] = [];
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) if (flora.shows(x, y)) at.push(x, y);
-    }
-    this.at = at;
-    this.count = at.length / 2;
     if (this.count === 0) return;
-    this.bringUp(flora, at);
-    this.fillBuffer(
-      this.inView,
-      at,
-      (x, y) => Math.min(1, (now - this.born[y * flora.wide + x]) / APPEARS),
-      this.hides(x0, y0, x1, y1, most),
-    );
+    this.bringUp(flora, now);
+    if (moved || now <= this.fading) this.tell(flora, now);
+    // Where nobody marched, what was sent last still holds.
+    const most = 0.8 - 0.4 * between(5, 9, zoom);
+    const { army } = this;
+    const version = army?.version ?? 0;
+    const marched = version !== this.marched && now - this.asked > MARCHES;
+    if (!moved && !marched && most === this.most) return;
+    this.most = most;
+    this.marched = version;
+    this.asked = now;
+    this.thinOut(army, x0, y0, x1, y1);
+  }
+
+  /** The next chunk around, now and then. */
+  private lookAhead(flora: Flora, view: Bounds): void {
+    this.frame = (this.frame + 1) % AHEAD;
+    if (this.frame === 0) this.send(flora, flora.ahead(view), null);
+  }
+
+  /** The chunks in view, and how much of each is there. */
+  private tell(flora: Flora, now: number): void {
+    const { gl, at, count: n } = this;
+    const data = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) {
+      const [x, y] = [at[k * 2], at[k * 2 + 1]];
+      data[k * 3] = x;
+      data[k * 3 + 1] = y;
+      const born = this.born[y * flora.wide + x];
+      data[k * 3 + 2] = Math.min(1, (now - born) / APPEARS);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.inView.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
   }
 
   /** How much of the trees the army takes the place of, at each corner of the
    *  chunks in view: a dark ground is troops, nothing may be taken for it. */
-  private hides(
+  private thinOut(
+    army: ArmyTintState | null,
     x0: number,
     y0: number,
     x1: number,
     y1: number,
-    most: number,
-  ): ((x: number, y: number) => number) | undefined {
-    const { army } = this;
-    if (army === null) return undefined;
+  ): void {
+    const { gl, at, count: n, most } = this;
     const wide = x1 - x0 + 2;
     const all = new Float32Array(wide * (y1 - y0 + 2));
-    for (let y = y0; y <= y1 + 1; y++) {
-      for (let x = x0; x <= x1 + 1; x++) {
-        const [i, j] = [x * CHUNK_W, y * CHUNK_H];
+    for (let y = y0, c = 0; army !== null && y <= y1 + 1; y++) {
+      const j = y * CHUNK_H;
+      for (let x = x0; x <= x1 + 1; x++, c++) {
+        const i = x * CHUNK_W;
         const dark =
           army.denseAt(i - 4, j - 4) +
           army.denseAt(i + 4, j - 4) +
           army.denseAt(i - 4, j + 4) +
           army.denseAt(i + 4, j + 4);
-        all[(y - y0) * wide + x - x0] = most * between(0.08, 0.6, dark / 4);
+        if (dark > 0) all[c] = most * between(0.08, 0.6, dark / 4);
       }
     }
-    return (x, y) => all[(y - y0) * wide + x - x0];
-  }
-
-  private fillBuffer(
-    { buf }: Instances,
-    at: readonly number[],
-    seen: (x: number, y: number) => number = () => 1,
-    army: (x: number, y: number) => number = () => 0,
-  ): void {
-    const { gl } = this;
-    const n = at.length / 2;
-    const data = new Float32Array(n * 7);
+    const data = new Float32Array(n * 4);
     for (let k = 0; k < n; k++) {
-      const [x, y] = [at[k * 2], at[k * 2 + 1]];
-      data[k * 7] = x;
-      data[k * 7 + 1] = y;
-      data[k * 7 + 2] = seen(x, y);
-      data[k * 7 + 3] = army(x, y);
-      data[k * 7 + 4] = army(x + 1, y);
-      data[k * 7 + 5] = army(x, y + 1);
-      data[k * 7 + 6] = army(x + 1, y + 1);
+      const c = (at[k * 2 + 1] - y0) * wide + at[k * 2] - x0;
+      data[k * 4] = all[c];
+      data[k * 4 + 1] = all[c + 1];
+      data[k * 4 + 2] = all[c + wide];
+      data[k * 4 + 3] = all[c + wide + 1];
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.armyBuf);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
   }
 
@@ -451,7 +552,7 @@ export class NaturePass {
     const blur = PX / this.zoom;
     let coarse = blur > 2.4 ? 4 : blur > 1.35 ? 2 : 1;
     const side = Math.max(wide * CHUNK_W, tall * CHUNK_H) * PX;
-    while (coarse < 4 && side / coarse > this.most) coarse *= 2;
+    while (coarse < 4 && side / coarse > this.largest) coarse *= 2;
     const holds = (c: Cache | null) =>
       c?.coarse === coarse && c.wide > wide && c.tall > tall;
     if (holds(this.coming)) return;
@@ -507,34 +608,51 @@ export class NaturePass {
   }
 
   /** The chunks in view are in the cache, as they look now. */
-  private bringUp(flora: Flora, at: readonly number[]): void {
-    const { coming, cache } = this;
+  private bringUp(flora: Flora, now: number): void {
+    const { coming, cache, at } = this;
     if (coming !== null) {
       // The old one goes on being shown meanwhile, unless there is none.
       const list = this.missing(coming, flora, at);
-      const now = cache === null ? list : list.slice(0, READIED * 2);
-      this.paint(coming, now);
-      if (now.length === list.length) {
+      const first = cache === null ? list : list.slice(0, READIED * 2);
+      this.paint(coming, first);
+      if (first.length === list.length) {
         if (cache !== null) this.drop(cache);
         this.cache = coming;
         this.coming = null;
       }
+      this.dirty = true;
       if (cache === null || this.coming === null) return;
       // Too small for all of the view: what it can't hold shows later.
       if (cache.wide * cache.tall < at.length / 2) return;
     }
     if (this.cache === null) return;
-    const list = this.missing(this.cache, flora, at);
-    const now = this.seconds();
-    // A few of the others, by turns: leaves turn and snow falls.
-    const few = Math.min(at.length / 2, TURNED * this.cache.coarse);
-    for (let k = 0; k < few; k++) {
-      this.turn = (this.turn + 1) % (at.length / 2);
-      const [x, y] = [at[this.turn * 2], at[this.turn * 2 + 1]];
-      const place = placeOf(this.cache, x, y);
-      if (now - this.cache.drawn[place] > 2) list.push(x, y);
+    const burns = flora.fires > 0 && now - this.flared > 1 / FLICKERS;
+    const turns = now - this.turned > TURNS;
+    if (this.dirty || burns || turns) {
+      this.dirty = false;
+      if (burns) this.flared = now;
+      const list = this.missing(this.cache, flora, at);
+      if (turns) this.leaves(this.cache, list, now);
+      this.paint(this.cache, list);
     }
-    this.paint(this.cache, list);
+    if (this.still || this.zoom < FALLS_FROM || this.range !== SEEN.full) {
+      return;
+    }
+    if (now - this.fell < 1 / FALLS) return;
+    this.fell = now;
+    this.place(this.cache, at, ({ falls }) => falls);
+  }
+
+  /** Some more chunks, by turns: leaves turn and snow falls. */
+  private leaves(c: Cache, list: number[], now: number): void {
+    const { at } = this;
+    const n = at.length / 2;
+    this.turned = now;
+    for (let k = Math.ceil(n / LOTS); k > 0; k--) {
+      this.turn = (this.turn + 1) % n;
+      const [x, y] = [at[this.turn * 2], at[this.turn * 2 + 1]];
+      if (now - c.drawn[placeOf(c, x, y)] > 2) list.push(x, y);
+    }
   }
 
   private missing(c: Cache, flora: Flora, at: readonly number[]): number[] {
@@ -556,6 +674,7 @@ export class NaturePass {
 
   /** These chunks look different now: so may the ones their crowns reach. */
   private forget(flora: Flora, chunks: readonly number[]): void {
+    this.dirty = true;
     for (const c of [this.cache, this.coming]) {
       if (c === null) continue;
       for (const key of chunks) {
@@ -584,7 +703,70 @@ export class NaturePass {
       c.holds[place] = at[k + 1] * flora!.wide + at[k];
       c.drawn[place] = now;
     }
-    this.fillBuffer(this.toDraw, at);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.toDraw.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(at), gl.DYNAMIC_DRAW);
+    this.onto(c);
+    gl.useProgram(this.program);
+    gl.uniform2f(u("uSlots"), c.wide, c.tall);
+    gl.uniform1f(u("uNow"), now);
+    gl.uniform1i(u("uCoarse"), c.coarse);
+    setSeasons(gl, u, this.seasons, 4, this.spare);
+    this.reads(u, [
+      ["uLayout", this.layout],
+      ["uPlots", this.plots],
+      ["uAtlas", this.atlas],
+      ["uPalette", this.palette],
+    ]);
+    gl.bindVertexArray(this.toDraw.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, at.length / 2);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.place(c, at);
+  }
+
+  /** Draws the known places of these chunks over what grows there. */
+  private place(
+    c: Cache,
+    at: readonly number[],
+    which: (s: Sight) => boolean = () => true,
+  ): void {
+    const { gl, sights, sightUniforms: u, flora } = this;
+    const data: number[] = [];
+    const [cw, ch] = [CHUNK_W * PX, CHUNK_H * PX];
+    for (let k = 0; k < at.length; k += 2) {
+      const [i, j] = [at[k], at[k + 1]];
+      for (const s of sights.in(j * flora!.wide + i) ?? []) {
+        if (!s.stands || !which(s)) continue;
+        data.push(
+          Math.max(s.x, i * cw),
+          Math.max(s.y, j * ch),
+          Math.min(s.x + s.w, (i + 1) * cw),
+          Math.min(s.y + s.h, (j + 1) * ch),
+          ...[s.x, s.y, ...s.from, i, j, burntOf(s), s.isle ? 1 : 0],
+        );
+      }
+    }
+    if (data.length === 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.parts.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
+    this.onto(c);
+    gl.useProgram(this.sight);
+    gl.uniform2f(u("uSlots"), c.wide, c.tall);
+    gl.uniform1f(u("uNow"), this.still ? 0 : this.seconds());
+    gl.uniform1i(u("uCoarse"), c.coarse);
+    setSeasons(gl, u, this.seasons, 4, this.spare);
+    this.reads(u, [
+      ["uSights", this.sightAtlas],
+      ["uPalette", this.palette],
+    ]);
+    gl.bindVertexArray(this.parts.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, data.length / PART);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  private onto(c: Cache): void {
+    const { gl } = this;
     gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo);
     gl.viewport(
       0,
@@ -593,29 +775,25 @@ export class NaturePass {
       (c.tall * CHUNK_H * PX) / c.coarse,
     );
     gl.disable(gl.BLEND);
-    gl.useProgram(this.program);
-    gl.uniform2f(u("uSlots"), c.wide, c.tall);
-    gl.uniform1f(u("uNow"), now);
-    gl.uniform1i(u("uCoarse"), c.coarse);
-    setSeasons(gl, u, this.seasons, 4, this.spare);
-    const textures: [string, WebGLTexture | null][] = [
-      ["uLayout", this.layout],
-      ["uPlots", this.plots],
-      ["uAtlas", this.atlas],
-      ["uPalette", this.palette],
-    ];
+  }
+
+  private reads(
+    u: (name: string) => WebGLUniformLocation | null,
+    textures: readonly (readonly [string, WebGLTexture | null])[],
+  ): void {
+    const { gl } = this;
     textures.forEach(([name, tex], i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.uniform1i(u(name), i);
     });
-    gl.bindVertexArray(this.toDraw.vao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, at.length / 2);
-    gl.bindVertexArray(null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  private send(flora: Flora, chunks: readonly number[], view: Bounds): void {
+  private send(
+    flora: Flora,
+    chunks: readonly number[],
+    view: Bounds | null,
+  ): void {
     if (chunks.length === 0) return;
     this.forget(flora, chunks);
     const now = this.seconds();
@@ -630,6 +808,7 @@ export class NaturePass {
       if (this.born[key] === 0) {
         // Out of view, nobody sees it come.
         const seen =
+          view !== null &&
           (i + 1) * CHUNK_W > view.minX &&
           i * CHUNK_W < view.maxX &&
           (j + 1) * CHUNK_H > view.minY &&
@@ -685,17 +864,23 @@ export class NaturePass {
     this.gone = true;
     gl.deleteProgram(this.program);
     gl.deleteProgram(this.land);
-    for (const { vao, buf } of [this.inView, this.toDraw]) {
+    gl.deleteProgram(this.sight);
+    for (const { vao, buf } of [this.inView, this.toDraw, this.parts]) {
       gl.deleteVertexArray(vao);
       gl.deleteBuffer(buf);
     }
     gl.deleteBuffer(this.quad);
+    gl.deleteBuffer(this.armyBuf);
     for (const c of [this.cache, this.coming]) if (c !== null) this.drop(c);
-    for (const t of [this.layout, this.plots, this.atlas, this.palette]) {
+    const { layout, plots, atlas, palette, sightAtlas } = this;
+    for (const t of [layout, plots, atlas, palette, sightAtlas]) {
       gl.deleteTexture(t);
     }
   }
 }
+
+const withLooks = (source: string): string =>
+  withSeasons(source).replace("#include_looks", looksSrc);
 
 /** 0 at `a` and under, 1 at `b` and over. */
 const between = (a: number, b: number, v: number): number =>

@@ -15,44 +15,14 @@ uniform float uNow;
 uniform int uCoarse;         // 1, 2 or 4: pixels to one of the picture's
 
 #include_season
+#include_looks
 
 in vec2 vAt;
 out vec4 fragColor;
 
-const int SUMMER = 0;
-const int SPRING = 1;
-const int AUTUMN = 2;
-const int LATE = 3;
-const int BARE = 4;
-const int DRY = 5;
-const vec3 SNOW = vec3(0.90, 0.94, 0.98);
 // A wood in winter from afar: a haze over the land, no needles and no twigs.
 const vec4 WHITE_WOOD = vec4(0.74, 0.80, 0.86, 0.62);
 const vec4 BARE_WOOD = vec4(0.34, 0.27, 0.24, 0.34);
-
-float dice(ivec2 p) {
-  uvec2 q = uvec2(p + 65536);
-  uint h = q.x * 0x9E3779B1u + q.y * 0x85EBCA77u;
-  h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
-  return float((h ^ (h >> 12)) >> 8) / 16777216.0;
-}
-
-// What the year has made of a plant; `luck` puts it a little early or late.
-int lookOf(float north, float luck) {
-  if (uPolar < 0.5) return SUMMER;
-  float away = abs(north);
-  float year = fract(uSeason + (north > 0.0 ? 0.0 : 0.5) + (luck - 0.5) * 0.09);
-  if (away < 29.0) {
-    // Between the tropics there is only a season without rain.
-    return away > 5.0 && (year < 0.24 || year > 0.88) ? DRY : SUMMER;
-  }
-  // Further north, winter is longer.
-  float far = smoothstep(35.0, 62.0, away) * 0.07;
-  if (year < 0.19 + far || year > 0.93 - far) return BARE;
-  if (year < 0.33 + far) return SPRING;
-  if (year < 0.70 - far) return SUMMER;
-  return year < 0.86 - far ? AUTUMN : LATE;
-}
 
 void main() {
   ivec2 px = ivec2(vAt);
@@ -98,10 +68,12 @@ void main() {
     if (uCoarse > 1 && material != M_EMBER) {
       if (c.a < 0.5) {
         fragColor = deep > 0.0 ? WHITE_WOOD : BARE_WOOD;
+        fragColor.a *= GROWN;
         return;
       }
       if (deep > 0.0) {
         fragColor = WHITE_WOOD;
+        fragColor.a *= GROWN;
         fragColor.rgb = mix(c.rgb, fragColor.rgb, 0.72 + 0.05 * float(light));
         return;
       }
@@ -114,10 +86,10 @@ void main() {
       c.rgb = mix(c.rgb, SNOW, clamp(lies, 0.0, 0.94));
     }
     if (shade) c.rgb *= 0.86;
-    fragColor = vec4(c.rgb, 1.0);
+    fragColor = vec4(c.rgb, GROWN);
     return;
   }
   // Under a white wood seen from afar there are only more needles.
   if (shade && uCoarse > 1 && snowAt(px / PX) > 0.0) shade = false;
-  fragColor = shade ? vec4(0.07, 0.09, 0.17, 0.34) : vec4(0.0);
+  fragColor = shade ? vec4(0.07, 0.09, 0.17, 0.34 * GROWN) : vec4(0.0);
 }

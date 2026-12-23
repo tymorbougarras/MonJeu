@@ -39,6 +39,8 @@ interface Fire {
   until: number;
 }
 const FIRE_SLICE_MS = 30;
+/** Without a frame for so long, nobody is looking: milliseconds. */
+const UNSEEN = 1000;
 
 export class TerritoryPass {
   private gl: WebGL2RenderingContext;
@@ -239,6 +241,15 @@ export class TerritoryPass {
     return this.cpuTileState[y * this.mapW + x] & OWNER_MASK;
   }
 
+  /** ... of one tile in `stride` along the row `y`, from its first. */
+  ownersAlong(y: number, stride: number, into: Uint16Array): void {
+    const { cpuTileState: tiles, mapW } = this;
+    const end = (y + 1) * mapW;
+    for (let at = y * mapW, i = 0; at < end; at += stride, i++) {
+      into[i] = tiles[at] & OWNER_MASK;
+    }
+  }
+
   /**
    * Wire a consumer that will be called once per tile coordinate change while
    * scatter mode is active (i.e., not during a full upload). The renderer
@@ -266,6 +277,11 @@ export class TerritoryPass {
       const ref = changedTiles[i];
       const b = ((ref * 2654435761) >>> 0) % N;
       buckets[b].push(ref, tileState[ref]);
+    }
+    // In a tab nobody looks at no frame drains them: whoever counts what
+    // changed hands must not hear of it all at once, on the way back.
+    if (performance.now() - this.lastDrainAt > UNSEEN) {
+      this.flushAllDripBuckets();
     }
   }
 

@@ -423,6 +423,7 @@ describe("land a nuke severs from the main body is annexed", () => {
   });
 
   // The generation counter wraps after 2^32 passes and clears every stamp.
+  // A check takes eight of them here.
   test("a wrap of the generation counter mid-check changes nothing", async () => {
     const { body, arm: longArm, craters, cutX } = longArmCases[1];
     const cutOff = rect(cutX, 0, 199, 199);
@@ -435,7 +436,7 @@ describe("land a nuke severs from the main body is annexed", () => {
     // Runs whose generations were not consecutive and still current.
     let brokenRuns = 0;
 
-    for (let passesBeforeWrap = 0; passesBeforeWrap < 12; passesBeforeWrap++) {
+    for (let passesBeforeWrap = 0; passesBeforeWrap < 8; passesBeforeWrap++) {
       vi.restoreAllMocks();
       await newGame();
       const scratch = tileTraversalScratch(game);

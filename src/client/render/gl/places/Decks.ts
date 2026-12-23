@@ -8,7 +8,7 @@
  * Lengths are atlas pixels, PX to a tile.
  */
 
-import { Dress, Ground } from "./Plan";
+import { Bed, Ground } from "./Plan";
 import { Lay } from "./Styles";
 
 /** How long people have lived there. */
@@ -53,7 +53,7 @@ export interface Spread {
   w: number;
   h: number;
   of?: string;
-  dress?: Dress | Lay;
+  dress?: Lay | Bed;
   /** Off the middle. */
   at?: readonly [number, number];
 }
@@ -105,7 +105,7 @@ const homes = (least: number, most: number, of: Names = ["@house"]): Put => ({
   least: 2.7,
 });
 const pond = (w: number, h: number): Spread => ({ lay: Ground.Pond, w, h });
-const bloom = (w: number, h: number, dress = Dress.Plain): Spread => ({
+const bloom = (w: number, h: number, dress = Bed.Sown): Spread => ({
   lay: Ground.Bloom,
   w,
   h,
@@ -225,15 +225,6 @@ const COMMON = {
     ages: [[Age.Grown, [one("beach"), some(["@tree"], 1, 3)]]],
   },
   lighthouse: { where: "coast", ages: settled(one("lighthouse")) },
-  dolphins: {
-    where: "sea",
-    lat: [-48, 48],
-    ages: wild({ put: ["dolphins"], within: 10, wet: true, rare: true }),
-  },
-  whale: {
-    where: "deep",
-    ages: wild({ put: ["whale"], within: 10, wet: true, rare: true }),
-  },
   iceberg: {
     where: "deep",
     lat: [61, 90],
@@ -274,13 +265,16 @@ const OWN = {
     ages: wild(one("oldtower"), some(["@tree"], 2, 4)),
   },
   flowers: { where: "plain", ages: settled(bloom(66, 52), homes(1, 1)) },
-  meadow: { where: "land", ages: wild(bloom(40, 32), some(["@tree"], 1, 3)) },
+  meadow: {
+    where: "land",
+    ages: wild(bloom(40, 32, Bed.Meadow), some(["@tree"], 1, 3)),
+  },
   tulips: {
     where: "plain",
     lived: true,
     ages: [
-      [Age.Settled, [bloom(72, 54, Dress.Lane), one("windmill")]],
-      [Age.Grown, [bloom(84, 60, Dress.Lane), one("windmill"), homes(1, 2)]],
+      [Age.Settled, [bloom(72, 54, Bed.Bands), one("windmill")]],
+      [Age.Grown, [bloom(84, 60, Bed.Bands), one("windmill"), homes(1, 2)]],
     ],
   },
   mills: {
@@ -512,7 +506,7 @@ export const SHORE: readonly KindName[] = [
   "beach",
   "lighthouse",
 ];
-export const WATERS: readonly KindName[] = ["dolphins", "whale", "iceberg"];
+export const WATERS: readonly KindName[] = ["iceberg"];
 
 export interface Deck {
   /** What only lives here; drawn as often as what is shared. */

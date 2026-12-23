@@ -25,6 +25,7 @@ import {
   SnapshotResultMessage,
   TransportShipSpawnResultMessage,
   ArmyFrontResultMessage,
+  GroundForecastResultMessage,
   InfluenceAimsResultMessage,
   WorkerMessage,
 } from "@sovnation/engine-api/worker/WorkerMessages";
@@ -502,6 +503,24 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
         } as ArmyFrontResultMessage);
       } catch (error) {
         console.error("Failed to read the army front:", error);
+      }
+      break;
+    case "ground_forecast":
+      if (!gameRunner) {
+        throw new Error("Game runner not initialized");
+      }
+      try {
+        sendMessage({
+          type: "ground_forecast_result",
+          id: message.id,
+          forecast: (await gameRunner).groundForecast(
+            message.playerID,
+            message.tile,
+            message.troops,
+          ),
+        } as GroundForecastResultMessage);
+      } catch (error) {
+        console.error("Failed to forecast an attack:", error);
       }
       break;
     case "influence_aims":
