@@ -1782,7 +1782,7 @@ export class SinglePlayerModal extends BaseModal {
         const { readSnapshotHeader } = await import("./WorkerClient");
         let header: SnapshotHeader;
         try {
-          header = await readSnapshotHeader(loaded.snapshot);
+          header = await readSnapshotHeader(loaded.snapshot, true);
         } catch (err) {
           console.warn("Saved game is not a snapshot this build reads", err);
           throw new SavedGameLoadError("saved_games.error.unreadable");

@@ -18,6 +18,7 @@ import {
 import { ClientID, GameID } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
 import { hasPolarClimate } from "@sovnation/engine-lib/game/Climate";
+import { riversOf } from "@sovnation/engine-lib/game/Rivers";
 import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
 import { findClosestBy } from "@sovnation/engine-lib/Util";
 import {
@@ -748,11 +749,15 @@ function createWebGLView(
   // array always reflects them.
   const terrainSource = (): Uint8Array => {
     const terrainBytes = new Uint8Array(mapWidth * mapHeight);
-    for (let y = 0; y < mapHeight; y++) {
-      for (let x = 0; x < mapWidth; x++) {
-        terrainBytes[y * mapWidth + x] = gameMap.terrainByte(gameMap.ref(x, y));
+    const first = gameMap.ref(0, 0);
+    // Row by row: V8 never settles on how to run one loop over a whole map.
+    const readRow = (from: number) => {
+      const end = from + mapWidth;
+      for (let tile = from; tile < end; tile++) {
+        terrainBytes[tile] = gameMap.terrainByte(first + tile);
       }
-    }
+    };
+    for (let y = 0; y < mapHeight; y++) readRow(y * mapWidth);
     return terrainBytes;
   };
 
@@ -987,14 +992,42 @@ async function createClientGame(
     lobbyConfig.gameRecord === undefined && scenarioSnapshot === undefined
       ? await copyToReturnTo(gameStartInfo)
       : undefined;
+  // Resolve render settings (defaults + user overrides) up front so the
+  // renderer is built with the final values — no construct-with-defaults,
+  // re-apply-overrides dance, and texture-baking passes (terrain) get the
+  // right colors on the first build.
+  const resolveRenderSettings = (): RenderSettings => {
+    const settings = createRenderSettings();
+    applyGraphicsOverrides(settings, userSettings.graphicsOverrides());
+    return settings;
+  };
   let worker = new WorkerClient(
     gameStartInfo,
     clientID,
     copy ?? lobbyConfig.snapshot ?? scenarioSnapshot,
   );
+  let drawn: ReturnType<typeof createWebGLView> | undefined;
+  const abandon = () => {
+    void atlasDataLoad.catch(() => {});
+    worker.cleanup();
+    drawn?.view.dispose();
+    drawn?.glCanvas.remove();
+  };
   try {
+    const { ready } = await worker.open();
+    await atlasDataLoad;
+    if (isStopped?.()) {
+      abandon();
+      return;
+    }
+    // While the engine opens the game, the page gets its drawing of the map
+    // ready. The rivers are read off the map first: craters are none.
+    if (hasPolarClimate(gameStartInfo.config.gameMap)) {
+      riversOf(gameMap.gameMap);
+    }
+    drawn = createWebGLView(gameMap, config, resolveRenderSettings());
     try {
-      await worker.initialize();
+      await ready;
     } catch (e) {
       if (copy === undefined || isStopped?.()) throw e;
       console.warn("the copy of the game can't be used, replaying it all", e);
@@ -1004,19 +1037,12 @@ async function createClientGame(
       worker = new WorkerClient(gameStartInfo, clientID);
       await worker.initialize();
     }
-    if (isStopped?.()) {
-      void atlasDataLoad.catch(() => {});
-      worker.cleanup();
-      return;
-    }
-    await atlasDataLoad;
   } catch (e) {
-    void atlasDataLoad.catch(() => {});
-    worker.cleanup();
+    abandon();
     throw e;
   }
   if (isStopped?.()) {
-    worker.cleanup();
+    abandon();
     return;
   }
   const gameView = new GameView(
@@ -1066,21 +1092,7 @@ async function createClientGame(
     audioMixer() ?? initAudioMixer(userSettings),
   );
   try {
-    // Resolve render settings (defaults + user overrides) up front so the
-    // renderer is built with the final values — no construct-with-defaults,
-    // re-apply-overrides dance, and texture-baking passes (terrain) get the
-    // right colors on the first build.
-    const resolveRenderSettings = (): RenderSettings => {
-      const settings = createRenderSettings();
-      applyGraphicsOverrides(settings, userSettings.graphicsOverrides());
-      return settings;
-    };
-
-    const { view, glCanvas, cachedWebGLFrameCallback } = createWebGLView(
-      gameMap,
-      config,
-      resolveRenderSettings(),
-    );
+    const { view, glCanvas, cachedWebGLFrameCallback } = drawn;
     // What war had done to the houses when the game was saved.
     const begun = copy ?? lobbyConfig.snapshot;
     const ravages = begun ? ravagesIn(begun) : null;
