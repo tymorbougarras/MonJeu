@@ -14,6 +14,7 @@ import {
 import {
   GameUpdateType,
   UnitUpdate,
+  ShipHull,
 } from "@sovnation/engine-api/game/GameUpdates";
 import {
   CARRIER_BURST_DAMAGE,
@@ -114,6 +115,8 @@ export class UnitImpl implements Unit {
   private _level: number = 1;
   private _targetable: boolean = true;
   private _loaded: boolean | undefined;
+  /** Not kept: the game's SeaTraffic tells it again. */
+  private _hull: ShipHull | undefined;
   private _trainType: TrainType | undefined;
   // Nuke only
   private _deletionAt: number | null = null;
@@ -201,6 +204,9 @@ export class UnitImpl implements Unit {
   touch(): void {
     this.mg.addUpdate(this.toUpdate());
   }
+  setHull(hull: ShipHull): void {
+    this._hull = hull;
+  }
   setTileTarget(tile: TileRef | undefined): void {
     this._targetTile = tile;
   }
@@ -255,6 +261,7 @@ export class UnitImpl implements Unit {
       hasTrainStation: this._hasTrainStation,
       trainType: this._trainType,
       loaded: this._loaded,
+      hull: this._hull,
     };
     return update;
   }

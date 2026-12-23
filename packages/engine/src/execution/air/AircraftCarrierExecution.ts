@@ -231,13 +231,21 @@ export class AircraftCarrierExecution implements Execution {
     }
     if (grounded && this.refuge === null) return;
 
-    const here = carrier.tile();
+    const sea = this.mg.sea();
+    const here = sea.pilotOf(carrier);
     const dst = this.refuge ?? station;
     // SovNation: aground in a dry river, it waits for the water.
-    if (dst === null || dst === here || this.mg.isDryBed(here)) {
+    if (dst === null || dst === here || this.mg.isDryBed(carrier.tile())) {
       this.cruise.slow();
       return;
     }
+    const isBound = dst === station;
+    const company = isBound ? this.cruise.inCompany() : null;
+    if (company !== null) {
+      sea.sail(carrier, company.tile, { passage: true, guide: company.guide });
+      return;
+    }
+    if (!sea.isClose(carrier)) return;
     const tiles = this.cruise.tiles(this.mg.manhattanDist(here, dst));
     let at = here;
     for (let i = 0; i < tiles; i++) {
@@ -245,7 +253,7 @@ export class AircraftCarrierExecution implements Execution {
       if (next === null) break;
       at = next;
     }
-    if (at !== carrier.tile()) carrier.move(at);
+    sea.sail(carrier, at, { passage: isBound });
   }
 
   /**
@@ -539,7 +547,7 @@ export class AircraftCarrierExecution implements Execution {
       warned: [...this.warned],
       ...(this.orderedHull === null ? {} : { orderedHull: this.orderedHull }),
       ...(Number.isFinite(this.seenOrder) ? { seenOrder: this.seenOrder } : {}),
-      ...cruiseState(this.cruise),
+      ...cruiseState(this.cruise, w),
     };
     if (!isUnit(this.input) && this.carrier === null) {
       // Never initialized: nothing to restore but the order itself.
@@ -577,7 +585,7 @@ export class AircraftCarrierExecution implements Execution {
     this.seenOrder = s.seenOrder ?? -Infinity;
     if (s.carrier !== null) {
       this.carrier = r.unit(s.carrier);
-      this.cruise = new Cruise(r.game, this.carrier).restore(s.cruise);
+      this.cruise = new Cruise(r.game, this.carrier).restore(s.cruise, r);
       this.input = this.carrier;
       this.mg = r.game;
       this.pathfinder =

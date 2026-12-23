@@ -7,12 +7,18 @@
  * last few tiles, and its heading the way from the few before those: on any
  * steady slant both are exact, so it goes straight; at a bend it takes the
  * curve. Once it stops, it comes to rest on its very tile. Ships are heavier:
- * they have a helm of their own (Helm.ts).
+ * they are steered (engine-lib/sea/Helm.ts), those of a fleet by the game
+ * itself, which tells where their hull is: that is where they are drawn.
  *
  * Whatever is drawn on or around a unit (its wake, its fire, its health, its
  * selection) goes by its course too, or it would dance around it.
  */
 
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import type { ShipHull } from "@sovnation/engine-api/game/GameUpdates";
+import { Helm, type Hull } from "@sovnation/engine-lib/sea/Helm";
+import { HULLS } from "@sovnation/engine-lib/sea/Hulls";
+import { SeaLanes } from "@sovnation/engine-lib/sea/SeaLanes";
 import {
   UT_AIRCRAFT_CARRIER,
   UT_BOMBER,
@@ -25,8 +31,6 @@ import {
   UT_WARSHIP,
   type UnitState,
 } from "../../types";
-import { Helm, type Hull } from "./Helm";
-import { SeaLanes } from "./SeaLanes";
 import { smoothHeading } from "./UnitLooks";
 
 /** Tiles; between two ticks a unit glides from its last place to its next. */
@@ -51,35 +55,24 @@ interface Gait {
   hull?: Hull;
 }
 
-const afloat = (
-  length: number,
-  width: number,
-  radius: number,
-  top: number,
-  heavy: number,
-  lane = 0,
-): Gait => ({
+const afloat = (type: keyof typeof HULLS): Gait => ({
   over: 0,
   turn: 0,
-  hull: { length, width, radius, top, heavy, lane, isSmall: length < 10 },
+  hull: HULLS[type],
 });
 
 const ALOFT = 3;
 const GAITS: Readonly<Record<string, Gait>> = {
-  [UT_TRANSPORT]: afloat(7.4, 2, 5, 1.2, 6),
-  [UT_TRADE_SHIP]: afloat(6.4, 1.7, 7, 1.2, 12, 2.1),
-  [UT_WARSHIP]: afloat(14.2, 3.7, 13, 3, 11),
-  [UT_SUBMARINE]: afloat(11.7, 3.1, 8, 3, 9),
-  [UT_AIRCRAFT_CARRIER]: afloat(24.2, 8.9, 24, 2, 22),
+  [UT_TRANSPORT]: afloat(UnitType.TransportShip),
+  [UT_TRADE_SHIP]: afloat(UnitType.TradeShip),
+  [UT_WARSHIP]: afloat(UnitType.Warship),
+  [UT_SUBMARINE]: afloat(UnitType.Submarine),
+  [UT_AIRCRAFT_CARRIER]: afloat(UnitType.AircraftCarrier),
   [UT_CARGO_PLANE]: { over: ALOFT, turn: 0.5 },
   [UT_TRANSPORT_PLANE]: { over: ALOFT, turn: 0.5 },
   [UT_BOMBER]: { over: ALOFT, turn: 0.5 },
   [UT_FIGHTER_JET]: { over: ALOFT, turn: 0.8 },
 };
-
-/** Those of a fleet, the greatest first: they take their step in this order,
- *  for the small ones make way for the great. */
-export const FLEET = [UT_AIRCRAFT_CARRIER, UT_WARSHIP, UT_SUBMARINE];
 
 /** Share of the way to its new heading a unit turns in one tick. */
 const EASE = 0.4;
@@ -152,7 +145,7 @@ class Track implements Course {
     this.still = this.xs.length;
   }
 
-  step(x: number, y: number, { over, turn }: Gait): void {
+  step(x: number, y: number, { over, turn }: Gait, hull?: ShipHull): void {
     const { xs, ys, at } = this;
     const kept = over * 2;
     this.lastX = this.x;
@@ -161,7 +154,8 @@ class Track implements Course {
     const { helm } = this;
     if (helm !== undefined) {
       const wasAimed = helm.isAimed;
-      helm.steer(x, y, this.tick);
+      if (hull === undefined) helm.steer(x, y, this.tick);
+      else helm.put(hull.x, hull.y, hull.heading, this.tick);
       this.x = helm.x;
       this.y = helm.y;
       this.heading = helm.heading;
@@ -256,7 +250,7 @@ export class Courses {
     }
     const leap = t.helm === undefined ? LEAP : LEFT_BEHIND;
     if (Math.abs(x - t.x) + Math.abs(y - t.y) > leap) t.rest(x, y);
-    t.step(x, y, t.gait);
+    t.step(x, y, t.gait, u.hull);
     return t;
   }
 

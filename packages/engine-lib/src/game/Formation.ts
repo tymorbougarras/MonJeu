@@ -444,6 +444,8 @@ function settle(
   return null;
 }
 
+const UNCROSS_PASSES = 12;
+
 /**
  * Which place each ship takes: of all the pairs, the nearest first, and only
  * a carrier or a submarine to its own kind of place. Ships that are already
@@ -471,5 +473,32 @@ export function assignPlaces(
     out[i] = j;
     used[j] = true;
   }
+  uncross(ships, places, out);
   return out;
+}
+
+/** Two ships of a kind whose ways would be shorter the other way round change
+ *  places, until there are none: nobody sails through the ranks. */
+function uncross(
+  ships: ReadonlyArray<{ x: number; y: number; type: UnitType }>,
+  places: ReadonlyArray<{ x: number; y: number } | null>,
+  taken: number[],
+): void {
+  for (let pass = 0; pass < UNCROSS_PASSES; pass++) {
+    let changed = false;
+    for (let i = 0; i < ships.length; i++) {
+      for (let j = i + 1; j < ships.length; j++) {
+        const [a, b] = [ships[i], ships[j]];
+        const p = places[taken[i]];
+        const q = places[taken[j]];
+        if (a.type !== b.type || !p || !q) continue;
+        // The sum of the squares of both ways, less that of the others.
+        const gain = (a.x - b.x) * (q.x - p.x) + (a.y - b.y) * (q.y - p.y);
+        if (gain <= 0.01) continue;
+        [taken[i], taken[j]] = [taken[j], taken[i]];
+        changed = true;
+      }
+    }
+    if (!changed) return;
+  }
 }

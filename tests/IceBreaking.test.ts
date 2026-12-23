@@ -103,7 +103,10 @@ function crossing(type: UnitType, minute: number): number {
   executeTicks(game, 2);
   const gulf = water(...GULF);
   send(unit, gulf);
-  return until(() => game.manhattanDist(unit.tile(), gulf) <= 4, 6000);
+  const ticks = until(() => game.manhattanDist(unit.tile(), gulf) <= 4, 6000);
+  // Out of the way of the next one.
+  unit.delete(false);
+  return ticks;
 }
 
 /** How much ice is broken on Earth, in tiles. */
@@ -324,7 +327,7 @@ describe("warships", () => {
     const unit = ship(me, UnitType.Warship, water(22, 59.3));
     executeTicks(game, 5);
     turnTo(game, DEEP_WINTER);
-    executeTicks(game, 3);
+    executeTicks(game, 1);
     expect(game.isIcebound(unit.tile()) || game.isBrokenIce(unit.tile())).toBe(
       true,
     );

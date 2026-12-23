@@ -146,6 +146,8 @@ export interface UnitState {
   samUpgradeStartRange: number | null;
   samUpgradeTargetLevel: number | null;
   samUpgradeDuration: number | null;
+  /** SovNation: where the game has the hull of a ship of a fleet. */
+  hull?: { x: number; y: number; heading: number };
 }
 
 /** Minimal dead-unit data needed by the FX pass. */

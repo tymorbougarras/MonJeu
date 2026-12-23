@@ -128,6 +128,7 @@ import {
 } from "./RailNetworkImpl";
 import { Railroad } from "./Railroad";
 import type { ClosedWater } from "./SeaChart";
+import { SeaTraffic, SeaTrafficStateSchema } from "./SeaTraffic";
 import { Stats } from "./Stats";
 import { StatsImpl, StatsSnapshot } from "./StatsImpl";
 import { WarLedger, WarLedgerSnapshot } from "./WarLedger";
@@ -208,6 +209,7 @@ export class GameImpl implements Game {
   private _conquests = new ConquestLedger();
   private _wars = new WarLedger();
   private _influences: InfluenceBook;
+  private readonly _sea = new SeaTraffic(this);
   private _teamGameSpawnAreas: TeamGameSpawnAreas | undefined;
   /** Tiles from nuke blast radii this tick, drained by the renderer. */
   private _nukeImpactQueue: TileRef[] = [];
@@ -712,6 +714,7 @@ export class GameImpl implements Game {
     }
 
     this.removeInactiveExecutions();
+    this._sea.tick();
     endDueAgreements(this);
     if (!this.inSpawnPhase()) runInfluences(this);
 
@@ -1887,6 +1890,10 @@ export class GameImpl implements Game {
   wars(): WarLedger {
     return this._wars;
   }
+  sea(): SeaTraffic {
+    return this._sea;
+  }
+
   influences(): InfluenceBook {
     return this._influences;
   }
@@ -2051,6 +2058,7 @@ export class GameImpl implements Game {
         InfluenceBookSnapshot,
         this._influences.snapshot(),
       ),
+      sea: this._sea.snapshot(w),
     };
   }
 
@@ -2153,6 +2161,8 @@ export class GameImpl implements Game {
         readVersioned(InfluenceBookSnapshot, s.influences),
       );
     }
+    // Ships of older saves are where their tile is.
+    if (s.sea !== undefined) this._sea.restore(s.sea, r, this._ticks);
     this.checkRestoredState(s);
   }
 
@@ -2375,6 +2385,7 @@ export const GameSnapshot = snapshotType({
     conquests: VersionedSchema.nullable(),
     wars: VersionedSchema.nullable(),
     influences: VersionedSchema.optional(),
+    sea: SeaTrafficStateSchema.optional(),
   }),
 });
 export type GameState = z.infer<typeof GameSnapshot.schema>;

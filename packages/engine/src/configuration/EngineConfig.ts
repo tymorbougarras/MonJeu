@@ -1006,8 +1006,10 @@ export class EngineConfig extends Config {
     return 20;
   }
 
+  /** A ship is fourteen tiles long, and none lies on another: the third in
+   *  port is moored alongside the others. */
   warshipDockingRange(): number {
-    return 5;
+    return 24;
   }
 
   warshipPortHealingBonusPerLevel(): number {

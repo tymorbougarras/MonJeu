@@ -142,6 +142,8 @@ const CHASE_REPLAN_TICKS = 10;
 /** ...or this often once it is this close: a short, straight leg. */
 const CLOSE_CHASE_REPLAN_TICKS = 3;
 const CLOSE_CHASE_DIST = 30;
+/** Alongside a merchant: its own hull is 14 tiles long. */
+const BOARDING_DIST = 9;
 /** How far off its port a ship driven back keeps watch. */
 const ROADSTEAD_RADIUS = 9;
 /**
@@ -185,6 +187,8 @@ const QUIET_TICKS = 100;
 const SEA_REPAIR_TICKS = 3;
 /** It has reached the spot it was sent to within this distance. */
 const ARRIVED_DIST = 10;
+/** Ships take their berths this close to the port, clear of each other. */
+const BERTHS_AROUND = 9;
 /**
  * The guns of a coast are looked for this often along a leg of its patrol and
  * along the route it takes: closer than their strip is wide.
@@ -667,7 +671,7 @@ export class WarshipExecution implements Execution {
   /** On its way out of a fight. False once it is there. */
   private sailClear(): boolean {
     const to = this.modeTile;
-    if (to === null || to === this.warship.tile()) return false;
+    if (to === null || to === this.pilot()) return false;
     const result = this.nextStep(to, this.tollAvoider());
     if (result.status !== PathStatus.NEXT) return false;
     this.moveTo(this.sailOn(result.node, to, this.tollAvoider()));
@@ -1127,16 +1131,16 @@ export class WarshipExecution implements Execution {
   }
 
   /**
-   * The next step along the water path to `dst`: the tile it is on while it
-   * breaks the ice under it.
+   * The next step of its pilot along the water path to `dst`: none while it
+   * breaks the ice under it, or while the hull is still far behind.
    */
   private nextStep(
     dst: TileRef,
     avoidTollsOf: Player | null = null,
   ): PathResult<TileRef> {
     const mg = this.mg;
-    const here = this.warship.tile();
-    if (mg.ticks() < this.iceUntil) {
+    const here = this.pilot();
+    if (mg.ticks() < this.iceUntil || !mg.sea().isClose(this.warship)) {
       return { status: PathStatus.NEXT, node: here };
     }
     const result = this.pathfinder.next(
@@ -1165,8 +1169,13 @@ export class WarshipExecution implements Execution {
     return result;
   }
 
-  private moveTo(tile: TileRef) {
-    if (tile !== this.warship.tile()) this.warship.move(tile);
+  private moveTo(tile: TileRef, passage = false) {
+    this.mg.sea().sail(this.warship, tile, { passage });
+  }
+
+  /** Where its way goes on from (game/SeaTraffic.ts). */
+  private pilot(): TileRef {
+    return this.mg.sea().pilotOf(this.warship);
   }
 
   /**
@@ -1179,10 +1188,12 @@ export class WarshipExecution implements Execution {
     avoidTollsOf: Player | null,
   ): TileRef {
     const mg = this.mg;
-    if (from === this.warship.tile() || this.iceTile !== null) {
+    if (mg.ticks() < this.iceUntil || this.iceTile !== null) {
       this.cruise.slow();
       return from;
     }
+    // It waits for the hull.
+    if (from === this.pilot()) return from;
     let at = from;
     for (let i = this.cruise.tiles(mg.manhattanDist(from, dst)); i > 1; i--) {
       const result = this.pathfinder.next(
@@ -1202,6 +1213,16 @@ export class WarshipExecution implements Execution {
       at = result.node;
     }
     return at;
+  }
+
+  /** On its way with others, it keeps its place among them. */
+  private sailsInCompany(): boolean {
+    if (this.mg.ticks() < this.iceUntil || !this.onPassage()) return false;
+    const company = this.cruise.inCompany();
+    if (company === null) return false;
+    const { tile, guide } = company;
+    this.mg.sea().sail(this.warship, tile, { passage: true, guide });
+    return true;
   }
 
   /** On its way to its station, rather than on patrol around it. */
@@ -1347,8 +1368,7 @@ export class WarshipExecution implements Execution {
     const station = this.warship.warshipState().patrolTile;
     return (
       station === undefined ||
-      this.mg.euclideanDistSquared(this.warship.tile(), station) <=
-        ARRIVED_DIST * ARRIVED_DIST
+      this.mg.sea().hasCome(this.warship, station, ARRIVED_DIST)
     );
   }
 
@@ -1490,7 +1510,7 @@ export class WarshipExecution implements Execution {
   private shellsOnTheWay(to: TileRef, skirting: Player | null): number {
     const mg = this.mg;
     const owner = this.warship.owner();
-    const here = this.warship.tile();
+    const here = this.pilot();
     const icePace = to === this.iceGoal ? WARSHIP_ICE_TICKS : null;
     const route = this.pathfinder.findPath(here, to, skirting, icePace);
     if (route === null) return Infinity;
@@ -1549,7 +1569,7 @@ export class WarshipExecution implements Execution {
     const owner = this.warship.owner();
     return (
       underCoastalGuns(mg, owner, next) &&
-      !underCoastalGuns(mg, owner, this.warship.tile())
+      !underCoastalGuns(mg, owner, this.pilot())
     );
   }
 
@@ -2125,10 +2145,14 @@ export class WarshipExecution implements Execution {
       retreatPortTile,
       this.mg.getWaterComponent(this.warship.tile()),
       this.warship.id(),
-      Math.floor(dockingRadius * 0.7),
+      BERTHS_AROUND,
     );
 
-    if (distToPort <= dockingRadiusSq && this.warship.tile() === berth) {
+    if (
+      distToPort <= dockingRadiusSq &&
+      this.pilot() === berth &&
+      this.mg.sea().isThere(this.warship)
+    ) {
       // Check if the port has capacity available (excluding this warship from capacity check)
       const port = this.warship
         .owner()
@@ -2158,7 +2182,7 @@ export class WarshipExecution implements Execution {
     const result = this.nextStep(berth, this.tollAvoider());
     switch (result.status) {
       case PathStatus.COMPLETE:
-        this.warship.move(result.node);
+        this.moveTo(result.node);
         break;
       case PathStatus.NEXT:
         this.moveTo(this.sailOn(result.node, berth, this.tollAvoider()));
@@ -2408,7 +2432,7 @@ export class WarshipExecution implements Execution {
       const targetTile = target.tile();
       const dist = this.mg.manhattanDist(this.warship.tile(), targetTile);
 
-      if (dist <= 5) {
+      if (dist <= BOARDING_DIST) {
         const victim = target.owner();
         this.warship.owner().captureUnit(target);
         this.mg.wars().hostile(this.warship.owner(), victim, this.mg.ticks());
@@ -2463,6 +2487,8 @@ export class WarshipExecution implements Execution {
       }
     }
 
+    if (this.sailsInCompany()) return;
+
     const result = this.nextStep(
       this.warship.targetTile()!,
       this.tollAvoider(),
@@ -2496,7 +2522,7 @@ export class WarshipExecution implements Execution {
     switch (result.status) {
       case PathStatus.COMPLETE:
         this.warship.setTargetTile(undefined);
-        this.warship.move(result.node);
+        this.moveTo(result.node);
         this.arrive();
         break;
       case PathStatus.NEXT:
@@ -2507,6 +2533,7 @@ export class WarshipExecution implements Execution {
               this.warship.targetTile()!,
               this.tollAvoider(),
             ),
+            true,
           );
         } else {
           this.cruise.slow();
@@ -2652,7 +2679,7 @@ export class WarshipExecution implements Execution {
     const owner = this.warship.owner();
     const station = this.station();
     if (station === undefined) return "clear";
-    const here = this.warship.tile();
+    const here = this.pilot();
     const to = this.warship.targetTile()!;
     // On its way back from far off, whatever lies between them.
     if (to === station && this.isFarFrom(station)) return "clear";
@@ -2990,7 +3017,7 @@ export class WarshipExecution implements Execution {
         ...(Number.isFinite(this.seenOrder)
           ? { seenOrder: this.seenOrder }
           : {}),
-        ...cruiseState(this.cruise),
+        ...cruiseState(this.cruise, w),
         ...(this.wake === null ? {} : { wake: this.wake }),
         ...(this.lieUntil === 0 ? {} : { lieUntil: this.lieUntil }),
         ...(this.guarded.length === 0 ? {} : { guarded: [...this.guarded] }),
@@ -3043,7 +3070,7 @@ export class WarshipExecution implements Execution {
     this.ashore = t?.ashore === undefined ? null : r.unit(t.ashore);
     this.seenOrder = t?.seenOrder ?? -Infinity;
     if (s.warship !== null) {
-      this.cruise = new Cruise(r.game, this.warship).restore(t?.cruise);
+      this.cruise = new Cruise(r.game, this.warship).restore(t?.cruise, r);
     }
     this.wake = t?.wake ?? null;
     this.lieUntil = t?.lieUntil ?? 0;

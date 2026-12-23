@@ -2,11 +2,11 @@
  * Units as they are drawn: the pathfinder climbs stairs, ships must not.
  */
 
+import { FLEET } from "@sovnation/engine-lib/sea/Hulls";
 import { describe, expect, it } from "vitest";
 import {
   type Course,
   Courses,
-  FLEET,
   shortWay,
 } from "../../../../src/client/render/gl/units/Courses";
 import type { UnitState } from "../../../../src/client/render/types";
