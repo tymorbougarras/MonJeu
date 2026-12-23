@@ -3132,7 +3132,7 @@
     "cant_give": "Les dons ne sont pas possibles ici.",
     "defend": "Défendre",
     "drop": "Parachuter",
-    "fleet": "Flotte",
+    "fleet": "Envoyer",
     "fleet_detail": "Ils y vont et tiennent la mer.",
     "fleet_title": "Envoyer la flotte ici",
     "fly": "Par avion",
@@ -3207,7 +3207,11 @@
     "upgrade_soon": "« {name} » en {n} étapes",
     "steps": "×{n}",
     "share_steps": "Combien d'étapes d'un coup",
-    "upgrade_missing": "Il manque {gold} d'or"
+    "upgrade_missing": "Il manque {gold} d'or",
+    "buy_ships": "Acheter",
+    "buy_ships_title": "Acheter un navire",
+    "buy_ships_detail": "Il sort de votre port le plus proche et vient ici.",
+    "fleet_count": "{count, plural, one {Envoyer # navire ici} other {Envoyer # navires ici}}"
   },
   "relation": {
     "default": "Défaut",
@@ -5759,7 +5763,7 @@
     "grow_why": "{gain}"
   },
   "building_gain": {
-    "city": "+{troops} soldats au maximum",
+    "city": "+{troops} soldats max",
     "farm": "vos soldats reviennent {percent} % plus vite",
     "port": "plus de navires marchands",
     "factory": "plus de trains",

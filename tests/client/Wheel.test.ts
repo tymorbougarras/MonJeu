@@ -944,7 +944,8 @@ describe("on free land and at sea", () => {
     const empty = wheel(tile);
     expect(empty.centre.id).toBe("fleet");
     expect(empty.centre.off).toBeDefined();
-    expect(ids(empty).slice(0, 3)).toEqual([
+    expect(empty.share).toBeUndefined();
+    expect(ids(pick(empty, "ships").ring!())).toEqual([
       "build_Warship",
       "build_Submarine",
       "build_Aircraft Carrier",
@@ -957,10 +958,13 @@ describe("on free land and at sea", () => {
     const order = sent[0] as MoveWarshipIntentEvent;
     expect(order).toBeInstanceOf(MoveWarshipIntentEvent);
     expect(order.unitIds).toEqual([ship.id()]);
+    // The rim: how much of the fleet goes.
+    expect(w.share?.percent).toBe(50);
 
     vi.spyOn(game.config(), "endgameOpensAtSeconds").mockReturnValue(1200);
     elapsed = 60;
-    const early = pick(wheel(tile), "build_Aircraft Carrier");
+    const sale = pick(wheel(tile), "ships").ring!();
+    const early = pick(sale, "build_Aircraft Carrier");
     expect(early.locked).toBe(true);
     expect(early.off).toBeDefined();
   });

@@ -30,7 +30,7 @@ import {
   SendPeaceReplyIntentEvent,
   SendUpgradeStructureIntentEvent,
 } from "../../Transport";
-import { UIState } from "../../UIState";
+import { DEFAULT_FLEET_ORDER, UIState } from "../../UIState";
 import {
   renderClock,
   renderDuration,
@@ -42,6 +42,7 @@ import { GameView, PlayerView, UnitView } from "../../view";
 import { breaksAlliance, ownLandInBlast } from "../Blast";
 import {
   BUILD_CATEGORIES,
+  BuildBarChangedEvent,
   type BuildItem,
   influenceIcon,
   unitTypeName,
@@ -189,6 +190,7 @@ export const Ring = {
   Bomb: "bomb",
   Influence: "influence",
   Protect: "protect",
+  Ships: "ships",
 } as const;
 
 export const drawing = (name: string) => assetUrl(`images/sov/${name}.svg`);
@@ -257,6 +259,20 @@ export function armyShare(p: WheelParams, tone: WheelTone): WheelShare {
     title: text("share_troops"),
     tone,
     set: (next) => p.eventBus.emit(new AttackRatioEvent(next - percent)),
+  };
+}
+
+/** The same at sea: the part of my fleet they take. */
+export function fleetShare(p: WheelParams): WheelShare {
+  const order = p.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER;
+  return {
+    percent: order.percent,
+    title: text("share_ships"),
+    tone: "sea",
+    set: (percent) => {
+      p.uiState.fleetOrder = { ...order, percent };
+      p.eventBus.emit(new BuildBarChangedEvent());
+    },
   };
 }
 
