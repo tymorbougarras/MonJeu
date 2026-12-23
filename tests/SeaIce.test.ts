@@ -103,7 +103,7 @@ describe("the chart of the seas", () => {
       let ice = 0;
       let wrong = 0;
       for (let t = 0; t < game.width() * game.height(); t++) {
-        const closed = game.isClosedWater(t);
+        const closed = game.isClosedWater(t) && !game.isDrawnIsle(t);
         if (closed) ice++;
         if (closed !== isIce(game.map(), t, season)) wrong++;
       }

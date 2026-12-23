@@ -864,6 +864,9 @@ export interface Game extends GameLike {
   seaMiniMap(): GameMap;
   /** SovNation: whether `tile` is water that is closed to ships today. */
   isClosedWater(tile: TileRef): boolean;
+  /** SovNation: whether an island is drawn on the water at `tile`: ships go
+   *  round it (DrawnIsles.ts). */
+  isDrawnIsle(tile: TileRef): boolean;
   /** SovNation: whether a ship at `tile` is caught in the ice, with no way out. */
   isIcebound(tile: TileRef): boolean;
   /** SovNation: whether ships go from one to the other when nothing is frozen. */

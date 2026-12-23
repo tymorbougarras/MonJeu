@@ -1913,6 +1913,9 @@ export class GameImpl implements Game {
   seaMiniMap(): GameMap {
     return this._waterManager.seaMiniMap();
   }
+  isDrawnIsle(tile: TileRef): boolean {
+    return this._waterManager.isDrawnIsle(tile);
+  }
   isClosedWater(tile: TileRef): boolean {
     return this._waterManager.isClosedWater(tile);
   }

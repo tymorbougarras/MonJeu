@@ -259,6 +259,35 @@ export class PathFinding {
 }
 
 /**
+ * SovNation: the route of a ship that an older save left where an island is
+ * drawn now: off it by the shortest way, then on as any other.
+ */
+function offTheIsle(
+  game: Game,
+  chain: PathFinder<TileRef>,
+  from: TileRef,
+  to: TileRef,
+): TileRef[] | null {
+  const cameFrom = new Map<TileRef, TileRef>([[from, from]]);
+  let shore: TileRef | null = null;
+  for (const tile of cameFrom.keys()) {
+    if (!game.isDrawnIsle(tile)) {
+      shore = tile;
+      break;
+    }
+    game.forEachNeighbor(tile, (next) => {
+      if (!cameFrom.has(next) && game.isWater(next)) cameFrom.set(next, tile);
+    });
+  }
+  const route = shore === null ? null : chain.findPath(shore, to);
+  if (route === null) return null;
+  const off: TileRef[] = [];
+  for (let at = shore!; at !== from; at = cameFrom.get(at)!) off.push(at);
+  off.push(from);
+  return [...off.reverse(), ...route.slice(route[0] === shore ? 1 : 0)];
+}
+
+/**
  * Water pathfinder that auto-rebuilds when the water graph changes.
  * Wraps a per-ship stepper around the shared water chain on Game; tracks
  * waterGraphVersion to stagger when each ship invalidates its cached path.
@@ -303,7 +332,7 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
         ...waterStepperConfig(this.game),
         blocked: (tile) =>
           this.throughIce
-            ? this.game.isDryBed(tile)
+            ? this.game.isDryBed(tile) || this.game.isDrawnIsle(tile)
             : this.game.isClosedWater(tile),
       },
     );
@@ -330,7 +359,12 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
     }
     const path = sharedIceChain(game).findPath(from, to);
     // It breaks the ice; it doesn't sail over a river bed.
-    if (path === null || path.some((t) => game.isDryBed(t))) return null;
+    if (
+      path === null ||
+      path.some((t) => game.isDryBed(t) || game.isDrawnIsle(t))
+    ) {
+      return null;
+    }
     if (open === null) return path;
     let ice = 0;
     for (const tile of path) if (game.isClosedWater(tile)) ice++;
@@ -341,7 +375,10 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
   private detouring(chain: PathFinder<TileRef>): PathFinder<TileRef> {
     return {
       findPath: (from, to) => {
-        const path = chain.findPath(from, to);
+        const path =
+          typeof from === "number" && this.game.isDrawnIsle(from)
+            ? offTheIsle(this.game, chain, from, to)
+            : chain.findPath(from, to);
         this.throughIce = false;
         if (this.icePace !== null) {
           const ice = this.wayThroughIce(from, to, path, this.icePace);
