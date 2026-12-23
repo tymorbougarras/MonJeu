@@ -151,7 +151,7 @@ def twist(f=0):
 # ---------------------------------------------------------------------- Asia
 
 
-def bamboo(f=0):
+def stalk(f=0):
     """Eight storeys that open like bamboo, one out of the other."""
     p = Plot(15, 13, 78)
     p.box(0, 1, 0, 15, 11, 7, "flat", "jade", front=_floors("jade", "stone", 3, 0, 5))
@@ -256,7 +256,7 @@ SKYLINE = [
     ("globe", globe, 2),
     ("sister", sister, 2),
     ("twist", twist, 2),
-    ("bamboo", bamboo, 2),
+    ("stalk", stalk, 2),
     ("pearl", pearl, 2),
     ("grove", grove, 2),
     ("drum", drum, 2),
