@@ -28,6 +28,9 @@ export interface HereView {
   traceAt(x: number, y: number): Trace | null;
   natureAt(x: number, y: number): NatureSeen | null;
   seaAt(x: number, y: number): SeaSeen | null;
+  /** Where a unit that moves is drawn now: its middle, in tiles. A train is
+   *  drawn on its rails, some way from the tile the game has it on. */
+  drawnAt(unitID: number): { x: number; y: number } | null;
 }
 
 /** One look at a point of the map. */

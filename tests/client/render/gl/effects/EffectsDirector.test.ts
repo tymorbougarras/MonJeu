@@ -14,6 +14,13 @@ import {
   type Particle,
 } from "../../../../../src/client/render/gl/passes/ParticlePass";
 import {
+  Courses,
+  placeOf,
+  type Road,
+} from "../../../../../src/client/render/gl/units/Courses";
+import { TickClock } from "../../../../../src/client/render/gl/units/TickClock";
+import { drawnSize } from "../../../../../src/client/render/gl/units/UnitLooks";
+import {
   Ending,
   fallen,
   Wrecks,
@@ -53,6 +60,7 @@ class Stage {
   words: { x: number; y: number; word: SeaWord }[] = [];
   me = 0;
   readonly director: EffectsDirector;
+  readonly roads = new Map<number, Road>();
   isLand = (_x: number, _y: number): boolean => false;
 
   constructor() {
@@ -61,7 +69,10 @@ class Stage {
       {
         emit: (p) => this.particles.push(p),
         add: (b) => this.blasts.push(b),
-        courseOf: () => undefined,
+        roadOf: (id) => this.roads.get(id),
+        smokeOf: () => undefined,
+        tickSeconds: () => 0.1,
+        touching: () => [],
         dayAt: () => 1,
         isUnpaid: () => false,
         isLand: (x, y) => this.isLand(x, y),
@@ -392,6 +403,27 @@ describe("units on their way out", () => {
     expect(leaves.x - wreck.x).toBeCloseTo(6);
   });
 
+  it("runs a boat up on its beach from where it is seen", () => {
+    const stage = new Stage();
+    const road = { x: 498.5, y: 500.5, dx: 1, dy: 0, heading: 0.1 };
+    stage.roads.set(9, road);
+    stage.dies("Transport", { reachedTarget: true, unitID: 9 });
+    const [boat] = stage.wrecks;
+    const at = (seconds: number) => fallen(boat, seconds / boat.seconds);
+    expect(at(0)).toEqual({ x: 498.5, y: 500.5 });
+    // As fast as it was: ten tiles a second.
+    expect(at(0.02).x - 498.5).toBeGreaterThan(0.17);
+    expect(at(0.02).x - 498.5).toBeLessThan(0.21);
+    expect(at(0.8)).toEqual({ x: 500.5, y: 500.5 });
+    expect(at(5)).toEqual({ x: 500.5, y: 500.5 });
+  });
+
+  it("leaves one that nobody saw come on its beach", () => {
+    const stage = new Stage();
+    stage.dies("Transport", { reachedTarget: true, unitID: 9 });
+    expect(fallen(stage.wrecks[0], 0)).toEqual({ x: 500.5, y: 500.5 });
+  });
+
   it("never keeps more than it can draw", () => {
     const wrecks = new Wrecks(() => 0);
     for (let i = 0; i < 500; i++) wrecks.add(wreck);
@@ -433,5 +465,57 @@ describe("The spray of ships", () => {
       expect(bank(p.x, Math.floor(end))).toBe(false);
     }
     expect(sails((_x, y) => y !== 500)).toHaveLength(0);
+  });
+});
+
+describe("The fire of missiles", () => {
+  const TICK_MS = 100;
+  const fly = (unitType: string) => {
+    const stage = new Stage();
+    const clock = new TickClock(TICK_MS);
+    const courses = new Courses(W);
+    /** What is born, how far ahead of the middle of the missile. */
+    const ahead: number[] = [];
+    for (let t = 1; t < 30; t++) {
+      const now = t * TICK_MS;
+      const pos = 500 * W + 440 + t * 4;
+      const u = {
+        ...{ id: 1, unitType, ownerID: 1, pos, lastPos: pos - 4 },
+        ...{ isActive: true, targetable: true, health: null },
+        ...{ targetTile: null, trainType: null },
+      } as Partial<UnitState> as UnitState;
+      courses.begin(clock.tick(now), t);
+      const course = courses.step(u, t);
+      stage.roads.set(1, courses.roadOf(1)!);
+      stage.particles = [];
+      stage.director.tick(new Map([[1, u]]));
+      if (t < 10) continue;
+      for (const { x, delay = 0 } of stage.particles) {
+        if (delay * 1000 >= TICK_MS) continue;
+        ahead.push(x - placeOf(course, clock.glide(now + delay * 1000)).x);
+      }
+    }
+    return ahead;
+  };
+
+  it("comes out of their tail, wherever they are drawn", () => {
+    for (const type of ["Atom Bomb", "Hydrogen Bomb", "MIRV"]) {
+      const ahead = fly(type);
+      const tail = -drawnSize(type, 4).length * 0.44;
+      expect(ahead.length, type).toBeGreaterThan(20);
+      // A tile and a half of play, there and behind it.
+      expect(Math.max(...ahead), type).toBeLessThan(tail + 1.5);
+      expect(Math.min(...ahead), type).toBeGreaterThan(tail - 4.5);
+    }
+  });
+
+  it("goes with them: they blow up where they were seen", () => {
+    const stage = new Stage();
+    stage.roads.set(9, { x: 480.5, y: 500.5, dx: 4, dy: 0, heading: 0 });
+    stage.dies("Atom Bomb", { unitID: 9 });
+    expect(stage.blasts[0]).toMatchObject({ x: 480.5, y: 500.5 });
+    stage.blasts = [];
+    stage.dies("Atom Bomb", { unitID: 9, reachedTarget: true });
+    expect(stage.blasts[0]).toMatchObject({ x: 500.5, y: 500.5 });
   });
 });

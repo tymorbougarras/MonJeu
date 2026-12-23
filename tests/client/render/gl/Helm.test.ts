@@ -177,20 +177,21 @@ describe("the helm of a ship", () => {
 });
 
 describe("the ribbon of a wake", () => {
-  const FLOATS = 14;
+  const FLOATS = 17;
   const lay = (path: number[]) => {
     const into: number[] = [];
     layRibbon(
       {
-        x: 50,
-        y: 50,
-        lastX: 49,
-        lastY: 50,
-        heading: 0,
+        course: {
+          ...{ x: 50, y: 50, vx: 1, vy: 0, heading: 0, turn: 0 },
+          ...{ lastX: 49, lastY: 50, lastVx: 1, lastVy: 0 },
+          ...{ lastHeading: 0, lastTurn: 0 },
+        },
         path,
         length: 10,
         width: 3,
-        power: 1,
+        from: 1,
+        to: 1,
       },
       into,
     );

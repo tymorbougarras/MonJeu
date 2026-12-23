@@ -84,7 +84,6 @@ export class TrainExecution implements Execution {
     }
     this.train = this.createTrainUnits(spawn);
 
-    const carUnitIds = this.cars.map((c) => c.id());
     const pathTiles: TileRef[] = [];
     for (const segment of segments) pathTiles.push(...segment.getTiles());
     const startTile = this.train.tile();
@@ -94,18 +93,52 @@ export class TrainExecution implements Execution {
       this.currentTile = -1;
     }
     this.pathTiles = pathTiles;
+    this.mg.recordMotionPlan(this.plan(this.train, ticks + 1));
+  }
 
-    const plan: MotionPlanRecord = {
+  /** Where the train goes, had it left its first station at `startTick`. */
+  private plan(train: Unit, startTick: number): MotionPlanRecord {
+    return {
       kind: "train",
-      engineUnitId: this.train.id(),
-      carUnitIds,
+      engineUnitId: train.id(),
+      carUnitIds: this.cars.map((c) => c.id()),
       planId: 1,
-      startTick: ticks + 1,
+      startTick,
       speed: this.speed,
       spacing: this.spacing,
-      path: pathTiles,
+      path: this.pathTiles,
+      stops: this.stops(),
     };
-    this.mg.recordMotionPlan(plan);
+  }
+
+  /**
+   * Where in pathTiles the railroad it is on begins, unless it is the first,
+   * and each one after it; then the end. Those behind it no longer matter.
+   */
+  private stops(): number[] {
+    let at = this.pathIndex;
+    const stops: number[] = at > 0 ? [at] : [];
+    for (let i = 0; i + 1 < this.stations.length; i++) {
+      const rail = getOrientedRailroad(this.stations[i], this.stations[i + 1]);
+      if (rail === null) break;
+      at += rail.getTiles().length;
+      if (at < this.pathTiles.length) stops.push(at);
+    }
+    stops.push(this.pathTiles.length);
+    return stops;
+  }
+
+  /**
+   * The plan again, for a view that never saw the train leave (a restored
+   * game). Null when there is nothing to tell. `ticks`: the tick about to
+   * run, before the train's move.
+   */
+  motionPlanAt(ticks: number): MotionPlanRecord | null {
+    if (this.train === null || !this.active || !this.train.isActive()) {
+      return null;
+    }
+    const gone = Math.max(0, this.pathIndex + this.currentTile);
+    return this.plan(this.train, ticks - Math.floor(gone / this.speed));
   }
 
   tick(ticks: number): void {

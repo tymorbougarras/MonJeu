@@ -367,6 +367,12 @@ export const NEWS: Readonly<Record<string, SoundEffect>> = {
   carrier_driven_back: "alert/bad-news",
   warship_driven_back: "alert/bad-news",
   warship_kept_back: "alert/bad-news",
+  warship_goes_to_mend: "alert/notice",
+  warship_repairs_first: "alert/notice",
+  submarine_heard: "alert/bad-news",
+  passage_toll: "alert/bad-news",
+  fleet_war_over: "alert/notice",
+  landing_guns_hold: "alert/bad-news",
   ships_icebound: "ice/caught",
   boat_sea_frozen: "ice/caught",
   ships_freed: "ice/freed",
@@ -460,6 +466,7 @@ export const UNSEEN: Readonly<Record<string, SoundEffect>> = {
   bomber_shot_down: "alert/bad-news",
   transport_plane_shot_down: "alert/bad-news",
   unit_destroyed: "alert/bad-news",
+  unit_destroyed_by: "alert/bad-news",
   boat_sunk_with: "alert/bad-news",
 };
 

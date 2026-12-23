@@ -4,6 +4,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { unpackMotionPlans } from "@sovnation/engine-lib/game/MotionPlans";
 import { TrainExecution } from "@sovnation/engine/execution/TrainExecution";
 import { Railroad } from "@sovnation/engine/game/Railroad";
 import { TrainStation } from "@sovnation/engine/game/TrainStation";
@@ -348,5 +349,107 @@ describe("TrainExecution", () => {
     exec.tick(1);
     // Rejects because final segment D->C uses unrecorded tile 9
     expect(exec.isActive()).toBe(false);
+  });
+
+  // Three towns on the row y = 5: a line of ten tiles, then one of six.
+  async function lineOfThree() {
+    const game = await setup("plains", { instantBuild: true }, [
+      new PlayerInfo("p1", PlayerType.Human, null, "p1"),
+    ]);
+    const player = game.player("p1")!;
+    const row = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, i) => game.ref(from + i, 5));
+    row(1, 16).forEach((t) => player.conquer(t));
+    const net = game.railNetwork();
+    const [a, b, c] = [1, 10, 16].map((x) => {
+      const tile = game.ref(x, 5);
+      const station = new TrainStation(
+        game,
+        player.buildUnit(UnitType.City, tile, {}),
+      );
+      net.stationManager().addStation(station);
+      return station;
+    });
+    const lay = (
+      from: TrainStation,
+      to: TrainStation,
+      tiles: TileRef[],
+      id: number,
+    ) => {
+      const rail = new Railroad(from, to, tiles, id);
+      from.addRailroad(rail);
+      to.addRailroad(rail);
+    };
+    lay(a, b, row(1, 10), 1);
+    lay(b, c, row(11, 16), 2);
+    const exec = new TrainExecution(net, player, a, c, 2);
+    game.drainPackedMotionPlans();
+    exec.init(game, 7);
+    const [plan] = unpackMotionPlans(game.drainPackedMotionPlans()!);
+    if (plan.kind !== "train") throw new Error("not a train's plan");
+    const engine = game.unit(plan.engineUnitId)!;
+    return { game, player, a, c, exec, plan, engine };
+  }
+
+  it("tells where on its way each station is", async () => {
+    const { plan } = await lineOfThree();
+
+    expect(plan.startTick).toBe(8);
+    expect(plan.path).toHaveLength(16);
+    expect([...plan.stops]).toEqual([10, 16]);
+  });
+
+  it("tells the same way again once it is under way", async () => {
+    const { exec, plan, engine } = await lineOfThree();
+
+    let told = 0;
+    for (let tick = 8; tick < 15; tick++) {
+      const again = exec.motionPlanAt(tick)!;
+      if (again.kind !== "train") throw new Error("not a train's plan");
+      expect(again.startTick).toBe(plan.startTick);
+      expect([...again.path]).toEqual([...plan.path]);
+      expect([...again.carUnitIds]).toEqual([...plan.carUnitIds]);
+      // The stations ahead: the one behind may be left out.
+      expect(again.stops[again.stops.length - 1]).toBe(16);
+      expect(again.stops).toContain(10);
+
+      exec.tick(tick);
+      if (!exec.isActive()) break;
+      const gone = (tick - again.startTick + 1) * again.speed;
+      expect(engine.tile()).toBe(again.path[gone]);
+      told++;
+    }
+    expect(told).toBeGreaterThan(5);
+  });
+
+  it("has nothing to tell once it is there", async () => {
+    const { exec } = await lineOfThree();
+    for (let tick = 8; exec.isActive(); tick++) exec.tick(tick);
+    expect(exec.motionPlanAt(30)).toBeNull();
+  });
+
+  it("is told again to a view that never saw it leave", async () => {
+    const { game, player, a, c } = await lineOfThree();
+    const run = new TrainExecution(game.railNetwork(), player, a, c, 2);
+    game.addExecution(run);
+    game.executeNextTick();
+    game.executeNextTick();
+    game.drainPackedMotionPlans();
+
+    game.queueViewResync();
+    game.executeNextTick();
+    const plans = unpackMotionPlans(game.drainPackedMotionPlans()!);
+    expect(plans).toHaveLength(1);
+    const [plan] = plans;
+    if (plan.kind !== "train") throw new Error("not a train's plan");
+
+    // And it is where the plan says from then on.
+    for (let i = 0; i < 3; i++) {
+      expect(run.isActive()).toBe(true);
+      const engine = game.unit(plan.engineUnitId)!;
+      const gone = (game.ticks() - plan.startTick) * plan.speed;
+      expect(engine.tile()).toBe(plan.path[gone]);
+      game.executeNextTick();
+    }
   });
 });

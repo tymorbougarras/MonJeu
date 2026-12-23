@@ -205,6 +205,12 @@ export interface Execution {
   init(mg: Game, ticks: number): void;
   tick(ticks: number): void;
   /**
+   * The motion plan of what it moves, told again to a view that never got it
+   * (a restored game), before the move of tick `ticks`. Without one, those
+   * units report each step.
+   */
+  motionPlanAt?(ticks: number): MotionPlanRecord | null;
+  /**
    * Serializes this execution for a game snapshot (see
    * packages/engine/src/snapshot/README.md). Every class registers an
    * ExecutionSnapshotType in snapshot/ExecutionRegistry.ts.

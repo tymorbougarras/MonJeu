@@ -45,10 +45,19 @@ describe("uploadSteps", () => {
     const { calls, view } = recorder();
     uploadFrameData(view, frame);
     const at = (name: string) => calls.indexOf(name);
-    expect(at("updateUnits")).toBeGreaterThan(at("uploadLiveDelta"));
+    expect(at("planTraffic")).toBeGreaterThan(at("uploadLiveDelta"));
+    expect(at("updateUnits")).toBeGreaterThan(at("planTraffic"));
+    expect(at("leaveThreads")).toBeGreaterThan(at("updateUnits"));
     expect(at("playEffects")).toBeGreaterThan(at("updateUnits"));
     expect(at("followUnits")).toBeGreaterThan(at("playEffects"));
-    expect(at("applyDeadUnits")).toBeGreaterThan(at("followUnits"));
+  });
+
+  it("shows how a unit ends in the picture it is gone in", () => {
+    const { calls, view } = recorder();
+    for (const [name, run] of uploadSteps(view, frame)) {
+      if (name === "units") run();
+    }
+    expect(calls).toEqual(["updateUnits", "applyDeadUnits"]);
   });
 
   it("leaves the buildings alone when none changed", () => {

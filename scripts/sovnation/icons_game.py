@@ -186,10 +186,14 @@ def _():
 
 @icon("factory")
 def _():
-    hall = poly((1.5, 46), (1.5, 27.4), (12.4, 19.4), (12.4, 27.4), (23.4, 19.4), (23.4, 27.4), (31.6, 27.4), (33, 16), (42, 16), (44.8, 34), (46.5, 46), r=1.2)
-    hall -= join(*(rr(x, 33, 6.4, 6.6, 1.2) for x in (7, 17.8, 28.6)))
-    smoke = join(circ(38, 7.6, 5.8), circ(29, 6.4, 4.7), rr(17.4, 5.2, 21, 5.4, 2.7))
-    return join(hall, smoke)
+    """A station: the front of an engine under the vault of its hall."""
+    vault = path("M1.5 46.5 V24.5 C1.5 9.5 11 1.5 24 1.5 C37 1.5 46.5 9.5 46.5 24.5 V46.5 Z")
+    vault -= path("M6.6 47 V24.5 C6.6 12.6 13.6 6.6 24 6.6 C34.4 6.6 41.4 12.6 41.4 24.5 V47 Z")
+    train = join(rr(13, 13.6, 22, 24.8, 5.4), rr(10.4, 32, 27.2, 6.4, 1.8))
+    train -= rr(17, 18, 14, 7, 1.6)
+    train -= circ(24, 30.4, 2.7)
+    rails = both(poly((14.6, 40.8), (20, 40.8), (17.4, 46.5), (10.6, 46.5), r=0.8))
+    return join(vault, train, rails)
 
 
 @icon("port")
