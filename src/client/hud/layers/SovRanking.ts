@@ -307,6 +307,23 @@ export class SovRanking extends LitElement implements Controller {
     </div>`;
   }
 
+  /** The countries that count: the first ones and me. */
+  private renderList(hunts: boolean) {
+    return html`<div class="sov-rank-list ${hunts ? "is-hunts" : ""}">
+      ${repeat(
+        this.rows,
+        (r) => r.key,
+        (r) => (hunts ? this.huntRow(r) : this.row(r)),
+      )}
+      ${
+        this.me !== null
+          ? html`<div class="sov-rank-dots" aria-hidden="true">···</div>
+              ${this.row(this.me)}`
+          : nothing
+      }
+    </div>`;
+  }
+
   render() {
     if (!this.visible || this.rows.length === 0) return nothing;
     const hunts = this.open && this.page === "bounty";
@@ -337,22 +354,7 @@ export class SovRanking extends LitElement implements Controller {
           ></of-icon>
         </button>
         ${this.open ? this.renderPages() : nothing}
-        ${keyed(
-          this.page,
-          html`<div class="sov-rank-list ${hunts ? "is-hunts" : ""}">
-            ${repeat(
-              this.rows,
-              (r) => r.key,
-              (r) => (hunts ? this.huntRow(r) : this.row(r)),
-            )}
-            ${
-              this.me !== null
-                ? html`<div class="sov-rank-dots" aria-hidden="true">···</div>
-                    ${this.row(this.me)}`
-                : nothing
-            }
-          </div>`,
-        )}
+        ${keyed(this.page, this.renderList(hunts))}
       </section>
     `;
   }
