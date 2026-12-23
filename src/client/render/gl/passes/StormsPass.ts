@@ -60,6 +60,8 @@ const LOOKS: Readonly<Record<StormKind, Look>> = {
 interface Program {
   program: WebGLProgram;
   at: ReturnType<typeof uniformsOf>;
+  /** The storm it drew last, whose own settings it still has. */
+  last: Storm | null;
 }
 
 export class StormsPass {
@@ -70,6 +72,10 @@ export class StormsPass {
   private storms: Storm[] = [];
   private lively = true;
   private struck = 0;
+  /** The lightning in the clouds of each storm at sea, and the picture it was
+   *  looked for: there are twelve a second. */
+  private readonly glows = new Map<number, Strike>();
+  private glowed = -1;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -93,7 +99,7 @@ export class StormsPass {
       gl.useProgram(program);
       gl.uniform1i(at("uNoise"), 0);
       gl.uniform1i(at("uTerrain"), 1);
-      this.programs.set(look, { program, at });
+      this.programs.set(look, { program, at, last: null });
     }
     this.noise = createTexture2D(gl, {
       width: NOISE,
@@ -151,6 +157,7 @@ export class StormsPass {
     this.storms = this.storms.filter((s) => !gone(s, second));
     const { gl, mapW, mapH } = this;
     const pixel = effectPixel(zoom);
+    this.findGlows(second);
     for (const s of this.storms) {
       const strength = strengthOf(s, second);
       if (strength <= 0) continue;
@@ -165,8 +172,17 @@ export class StormsPass {
       ) {
         continue;
       }
-      const { program, at } = this.programs.get(look)!;
+      const known = this.programs.get(look)!;
+      const { program, at } = known;
       gl.useProgram(program);
+      if (known.last !== s) {
+        known.last = s;
+        gl.uniform1f(at("uRadius"), s.radius);
+        gl.uniform2fv(at("uWay"), wayOf(s));
+        gl.uniform1f(at("uSeed"), seedOf(s));
+        gl.uniform1f(at("uTurn"), s.turn);
+        gl.uniform1f(at("uEye"), s.kind === "hurricane" ? 1 : 0);
+      }
       gl.uniformMatrix3fv(at("uCamera"), false, camera);
       gl.uniform1f(at("uPixel"), pixel);
       // It moves by whole pixels, and its own pixels with it.
@@ -176,23 +192,19 @@ export class StormsPass {
         Math.round(y / pixel) * pixel,
       );
       gl.uniform1f(at("uReach"), reach);
-      gl.uniform1f(at("uRadius"), s.radius);
-      gl.uniform2fv(at("uWay"), wayOf(s));
       gl.uniform1f(at("uStrength"), strength);
       const time = this.lively ? (performance.now() / 1000) % 3600 : 100;
       gl.uniform1f(at("uTime"), Math.floor(time * BEAT) / BEAT);
-      gl.uniform1f(at("uSeed"), seedOf(s));
       gl.uniform1f(at("uDay"), lightAt(light, x / mapW, y / mapH));
-      gl.uniform1f(at("uTurn"), s.turn);
-      gl.uniform1f(at("uEye"), s.kind === "hurricane" ? 1 : 0);
-      const glows = this.lively && s.kind === "sea";
-      const [flash] = glows ? flashesOf(s, second - GLOWS, second) : [];
-      gl.uniform3f(
-        at("uFlash"),
-        flash ? flash.x - x : 0,
-        flash ? flash.y - y : 0,
-        flash ? flash.power : 0,
-      );
+      if (look === CYCLONE) {
+        const flash = this.glows.get(s.id);
+        gl.uniform3f(
+          at("uFlash"),
+          flash ? flash.x - x : 0,
+          flash ? flash.y - y : 0,
+          flash ? flash.power : 0,
+        );
+      }
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.noise);
       if (s.kind === "smoke") {
@@ -203,6 +215,19 @@ export class StormsPass {
       gl.bindVertexArray(this.vao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.bindVertexArray(null);
+    }
+  }
+
+  private findGlows(second: number): void {
+    const beat = Math.floor(second * BEAT);
+    if (beat === this.glowed) return;
+    this.glowed = beat;
+    this.glows.clear();
+    if (!this.lively) return;
+    for (const s of this.storms) {
+      if (s.kind !== "sea") continue;
+      const [flash] = flashesOf(s, second - GLOWS, second);
+      if (flash !== undefined) this.glows.set(s.id, flash);
     }
   }
 
