@@ -23,7 +23,13 @@ export const HIRED = getPaletteSize() - 1;
 export interface Ground {
   isLand(x: number, y: number): boolean;
   ownerAt(x: number, y: number): number;
+  /** Whether the water is ice at a point, as it is now. Asked once for each
+   *  company. */
+  iceNow?(): (x: number, y: number) => boolean;
 }
+
+type Ice = (x: number, y: number) => boolean;
+const NO_ICE: Ice = () => false;
 
 /** The way of one of them, in tiles; `lands`: ticks after the warning. */
 export interface Way {
@@ -88,15 +94,22 @@ function best(values: readonly number[]): number {
 const angleOf = (i: number) => (i / DIRECTIONS) * Math.PI * 2;
 
 /** Tiles of open water in this direction, its own shore put aside. */
-function waterAlong(g: Ground, x: number, y: number, angle: number): number {
+function waterAlong(
+  g: Ground,
+  ice: Ice,
+  x: number,
+  y: number,
+  angle: number,
+): number {
   const [dx, dy] = [Math.cos(angle), Math.sin(angle)];
-  const land = (d: number) =>
-    g.isLand(Math.round(x + dx * d), Math.round(y + dy * d));
+  const at = (d: number) =>
+    [Math.round(x + dx * d), Math.round(y + dy * d)] as const;
+  const land = (d: number) => g.isLand(...at(d));
   let shore = 1;
   while (shore <= SHORE && land(shore)) shore++;
   if (shore > SHORE) return 0;
   let out = shore;
-  while (out < BY_SEA && !land(out)) out++;
+  while (out < BY_SEA && !land(out) && !ice(...at(out))) out++;
   return out - shore;
 }
 
@@ -108,11 +121,12 @@ export function convoyTo(
   target: number,
 ): Convoy {
   const all = Array.from({ length: DIRECTIONS }, (_, i) => i);
-  const water = all.map((i) => waterAlong(g, x, y, angleOf(i)));
+  const ice = g.iceNow?.() ?? NO_ICE;
+  const water = all.map((i) => waterAlong(g, ice, x, y, angleOf(i)));
   const sea = best(smooth(water).map((v, i) => (water[i] < OPEN_SEA ? 0 : v)));
   if (water[sea] >= OPEN_SEA) {
     const ways = BOATS.flatMap(([aside, share]) => {
-      const way = lane(g, x, y, angleOf(sea), aside, share);
+      const way = lane(g, ice, x, y, angleOf(sea), aside, share);
       return way === null ? [] : [way];
     });
     if (ways.length > 0) return { by: "sea", ways };
@@ -140,9 +154,11 @@ export function convoyTo(
   };
 }
 
-/** The way of one boat, to the water's edge, or null: an island bars it. */
+/** The way of one boat, to the water's edge, or null: an island or the ice
+ *  bars it. */
 function lane(
   g: Ground,
+  ice: Ice,
   x: number,
   y: number,
   angle: number,
@@ -150,7 +166,10 @@ function lane(
   share: number,
 ): Way | null {
   const [dx, dy] = [Math.cos(angle), Math.sin(angle)];
-  const at = (d: number) => [x + dx * d - dy * aside, y + dy * d + dx * aside];
+  const at = (d: number): [number, number] => [
+    x + dx * d - dy * aside,
+    y + dy * d + dx * aside,
+  ];
   const wet = (d: number) => {
     const [a, b] = at(d);
     return !g.isLand(Math.round(a), Math.round(b));
@@ -159,7 +178,10 @@ function lane(
   while (d < SHORE * 2 && !wet(d)) d += 0.5;
   // The first water may be a pond: the way out must be free.
   let out = d;
-  for (let e = d; e < BY_SEA; e++) if (!wet(e)) out = e + 1;
+  for (let e = d; e < BY_SEA; e++) {
+    if (!wet(e)) out = e + 1;
+    else if (ice(...at(e))) return null;
+  }
   if (out > SHORE * 2) return null;
   const [fromX, fromY] = at(BY_SEA);
   const [toX, toY] = at(out);

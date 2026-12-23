@@ -688,6 +688,10 @@ export class GPURenderer {
       {
         isLand: (x, y) => this.isLand(x, y),
         ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+        iceNow: () => {
+          const { ice } = this.seasons();
+          return (x, y) => this.frost?.isIce(x, y, ice) ?? false;
+        },
       },
       mapW,
     );
