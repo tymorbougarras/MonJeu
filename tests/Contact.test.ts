@@ -1,6 +1,7 @@
 import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
 import {
   GARRISON,
+  GARRISON_MOST,
   KILL,
   LOSS_CAP,
   MILITIA,
@@ -125,6 +126,6 @@ describe("the width of a front", () => {
 
   it("leaves on the land taken a few times what the country has elsewhere", () => {
     expect(garrisonOf(60_000, 10_000)).toBe(6 * GARRISON);
-    expect(garrisonOf(600_000, 10_000)).toBe(60 * GARRISON);
+    expect(garrisonOf(6_000_000, 10_000)).toBe(GARRISON_MOST);
   });
 });

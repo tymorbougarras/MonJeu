@@ -170,6 +170,8 @@ export class ArmyFieldExecution implements Execution {
     // Not stored: the restored field sends every cell anew anyway.
     this.gathered = { owners: [], cells: [], values: [] };
     this.pulled = [];
+    this.hadMarching = false;
+    this.pending = null;
     if (s.initialized) {
       this.mg = r.game;
       this.field = armyField(r.game) ?? new ArmyField(r.game);
@@ -202,6 +204,7 @@ const OrderSchema = z.object({
       strike: zInt(),
       front: zInt(),
       barred: z.boolean(),
+      launched: z.boolean().optional(),
       stale: z.boolean().optional(),
     })
     .optional(),

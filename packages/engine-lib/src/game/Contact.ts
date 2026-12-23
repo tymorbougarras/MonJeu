@@ -6,6 +6,7 @@ import {
   FRONT_CELLS_PER_ROOT,
   FRONT_SPEED,
   GARRISON,
+  GARRISON_MOST,
   GROUND_MOST,
   KILL,
   LOSS_CAP,
@@ -65,7 +66,7 @@ export function frontCells(tiles: number): number {
 
 /** How many stay on each tile taken by a country with that army and land. */
 export function garrisonOf(troops: number, tiles: number): number {
-  return (GARRISON * troops) / Math.max(1, tiles);
+  return Math.min(GARRISON_MOST, (GARRISON * troops) / Math.max(1, tiles));
 }
 
 /** What the ground of a tile does to a battle, for those who hold it. */

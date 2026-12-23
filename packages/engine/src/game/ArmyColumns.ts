@@ -308,7 +308,7 @@ export class ArmyColumns {
     }
     af.count(p, f, -plan.total);
     if (plan.joins === null) this.know(f, col, plan.dist);
-    this.arrive(col);
+    this.arrive(f, col);
     return col;
   }
 
@@ -360,7 +360,7 @@ export class ArmyColumns {
       this.put(to, c, m, from.prog.get(c) ?? 0);
     }
     f.columns = f.columns.filter((x) => x !== from);
-    this.arrive(to);
+    this.arrive(f, to);
   }
 
   /** Its soldiers stay where they stand, as guards. */
@@ -636,10 +636,11 @@ export class ArmyColumns {
   }
 
   /** Those of `carried` already standing on the stretch are there. */
-  private arrive(col: Column): void {
+  private arrive(f: PlayerField, col: Column): void {
+    this.way(f, col);
     const reach = reachOf(col);
     for (const [c, m] of [...col.carried]) {
-      const d = col.dist?.get(c);
+      const d = col.dist!.get(c);
       if (d === undefined || d > reach) continue;
       col.carried.delete(c);
       col.prog.delete(c);
