@@ -551,6 +551,32 @@ describe("EventsDisplay handlers", () => {
       ]);
     });
 
+    it("names the building lost, then counts those that follow", () => {
+      const moved = (what: "building_lost" | "building_taken") =>
+        ed.onDisplayMessageEvent({
+          type: GameUpdateType.DisplayEvent,
+          message: `events_display.${what}`,
+          messageType: MessageType.UNIT_DESTROYED,
+          playerID: 1,
+          params: { unit: "unit_type.boat", name: "Real name" },
+          focusPlayerID: stranger.smallID(),
+          focusTile: 7,
+        });
+      Object.assign(stranger, { isPlayer: () => true });
+      const lines = () => events().map((event) => event.description);
+      moved("building_lost");
+      expect(lines()).toEqual([
+        'events_display.building_lost {"name":"Stranger","unit":"Boat"}',
+      ]);
+      moved("building_lost");
+      moved("building_taken");
+      moved("building_lost");
+      expect(lines()).toEqual([
+        'events_display.buildings_lost {"name":"Stranger","count":3}',
+        'events_display.building_taken {"name":"Stranger","unit":"Boat"}',
+      ]);
+    });
+
     it("translates unit names in event parameters", () => {
       ed.onDisplayMessageEvent({
         type: GameUpdateType.DisplayEvent,

@@ -1,6 +1,7 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Cell,
+  MessageType,
   PlayerType,
   Structures,
   UnitType,
@@ -9,7 +10,7 @@ import { zInt, zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { getMode, simpleHash } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { EngineConfig } from "../configuration/EngineConfig";
-import { Execution, Game, Player } from "../game/Game";
+import { Execution, Game, Player, Unit } from "../game/Game";
 import {
   bumpTraversalGeneration,
   tileTraversalScratch,
@@ -149,12 +150,38 @@ export class PlayerExecution implements Execution {
       }
 
       const captor = this.mg!.player(owner.id());
+      this.tellBuildingLost(u, captor);
       if (u.type() === UnitType.DefensePost) {
         u.delete(true, captor);
       } else {
         captor.captureUnit(u);
       }
     }
+  }
+
+  /** Whoever took a building with its land hears of it, and whoever lost it. */
+  private tellBuildingLost(unit: Unit, captor: Player) {
+    const mg = this.mg!;
+    const say = (key: string, type: MessageType, to: Player, other: Player) => {
+      if (to.type() !== PlayerType.Human) return;
+      mg.displayMessage(
+        `events_display.${key}`,
+        type,
+        to.id(),
+        undefined,
+        {
+          unit: `unit_type.${unit.type().toLowerCase().replace(/ /g, "_")}`,
+          name: other.displayName(),
+        },
+        unit.id(),
+        other.id(),
+        unit.tile(),
+      );
+    };
+    say("building_lost", MessageType.UNIT_DESTROYED, this.player, captor);
+    // A defense post falls with its land: nobody takes it.
+    if (unit.type() === UnitType.DefensePost) return;
+    say("building_taken", MessageType.CAPTURED_ENEMY_UNIT, captor, this.player);
   }
 
   private removeClusters() {
