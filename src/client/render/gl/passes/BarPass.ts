@@ -13,9 +13,11 @@ import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { UnitState } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
 import type { Course } from "../units/Courses";
+import type { Glide } from "../units/Glide";
 import { healthLeft } from "../units/Wear";
 import { displayDpr } from "../utils/Dpr";
 import { createProgram } from "../utils/GlUtils";
+import { withGlide } from "../utils/UnitShaders";
 
 import barFragSrc from "../shaders/bar/bar.frag.glsl?raw";
 import barVertSrc from "../shaders/bar/bar.vert.glsl?raw";
@@ -24,7 +26,7 @@ import barVertSrc from "../shaders/bar/bar.vert.glsl?raw";
 // Constants
 // ---------------------------------------------------------------------------
 
-const FLOATS_PER_INSTANCE = 5; // x, y, progress; x, y a tick ago
+const FLOATS_PER_INSTANCE = 9; // how its ship glides; progress
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 
 // ---------------------------------------------------------------------------
@@ -38,7 +40,7 @@ export class BarPass {
   private maxBars = 256;
 
   private uCamera: WebGLUniformLocation;
-  private uAlong: WebGLUniformLocation;
+  private uGlide: WebGLUniformLocation;
   private uBarSize: WebGLUniformLocation;
   private uBarOffset: WebGLUniformLocation;
   private uBorderWidth: WebGLUniformLocation;
@@ -70,9 +72,14 @@ export class BarPass {
     this.settings = settings;
 
     // --- Shader program ---
-    this.program = createProgram(gl, barVertSrc, barFragSrc, "BarPass");
+    this.program = createProgram(
+      gl,
+      withGlide(barVertSrc),
+      barFragSrc,
+      "BarPass",
+    );
     this.uCamera = gl.getUniformLocation(this.program, "uCamera")!;
-    this.uAlong = gl.getUniformLocation(this.program, "uAlong")!;
+    this.uGlide = gl.getUniformLocation(this.program, "uGlide")!;
     this.uBarSize = gl.getUniformLocation(this.program, "uBarSize")!;
     this.uBarOffset = gl.getUniformLocation(this.program, "uBarOffset")!;
     this.uBorderWidth = gl.getUniformLocation(this.program, "uBorderWidth")!;
@@ -112,12 +119,14 @@ export class BarPass {
       this.maxBars * BYTES_PER_INSTANCE,
       gl.DYNAMIC_DRAW,
     );
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
-    gl.vertexAttribDivisor(1, 1);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, 12);
-    gl.vertexAttribDivisor(2, 1);
+    const attribute = (i: number, n: number, at: number) => {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, n, gl.FLOAT, false, BYTES_PER_INSTANCE, at);
+      gl.vertexAttribDivisor(i, 1);
+    };
+    attribute(1, 4, 0);
+    attribute(2, 4, 16);
+    attribute(3, 1, 32);
 
     gl.bindVertexArray(null);
   }
@@ -150,7 +159,7 @@ export class BarPass {
   }
 
   /** Render bars. Call once per frame after FX, before names. */
-  draw(cameraMat: Float32Array, zoom: number, along: number): void {
+  draw(cameraMat: Float32Array, zoom: number, glide: Glide): void {
     const css = zoom / displayDpr();
     const health = this.healthCount;
     const pips = this.veterancyCount;
@@ -161,7 +170,7 @@ export class BarPass {
 
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMat);
-    gl.uniform1f(this.uAlong, along);
+    gl.uniform4f(this.uGlide, ...glide);
     gl.uniform1f(this.uSolid, 0); // health/progress bars use the colored path
     // Tiles, but never less than what can be seen.
     const barW = Math.max(b.healthBarW, 11 / css);
@@ -235,8 +244,12 @@ export class BarPass {
     const off = index * FLOATS_PER_INSTANCE;
     into[off] = c.x;
     into[off + 1] = c.y;
-    into[off + 2] = value;
-    into[off + 3] = c.lastX;
-    into[off + 4] = c.lastY;
+    into[off + 2] = c.vx;
+    into[off + 3] = c.vy;
+    into[off + 4] = c.lastX;
+    into[off + 5] = c.lastY;
+    into[off + 6] = c.lastVx;
+    into[off + 7] = c.lastVy;
+    into[off + 8] = value;
   }
 }

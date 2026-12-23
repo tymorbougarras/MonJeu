@@ -17,7 +17,7 @@ float sdBox(vec2 p, vec2 b) {
 
 // A silhouette of its own for each kind of building, told apart when it is
 // ten pixels wide and no icon shows. y grows downward.
-// Atlas indices: 0=City, 1=Port, 2=Factory, 3=DefensePost, 4=SAM, 5=Silo,
+// Atlas indices: 0=City, 1=Port, 2=Station, 3=DefensePost, 4=SAM, 5=Silo,
 // 6=Airport, 7=Farm, 8=Coastal battery, 9..17=resource sites.
 float shapeSDF(int kind, vec2 p, float R) {
   if (kind == 0) return length(p) - R;                 // City: a full disc
@@ -27,9 +27,11 @@ float shapeSDF(int kind, vec2 p, float R) {
                            : length(q) - R * 0.98;
     return hull;
   }
-  if (kind == 2) {                                     // Factory: a cog
-    float teeth = smoothstep(-0.35, 0.35, cos(atan(p.y, p.x) * 8.0));
-    return length(p) - R * mix(0.82, 1.02, teeth);
+  if (kind == 2) {                                     // Station: an arch, its gate open
+    vec2 q = vec2(abs(p.x), p.y + R * 0.08);
+    float vault = max(q.y < 0.0 ? length(q) - R * 0.92 : q.x - R * 0.92, p.y - R * 0.84);
+    float gate = q.y < R * 0.1 ? length(q - vec2(0.0, R * 0.1)) - R * 0.34 : q.x - R * 0.34;
+    return max(vault, -gate);
   }
   if (kind == 3) {                                     // Defense post: a shield
     vec2 q = vec2(abs(p.x), p.y + R * 0.1);

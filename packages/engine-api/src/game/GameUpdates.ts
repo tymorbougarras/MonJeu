@@ -1,5 +1,6 @@
 import { CheatOrder, CheatRefusal } from "../Cheats";
 import { AllPlayersStats, ClientID, Winner } from "../Schemas";
+import type { FleetMissionStatus } from "./Fleets";
 import { TileRef } from "./GameMap";
 import {
   Diplomacy,
@@ -273,14 +274,38 @@ export interface UnitUpdate {
    * SovNation: a structure out of service for a while (ticks): captured and
    * converting to its new owner, struck, or switched off by an EMP missile.
    */
-  conversion?: { start: number; end: number; emp?: boolean };
+  conversion?: {
+    start: number;
+    end: number;
+    emp?: boolean;
+    /** Small id of whoever's submarines hold it, if they do. */
+    by?: number;
+  };
   missileTimerQueue: number[];
   level: number;
   hasTrainStation: boolean;
   trainType?: TrainType; // Only for trains
   loaded?: boolean; // Only for trains
   samUpgrade?: SamLauncherState;
+  /** SovNation: ships of a fleet under way. */
+  hull?: ShipHull;
 }
+
+/**
+ * SovNation: where the hull of a ship lies, in tiles, and the way it heads, in
+ * radians from the east, clockwise. `pos` is the tile it is on.
+ */
+export interface ShipHull {
+  x: number;
+  y: number;
+  heading: number;
+}
+
+/**
+ * The game tells a hull in whole 64ths of a tile and 512ths of a radian, a
+ * tenth of a pixel or so: a film of the game keeps each step in a few bytes.
+ */
+export const HULL_PARTS = { x: 64, y: 64, heading: 512 } as const;
 
 export interface AttackUpdate {
   attackerID: number;
@@ -353,6 +378,8 @@ export interface PlayerUpdate {
   continents?: number;
   /** SovNation: a person's landing under way, null when there is none. */
   landing?: LandingStatus | null;
+  /** SovNation: a person's missions at sea (Fleets.ts), null without any. */
+  fleet?: FleetMissionStatus[] | null;
   /** SovNation: a person's wars, peaces and offers of peace to answer. */
   diplomacy?: Diplomacy;
   /** SovNation: what Influence does to it, null when nothing. */

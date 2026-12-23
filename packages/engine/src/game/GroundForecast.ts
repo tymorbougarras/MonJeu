@@ -28,6 +28,7 @@ import { borderWith } from "./Contacts";
 import { type Around, rankOf, Sides, standingFor } from "./FrontBattle";
 import type { Game, Player } from "./Game";
 import { heldGround } from "./PlaceForecast";
+import { seaFire } from "./SeaFire";
 
 /**
  * SovNation: what a click would do, told before the click. It goes through
@@ -156,10 +157,11 @@ function frontOf(
   for (const c of first.keys()) banks.set(c, standingFor(field, c, column));
   const cells = [...first.keys(), ...banks.values()];
   const sides = new Sides(field, p, foe, cells, sent, null);
+  const ships = seaFire(mg, p, foe, true);
   const places: Place[] = [];
   for (const [cell, { tile, from }] of first) {
     const near = sides.around(cell, from, banks.get(cell)!);
-    const ground = heldGround(mg, tile, foe);
+    const ground = heldGround(mg, tile, foe, ships);
     const weight = groundWeight(ground);
     const ratio = contactRatio(near.a, weight, near.d + near.militia);
     places.push({ ...near, ground, weight, ratio });
@@ -215,7 +217,7 @@ export function groundForecast(
   if (!mg.isLand(tile) || mg.isImpassable(tile)) return null;
   const owner = mg.owner(tile);
   const foe = owner.isPlayer() ? (owner as Player) : null;
-  const ground = heldGround(mg, tile, foe);
+  const ground = heldGround(mg, tile, foe, seaFire(mg, p, foe, true));
   const out: GroundForecast = {
     ...{ open: false, shut: null, troops: 0, loss: 0, kill: 0, pace: 0 },
     hardships: hardshipsOf(ground),
@@ -281,7 +283,8 @@ function freeLand(
 }
 
 /** What makes the defenders of a tile worth more than on a plain, or less. */
-function hardshipsOf({ terrain, post, traitor }: HeldGround): Hardship[] {
+function hardshipsOf(ground: Required<HeldGround>): Hardship[] {
+  const { terrain, post, traitor, ships } = ground;
   const out: Hardship[] = [];
   if (terrain !== TerrainType.Plains) {
     out.push({
@@ -292,5 +295,9 @@ function hardshipsOf({ terrain, post, traitor }: HeldGround): Hardship[] {
   }
   if (post) out.push({ what: "post", worth: POST_WEIGHT, slow: 1 });
   if (traitor !== 1) out.push({ what: "traitor", worth: traitor, slow: 1 });
+  if (ships !== 1) {
+    const what = ships < 1 ? "ships" : "held_ships";
+    out.push({ what, worth: ships, slow: 1 });
+  }
   return out;
 }

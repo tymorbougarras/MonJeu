@@ -33,6 +33,7 @@ import { rageAt } from "./util/Events";
 import { setup } from "./util/Setup";
 import { diffSnapshots, restoreTestGame } from "./util/Snapshot";
 import { UseRealAttackLogic } from "./util/TestConfig";
+import { declareWar } from "./util/utils";
 
 /** On big plains (200×200, all land): me x ∈ [0,100), the enemy the rest. */
 let game: Game;
@@ -238,6 +239,50 @@ describe("before a click", () => {
     expect(groundForecast(game, me, at(102), 600_000)!.hardships).toEqual([
       { what: "post", worth: POST_WEIGHT, slow: 1 },
     ]);
+  });
+});
+
+describe("ships off that coast", () => {
+  beforeEach(async () => {
+    await start(PlayerType.Human, PlayerType.Human);
+    declareWar(game, me, enemy);
+    line(enemy, 104, 50_000);
+    line(me, 96, 50_000, 80, 112);
+  });
+
+  const ships = (p: Player, n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      p.buildUnit(UnitType.Warship, at(100 + i), { patrolTile: at(100 + i) }),
+    );
+  const card = () => groundForecast(game, me, at(102), 200_000)!;
+
+  test("three of ours make each who holds it worth half", () => {
+    const bare = ask(200_000);
+    const cost = card();
+    ships(me, 3);
+    const helped = ask(200_000);
+    expect(helped.battle!.theirs).toBe(bare.battle!.theirs);
+    expect(helped.battle!.ratio / bare.battle!.ratio).toBeCloseTo(2, 5);
+    expect(card().hardships).toEqual([{ what: "ships", worth: 0.5, slow: 1 }]);
+    expect(card().loss).toBeLessThan(cost.loss);
+    click(200_000);
+    while (!(me.outgoingAttacks()[0]?.column()?.fights.length ?? 0)) run(1);
+    expect(counted() / helped.battle!.ratio).toBeCloseTo(1, 1);
+  });
+
+  test("theirs weigh for them, and as many of ours make up for them", () => {
+    const bare = ask(200_000);
+    ships(enemy, 3);
+    expect(ask(200_000).battle!.ratio / bare.battle!.ratio).toBeCloseTo(
+      1 / 1.5,
+      5,
+    );
+    expect(card().hardships).toEqual([
+      { what: "held_ships", worth: 1.5, slow: 1 },
+    ]);
+    ships(me, 3);
+    expect(ask(200_000).battle!.ratio).toBeCloseTo(bare.battle!.ratio, 5);
+    expect(card().hardships).toEqual([]);
   });
 });
 

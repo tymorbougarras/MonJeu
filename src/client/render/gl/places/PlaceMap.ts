@@ -10,8 +10,9 @@ import type { MemorialVisual, WonderVisual } from "../../types";
 import { EMP_DARK, EMP_RELIGHT, EMP_SPARK } from "../effects/empTimes";
 import type { Shown } from "../influence/InfluenceBoard";
 import type { Scar } from "../traces/WarScars";
+import type { Strip } from "../units/Flights";
 import { dice } from "./Dice";
-import { Estate } from "./Estate";
+import { Estate, STRIP_PAD } from "./Estate";
 import { Influences } from "./Influences";
 import { Landmarks } from "./Landmarks";
 import { Memorials } from "./Memorials";
@@ -366,6 +367,32 @@ export class PlaceMap implements Stage, Wilderness {
 
   sites(): Iterable<{ site: Site; place: Place | null }> {
     return this.known.values();
+  }
+
+  /** The runways laid out for this airport: from end to end, tiles, as units
+   *  are placed. None while nobody has looked at it. */
+  runways(id: number): Strip[] {
+    const place = this.known.get(id)?.place;
+    if (!place) return [];
+    const strips: Strip[] = [];
+    for (const b of place.bundles()) {
+      for (const p of b.patches) {
+        const falls = p.kind === Ground.Runway;
+        if (!falls && p.kind !== Ground.RunwayUp) continue;
+        // The middle of a tile is where a unit on it stands.
+        const x0 = (p.x + STRIP_PAD) / PX - 0.5;
+        const x1 = (p.x + p.w - STRIP_PAD) / PX - 0.5;
+        const top = (p.y + STRIP_PAD) / PX - 0.5;
+        const foot = (p.y + p.h - STRIP_PAD) / PX - 0.5;
+        strips.push({
+          x0,
+          y0: falls ? top : foot,
+          x1,
+          y1: falls ? foot : top,
+        });
+      }
+    }
+    return strips;
   }
 
   /** Ten a second, with the ground that is fought over. */

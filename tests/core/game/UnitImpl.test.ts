@@ -38,6 +38,9 @@ describe("UnitImpl", () => {
       undefined,
       { unit },
       ship.id(),
+      // Nobody did it: nobody to look at, nowhere to go.
+      undefined,
+      undefined,
     );
   });
 
@@ -55,6 +58,8 @@ describe("UnitImpl", () => {
       undefined,
       { troops: "2.50K" },
       boat.id(),
+      undefined,
+      undefined,
     );
   });
 });

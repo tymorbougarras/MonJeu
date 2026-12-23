@@ -70,7 +70,10 @@ const ALLOWED: Record<EffectLevel, Allowance> = {
 
 /** What the effects need from the rest of the renderer. */
 export interface EffectsHost {
-  courseOf: EffectOutput["courseOf"];
+  roadOf: EffectOutput["roadOf"];
+  smokeOf: EffectOutput["smokeOf"];
+  tickSeconds: EffectOutput["tickSeconds"];
+  touching: EffectOutput["touching"];
   flash: EffectOutput["flash"];
   scorch: EffectOutput["scorch"];
   wreck: EffectOutput["wreck"];
@@ -79,6 +82,7 @@ export interface EffectsHost {
   dayAt: EffectOutput["dayAt"];
   isUnpaid: EffectOutput["isUnpaid"];
   isLand: EffectOutput["isLand"];
+  word: EffectOutput["word"];
   /** smallID of a tile's owner as the map shows it. */
   ownerAt(x: number, y: number): number;
 }
@@ -119,13 +123,17 @@ export class EffectsPass {
           this.blasts?.add(b);
           host.struck(b);
         },
-        courseOf: host.courseOf,
+        roadOf: host.roadOf,
+        smokeOf: host.smokeOf,
+        tickSeconds: host.tickSeconds,
+        touching: host.touching,
         flash: host.flash,
         scorch: host.scorch,
         wreck: host.wreck,
         dayAt: host.dayAt,
         isUnpaid: host.isUnpaid,
         isLand: host.isLand,
+        word: host.word,
         cancel: (tag) => this.blasts?.cancel(tag),
       },
       mapW,

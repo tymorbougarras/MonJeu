@@ -36,6 +36,7 @@ import {
   placeSlowness,
   placeWeight,
 } from "../../game/PlaceForecast";
+import { type SeaFire, seaFire } from "../../game/SeaFire";
 import { shoresTowards } from "../../game/Shores";
 import {
   canBuildTransportShip,
@@ -1093,6 +1094,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
     );
   }
 
+  /** The ships that weigh in our attack on `target`. */
+  private ships(target: Player): SeaFire | null {
+    return seaFire(this.game, this.player, target);
+  }
+
   /**
    * What each tile of target's costs an attack of that many: at `tile`, one
    * of its tiles on our border, or half-way along it.
@@ -1117,7 +1123,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       1,
       tileCost(
         there,
-        heldAt(this.game, field, target, tile),
+        heldAt(this.game, field, target, tile, this.ships(target)),
         placeSlowness(this.game, tile),
         garrison,
       ),
@@ -2287,10 +2293,11 @@ export class NationAttackBehavior extends AiAttackBehavior {
     const open = front.stretches.filter((i) => this.isOpen(contact, i));
     const stretches = open.length > 0 ? open : front.stretches;
     const at = near ?? this.runningFront(target);
+    const ships = this.ships(target);
     const cost = (i: number) =>
       at !== null
         ? this.game.euclideanDistSquared(contact.ours[i], at)
-        : heldAt(this.game, field, target, contact.samples[i]) *
+        : heldAt(this.game, field, target, contact.samples[i], ships) *
           placeSlowness(this.game, contact.samples[i]);
     // Spread along the border: for a single one, half-way
     const compared =
@@ -2347,7 +2354,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   private enoughFor(target: Player, tile: TileRef, most: number): number {
     const field = armyField(this.game);
     if (field === null) return most;
-    const held = heldAt(this.game, field, target, tile);
+    const held = heldAt(this.game, field, target, tile, this.ships(target));
     const need = ATTACK_ODDS / preyBoldness(this.game, target);
     let there = 0;
     for (const attack of this.player.outgoingAttacks()) {

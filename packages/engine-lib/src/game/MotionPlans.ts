@@ -32,6 +32,11 @@ export interface TrainRailPathPlan {
    * Concatenated rail tile path across all segments, without de-duplicating at stations.
    */
   path: readonly TileRef[] | Uint32Array;
+  /**
+   * Where in the path each segment but the first begins, then the length of
+   * the path: the train is at its next station once it has gone that far.
+   */
+  stops: readonly number[] | Uint32Array;
 }
 
 export type MotionPlanRecord = GridPathPlan | TrainRailPathPlan;
@@ -50,7 +55,7 @@ export function packMotionPlans(
       case "train": {
         const carCount = (record.carUnitIds.length >>> 0) as number;
         const pathLen = (record.path.length >>> 0) as number;
-        totalWords += 2 + 7 + carCount + pathLen;
+        totalWords += 2 + 8 + carCount + pathLen + record.stops.length;
         break;
       }
     }
@@ -87,7 +92,10 @@ export function packMotionPlans(
         const path = record.path as ArrayLike<number>;
         const pathLen = path.length >>> 0;
 
-        const wordCount = 2 + 7 + carCount + pathLen;
+        const stops = record.stops as ArrayLike<number>;
+        const stopCount = stops.length >>> 0;
+
+        const wordCount = 2 + 8 + carCount + pathLen + stopCount;
         out[offset++] = PackedMotionPlanKind.TrainRailPathSet;
         out[offset++] = wordCount >>> 0;
         out[offset++] = record.engineUnitId >>> 0;
@@ -97,12 +105,16 @@ export function packMotionPlans(
         out[offset++] = record.spacing >>> 0;
         out[offset++] = carCount >>> 0;
         out[offset++] = pathLen >>> 0;
+        out[offset++] = stopCount >>> 0;
 
         for (let i = 0; i < carCount; i++) {
           out[offset++] = carUnitIds[i] >>> 0;
         }
         for (let i = 0; i < pathLen; i++) {
           out[offset++] = path[i] >>> 0;
+        }
+        for (let i = 0; i < stopCount; i++) {
+          out[offset++] = stops[i] >>> 0;
         }
         break;
       }
@@ -165,7 +177,7 @@ export function unpackMotionPlans(packed: Uint32Array): MotionPlanRecord[] {
         break;
       }
       case PackedMotionPlanKind.TrainRailPathSet: {
-        if (wordCount < 2 + 7) {
+        if (wordCount < 2 + 8) {
           break;
         }
         const engineUnitId = packed[offset + 2] >>> 0;
@@ -176,17 +188,20 @@ export function unpackMotionPlans(packed: Uint32Array): MotionPlanRecord[] {
         const carCount = packed[offset + 7] >>> 0;
         const pathLen = packed[offset + 8] >>> 0;
 
-        const expectedWordCount = 2 + 7 + carCount + pathLen;
+        const stopCount = packed[offset + 9] >>> 0;
+
+        const expectedWordCount = 2 + 8 + carCount + pathLen + stopCount;
         if (expectedWordCount !== wordCount) {
           break;
         }
 
-        const carStart = offset + 9;
+        const carStart = offset + 10;
         const carEnd = carStart + carCount;
         const pathStart = carEnd;
         const pathEnd = pathStart + pathLen;
         const carUnitIds = packed.slice(carStart, carEnd);
         const path = packed.slice(pathStart, pathEnd);
+        const stops = packed.slice(pathEnd, pathEnd + stopCount);
 
         records.push({
           kind: "train",
@@ -197,6 +212,7 @@ export function unpackMotionPlans(packed: Uint32Array): MotionPlanRecord[] {
           speed,
           spacing,
           path,
+          stops,
         });
         break;
       }

@@ -1,3 +1,7 @@
+import type {
+  FleetAsk,
+  FleetMissionStatus,
+} from "@sovnation/engine-api/game/Fleets";
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   GameMapType,
@@ -9,9 +13,12 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import type { InfluenceOrder } from "@sovnation/engine-api/game/Influences";
 import { BRIDGE_BUILD_TICKS } from "@sovnation/engine-lib/game/BridgeRules";
+import { PASSAGES, passageTiles } from "@sovnation/engine-lib/game/Passages";
 import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { FleetOrderExecution } from "@sovnation/engine/execution/fleet/FleetOrderExecution";
+import { forecastFleet } from "@sovnation/engine/execution/fleet/Forecast";
 import { peaceInfo } from "@sovnation/engine/execution/nation/NationPeace";
 import { PeaceOfferExecution } from "@sovnation/engine/execution/peace/PeaceOfferExecution";
 import { PeaceReplyExecution } from "@sovnation/engine/execution/peace/PeaceReplyExecution";
@@ -20,14 +27,16 @@ import { aimInfluence } from "@sovnation/engine/game/influence/Influence";
 import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
 import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { EventBus } from "@sovnation/shared/EventBus";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { bankMeant, deckAt } from "../../src/client/hud/BridgeAt";
 import { PlayerActionHandler } from "../../src/client/hud/layers/PlayerActionHandler";
 import { buildWheel } from "../../src/client/hud/layers/RadialMenuElements";
 import type {
   WheelItem,
   WheelModel,
+  WheelParams,
 } from "../../src/client/hud/layers/WheelItems";
+import { askAhead } from "../../src/client/hud/layers/WheelSea";
 import {
   newSpot,
   readSpot,
@@ -39,11 +48,11 @@ import {
   AttackRatioEvent,
   SpreadArmyEvent,
 } from "../../src/client/InputHandler";
+import { GoToPositionEvent } from "../../src/client/TransformHandler";
 import {
   BuildUnitIntentEvent,
   CancelAttackIntentEvent,
   CancelBoatIntentEvent,
-  MoveWarshipIntentEvent,
   SendAllianceExtensionIntentEvent,
   SendAllianceRequestIntentEvent,
   SendArmyIntentEvent,
@@ -53,6 +62,7 @@ import {
   SendDeleteUnitIntentEvent,
   SendDonateTroopsIntentEvent,
   SendEmbargoIntentEvent,
+  SendFleetIntentEvent,
   SendInfluenceIntentEvent,
   SendPeaceOfferIntentEvent,
   SendPeaceReplyIntentEvent,
@@ -63,7 +73,7 @@ import type { UIState } from "../../src/client/UIState";
 import type { GameView, PlayerView, UnitView } from "../../src/client/view";
 import { rageAt } from "../util/Events";
 import { setup } from "../util/Setup";
-import { executeTicks } from "../util/utils";
+import { declareWar, executeTicks } from "../util/utils";
 
 /**
  * SovNation: what a right click offers, read on the real Earth map from the
@@ -108,6 +118,7 @@ const unitView = (u: Unit): Unit =>
   asView(u, {
     owner: () => playerView(u.owner()),
     markedForDeletion: () => false,
+    targetable: () => u.isTargetable(),
     transportShipState: () => ({
       isRetreating: u.transportShipState().isRetreating,
     }),
@@ -132,6 +143,10 @@ function playerView(p: Player): Player {
     isFriendly: (o: Player) => p.isFriendly(back.get(o) ?? o),
     isAlliedWith: (o: Player) => p.isAlliedWith(back.get(o) ?? o),
     isOnSameTeam: (o: Player) => p.isOnSameTeam(back.get(o) ?? o),
+    isAtWarWith: (o: Player) => game.wars().atWar(p, back.get(o) ?? o),
+    // What the engine tells their screen of them.
+    fleetMissions: () =>
+      (p as unknown as { fleet: FleetMissionStatus[] | null }).fleet ?? [],
     isMercenary: () => false,
     influence: () => null,
     bounty: () => 0,
@@ -171,6 +186,8 @@ const gameView = (): GameView =>
       influenceAims: async (id: string, orders: InfluenceOrder[]) =>
         orders.map((order) => aimInfluence(game, game.player(id), order)),
       armyFront: async () => front,
+      fleetForecasts: async (id: string, asks: FleetAsk[]) =>
+        asks.map((ask) => forecastFleet(game, game.player(id), ask)),
     },
   }) as unknown as GameView;
 
@@ -198,19 +215,22 @@ function actions(tile: TileRef): PlayerActions {
   } as PlayerActions;
 }
 
-function wheel(
+const wheel = (...click: Parameters<typeof paramsAt>): WheelModel =>
+  buildWheel(paramsAt(...click));
+
+function paramsAt(
   tile: TileRef,
   change?: (a: PlayerActions) => void,
   reach = 5,
   spot?: WheelSpot,
-): WheelModel {
+): WheelParams {
   const bus = new EventBus();
   bus.emit = (event: object) => void sent.push(event);
   const uiState = { attackRatio: 0.3 } as UIState;
   const owner = game.owner(tile);
   const playerActions = actions(tile);
   change?.(playerActions);
-  return buildWheel({
+  return {
     myPlayer: playerView(me) as unknown as PlayerView,
     selected: owner.isPlayer()
       ? (playerView(owner as Player) as unknown as PlayerView)
@@ -224,7 +244,7 @@ function wheel(
     uiState,
     reach,
     spot,
-  });
+  };
 }
 
 /** The wheel once what is around the click was found out. */
@@ -844,7 +864,9 @@ describe("where the water is narrow", () => {
     expect(sent[0]).toEqual(
       new BuildUnitIntentEvent(UnitType.MilitaryBridge, across),
     );
-    expect(ids(wheel(near(STRAIT, (t) => game.isOcean(t))))).toContain(bridge);
+    expect(lines(wheel(near(STRAIT, (t) => game.isOcean(t))))).toContain(
+      "bridge",
+    );
     const home = pick(wheel(of(me, MOROCCO)), "build").ring!();
     expect(ids(home)).toContain(bridge);
   });
@@ -884,7 +906,13 @@ describe("where the water is narrow", () => {
     const w = open();
     expect(w.centre.id).toBe("attack");
     expect(w.centre.off).toBeUndefined();
-    expect(ids(w).length).toBeLessThanOrEqual(8);
+    expect(ids(w)).toContain("info");
+    // With a port, ships can support a war there: the ring stays whole.
+    me.buildUnit(UnitType.Port, of(me, MOROCCO), {});
+    expect(ids(open())).not.toContain("fleet_support");
+    strike(me, them);
+    expect(ids(open())).toContain("fleet_support");
+    expect(ids(open()).length).toBeLessThanOrEqual(8);
     pick(w, "raze").run!();
     expect(sent[0]).toEqual(new SendDeleteUnitIntentEvent(unit.id()));
     // Both banks mine: it is only a building of mine.
@@ -939,34 +967,235 @@ describe("on free land and at sea", () => {
     );
   });
 
-  test("the sea gathers the fleet and sells the ships, once they open", () => {
+  test("the sea sells the ships, once they open", () => {
     const tile = near(SEA, (t) => game.isOcean(t));
-    const empty = wheel(tile);
-    expect(empty.centre.id).toBe("fleet");
-    expect(empty.centre.off).toBeDefined();
-    expect(empty.share).toBeUndefined();
-    expect(ids(pick(empty, "ships").ring!())).toEqual([
+    const sale = () => pick(wheel(tile), "ships").ring!();
+    expect(ids(sale())).toEqual([
       "build_Warship",
       "build_Submarine",
       "build_Aircraft Carrier",
     ]);
-
-    const ship = me.buildUnit(UnitType.Warship, tile, { patrolTile: tile });
-    const w = wheel(tile);
-    expect(w.centre.off).toBeUndefined();
-    w.centre.run!();
-    const order = sent[0] as MoveWarshipIntentEvent;
-    expect(order).toBeInstanceOf(MoveWarshipIntentEvent);
-    expect(order.unitIds).toEqual([ship.id()]);
-    // The rim: how much of the fleet goes.
-    expect(w.share?.percent).toBe(50);
-
     vi.spyOn(game.config(), "endgameOpensAtSeconds").mockReturnValue(1200);
     elapsed = 60;
-    const sale = pick(wheel(tile), "ships").ring!();
-    const early = pick(sale, "build_Aircraft Carrier");
+    const early = pick(sale(), "build_Aircraft Carrier");
     expect(early.locked).toBe(true);
     expect(early.off).toBeDefined();
+  });
+});
+
+describe("the orders to the fleet", () => {
+  /** In the open, off Algeria: no passage and no coast near. */
+  const OFFSHORE: [number, number] = [1955, 600];
+  const PASSAGE = PASSAGES.findIndex((p) => p.id === "sicily");
+  const water = (at: [number, number]) => near(at, (t) => game.isOcean(t));
+  const passage = () => passageTiles(game)[PASSAGE]!;
+  const coastOf = (p: Player, at: [number, number]) =>
+    near(at, (t) => game.owner(t) === p && game.isOceanShore(t));
+
+  function ship(
+    p: Player,
+    tile: TileRef,
+    type: PlayerBuildableUnitType = UnitType.Warship,
+  ): Unit {
+    const unit = p.buildUnit(type as UnitType.Warship, tile, {
+      patrolTile: tile,
+    });
+    return unit;
+  }
+  const fleet = (n: number) =>
+    Array.from({ length: n }, (_, i) => ship(me, water([2010 + 4 * i, 618])));
+  const looked = (): WheelSpot => ({ ...newSpot(), looked: true });
+  /** The wheel once the engine has said what the orders would do now. */
+  async function answered(tile: TileRef, spot?: WheelSpot) {
+    clock += 1_000;
+    await askAhead(paramsAt(tile, undefined, 5, spot));
+    return wheel(tile, undefined, 5, spot);
+  }
+  const intent = () => (sent[sent.length - 1] as SendFleetIntentEvent).intent;
+  let clock: number;
+  beforeEach(() => {
+    clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  test("without a ship, each says so and sells one", async () => {
+    const w = await answered(water(OFFSHORE));
+    expect(ids([w.centre, ...w.items])).toEqual([
+      "fleet_send",
+      "fleet_hunt",
+      "fleet_hold",
+      "ships",
+      "bomb",
+    ]);
+    for (const id of ["fleet_send", "fleet_hunt", "fleet_hold"]) {
+      const { off, snag, fix } = pick(w, id);
+      expect(off).toBe("refusal.fleet_no_ships");
+      expect(snag).toBe("radial_menu.fleet_snag.no_ships");
+      expect(fix).toBeDefined();
+    }
+    expect(w.share).toBeUndefined();
+  });
+
+  test("at sea they go there, as many as the rim says, and tell how long", async () => {
+    fleet(3);
+    const tile = water(OFFSHORE);
+    const w = await answered(tile);
+    expect(w.centre.id).toBe("fleet_send");
+    expect(w.centre.note).toBeDefined();
+    expect(w.centre.detail).toContain("fleet_forecast.there_in");
+    w.centre.run!();
+    expect(intent()).toEqual({
+      type: "fleet_order",
+      order: "send",
+      tile,
+      warships: 2,
+      submarines: 0,
+      carriers: 0,
+    });
+    pick(w, "fleet_hunt").run!();
+    expect(intent()).toMatchObject({ order: "hunt", tile, warships: 2 });
+    // One notch of the rim, one ship.
+    expect(w.share!.percent).toBeCloseTo((2 / 3) * 100);
+    expect(w.share!.step).toBeCloseTo(100 / 3);
+  });
+
+  test("a passage clicked is closed; from afar, the nearest is shown", async () => {
+    fleet(2);
+    const w = await answered(passage());
+    expect(w.centre.id).toBe("fleet_hold");
+    expect(w.centre.off).toBeUndefined();
+    expect(w.centre.detail).toContain("fleet_forecast.about_hold");
+    expect(ids(w)).toContain("fleet_send");
+    w.centre.run!();
+    expect(intent()).toMatchObject({ order: "hold", tile: passage() });
+
+    const far = pick(await answered(water(OFFSHORE)), "fleet_hold");
+    expect(far.off).toBe("refusal.fleet_no_passage");
+    far.fix!.run();
+    expect(sent[sent.length - 1]).toEqual(
+      new GoToPositionEvent(game.x(passage()), game.y(passage())),
+    );
+  });
+
+  test("an enemy ship is sunk; one of a country at peace with me, not first", async () => {
+    fleet(3);
+    const tile = water(OFFSHORE);
+    const prey = ship(foe, tile);
+    const calm = await answered(tile);
+    expect(calm.centre.id).toBe("fleet_send");
+    expect(pick(calm, "fleet_sink").detail).toContain("fleet_opens_war");
+    declareWar(game, me, foe);
+    const w = await answered(tile);
+    expect(w.centre.id).toBe("fleet_sink");
+    expect(w.centre.detail).not.toContain("fleet_opens_war");
+    expect(ids(w).length).toBeLessThanOrEqual(8);
+    w.centre.run!();
+    expect(intent()).toEqual({ type: "sink_ship", unitID: prey.id() });
+    // Gone while the wheel was open: the middle stays, and says so.
+    const spot = newSpot();
+    await answered(tile, spot);
+    prey.delete(false);
+    const late = await answered(tile, spot);
+    expect(late.centre.id).toBe("fleet_sink");
+    expect(late.centre.off).toBe("radial_menu.fleet_prey_gone");
+  });
+
+  test("a submarine under the water is never given away", async () => {
+    const tile = water(OFFSHORE);
+    const sub = ship(foe, tile, UnitType.Submarine);
+    declareWar(game, me, foe);
+    fleet(1);
+    expect((await answered(tile)).centre.id).toBe("fleet_sink");
+    sub.setTargetable(false);
+    expect((await answered(tile)).centre.id).toBe("fleet_send");
+  });
+
+  test("on a country: the army is supported in a war, and only then", async () => {
+    fleet(4);
+    const tile = coastOf(foe, ALGERIA);
+    const calm = pick(await answered(tile), "fleet_support");
+    expect(calm.off).toBe("refusal.fleet_not_at_war");
+    expect(calm.snag).toBe("radial_menu.fleet_snag.not_at_war");
+
+    war(me, foe);
+    const w = await answered(tile);
+    expect(ids(w).length).toBeLessThanOrEqual(8);
+    const support = pick(w, "fleet_support");
+    expect(support.off).toBeUndefined();
+    support.run!();
+    expect(intent()).toMatchObject({ order: "support", tile, warships: 2 });
+    // Its rim counts ships, that of the wheel soldiers.
+    expect(support.share!.step).toBe(25);
+    expect(w.share!.percent).toBe(30);
+  });
+
+  test("soldiers land behind the fleet where guns wait for them", async () => {
+    const tile = coastOf(them, SICILY);
+    fleet(3);
+    const open = await answered(tile, looked());
+    expect(open.centre.icon).toContain("boat");
+    // The other way is one click away too.
+    expect(said(open, "land_fleet").off).toBeUndefined();
+
+    them.buildUnit(UnitType.CoastalBattery, tile, {});
+    const w = await answered(tile, looked());
+    expect(w.centre.id).toBe("boat");
+    expect(w.centre.icon).toContain("landing");
+    expect(w.centre.detail).toContain("fleet_forecast.silence");
+    w.centre.run!();
+    expect(intent()).toMatchObject({ order: "land", tile, share: 0.3 });
+    said(w, "land_boat").run!();
+    expect(sent[sent.length - 1]).toBeInstanceOf(SendBoatAttackIntentEvent);
+  });
+
+  test("submarines alone hold no passage, and it says so", async () => {
+    ship(me, water([2010, 618]), UnitType.Submarine);
+    const w = await answered(passage());
+    expect(w.centre.off).toBe("refusal.fleet_no_crew");
+    expect(pick(w, "fleet_send").off).toBeUndefined();
+  });
+
+  test("across an ocean, a landing takes the carrier along, or needs one", async () => {
+    land(them, BRAZIL, 9);
+    const tile = coastOf(them, BRAZIL);
+    fleet(2);
+    const lonely = await answered(tile, looked());
+    expect(pick(lonely, "boat").off).toBe("refusal.needs_carrier_none");
+    ship(me, water([2000, 618]), UnitType.AircraftCarrier);
+    said(await answered(tile, looked()), "land_fleet").run!();
+    expect(intent()).toMatchObject({ order: "land", carriers: 1 });
+  });
+
+  test("ships on a mission can be called back, from the sea or the country", async () => {
+    fleet(3);
+    war(me, foe);
+    const tile = coastOf(foe, ALGERIA);
+    for (const order of ["support", "hold"] as const) {
+      game.addExecution(
+        new FleetOrderExecution(me, {
+          order,
+          tile: order === "hold" ? passage() : tile,
+          ships: [1, 0, 0],
+        }),
+      );
+    }
+    // Their missions are told once a second.
+    executeTicks(game, 12);
+    const back = (await answered(tile)).now!.filter((l) =>
+      l.id.startsWith("now_call_off_"),
+    );
+    expect(back.map((l) => l.why)).toEqual(["fleet_mission.support"]);
+    const [strait] = lines(await answered(passage()));
+    expect(strait).toBe("call_off_2");
+    back[0].run!();
+    expect(intent()).toEqual({
+      type: "fleet_change",
+      id: 1,
+      warships: 0,
+      submarines: 0,
+      carriers: 0,
+    });
   });
 });
 

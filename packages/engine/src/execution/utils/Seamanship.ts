@@ -10,6 +10,9 @@ import { hasWaterLineOfSight } from "./WaterLineOfSight";
  * ashore, one on top of the other.
  */
 
+/** How far out of a coastal battery's reach a ship keeps. */
+export const GUNS_MARGIN = 4;
+
 /** A leg shorter than this counts as a turn: ships would fidget. */
 const SHORT_LEG_TILES = 20;
 

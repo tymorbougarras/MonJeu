@@ -40,7 +40,7 @@ import { ResourceSiteExecution } from "./ResourceSiteExecution";
 import { SAMLauncherExecution } from "./SAMLauncherExecution";
 import { EmpMissileExecution } from "./strike/EmpMissileExecution";
 import { SubmarineExecution } from "./SubmarineExecution";
-import { formationSpacing, formationTile } from "./utils/NavalFormation";
+import { nextPosts } from "./utils/FleetPlaces";
 import { WarshipExecution } from "./WarshipExecution";
 
 /**
@@ -269,21 +269,21 @@ export class ConstructionExecution implements Execution {
       // launched (the executions stop once the gold runs out). They fan out
       // in formation around the spot clicked instead of sharing one tile.
       case UnitType.Warship:
-        for (let i = 0; i < (this.amount ?? 1); i++) {
+        for (const patrolTile of this.posts(this.constructionType)) {
           this.mg.addExecution(
             new WarshipExecution({
               owner: player,
-              patrolTile: this.slot(i, UnitType.Warship),
+              patrolTile,
             }),
           );
         }
         break;
       case UnitType.Submarine:
-        for (let i = 0; i < (this.amount ?? 1); i++) {
+        for (const patrolTile of this.posts(this.constructionType)) {
           this.mg.addExecution(
             new SubmarineExecution({
               owner: player,
-              patrolTile: this.slot(i, UnitType.Submarine),
+              patrolTile,
             }),
           );
         }
@@ -299,11 +299,11 @@ export class ConstructionExecution implements Execution {
         }
         break;
       case UnitType.AircraftCarrier:
-        for (let i = 0; i < (this.amount ?? 1); i++) {
+        for (const patrolTile of this.posts(this.constructionType)) {
           this.mg.addExecution(
             new AircraftCarrierExecution({
               owner: player,
-              patrolTile: this.slot(i, UnitType.AircraftCarrier),
+              patrolTile,
             }),
           );
         }
@@ -364,10 +364,12 @@ export class ConstructionExecution implements Execution {
     }
   }
 
-  /** The i-th ship of a bulk order's place in its formation. */
-  private slot(i: number, type: UnitType): TileRef {
-    if (!this.mg.isWater(this.tile)) return this.tile;
-    return formationTile(this.mg, this.tile, i, formationSpacing(type));
+  /** Where the ships of the order take post, clear of each other. */
+  private posts(type: UnitType): TileRef[] {
+    const count = this.amount ?? 1;
+    return this.mg.isWater(this.tile)
+      ? nextPosts(this.mg, this.player, type, this.tile, count)
+      : new Array<TileRef>(count).fill(this.tile);
   }
 
   isActive(): boolean {

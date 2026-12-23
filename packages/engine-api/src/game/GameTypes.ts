@@ -461,7 +461,7 @@ export interface ClickForecast {
 
 /** SovNation: what makes a tile harder to take than a plain, or easier. */
 export interface Hardship {
-  what: "highland" | "mountain" | "post" | "traitor";
+  what: "highland" | "mountain" | "post" | "traitor" | "ships" | "held_ships";
   /** Attackers each soldier who holds it is worth, and times slower it goes. */
   worth: number;
   slow: number;

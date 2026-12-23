@@ -47,6 +47,7 @@ import {
   type WheelParams,
   type WheelTone,
 } from "./WheelItems";
+import { missionLines, otherLanding, passageNear } from "./WheelSea";
 import { nearestBuilding } from "./WheelSpot";
 
 /**
@@ -345,6 +346,20 @@ function talkLines(p: WheelParams, other: PlayerView): WheelItem[] {
   return lines;
 }
 
+/** The way to land there that the wheel itself doesn't take. */
+function landingLine(p: WheelParams): WheelItem[] {
+  const other = otherLanding(p);
+  return other === null ? [] : given(other.item, other.id, other.icon);
+}
+
+/** Clicked on the banks of a canal or on a cape. */
+function passageLine(p: WheelParams): WheelItem[] {
+  const hold = passageNear(p);
+  if (hold === null) return [];
+  const { item, passage } = hold;
+  return given(item, "hold", item.icon, { passage });
+}
+
 function bridgeLine(p: WheelParams): WheelItem[] {
   return given(bridgeItem(p)[0], "bridge", drawing("military-bridge"));
 }
@@ -377,6 +392,7 @@ export function nowOnCountry(p: WheelParams, other: PlayerView): WheelItem[] {
     ...coastLine(p, other),
     ...(atWar ? risingLine(p, other) : []),
     ...recallLines(p, other),
+    ...missionLines(p),
   ];
   // The lines keep the place they are given first: the others wait for what
   // is around the click to be known.
@@ -385,6 +401,7 @@ export function nowOnCountry(p: WheelParams, other: PlayerView): WheelItem[] {
   return [
     ...urgent,
     ...bountyLine(p, other),
+    ...(atWar || !meets ? landingLine(p) : []),
     // A way across the water, where there is none on foot.
     ...(meets ? [] : bridgeLine(p)),
     ...guardLines(p),
@@ -394,8 +411,13 @@ export function nowOnCountry(p: WheelParams, other: PlayerView): WheelItem[] {
         : [tradeLine(p, other, "start")]
       : trades),
     ...(meets ? bridgeLine(p) : []),
+    ...passageLine(p),
     ...talkLines(p, other),
   ];
+}
+
+export function nowAtSea(p: WheelParams): WheelItem[] {
+  return [...coastLine(p), ...missionLines(p), ...bridgeLine(p)];
 }
 
 export function nowOnFreeLand(p: WheelParams): WheelItem[] {
@@ -432,7 +454,7 @@ export function nowAtHome(
     ...repelLine(p),
     ...coastLine(p),
     ...(building === null
-      ? [...borderLines(p), ...growLine(p)]
+      ? [...borderLines(p), ...passageLine(p), ...growLine(p)]
       : ownBuildingLines(p, building)),
   ];
 }

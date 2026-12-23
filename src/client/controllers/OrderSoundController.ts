@@ -19,6 +19,7 @@ import {
   SendGarrisonIntentEvent,
   SendInfluenceIntentEvent,
   SendSpawnIntentEvent,
+  SendFleetIntentEvent,
   SendStrikeIntentEvent,
   SendTargetPlayerIntentEvent,
 } from "../Transport";
@@ -63,6 +64,12 @@ export class OrderSoundController implements Controller {
     this.on(CancelAttackIntentEvent, () => this.order("order/retreat"));
     this.on(CancelBoatIntentEvent, () => this.order("order/retreat"));
     this.on(MoveWarshipIntentEvent, (e) => this.order("order/ships", e.tile));
+    this.on(SendFleetIntentEvent, ({ intent }) =>
+      this.order(
+        intent.type === "fleet_change" ? "order/retreat" : "order/ships",
+        intent.type === "fleet_order" ? intent.tile : null,
+      ),
+    );
     this.on(SendStrikeIntentEvent, (e) =>
       this.order(OPERATIONS[e.intent.type]),
     );

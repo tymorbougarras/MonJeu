@@ -159,6 +159,7 @@ import {
   SendAllianceExtensionIntentEvent,
   SendAllianceRequestIntentEvent,
   SendAirliftIntentEvent,
+  SendFleetIntentEvent,
   SendStrikeIntentEvent,
   SendArmyIntentEvent,
   SendAttackIntentEvent,
@@ -900,6 +901,12 @@ function mountWebGLFrameLoop(
   };
   eventBus.on(SendAirliftIntentEvent, (e) => showOrderTarget(e.tile));
   eventBus.on(SendStrikeIntentEvent, (e) => showOrderTarget(e.intent.tile));
+  eventBus.on(SendFleetIntentEvent, ({ intent }) => {
+    if (intent.type === "fleet_order") showOrderTarget(intent.tile);
+    if (intent.type !== "sink_ship") return;
+    const prey = gameView.unit(intent.unitID);
+    if (prey !== undefined) showOrderTarget(prey.tile());
+  });
 
   // Self-driving RAF: syncCamera reads the latest camera state from
   // TransformHandler, pushes it to WebGL, and synchronously invokes the

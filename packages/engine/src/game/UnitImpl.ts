@@ -14,6 +14,7 @@ import {
 import {
   GameUpdateType,
   UnitUpdate,
+  ShipHull,
 } from "@sovnation/engine-api/game/GameUpdates";
 import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import { renderTroops } from "@sovnation/engine-lib/Format";
@@ -21,6 +22,7 @@ import {
   CARRIER_BURST_DAMAGE,
   CARRIER_SINK_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
+import { SHORE_SHELL_MEMORY_TICKS } from "@sovnation/engine-lib/game/SeaRules";
 import {
   captureConversionTicks,
   shelterLeft,
@@ -44,7 +46,13 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
-import { AllUnitParams, EngineUnitInfo, Player, Unit } from "./Game";
+import {
+  AllUnitParams,
+  EngineUnitInfo,
+  Player,
+  type Siege,
+  Unit,
+} from "./Game";
 import { GameImpl } from "./GameImpl";
 import { PlayerImpl } from "./PlayerImpl";
 
@@ -83,10 +91,22 @@ export class UnitImpl implements Unit {
   // strike: a bomb on a building that is only switched off is a first hit.
   private _disabledStart = 0;
   private _disabledEnd = 0;
+  /** Whose submarines hold it out of service, if that is what does. */
+  private _heldBy: Player | null = null;
   private _empFiredAt: number | null = null;
+  private _orderedAt: number | null = null;
   private _empGuardReadyAt = 0;
   /** Ships only: when a coastal battery last fired at it. */
   private _coastalShellAt: number | null = null;
+  private _firedAshoreAt: number | null = null;
+  /** Ships' shells it took lately, and the tick of the last one. */
+  private _shoreShells: { count: number; at: number } | null = null;
+  /** Its owner's mission it is on, or null. */
+  private _missionId: number | null = null;
+  /** Submarines only: the building it closes, or is about to. */
+  private _siege: Siege | null = null;
+  /** A merchant's cargo and the passages it paid; null when it is whole. */
+  private _cargo: { left: number; paid: number; trip: number } | null = null;
   /** Ships only: whose guarded waters it sailed in (small ids), and when last. */
   private _tolls: { owner: number; tick: number }[] = [];
   private _lastOwner: PlayerImpl | null = null;
@@ -102,6 +122,8 @@ export class UnitImpl implements Unit {
   private _level: number = 1;
   private _targetable: boolean = true;
   private _loaded: boolean | undefined;
+  /** Not kept: the game's SeaTraffic tells it again. */
+  private _hull: ShipHull | undefined;
   private _trainType: TrainType | undefined;
   // Nuke only
   private _deletionAt: number | null = null;
@@ -189,6 +211,9 @@ export class UnitImpl implements Unit {
   touch(): void {
     this.mg.addUpdate(this.toUpdate());
   }
+  setHull(hull: ShipHull): void {
+    this._hull = hull;
+  }
   setTileTarget(tile: TileRef | undefined): void {
     this._targetTile = tile;
   }
@@ -243,6 +268,7 @@ export class UnitImpl implements Unit {
       hasTrainStation: this._hasTrainStation,
       trainType: this._trainType,
       loaded: this._loaded,
+      hull: this._hull,
     };
     return update;
   }
@@ -250,7 +276,13 @@ export class UnitImpl implements Unit {
   private outage(): UnitUpdate["conversion"] {
     // Of two stops at once, the one that lasts longer.
     if (this.isDisabled() && this._disabledEnd >= this._conversionEnd) {
-      return { start: this._disabledStart, end: this._disabledEnd, emp: true };
+      const by = this._heldBy?.smallID();
+      return {
+        start: this._disabledStart,
+        end: this._disabledEnd,
+        emp: true,
+        ...(by === undefined ? {} : { by }),
+      };
     }
     // Told as long as it still shelters the building from strikes.
     return this.isConverting() ||
@@ -306,6 +338,8 @@ export class UnitImpl implements Unit {
 
   setOwner(newOwner: PlayerImpl): void {
     this.clearPendingDeletion();
+    this._missionId = null;
+    this._siege = null;
     switch (this._type) {
       case UnitType.Warship:
       case UnitType.Port:
@@ -519,15 +553,25 @@ export class UnitImpl implements Unit {
     // Those aboard go down with it: how many matters more than the boat.
     const drowned = this._type === UnitType.TransportShip && this._troops > 0;
 
+    // Who did it, and where: it is all its owner gets to know.
+    const by = this._destroyer;
     this.mg.displayMessage(
       drowned
         ? "events_display.boat_sunk_with"
-        : "events_display.unit_destroyed",
+        : by === undefined
+          ? "events_display.unit_destroyed"
+          : "events_display.unit_destroyed_by",
       MessageType.UNIT_DESTROYED,
       this.owner().id(),
       undefined,
-      drowned ? { troops: renderTroops(this._troops) } : { unit },
+      drowned
+        ? { troops: renderTroops(this._troops) }
+        : by === undefined
+          ? { unit }
+          : { unit, name: by.displayName() },
       this.id(),
+      by?.id(),
+      by === undefined ? undefined : this.tile(),
     );
   }
 
@@ -668,7 +712,11 @@ export class UnitImpl implements Unit {
     return this._disabledEnd;
   }
 
-  disable(ticks: number): void {
+  heldBy(): Player | null {
+    return this.isDisabled() ? this._heldBy : null;
+  }
+
+  disable(ticks: number, by: Player | null = null): void {
     const now = this.mg.ticks();
     if (ticks <= 0) {
       if (!this.isDisabled()) return;
@@ -677,8 +725,17 @@ export class UnitImpl implements Unit {
       if (this._disabledEnd >= now + ticks) return;
       if (!this.isDisabled()) this._disabledStart = now;
       this._disabledEnd = now + ticks;
+      this._heldBy = by;
     }
     this.noteOutage();
+  }
+
+  orderedAt(): number {
+    return this._orderedAt ?? -Infinity;
+  }
+
+  noteOrder(): void {
+    this._orderedAt = this.mg.ticks();
   }
 
   empFiredAt(): number {
@@ -695,6 +752,66 @@ export class UnitImpl implements Unit {
 
   noteCoastalShell(): void {
     this._coastalShellAt = this.mg.ticks();
+  }
+
+  firedAshoreAt(): number {
+    return this._firedAshoreAt ?? -Infinity;
+  }
+
+  noteFiredAshore(): void {
+    this._firedAshoreAt = this.mg.ticks();
+  }
+
+  noteShoreShell(): number {
+    const now = this.mg.ticks();
+    const known = this._shoreShells;
+    const isFresh = known === null || now - known.at > SHORE_SHELL_MEMORY_TICKS;
+    this._shoreShells = { count: isFresh ? 1 : known.count + 1, at: now };
+    return this._shoreShells.count;
+  }
+
+  forgetShoreShells(): void {
+    this._shoreShells = null;
+  }
+
+  siege(): Siege | null {
+    return this._siege;
+  }
+
+  setSiege(siege: Siege | null): void {
+    this._siege = siege;
+  }
+
+  missionId(): number | null {
+    return this._missionId;
+  }
+
+  setMissionId(id: number | null): void {
+    this._missionId = id;
+  }
+
+  cargoLeft(): number {
+    return this._cargo?.left ?? 1000;
+  }
+
+  tollsPaid(): number {
+    return this._cargo?.paid ?? 0;
+  }
+
+  voyage(): number {
+    return this._cargo?.trip ?? 0;
+  }
+
+  setVoyage(tiles: number): void {
+    this._cargo = { left: 1000, paid: 0, trip: tiles };
+  }
+
+  payToll(passage: number, share: number): void {
+    this._cargo = {
+      left: Math.floor(this.cargoLeft() * (1 - share)),
+      paid: this.tollsPaid() | (1 << passage),
+      trip: this.voyage(),
+    };
   }
 
   lastInWatersOf(owner: Player): number {
@@ -1095,9 +1212,32 @@ export class UnitImpl implements Unit {
       conversionEnd: this._conversionEnd,
       disabledStart: this._disabledStart,
       disabledEnd: this._disabledEnd,
+      ...(this.heldBy() === null ? {} : { heldBy: w.player(this._heldBy!) }),
+      ...(this._siege === null
+        ? {}
+        : {
+            siege: {
+              building: w.unit(this._siege.building),
+              since: this._siege.since,
+            },
+          }),
       empFiredAt: this._empFiredAt,
+      ...(this._orderedAt === null ? {} : { orderedAt: this._orderedAt }),
       empGuardReadyAt: this._empGuardReadyAt,
       coastalShellAt: this._coastalShellAt,
+      ...(this._firedAshoreAt === null
+        ? {}
+        : { firedAshoreAt: this._firedAshoreAt }),
+      ...(this._shoreShells === null
+        ? {}
+        : {
+            shoreShells: {
+              count: this._shoreShells.count,
+              at: this._shoreShells.at,
+            },
+          }),
+      ...(this._missionId === null ? {} : { missionId: this._missionId }),
+      ...(this._cargo === null ? {} : { cargo: { ...this._cargo } }),
       tolls: this._tolls.map(({ owner, tick }) => ({ owner, tick })),
       hullTaken: this._hullTaken,
       chasedBySam: this._chasedBySam,
@@ -1158,9 +1298,19 @@ export class UnitImpl implements Unit {
     this._conversionEnd = s.conversionEnd ?? 0;
     this._disabledStart = s.disabledStart ?? 0;
     this._disabledEnd = s.disabledEnd ?? 0;
+    this._heldBy = s.heldBy === undefined ? null : r.player(s.heldBy);
+    this._siege =
+      s.siege === undefined
+        ? null
+        : { building: r.unit(s.siege.building), since: s.siege.since };
     this._empFiredAt = s.empFiredAt ?? null;
+    this._orderedAt = s.orderedAt ?? null;
     this._empGuardReadyAt = s.empGuardReadyAt ?? 0;
     this._coastalShellAt = s.coastalShellAt ?? null;
+    this._firedAshoreAt = s.firedAshoreAt ?? null;
+    this._shoreShells = s.shoreShells ? { ...s.shoreShells } : null;
+    this._missionId = s.missionId ?? null;
+    this._cargo = s.cargo ? { ...s.cargo } : null;
     this._tolls = (s.tolls ?? []).map((t) => ({ ...t }));
     this._hullTaken = s.hullTaken ?? 0;
     this._chasedBySam = s.chasedBySam ?? false;
@@ -1226,10 +1376,19 @@ export const UnitSnapshot = snapshotType({
     // Absent in snapshots from before EMP missiles.
     disabledStart: zInt().optional(),
     disabledEnd: zInt().optional(),
+    heldBy: zPlayerRef().optional(),
+    siege: z.object({ building: zRef(), since: zInt() }).optional(),
     empFiredAt: zInt().nullable().optional(),
+    // Absent for a ship nobody has sent anywhere yet.
+    orderedAt: zInt().optional(),
     empGuardReadyAt: zInt().optional(),
     // Absent in snapshots from before the batteries' thin strips.
     coastalShellAt: zInt().nullable().optional(),
+    // Absent for ships that never shelled the land, and what none ever shelled.
+    firedAshoreAt: zInt().optional(),
+    shoreShells: z.object({ count: zInt(), at: zInt() }).optional(),
+    missionId: zInt().optional(),
+    cargo: z.object({ left: zInt(), paid: zInt(), trip: zInt() }).optional(),
     tolls: z.array(z.object({ owner: zInt(), tick: zInt() })).optional(),
     hullTaken: zInt().optional(),
     chasedBySam: z.boolean().optional(),

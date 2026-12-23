@@ -13,6 +13,7 @@ import type { Column } from "./ArmyColumns";
 import { type ArmyField, FIELD_STEP, type PlayerField } from "./ArmyField";
 import type { Attack, Game, Player } from "./Game";
 import { placeSlowness, placeWeight, WINDOW } from "./PlaceForecast";
+import { seaFire } from "./SeaFire";
 
 /**
  * SovNation: the battle of one attack, by the law of the front (Contact.ts).
@@ -350,16 +351,22 @@ export class FrontBattle {
       d: number;
     }[] = [];
     const losses: { attacker: number; defender: number }[] = [];
+    const ships = seaFire(this.mg, this.owner, this.target);
+    const back = ships && {
+      attacker: ships.defender,
+      defender: ships.attacker,
+    };
     let sentAll = 0;
     let facing = 0;
     for (let k = 0; k < fronts.length; k++) {
       const { p, tile, mine: from } = fronts[k];
       const around = sides.around(p.cell, af.cellOf(from), banks[k]);
       const { at, bank, land, ours, a, part, x, d, militia } = around;
-      const weight = placeWeight(this.mg, tile, this.target);
+      const weight = placeWeight(this.mg, tile, this.target, ships);
       const before = p.speed;
       p.ratio = contactRatio(a, weight, d + militia);
-      p.back = contactRatio(d, placeWeight(this.mg, from, this.owner), x);
+      const ground = placeWeight(this.mg, from, this.owner, back);
+      p.back = contactRatio(d, ground, x);
       // Two attacks on one place: each moves the line for its share.
       p.speed = p.open && a > 0 ? (lineSpeed(p.ratio) * part) / a : 0;
       if (p.speed === 0 && this.wonAround(p.cell)) {
