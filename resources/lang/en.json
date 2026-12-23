@@ -4920,10 +4920,13 @@
     "airlift_on_sea": "Troops land on the ground: click on land.",
     "ally": "This country is your ally.",
     "ally_in_blast": "This bomb would break an alliance: if you mean it, fire it from the build bar.",
+    "ally_too_new": "This alliance is brand new: click again to fire anyway.",
     "army_full": "Its army is full: it cannot take more soldiers.",
     "at_peace": "You are at peace with this country for another {time}.",
     "being_built": "{unit} still being built: {seconds} s left.",
+    "bomb_breaks_alliance": "This bomb would break an alliance.",
     "bomb_hits_you": "This bomb would hit your own land: {tiles} tiles{buildings, plural, =0 {} one {, # building} other {, # buildings}}.",
+    "bomb_makes_traitor": "This bomb would break an alliance: you would become a traitor.",
     "bomb_target": "This bomb can't be fired there.",
     "bomber_full": "Your bases are full: 2 bombers per airport level, 3 per carrier.",
     "bomber_no_base": "Build an airport or a carrier first.",
@@ -5502,6 +5505,7 @@
     },
     "hud": {
       "build_hint": "Click on your land to place it. Esc closes the list.",
+      "build_hint_bomber": "Click anywhere: it parks at your nearest base with room.",
       "build_hint_bridge": "Click on the water, between your coast and the land across it.",
       "build_hint_influence": "Everybody sees what happens. Nobody knows it was you.",
       "build_hint_nuclear": "The silo goes on your land; bombs are aimed at the enemy.",
@@ -5590,11 +5594,11 @@
     "crowded": "Europe",
     "crowded_why": "Hard: neighbors everywhere",
     "home": "Start: {country}",
+    "no_room": "No room to start there. Pick another place, or click the map.",
     "or_click": "Or click any free land on the map.",
     "roomy": "South America",
     "roomy_why": "Easy: plenty of free land",
-    "title": "Where do you start?",
-    "no_room": "No room to start there. Pick another place, or click the map."
+    "title": "Where do you start?"
   },
   "steam_awards": {
     "cta": "Nominate",

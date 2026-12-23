@@ -44,12 +44,16 @@ describe("smoothFold", () => {
     await smoothFold({ updateComplete: Promise.resolve() }, panel, false, () =>
       panel.querySelector(".pages")!.remove(),
     );
-    const left = played.filter((a) => a.frames.at(-1)?.opacity === 0);
+    const left = played.filter(
+      (a) => a.frames[a.frames.length - 1].opacity === 0,
+    );
     // The pages and the list faded out; nothing keeps them invisible after.
     expect(left.map((a) => a.target.className)).toEqual(["pages", "list"]);
     expect(left.every((a) => a.cancelled)).toBe(true);
     // The list is still there, so it comes back in.
-    const back = played.filter((a) => a.frames.at(-1)?.opacity === 1);
+    const back = played.filter(
+      (a) => a.frames[a.frames.length - 1].opacity === 1,
+    );
     expect(back.map((a) => a.target)).toEqual([list]);
   });
 });

@@ -125,6 +125,12 @@ const HINTS: Readonly<Record<string, string>> = {
   influence: "sovnation.hud.build_hint_influence",
 };
 
+/** What goes elsewhere than the rest of its category. */
+const ITEM_HINTS: ReadonlyMap<UnitType | null, string> = new Map([
+  [UnitType.MilitaryBridge, "sovnation.hud.build_hint_bridge"],
+  [UnitType.Bomber, "sovnation.hud.build_hint_bomber"],
+]);
+
 /** How often the resources my land holds are looked up again. */
 const REGION_CHECK_MS = 4000;
 
@@ -1235,10 +1241,9 @@ export class UnitDisplay extends LitElement implements Controller {
                 </div>
                 <p class="sov-fly-hint">
                   ${translateText(
-                    this.uiState?.ghostStructure === UnitType.MilitaryBridge
-                      ? "sovnation.hud.build_hint_bridge"
-                      : (HINTS[category?.key ?? ""] ??
-                          "sovnation.hud.build_hint"),
+                    ITEM_HINTS.get(this.uiState?.ghostStructure ?? null) ??
+                      HINTS[category?.key ?? ""] ??
+                      "sovnation.hud.build_hint",
                   )}
                 </p>
               </section>`

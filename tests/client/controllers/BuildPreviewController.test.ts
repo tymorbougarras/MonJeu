@@ -183,9 +183,11 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
       }),
       x: (t: number) => t % width,
       y: (t: number) => Math.floor(t / width),
+      unit: () => undefined,
     };
     const transformHandler = {
       screenToWorldCoordinates: () => ({ x: worldX, y: worldY }),
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
     };
     const userSettings = {
       nukeAllianceSafetyDuration: () => 0,
@@ -655,6 +657,7 @@ describe("BuildPreviewController idle diffing optimization", () => {
     };
 
     const transformHandler = {
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
       screenToWorldCoordinates: () => ({
         x: Math.floor(currentX),
         y: Math.floor(currentY),
@@ -1147,6 +1150,7 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
     };
 
     const transformHandler = {
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
       screenToWorldCoordinates: () => ({
         x: Math.floor(currentX),
         y: Math.floor(currentY),
@@ -1421,6 +1425,7 @@ describe("BuildPreviewController Single-Flight Coalescing Guard with Tile-Change
     };
 
     const transformHandler = {
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
       screenToWorldCoordinates: (x: number, y: number) => {
         if (Number.isFinite(x) && Number.isFinite(y)) {
           if (x < 0 || y < 0) return { x: -1, y: -1 };
@@ -3075,6 +3080,7 @@ describe("BuildPreviewController synchronous rangeWarning, allowBetrayal, and Nu
     };
 
     const transformHandler = {
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
       screenToWorldCoordinates: () => ({
         x: Math.floor(worldX),
         y: Math.floor(worldY),
@@ -3519,6 +3525,7 @@ describe("BuildPreviewController synchronous rangeWarning, allowBetrayal, and Nu
 
     // Coordinate-aware transformHandler (10px per tile)
     c.transformHandler = {
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
       screenToWorldCoordinates: (sx: number, sy: number) => ({
         x: Math.floor(sx / 10),
         y: Math.floor(sy / 10),

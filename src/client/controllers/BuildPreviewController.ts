@@ -46,8 +46,12 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { GunZones } from "../GunZones";
 import { ownLandInBlast } from "../hud/Blast";
-import { isBulkBuyable } from "../hud/BuildCategories";
-import { buildRefusal, showRefusal } from "../hud/Refusal";
+import {
+  BuildBarChangedEvent,
+  isBulkBuyable,
+  unitTypeIcon,
+} from "../hud/BuildCategories";
+import { buildRefusal, refusalText, showRefusal } from "../hud/Refusal";
 import { airBases, freeHangars } from "../hud/Strikes";
 import {
   ConfirmGhostStructureEvent,
@@ -73,6 +77,7 @@ import type {
 import { TransformHandler } from "../TransformHandler";
 import {
   BuildUnitIntentEvent,
+  SendInfluenceIntentEvent,
   SendUpgradeStructureIntentEvent,
 } from "../Transport";
 import { UIState } from "../UIState";
@@ -86,6 +91,7 @@ import {
   bridgePreview,
   mayBridgeTo,
 } from "./BridgePreview";
+import { type PlacingSign, PlacingMark, type PlacingWord } from "./PlacingMark";
 
 /** True for nuke types (AtomBomb, HydrogenBomb) and EMP missiles: ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
 export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
@@ -108,6 +114,15 @@ function requiresMissileSilo(unitType: UnitType | null | undefined): boolean {
 // draws the red X marker essentially at the destination while leaving the
 // visible line unchanged (1.0 would mean "no marker").
 const T_BLOCKED_DST = 0.9999;
+/** The reason of a refusal is looked for again after this (explain). */
+const EXPLAIN_MS = 200;
+/** What falls on a target: its circle or its cross shows where already. */
+const BOMB_TYPES: ReadonlySet<string> = new Set([
+  UnitType.AtomBomb,
+  UnitType.HydrogenBomb,
+  UnitType.MIRV,
+  UnitType.EmpMissile,
+]);
 const TOUCH_CONFIRM_DISTANCE_PX = 32;
 /** Ticks between two looks at where a bridge can go. */
 const BRIDGE_WATER_TICKS = 20;
@@ -374,6 +389,9 @@ export class BuildPreviewController implements Controller {
   // continuous instead of stepping tile-to-tile. cursorLoop re-emits each
   // frame with the current cursor world position.
   private lastGhostData: GhostPreviewData | null = null;
+  /** What surrounds the thing in hand on the screen, and signs each click. */
+  private mark: PlacingMark | null = null;
+  private explainedAt = -Infinity;
 
   /** SovNation: the coast a battery being placed would defend. */
   private ghostGuns: {
@@ -420,7 +438,18 @@ export class BuildPreviewController implements Controller {
   ) {}
 
   init() {
+    this.mark = new PlacingMark(this.transformHandler);
     this.eventBus.on(MouseMoveEvent, (e) => this.moveGhost(e));
+    // Put down with Escape or a right click, it goes at once: it stayed until
+    // the next tick, and for as long as a pause lasts.
+    this.eventBus.on(BuildBarChangedEvent, () => {
+      if (!this.syncGhostState()) this.renderGhost();
+    });
+    this.eventBus.on(SendInfluenceIntentEvent, ({ intent }) => {
+      if (intent.type === "influence" && intent.tile !== null) {
+        this.signSpot("placed", intent.tile);
+      }
+    });
     this.eventBus.on(ToggleStructureEvent, (e) => {
       // A single type is the one under the pointer; the EMP missile's button
       // sends every building there is.
@@ -674,6 +703,14 @@ export class BuildPreviewController implements Controller {
     buf.radiusTileX = follows ? w.x - 0.5 : ghost.radiusTileX;
     buf.radiusTileY = follows ? w.y - 0.5 : ghost.radiusTileY;
     this.view.updateGhostPreview(buf);
+    this.mark?.aim({
+      x: buf.tileX + 0.5,
+      y: buf.tileY + 0.5,
+      ok: buf.canBuild || buf.canUpgrade,
+      // A bomb has its circle and its cross on the map.
+      bare: BOMB_TYPES.has(buf.ghostType),
+      held: buf.snapToPlacement === true,
+    });
     this.prevGhostDataRef = ghost;
   }
 
@@ -942,7 +979,10 @@ export class BuildPreviewController implements Controller {
       noMarkAllySmallIds: this.noMarkAllySmallIds,
       threshold,
     });
-    if (alliances !== "none") return alliances;
+    if (alliances !== "none") {
+      this.warnOwnLand({ tiles: 0, buildings: 0 });
+      return alliances;
+    }
     const own = ownLandInBlast(this.game, tileRef, magnitude.outer);
     this.warnOwnLand(own);
     return own.tiles > 0 ? "ownLand" : "none";
@@ -1165,8 +1205,10 @@ export class BuildPreviewController implements Controller {
       this.resetRangeWarningCache();
       this.resetRenderedWarningState();
       this.view.updateGhostPreview(null);
+      this.mark?.aim(null);
     } else {
       this.lastGhostData = data;
+      this.explain(data, tileRef);
     }
     this.showGhostGuns(data);
     // The trajectory target is tracked separately from the ghost tile:
@@ -1542,7 +1584,10 @@ export class BuildPreviewController implements Controller {
       tile = this.game.ref(position.x, position.y);
     }
     if (this.game.isImpassable && this.game.isImpassable(tile)) {
-      if (this.game.myPlayer()?.isAlive()) showRefusal({ key: "impassable" });
+      if (this.game.myPlayer()?.isAlive()) {
+        this.signSpot("refused", tile);
+        showRefusal({ key: "impassable" });
+      }
       if (endsPlacement) this.removeGhostStructure();
       return;
     }
@@ -1584,6 +1629,59 @@ export class BuildPreviewController implements Controller {
     this.processPendingConfirmations();
   }
 
+  /** Says beside the pointer why the spot won't do, or whom it would cost. */
+  private explain(data: GhostPreviewData, tile: TileRef | undefined): void {
+    const { mark } = this;
+    if (mark === null) return;
+    const fine = data.canBuild || data.canUpgrade;
+    const word = fine ? this.betrayal(data, tile) : null;
+    if (fine || word !== null) {
+      mark.say(word);
+      return;
+    }
+    // Looking for the reason costs a little: a few times a second will do.
+    const now = performance.now();
+    if (now - this.explainedAt < EXPLAIN_MS) return;
+    this.explainedAt = now;
+    const me = this.game.myPlayer();
+    const unit = this.effectiveBuildableUnit();
+    if (!me?.isAlive() || unit === null || tile === undefined) {
+      mark.say(null);
+      return;
+    }
+    const text = refusalText(
+      buildRefusal(this.game, me, unit, tile, data.multiplier),
+    );
+    mark.say({ text, kind: "bad" });
+  }
+
+  /** The alliance the bomb aimed at `tile` would break, in words. */
+  private betrayal(
+    data: GhostPreviewData,
+    tile: TileRef | undefined,
+  ): PlacingWord | null {
+    const traitor =
+      data.rangeWarning === "traitor" ||
+      (data.ghostType === UnitType.MIRV && this.isLoyalAllyTile(tile));
+    if (!traitor && data.rangeWarning !== "breaksAlliance") return null;
+    return {
+      text: translateText(
+        traitor ? "refusal.bomb_makes_traitor" : "refusal.bomb_breaks_alliance",
+      ),
+      kind: "warn",
+    };
+  }
+
+  /** Answers a click there where it was made (PlacingMark). */
+  private signSpot(kind: PlacingSign, tile: TileRef, type?: UnitType): void {
+    this.mark?.sign(
+      kind,
+      this.game.x(tile) + 0.5,
+      this.game.y(tile) + 0.5,
+      type === undefined ? undefined : unitTypeIcon(type),
+    );
+  }
+
   /** Says why the click placed nothing (hud/Refusal.ts). */
   private refuse(
     type: PlayerBuildableUnitType,
@@ -1594,6 +1692,7 @@ export class BuildPreviewController implements Controller {
     if (me === null || !me.isAlive() || unit === null || unit.type !== type) {
       return;
     }
+    this.signSpot("refused", tile);
     showRefusal(buildRefusal(this.game, me, unit, tile));
   }
 
@@ -1801,6 +1900,8 @@ export class BuildPreviewController implements Controller {
     const unit = this.effectiveBuildableUnit(preventStacking, validatedUnit);
     if (!unit || (unit.canBuild === false && unit.canUpgrade === false)) return;
     if (unit.canUpgrade !== false) {
+      const enlarged = this.game.unit(unit.canUpgrade)?.tile();
+      this.signSpot("placed", enlarged ?? targetTile, unit.type);
       this.eventBus.emit(
         new SendUpgradeStructureIntentEvent(
           unit.canUpgrade,
@@ -1837,6 +1938,8 @@ export class BuildPreviewController implements Controller {
         unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb
           ? this.uiState.rocketDirectionUp
           : undefined;
+      const { placementTile } = this.resolveGhostPlacement(unit, targetTile);
+      this.signSpot("placed", placementTile, unitType);
       this.eventBus.emit(
         new BuildUnitIntentEvent(
           unitType,
@@ -1912,6 +2015,7 @@ export class BuildPreviewController implements Controller {
 
     if (blocked) {
       this.view.triggerBlockedFlash(this.game.x(tile), this.game.y(tile));
+      showRefusal({ key: "ally_too_new" });
     }
     return blocked;
   }
@@ -2099,6 +2203,7 @@ export class BuildPreviewController implements Controller {
     this.renderedGhostBuffer = null;
     this.resetCursorCaches();
     this.view.updateGhostPreview(null);
+    this.mark?.aim(null);
     this.showGhostGuns(null);
     this.clearNukeTrajectory();
     this.updateBridgePreview();
