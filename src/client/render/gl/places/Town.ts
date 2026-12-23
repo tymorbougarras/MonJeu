@@ -33,7 +33,7 @@ import {
   spotOf,
   type Thing,
 } from "./Plan";
-import { stageOf } from "./Stages";
+import { SCAFFOLD_LASTS, scaffoldOf, stageOf } from "./Stages";
 import { type Road, type Style, STYLES } from "./Styles";
 
 /** From how close a picture is worth drawing, screen pixels a tile. */
@@ -97,6 +97,8 @@ export class Town implements Place {
   private peaks = 0;
   private heart: Bundle | null = null;
   private pictureOfHeart = "";
+  /** The stage its heart is at, 0 before it is finished. */
+  private stands = 0;
   private pavement: Bundle | null = null;
   private pavementLooks = "";
   private level = 0;
@@ -297,7 +299,9 @@ export class Town implements Place {
     // Founded on a wonder, it needs no other heart.
     const wonder = this.stage.claims.hits(core).some(isLandmark);
     const name = site.rising ? "works" : wonder ? "" : from[seed % from.length];
-    if (name === this.pictureOfHeart && this.heart?.standing) return;
+    // Even one that keeps its heart is seen to grow.
+    const same = this.stands === 0 || stage <= this.stands || name === "";
+    if (same && name === this.pictureOfHeart && this.heart?.standing) return;
     const had = this.heart;
     if (had !== null && had.standing) this.stage.raze(had, 0);
     const b = bundleOf(site.id, true);
@@ -317,9 +321,22 @@ export class Town implements Place {
       born: 0,
       gone: 0,
     });
-    this.stage.raise(b, had === null ? 0 : 0.35);
     this.heart = b;
     this.pictureOfHeart = name;
+    const { stands } = this;
+    this.stands = site.rising ? 0 : stage;
+    if (had === null || name === "" || stands === 0 || this.stands <= stands) {
+      this.stage.raise(b, had === null ? 0 : 0.35);
+      return;
+    }
+    const works = bundleOf(site.id, true);
+    works.things.push(
+      this.thing(picture(scaffoldOf(stage)), x, y, seed & 255, LEAST.heart),
+    );
+    works.patches.push(...b.patches.map((patch) => ({ ...patch })));
+    this.stage.raise(works, 0.35);
+    this.stage.raze(works, SCAFFOLD_LASTS);
+    this.stage.raise(b, SCAFFOLD_LASTS);
   }
 
   /** A large city paves the land between its houses: it shows from afar. */

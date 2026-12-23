@@ -29,6 +29,7 @@ import {
   spotOf,
   type Thing,
 } from "./Plan";
+import { SCAFFOLD_LASTS, scaffoldOf, stageOf } from "./Stages";
 import { type Road, type Style, STYLES } from "./Styles";
 import { roadOf } from "./Town";
 import { ACRES, type Part, partsOf, WORKS } from "./Works";
@@ -78,6 +79,8 @@ export class Estate implements Place {
   private readonly slots: Slot[] = [];
   private main: Bundle | null = null;
   private mainLooks = "";
+  /** The stage its building is at, 0 before it is finished. */
+  private stands = 0;
   private acres: Bundle | null = null;
   private acresLooks = "";
   private owner = 0;
@@ -166,9 +169,25 @@ export class Estate implements Place {
     b.patches.push(
       this.patch(grown(foot, 1), Ground.Plaza, work.floor, LEAST.main),
     );
-    this.stage.raise(b, had === null ? 0 : 0.35);
     this.main = b;
     this.mainLooks = name;
+    const { stands } = this;
+    this.stands = site.rising ? 0 : stageOf(site.level);
+    if (had === null || stands === 0 || this.stands <= stands) {
+      this.stage.raise(b, had === null ? 0 : 0.35);
+      return;
+    }
+    const works = bundleOf(site.id, true);
+    works.things.push(
+      this.thing(
+        picture(scaffoldOf(stageOf(site.level))),
+        ...([spot.x, spot.y, seed, LEAST.main] as const),
+      ),
+    );
+    works.patches.push(...b.patches.map((patch) => ({ ...patch })));
+    this.stage.raise(works, 0.35);
+    this.stage.raze(works, SCAFFOLD_LASTS);
+    this.stage.raise(b, SCAFFOLD_LASTS);
   }
 
   /** What an enlarged building stands on, its core and what it goes over: it

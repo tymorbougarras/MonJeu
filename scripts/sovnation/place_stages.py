@@ -463,8 +463,68 @@ def fortress(f=0):
     return p
 
 
+def _scaffold(w, d, h, floors, f):
+    """An enlarged building going up behind its scaffolding: walls still bare,
+    poles and planks, sheets that hide a part of it, a crane that turns."""
+    wide, deep = w - 9, 8
+    back = d - 3 - deep
+    p = Plot(w, d, h + 16)
+    for k in range(floors):
+        # The top floors are only begun.
+        part = wide if k < floors - 1 else wide * 3 // 5
+        p.box(3, back, k * 6, part, deep, 6, "concrete", "concrete", front=lambda x, z: ("black", 0.3) if x % 4 in (1, 2) and z % 6 in (2, 3) else ("stone", 0.5) if z % 6 == 0 else None)
+        for i in range(5, part + 1, 4):
+            for j in (2, 5):
+                p.dot(i, back + j, k * 6 + 7, "rust", 0.5)
+                p.dot(i, back + j, k * 6 + 6, "rust", 0.3)
+    front, top = back + deep + 1, floors * 6 + 2
+    for x in range(2, wide + 5, 4):
+        for z in range(top if x < 3 + wide * 3 // 5 else top - 6):
+            p.dot(x, front, z, "hazard", 0.62 if z % 6 else 0.4)
+    for z in range(5, top, 6):
+        for x in range(2, wide + 4 if z < top - 6 else 4 + wide * 3 // 5):
+            p.dot(x, front, z, "wood", 0.62)
+            p.cast(x, front - 1, z)
+    # The sheets, on the sunny side.
+    for z in range(7, top - 3):
+        for x in range(3, 3 + wide // 3):
+            if z % 6 != 5:
+                p.dot(x, front, z, "white", 0.6 if (x + z) % 5 else 0.5)
+    # The crane over it all, its load going round.
+    cx, high = wide + 5, h + 8
+    for z in range(high):
+        p.dot(cx, 6, z, "hazard", 0.66 if z % 3 else 0.4)
+        p.dot(cx + 1, 6, z, "hazard", 0.44)
+        p.cast(cx, 5, z)
+    turn = (0, 1, 2, 3, 3, 2, 1, 0)[f % 8]
+    left, right = wide - turn * 2, 5
+    for x in range(cx - left, cx + right):
+        p.dot(x, 6, high, "hazard", 0.7 if x % 2 else 0.5)
+    p.box(cx + right - 3, 5, high - 2, 3, 2, 2, "steel", "steel", shadow=False)
+    p.box(cx - 1, 5, high, 3, 2, 3, "white", "glass", shadow=False)
+    p.mast(cx, 5, high + 2, 2, "hazard", "lamp" if f % 4 < 2 else None)
+    hook = cx - left + 2 + turn
+    for z in range(4 + turn):
+        p.dot(hook, 6, high - 1 - z, "black", 0.4)
+    p.box(hook - 1, 5, high - 7 - turn, 4, 2, 2, "brick", "brick", shadow=False)
+    # What waits at its feet.
+    p.box(0, d - 3, 0, 3, 2, 2, "hay", "hay")
+    p.box(w - 5, d - 4, 0, 4, 3, 2, "brick", "brick")
+    return p
+
+
+def works2(f=0):
+    return _scaffold(30, 17, 20, 3, f)
+
+
+def works3(f=0):
+    return _scaffold(36, 20, 32, 5, f)
+
+
 # Name, model, frames. `owned` flies the country's flag on it.
 STAGES = [
+    ("works2", works2, 8),
+    ("works3", works3, 8),
     ("harbour2", owned(harbour2, 7, 3, 9, 7), 8),
     ("harbour3", owned(harbour3, 22, 5, 8, 8), 8),
     ("terminal2", owned(terminal2, 3, 2, 14, 8), 4),
