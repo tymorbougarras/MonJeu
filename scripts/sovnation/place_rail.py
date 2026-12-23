@@ -28,14 +28,16 @@ def _canopy(p, x, y, w, d, h, colour="main"):
     p.box(x, y, h, w, d, 1, lambda i, j: colour if (i // 2) % 2 else "white", "side", rim=0.12)
 
 
-def _clock(x, z, big=True):
-    """A dial on a wall, five pixels wide, or three."""
+def _clock(x, z, big=True, ring=None):
+    """A dial on a wall, five pixels wide, or three; a `ring` on a white one."""
 
     def front(i, k):
         dx, dz = i - x, k - z
         if big and dx * dx + dz * dz <= 5:
             hand = (dx, dz) in ((0, 0), (0, 1), (1, 0))
             return ("ink", 0.5) if hand else ("white", 0.8 if dx + dz < 1 else 0.62)
+        if big and ring and dx * dx + dz * dz <= 10 and abs(dx) + abs(dz) < 5:
+            return ring, 0.56
         if not big and abs(dx) + abs(dz) <= 1:
             return ("ink", 0.5) if dx == dz == 0 else ("white", 0.8)
         return None
