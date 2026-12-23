@@ -26,7 +26,7 @@ import {
   PLANT_MATERIALS,
   SHADES,
 } from "../nature/NatureAtlas";
-import { burntOf, type Keeper, type Sight, Sights } from "../nature/Sights";
+import { burntOf, type Sight, type Sights } from "../nature/Sights";
 import { PX } from "../places/PlaceAtlas";
 import type { Bounds } from "../places/PlaceMap";
 import { createProgram, shaderSrc, uniformsOf } from "../utils/GlUtils";
@@ -62,7 +62,7 @@ const BUDGET = [1.2, 6] as const;
 const SHARE = 0.07;
 /** Frames between two looks at what is not in view yet, and how far around it
  *  that goes, tiles. */
-const AHEAD = 8;
+const AHEAD = 12;
 const AROUND = 60;
 /** From afar, only the middle of the view: half of it, tiles. */
 const MIDDLE = [420, 240];
@@ -71,8 +71,8 @@ const FIRST = 6;
 
 /** Seconds between two lots of chunks drawn again for the season to show, and
  *  how many lots all of the view is. */
-const TURNS = 0.5;
-const LOTS = 24;
+const TURNS = 1;
+const LOTS = 12;
 /** Seconds between two looks at where the army stands. */
 const MARCHES = 1;
 /** Chunks a frame while another size of the cache is made ready. */
@@ -122,7 +122,6 @@ export class NaturePass {
   private readonly toDraw: Instances;
   /** Known places (nature/Sights.ts), a part to each chunk they lie in. */
   private readonly parts: Instances;
-  private sights: Sights | null = null;
   private sightAtlas: WebGLTexture | null = null;
   private fell = 0;
   private still = false;
@@ -169,7 +168,8 @@ export class NaturePass {
     private readonly spare: WebGLTexture,
     private readonly mapW: number,
     private readonly mapH: number,
-    private readonly soil: Soil & Keeper,
+    private readonly soil: Soil,
+    private readonly sights: Sights,
   ) {
     const rows = Math.ceil(mapH / CHUNK_H) * PLOTS[0];
     this.program = createProgram(
@@ -293,8 +293,6 @@ export class NaturePass {
     );
     this.born = new Float32Array(flora.wide * flora.tall);
     this.flora = flora;
-    const { soil, mapW, mapH } = this;
-    this.sights = new Sights(soil, flora.harms, mapW, mapH, flora.wide);
     if (this.scars !== null) this.restore(this.scars);
     return flora;
   }
@@ -408,9 +406,9 @@ export class NaturePass {
     if (flora === null) return;
     flora.tick(clock);
     // One of the known places a turn: is it built on, does it heal.
-    const other = this.sights?.tend(clock);
+    const other = this.sights.tend(clock, flora.harms);
     if (!other) return;
-    this.forget(flora, this.sights!.chunksOf(other));
+    this.forget(flora, this.sights.chunksOf(other));
     this.was = "";
   }
 
@@ -467,7 +465,7 @@ export class NaturePass {
       const at: number[] = [];
       for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
-          if (flora.shows(x, y) || this.sights!.shows(y * flora.wide + x)) {
+          if (flora.shows(x, y) || this.sights.shows(y * flora.wide + x)) {
             at.push(x, y);
           }
         }
@@ -737,7 +735,7 @@ export class NaturePass {
     const [cw, ch] = [CHUNK_W * PX, CHUNK_H * PX];
     for (let k = 0; k < at.length; k += 2) {
       const [i, j] = [at[k], at[k + 1]];
-      for (const s of sights!.in(j * flora!.wide + i) ?? []) {
+      for (const s of sights.in(j * flora!.wide + i) ?? []) {
         if (!s.stands || !which(s)) continue;
         data.push(
           Math.max(s.x, i * cw),
@@ -859,11 +857,6 @@ export class NaturePass {
   /** All that grows, for whoever asks; null until it is known. */
   get living(): Flora | null {
     return this.flora;
-  }
-
-  /** The known places, once they are there. */
-  get known(): Sights | null {
-    return this.sights;
   }
 
   dispose(): void {

@@ -28,7 +28,7 @@ void main() {
   int material = int(texel.r * 255.0 + 0.5);
   if (material == 0) discard;
   if (material == M_SHADOW) {
-    fragColor = vec4(0.07, 0.09, 0.17, 0.34);
+    fragColor = vec4(0.07, 0.09, 0.17, 0.34 * GROWN);
     return;
   }
   int light = int(texel.g * 255.0 + 0.5);

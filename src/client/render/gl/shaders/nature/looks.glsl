@@ -1,6 +1,10 @@
 // What the year makes of a colour of the palette (nature_kit.py), for all
 // that draws with it. After season.glsl.
 
+// How full a plant is in the cache: only a known place is fuller, and stays
+// what it is where an army stands (land.frag.glsl).
+const float GROWN = 0.7;
+
 const int SUMMER = 0;
 const int SPRING = 1;
 const int AUTUMN = 2;

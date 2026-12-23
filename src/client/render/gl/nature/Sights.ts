@@ -2,7 +2,8 @@
  * Sights — the known places of the Earth where they really are (scripts/
  * sovnation/nature_sights.py): the Grand Canyon, Uluru, Niagara. Nobody can do
  * anything with them. Trees, houses and fields keep off their ground, roads run
- * over it; a building of the game takes it, and gives it back when it falls.
+ * over it; a building of the game in its middle takes it, and gives it back
+ * when it falls. They are there before anything is built: whoever builds knows.
  */
 
 import atlas from "resources/atlases/nature-sights.json";
@@ -63,15 +64,15 @@ export class Sights {
   readonly all: readonly Sight[];
   /** Those a chunk shows a part of, by its number. */
   private readonly chunks = new Map<number, Sight[]>();
+  private readonly wide: number;
   private turn = 0;
 
   constructor(
     private readonly soil: Keeper,
-    private readonly harms: Harms,
     mapW: number,
     mapH: number,
-    private readonly wide: number,
   ) {
+    this.wide = Math.ceil(mapW / CHUNK_W);
     const known = mapW === WORLD[0] && mapH === WORLD[1];
     const sights = Object.entries(atlas.sights) as [SightName, Raw][];
     this.all = known ? sights.map(([name, raw]) => sightOf(name, raw)) : [];
@@ -107,7 +108,7 @@ export class Sights {
 
   /** Has a look at the next one, one a turn of the game: it, if it is not
    *  what it was. */
-  tend(clock: number): Sight | null {
+  tend(clock: number, harms: Harms): Sight | null {
     if (this.all.length === 0) return null;
     this.turn = (this.turn + 1) % this.all.length;
     const s = this.all[this.turn];
@@ -116,7 +117,7 @@ export class Sights {
       if (s.stands) this.leave(s);
       else this.settle(s);
     }
-    s.burnt = this.burn(s, clock);
+    s.burnt = burn(s, clock, harms);
     return s.stands === stood && s.burnt === burnt ? null : s;
   }
 
@@ -151,30 +152,34 @@ export class Sights {
     s.stands = false;
   }
 
-  /** Somebody has built on it. */
-  private built(s: Sight): boolean {
-    return s.ground.some((c) =>
-      this.soil.claims
-        .hits(c)
-        .some((o) => o.held === Held.Core || o.held === Held.Part),
-    );
+  /** Somebody has built in the middle of it; at its edge they stand together. */
+  private built({ x, y, w, h, rise }: Sight): boolean {
+    const deep = h - rise;
+    const middle = {
+      x: x + w * 0.3,
+      y: y + rise + deep * 0.25,
+      w: w * 0.4,
+      h: deep * 0.5,
+    };
+    return this.soil.claims.hits(middle).some((c) => c.held === Held.Core);
   }
+}
 
-  private burn(s: Sight, clock: number): number {
-    if (this.harms.empty) return 0;
-    let [sum, n] = [0, 0];
-    const y1 = (s.y + s.h) / PX;
-    for (let y = (s.y + s.rise) / PX; y < y1; y += BURN) {
-      for (let x = s.x / PX; x < (s.x + s.w) / PX; x += BURN) {
-        const burn = this.harms.at(x, y);
-        n++;
-        if (burn === undefined || burn.at > clock) continue;
-        const heals = Math.max(0, 1 - (clock - burn.at) / HEALED);
-        sum += Math.min(1, burn.hard) * Math.sqrt(heals);
-      }
+/** How burnt it is by now, 0..STEPS. */
+function burn(s: Sight, clock: number, harms: Harms): number {
+  if (harms.empty) return 0;
+  let [sum, n] = [0, 0];
+  const y1 = (s.y + s.h) / PX;
+  for (let y = (s.y + s.rise) / PX; y < y1; y += BURN) {
+    for (let x = s.x / PX; x < (s.x + s.w) / PX; x += BURN) {
+      const fire = harms.at(x, y);
+      n++;
+      if (fire === undefined || fire.at > clock) continue;
+      const heals = Math.max(0, 1 - (clock - fire.at) / HEALED);
+      sum += Math.min(1, fire.hard) * Math.sqrt(heals);
     }
-    return Math.round((sum / n) * STEPS);
   }
+  return Math.round((sum / n) * STEPS);
 }
 
 function sightOf(name: SightName, raw: Raw): Sight {

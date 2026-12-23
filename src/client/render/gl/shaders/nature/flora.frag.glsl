@@ -68,10 +68,12 @@ void main() {
     if (uCoarse > 1 && material != M_EMBER) {
       if (c.a < 0.5) {
         fragColor = deep > 0.0 ? WHITE_WOOD : BARE_WOOD;
+        fragColor.a *= GROWN;
         return;
       }
       if (deep > 0.0) {
         fragColor = WHITE_WOOD;
+        fragColor.a *= GROWN;
         fragColor.rgb = mix(c.rgb, fragColor.rgb, 0.72 + 0.05 * float(light));
         return;
       }
@@ -84,10 +86,10 @@ void main() {
       c.rgb = mix(c.rgb, SNOW, clamp(lies, 0.0, 0.94));
     }
     if (shade) c.rgb *= 0.86;
-    fragColor = vec4(c.rgb, 1.0);
+    fragColor = vec4(c.rgb, GROWN);
     return;
   }
   // Under a white wood seen from afar there are only more needles.
   if (shade && uCoarse > 1 && snowAt(px / PX) > 0.0) shade = false;
-  fragColor = shade ? vec4(0.07, 0.09, 0.17, 0.34) : vec4(0.0);
+  fragColor = shade ? vec4(0.07, 0.09, 0.17, 0.34 * GROWN) : vec4(0.0);
 }

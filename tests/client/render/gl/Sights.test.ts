@@ -32,9 +32,9 @@ function earth(claims = new Claims(), cleared: Bundle[] = []) {
     b.standing = false;
     for (const c of b.claims) claims.remove(c);
   };
-  const sights = new Sights({ claims, clear }, harms, W, H, WIDE);
+  const sights = new Sights({ claims, clear }, W, H);
   const round = (clock: number) =>
-    sights.all.map(() => sights.tend(clock)).filter((s) => s !== null);
+    sights.all.map(() => sights.tend(clock, harms)).filter((s) => s !== null);
   const named = (name: string) => sights.all.find((s) => s.name === name)!;
   return { claims, harms, sights, round, named };
 }
@@ -86,9 +86,9 @@ describe("Known places", () => {
   it("are on no other map than the great one", () => {
     const claims = new Claims();
     const harms = new Harms(W / 2, H / 2, () => {});
-    const sights = new Sights({ claims }, harms, W / 2, H / 2, WIDE / 2);
+    const sights = new Sights({ claims }, W / 2, H / 2);
     expect(sights.all).toHaveLength(0);
-    expect(sights.tend(1)).toBeNull();
+    expect(sights.tend(1, harms)).toBeNull();
     expect(claims.empty).toBe(true);
   });
 
@@ -111,6 +111,10 @@ describe("Known places", () => {
     const uluru = named("uluru");
     expect(sights.at(3415, 1357)).toBe(uluru);
     expect(round(1)).toEqual([]);
+    // At its edge there is room for both.
+    const post = built(claims, Held.Core, 3408, 1354);
+    expect(round(1)).toEqual([]);
+    claims.remove(post);
     const silo = built(claims, Held.Core, 3413, 1356);
     expect(round(2)).toEqual([uluru]);
     expect(uluru.stands).toBe(false);

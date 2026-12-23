@@ -140,9 +140,11 @@ const ALONE = 0.55;
 const LOOK = 4;
 const SOON = 0.12;
 /** Frames in which every quiet chunk in view is asked after once, and between
- *  two that are worked out again. */
+ *  two that are worked out again: more of them from afar, where one of the many
+ *  hardly shows. */
 const ROUND = 90;
-const REST = 6;
+const REST = [4, 12];
+const MANY = 600;
 /** Chunks around the view asked after at once. */
 const AT_ONCE = 40;
 /** Seconds after the last shot before anything grows again, and what it takes
@@ -336,7 +338,7 @@ export class Flora {
       const k = this.round % (w * h);
       const key = (v.y0 + Math.floor(k / w)) * this.wide + v.x0 + (k % w);
       if (this.isDue(key)) {
-        if (this.frame % REST !== 0) break;
+        if (this.frame % REST[w * h > MANY ? 1 : 0] !== 0) break;
         this.round++;
         look(key);
         break;
