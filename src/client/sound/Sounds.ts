@@ -446,6 +446,7 @@ const BEDS = {
   "amb/cold": place(17),
   "amb/rain": place(17),
   "amb/storm": place(17),
+  "amb/flood": place(16),
   "amb/night": place(14),
   "amb/city": place(16),
   "amb/factory": place(14),

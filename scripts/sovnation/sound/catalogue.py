@@ -97,6 +97,7 @@ LATEST = [
     ("Nouveau : le ciel", "Le temps qu'il fait là où tu regardes, jamais plus fort que la guerre.", AM, [
         ("amb/rain", "Pluie", "Sur les feuilles et les toits, vue d'en haut.", None),
         ("amb/storm", "Orage", "La même pluie, poussée par le vent.", None),
+        ("amb/flood", "Inondation", "Une eau large qui glisse et tourne entre les murs, tant qu'elle reste.", None),
         ("world/thunder-1 world/thunder-2 world/thunder-3", "Tonnerre", "Une déchirure, puis un roulement qui passe de colline en colline. Jamais confondu avec une bombe.", None),
     ]),
     ("Nouveau : le pont militaire", "Toujours du bois creux au-dessus de l'eau, pour ne jamais le confondre avec un bâtiment posé sur la terre.", E, [

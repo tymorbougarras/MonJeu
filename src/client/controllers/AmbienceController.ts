@@ -1,6 +1,10 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
-import { eventCentre } from "@sovnation/engine-lib/game/WorldEvents";
+import { isFlooded } from "@sovnation/engine-lib/game/Seasons";
+import {
+  eventCentre,
+  WorldEventKind,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { Controller } from "../Controller";
 import {
   stormOf,
@@ -82,6 +86,15 @@ const STORMS: Readonly<Record<StormKind, Place>> = {
   sand: "amb/desert",
   cold: "amb/cold",
 };
+/** What an event is heard as for as long as it stays; null, not that way. */
+function bedOf(kind: number): Place | null {
+  if (kind === WorldEventKind.Flood) return "amb/flood";
+  const storm = stormOf(kind);
+  return storm && STORMS[storm];
+}
+/** The banks a monsoon covers are narrow: they say this much more than the
+ *  part of the view they take. */
+const BANKS = 5;
 /** Bad weather leans to its side of the screen, never all the way. */
 const LEANS = 0.5;
 
@@ -166,7 +179,10 @@ export class AmbienceController implements Controller {
       for (const p of places) want.set(p.bed, p);
       const loudest = places.reduce((m, p) => Math.max(m, p.level), 0);
       const storms = this.storms();
-      const raging = storms.reduce((m, s) => Math.max(m, s.level), 0);
+      // The birds go on over a flood.
+      const raging = storms
+        .filter((s) => s.bed !== "amb/flood")
+        .reduce((m, s) => Math.max(m, s.level), 0);
       const open = this.weather(want, zoom) * (1 - (1 - SHELTERED) * raging);
       this.landscape(want, low * open * (1 - (1 - BEHIND) * loudest));
       for (const s of storms) {
@@ -200,14 +216,15 @@ export class AmbienceController implements Controller {
     return 1 - (1 - SHELTERED) * over;
   }
 
-  /** The season's great storms, where they are drawn and as strong. */
+  /** The season's great storms and floods, where they are drawn and as
+   *  strong. */
   private storms(): { bed: Place; level: number; pan: number }[] {
     const { game } = this;
     const now = game.ticks();
     const storms: { bed: Place; level: number; pan: number }[] = [];
     for (const e of game.worldEvents.all()) {
-      const kind = stormOf(e.kind);
-      if (kind === null || e.radius === 0) continue;
+      const bed = bedOf(e.kind);
+      if (bed === null || e.radius === 0) continue;
       const at = this.ear.at(eventCentre(game, e, now), {
         size: e.radius,
         others: !worldEventTouchesMe(game, e),
@@ -219,7 +236,7 @@ export class AmbienceController implements Controller {
           { announced: e.warnAt, strikes: e.startAt, over: e.endAt },
           now,
         );
-      storms.push({ bed: STORMS[kind], level, pan: at.pan * LEANS });
+      storms.push({ bed, level, pan: at.pan * LEANS });
     }
     return storms;
   }
@@ -231,6 +248,7 @@ export class AmbienceController implements Controller {
     const { left, top, right, bottom } = this.ear.view();
     let sea = 0;
     let land = 0;
+    let wet = 0;
     const lands = new Map<Landscape, number>();
     const season = this.game.config().seasonAt(this.game.ticks());
     let seaSide = 0;
@@ -245,6 +263,9 @@ export class AmbienceController implements Controller {
           seaSide += u * 2 - 1;
         } else {
           land++;
+          if (season !== null) {
+            wet += Number(isFlooded(this.game, this.game.ref(x, y), season));
+          }
           const here = this.landAt(x, y, season);
           lands.set(here, (lands.get(here) ?? 0) + 1);
         }
@@ -260,6 +281,10 @@ export class AmbienceController implements Controller {
       });
     }
     if (land === 0) return;
+    if (wet > 0) {
+      const banks = Math.sqrt(Math.min(1, (BANKS * wet) / all));
+      want.set("amb/flood", { level: level * banks, pan: 0 });
+    }
     const dark = this.darkness((left + right) / 2, (top + bottom) / 2);
     const widest = [...lands].sort((a, b) => b[1] - a[1]).slice(0, COUNTRIES);
     const heard = widest.reduce((sum, [, n]) => sum + n, 0);

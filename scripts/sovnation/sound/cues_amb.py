@@ -195,6 +195,20 @@ def storm(rng, i):
     return turn(17.0, make, 2.5)
 
 
+@cue("flood", -38, **L)
+def flood(rng, i):
+    """A river out of its bed: wide brown water that slides by, turns behind
+    the walls and gurgles into the cellars. No wave ever breaks."""
+
+    def make(d):
+        g = 0.75 + 0.25 * wander(d, 0.35, rng)
+        slide = np.stack([bp(pink(d, rng), 300, 1500) * g * (0.8 + 0.2 * wander(d, 9, rng)) for _ in range(2)], 1)
+        eddy = np.stack([sweep(pink(d, rng), 620 * 1.9 ** wander(d, 2.6, rng), 2.2, "bp") * wander(d, 2.4, rng) ** 1.6 for _ in range(2)], 1)
+        return lay(rng, d, (slide, 0.55), (eddy, 0.3), (wide(bubbles(d, rng, 50, 280, 1250), rng, 0.9), 0.5), (wide(lapping(rng, d, 1.3, 1500), rng, 0.8), 0.45))
+
+    return turn(16.0, make, 2.5)
+
+
 @cue("night", -42, **L)
 def night(rng, i):
     return turn(14.0, lambda d: lay(rng, d, (wind(rng, d, 150, 480, 0.15), 0.6), (scatter(rng, d, 3.2, lambda: cricket(rng, rng.uniform(3600, 4400)), 0.1), 0.12)))

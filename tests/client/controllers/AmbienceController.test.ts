@@ -10,6 +10,8 @@ import type { Ear, Source } from "../../../src/client/sound/Ear";
 import type { GameView } from "../../../src/client/view";
 import { listenIn, MURMUR } from "../../util/soundStubs";
 
+/** Its water runs there, in tiles from the west: through Bengal. */
+const RIVER = 730;
 const ME = { smallID: () => 1, units: () => [] };
 const FOE = { smallID: () => 2, units: () => [] };
 
@@ -80,6 +82,9 @@ describe("AmbienceController", () => {
       x: (t: number) => t % 1000,
       y: (t: number) => Math.floor(t / 1000),
       isWater: (t: number) => t % 1000 < left + coast,
+      // A plain, and a river from north to south.
+      terrainByte: (t: number) =>
+        Math.abs((t % 1000) - RIVER) < 2 ? 0b0000_0001 : 0b1000_0001,
       isLand: (t: number) => t % 1000 >= left + coast,
       terrainType: () => terrain,
       nearbyUnits: () => nearby,
@@ -326,6 +331,43 @@ describe("AmbienceController", () => {
     // Not a storm: its fire is heard elsewhere (BurningGroundController).
     events = [storm(WorldEventKind.ForestFire)];
     expect(look()["amb/storm"]).toBeUndefined();
+  });
+
+  it("hears the water of a flood for as long as it stays", () => {
+    const dry = look();
+    events = [
+      {
+        id: 1,
+        kind: WorldEventKind.Flood,
+        region: 0,
+        tile: 100_500,
+        radius: 60,
+        warnAt: ticks - 50,
+        startAt: ticks,
+        endAt: ticks + 900,
+      },
+    ];
+    // The birds go on over it.
+    expect(look()).toEqual({ ...dry, "amb/flood": 1 });
+    ticks += 890;
+    expect(look()["amb/flood"]).toBe(1);
+    myLand = false;
+    expect(look()["amb/flood"]).toBeCloseTo(MURMUR);
+    events = [];
+    expect(look()["amb/flood"]).toBeUndefined();
+  });
+
+  it("hears the rivers a monsoon brings over their banks", () => {
+    // A year later: the first one has no monsoon.
+    [left, top] = [710, 168];
+    expect(look()["amb/flood"]).toBeUndefined();
+    ticks += YEAR_TICKS;
+    const flood = look()["amb/flood"];
+    expect(flood).toBeGreaterThan(0.2);
+    expect(flood).toBeLessThanOrEqual(1);
+    // November: the water is gone.
+    ticks += YEAR_TICKS / 3;
+    expect(look()["amb/flood"]).toBeUndefined();
   });
 
   it("leaves the weather down there when the whole Earth is in view", () => {
