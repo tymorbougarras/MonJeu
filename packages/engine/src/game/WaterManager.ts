@@ -120,12 +120,16 @@ export class WaterManager {
   private readonly nearBuf: TileRef[] = [0, 0, 0, 0];
   private readonly farBuf: TileRef[] = [0, 0, 0, 0];
 
-  /** @param season - the season the game begins in, null without seasons. */
+  /**
+   * @param season - the season the game begins in, null without seasons.
+   * @param saved - a game resumed: how the seas were, on maps restored already.
+   */
   constructor(
     private map: GameMap,
     private miniMap: GameMap,
     private disableNavMesh: boolean,
     season: Season | null = null,
+    saved: WaterManagerState | null = null,
   ) {
     if (season !== null) {
       riversOf(map);
@@ -143,11 +147,20 @@ export class WaterManager {
       }
     }
     // The ice of that day, before anything is worked out from it.
-    const frozen = this.chart?.update(season!.ice, this.closed);
+    const frozen =
+      saved !== null
+        ? this.restoreSnapshot(saved)
+        : this.chart?.lay(season!.ice);
     this.surveyFootWays();
     if (!disableNavMesh) {
       this._miniWaterCC = new ConnectedComponents(this.seaMini);
-      this._miniWaterCC.initialize();
+      const components = saved?.components ?? null;
+      if (components !== null) {
+        this._miniWaterCC.restoreSnapshot(components);
+        this.componentsGrew = true;
+      } else {
+        this._miniWaterCC.initialize();
+      }
       this._miniWaterGraph = this.buildSeaGraph(this.summerGraph, frozen);
       this._miniWaterHPA = new AStarWaterHierarchical(
         this.seaMini,
@@ -182,7 +195,7 @@ export class WaterManager {
   /** The routes on the seas as they are today. */
   private buildSeaGraph(
     before: AbstractGraph | null,
-    changed: Set<TileRef> | undefined,
+    changed: Iterable<TileRef> | undefined,
   ): AbstractGraph {
     return new AbstractGraphBuilder(
       this.seaMini,
@@ -238,14 +251,15 @@ export class WaterManager {
   }
 
   /**
-   * Applies a snapshot to a manager just constructed on the restored maps.
+   * Applies a snapshot, but for the routes: the constructor works them out
+   * next. Returns the tiles of the half-size map that are closed.
    *
    * The water graph is rebuilt from the restored components rather than
    * stored. While the graph is dirty (up to WATER_GRAPH_REBUILD_INTERVAL
    * ticks after a water nuke) the live game still routes on the stale graph,
    * which a restore cannot reproduce.
    */
-  restoreSnapshot(s: WaterManagerState): void {
+  private restoreSnapshot(s: WaterManagerState): TileRef[] | undefined {
     this._waterGraphVersion = s.waterGraphVersion;
     this._waterGraphDirty = s.waterGraphDirty;
     this._waterGraphLastRebuildTick = s.waterGraphLastRebuildTick;
@@ -269,41 +283,29 @@ export class WaterManager {
       }
     }
     this._dirtyMiniTiles = new Set(s.dirtyMiniTiles);
-    // The ice of that moment, before anything is worked out from it. A save
-    // from before the seasons has none: the next tick lays it.
-    let frozen = false;
-    if (this.chart !== null) {
-      if (coldCells.length + dryCells.length > 0) {
-        this.closed = { cold: new Set(coldCells), dry: new Set(dryCells) };
-      }
-      this.closedFrom = 0;
-      const [north, south] = s.ice ?? [-1, -1];
-      frozen = this.chart.update([north, south], this.closed).size > 0;
-      if (brokenCells.length > 0) {
-        this.chart.restoreCracks(brokenCells, freshCracks);
-        frozen = true;
-      }
-      this.cracksOpenedAt = s.cracksOpenedAt;
-      this.wideCracks = s.wideCracks;
-      if (closing !== null) {
-        this.closed = {
-          cold: new Set(closing.cold),
-          dry: new Set(closing.dry),
-        };
-        this.closedFrom = closing.from;
-      }
-      this.walkAgain(null);
+    if (this.chart === null) return undefined;
+    if (coldCells.length + dryCells.length > 0) {
+      this.closed = { cold: new Set(coldCells), dry: new Set(dryCells) };
     }
-    if ((frozen || s.components !== null) && this._miniWaterCC !== null) {
-      if (s.components !== null) {
-        this._miniWaterCC.restoreSnapshot(s.components);
-        this.componentsGrew = true;
-      } else {
-        this._miniWaterCC.initialize();
-      }
-      this._miniWaterGraph = this.buildSeaGraph(null, undefined);
-      this._miniWaterHPA?.setGraph(this._miniWaterGraph);
+    // A save from before the seasons has no ice: the next tick lays it.
+    const [north, south] = s.ice ?? [-1, -1];
+    const shut = this.chart.lay([north, south]);
+    for (const cell of this.chart.update([north, south], this.closed)) {
+      shut.push(cell);
     }
+    if (brokenCells.length > 0) {
+      this.chart.restoreCracks(brokenCells, freshCracks);
+    }
+    this.cracksOpenedAt = s.cracksOpenedAt;
+    this.wideCracks = s.wideCracks;
+    if (closing !== null) {
+      this.closed = {
+        cold: new Set(closing.cold),
+        dry: new Set(closing.dry),
+      };
+      this.closedFrom = closing.from;
+    }
+    return shut;
   }
 
   queueTile(tile: TileRef): void {

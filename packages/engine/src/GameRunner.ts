@@ -80,7 +80,7 @@ import { placeName, placeSpawnName } from "./game/NameBoxCalculator";
 import { createNationsForGame } from "./game/NationCreation";
 import { prepareRailSearches } from "./pathfinding/PathFinder";
 import {
-  readSnapshotHeader,
+  OpenedSnapshot,
   restoreGame,
   snapshotGame,
 } from "./snapshot/GameSnapshot";
@@ -199,9 +199,9 @@ export async function createGameRunnerFromSnapshot(
   map: MapFiles,
   callBack: (gu: GameUpdateViewData | ErrorUpdate) => void,
 ): Promise<GameRunner> {
-  const header = readSnapshotHeader(snapshot);
-  const gameMap = await loadGameMap(header.gameConfig, map);
-  const game = restoreGame(snapshot, {
+  const opened = new OpenedSnapshot(snapshot);
+  const gameMap = await loadGameMap(opened.gameConfig, map);
+  const game = restoreGame(opened, {
     config: (gc) =>
       new EngineConfig(
         gameStart.scenario !== undefined

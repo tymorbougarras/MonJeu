@@ -245,6 +245,25 @@ function decodeRoot(bytes: Uint8Array): Root {
   return root.data;
 }
 
+/** A snapshot read once, for whoever needs its config before restoring it. */
+export class OpenedSnapshot {
+  readonly gameConfig: GameConfig;
+  private root: Root | null;
+
+  constructor(bytes: Uint8Array) {
+    this.root = decodeRoot(bytes);
+    this.gameConfig = GameConfigSchema.parse(this.root.gameConfig);
+  }
+
+  /** What it holds, once: the game takes over its lists. */
+  take(): Root {
+    const { root } = this;
+    if (root === null) throw new Error("snapshot was already restored");
+    this.root = null;
+    return root;
+  }
+}
+
 /**
  * Reads what a restore needs to load first: the config and the map, and the
  * humans whose clientIDs a resumed game's intents must carry. Also lists the
@@ -321,18 +340,24 @@ export interface RestoreDeps {
  * Rebuilds a game from a snapshot. The game continues from the stored tick:
  * call executeNextTick as usual, without re-running GameRunner.init.
  */
-export function restoreGame(bytes: Uint8Array, deps: RestoreDeps): Game {
+export function restoreGame(
+  snapshot: Uint8Array | OpenedSnapshot,
+  deps: RestoreDeps,
+): Game {
+  const opened =
+    snapshot instanceof OpenedSnapshot
+      ? snapshot
+      : new OpenedSnapshot(snapshot);
   // Every tile ref the snapshot stores must be on the map it restores onto.
   return withRestoreTileCount(
     deps.gameMap.width() * deps.gameMap.height(),
-    () => restoreGameOnMap(bytes, deps),
+    () => restoreGameOnMap(opened, deps),
   );
 }
 
-function restoreGameOnMap(bytes: Uint8Array, deps: RestoreDeps): Game {
-  const root = decodeRoot(bytes);
-  const gameConfig = GameConfigSchema.parse(root.gameConfig);
-  const config = deps.config(gameConfig);
+function restoreGameOnMap(opened: OpenedSnapshot, deps: RestoreDeps): Game {
+  const config = deps.config(opened.gameConfig);
+  const root = opened.take();
 
   const state = readVersioned(GameSnapshot, root.game);
   // The rivers are those of the map as it was made, craters left out.
@@ -360,7 +385,7 @@ function restoreGameOnMap(bytes: Uint8Array, deps: RestoreDeps): Game {
     config,
     new StatsImpl(),
     deps.teamGameSpawnAreas,
-    true,
+    state,
   );
 
   // Pass 1: an empty shell for every object, so references resolve.

@@ -232,7 +232,7 @@ export class GameImpl implements Game {
     teamGameSpawnAreas?: TeamGameSpawnAreas,
     // Restoring a snapshot: skip team and player setup, the snapshot
     // supplies both (see restoreState).
-    restoring: boolean = false,
+    saved: GameState | null = null,
   ) {
     const constructorStart = performance.now();
 
@@ -247,11 +247,12 @@ export class GameImpl implements Game {
       this.miniGameMap,
       _config.disableNavMesh(),
       _config.seasonAt(0),
+      saved === null ? null : readVersioned(WaterManagerSnapshot, saved.water),
     );
     this._sharedWaterCache = new SharedWaterCache(this);
     this._influences = new InfluenceBook(this._map);
 
-    if (!restoring) {
+    if (saved === null) {
       if (_config.gameConfig().gameMode === GameMode.Team) {
         this.populateTeams();
       }
@@ -2209,9 +2210,6 @@ export class GameImpl implements Game {
     (this._railNetwork as RailNetworkImpl).restoreSnapshot(
       readVersioned(RailNetworkSnapshot, s.rail),
       r,
-    );
-    this._waterManager.restoreSnapshot(
-      readVersioned(WaterManagerSnapshot, s.water),
     );
     this._sharedWaterCache.restoreSnapshot(
       readVersioned(SharedWaterCacheSnapshot, s.sharedWaterCache),

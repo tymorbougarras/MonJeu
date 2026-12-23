@@ -35,11 +35,13 @@ export class TileSet implements ReadonlyTileSet {
   private iterDepth = 0;
 
   constructor(values?: Iterable<TileRef>) {
-    if (values !== undefined) {
-      for (const v of values) {
-        this.add(v);
-      }
+    if (values === undefined) return;
+    if (values instanceof Uint32Array && values.length > 16) {
+      // As large as it takes, at once: a game resumed has millions of tiles.
+      this.dense = new Uint32Array(nextCapacity(values.length));
+      this.table = new Int32Array(nextCapacity(values.length * 2)).fill(EMPTY);
     }
+    for (const v of values) this.add(v);
   }
 
   get size(): number {

@@ -3,6 +3,24 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { describe, expect, it } from "vitest";
 
 describe("TileSet", () => {
+  it("takes a whole list at once, each tile where it first stands", () => {
+    const list = Uint32Array.from({ length: 500 }, (_, i) => (i * 37) % 311);
+    const set = new TileSet(list);
+    const plain = new Set(list);
+    expect([...set]).toEqual([...plain]);
+    expect(set.size).toBe(311);
+    for (let tile = 0; tile < 400; tile++) {
+      expect(set.has(tile)).toBe(plain.has(tile));
+    }
+    for (let tile = 0; tile < 2_000; tile += 3) {
+      set.delete(tile);
+      plain.delete(tile);
+      set.add(tile + 1);
+      plain.add(tile + 1);
+    }
+    expect([...set]).toEqual([...plain]);
+  });
+
   it("adds, reports membership and size", () => {
     const s = new TileSet();
     expect(s.size).toBe(0);

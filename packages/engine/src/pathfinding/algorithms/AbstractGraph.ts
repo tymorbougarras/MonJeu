@@ -264,7 +264,7 @@ export class AbstractGraphBuilder {
     private readonly map: GameMap,
     private readonly clusterSize: number = AbstractGraphBuilder.CLUSTER_SIZE,
     private readonly oldGraph?: AbstractGraph,
-    private readonly dirtyMiniTiles?: ReadonlySet<TileRef>,
+    private readonly dirtyMiniTiles?: Iterable<TileRef>,
     // An already-initialized ConnectedComponents kept up to date by the
     // caller (see WaterManager). Skips the full-map flood fill per build.
     private readonly sharedWaterComponents?: ConnectedComponents,
@@ -324,7 +324,7 @@ export class AbstractGraphBuilder {
     }
 
     // Compute partial rebuild info (which clusters can skip BFS)
-    if (this.oldGraph && this.dirtyMiniTiles && this.dirtyMiniTiles.size > 0) {
+    if (this.oldGraph && this.dirtyMiniTiles) {
       this.markDirtyClusters(this.dirtyMiniTiles);
     }
 
@@ -520,19 +520,12 @@ export class AbstractGraphBuilder {
   private buildClusterConnections(cx: number, cy: number): void {
     const nodes = this.graph.getClusterNodes(cx, cy);
     if (nodes.length < 2) return;
-    const { across, open, targets, seen, dist, queue, clusterSize } = this;
+    const { across, open, targets, clusterSize } = this;
     const minX = cx * clusterSize;
     const minY = cy * clusterSize;
-    const maxX = Math.min(this.width - 1, minX + clusterSize - 1);
-    const maxY = Math.min(this.height - 1, minY + clusterSize - 1);
-    const sides = [-across, across, -1, 1];
-    open.fill(0);
-    for (let y = minY; y <= maxY; y++) {
-      let cell = (y - minY + 1) * across + 1;
-      const row = y * this.width;
-      for (let x = minX; x <= maxX; x++, cell++) {
-        if (this.isWater(row + x)) open[cell] = 1;
-      }
+    if (this.openTiles(minX, minY)) {
+      this.linkAcross(nodes, minX, minY, cx, cy);
+      return;
     }
     targets.fill(-1);
     const cells = nodes.map(
@@ -549,32 +542,93 @@ export class AbstractGraphBuilder {
       for (let j = i + 1; j < nodes.length; j++) {
         if (nodes[i].componentId === nodes[j].componentId) left++;
       }
-      const from = cells[i];
-      const stamp = ++this.stamp;
-      const component = nodes[i].componentId;
-      let head = 0;
-      let tail = 0;
-      queue[tail++] = from;
-      seen[from] = stamp;
-      dist[from] = 0;
-      while (left > 0 && head < tail) {
-        const at = queue[head++];
-        const steps = dist[at] + 1;
-        for (let side = 0; side < 4; side++) {
-          const cell = at + sides[side];
-          // Above the first row, there is no cell at all.
-          if (open[cell] !== 1 || seen[cell] === stamp) continue;
-          seen[cell] = stamp;
-          dist[cell] = steps;
-          queue[tail++] = cell;
-          const j = targets[cell];
-          if (j <= i || nodes[j].componentId !== component) continue;
-          this.addOrUpdateEdge(nodes[i].id, nodes[j].id, steps, cx, cy);
-          left--;
-        }
-      }
+      if (left > 0) this.linkFrom(nodes, i, cells[i], left, cx, cy);
       // Out of the cluster, only a node to reach is open.
-      if (nodes[i].x < minX || nodes[i].y < minY) open[from] = 0;
+      if (nodes[i].x < minX || nodes[i].y < minY) open[cells[i]] = 0;
+    }
+  }
+
+  /** Marks the water of the cluster that begins there in `open`. Whether
+   *  there is nothing else in it. */
+  private openTiles(minX: number, minY: number): boolean {
+    const { across, open, clusterSize, width } = this;
+    const w = Math.min(width - minX, clusterSize);
+    const h = Math.min(this.height - minY, clusterSize);
+    open.fill(0);
+    let wet = 0;
+    for (let y = 0; y < h; y++) {
+      wet += this.openRow((minY + y) * width + minX, w, (y + 1) * across + 1);
+    }
+    return wet === w * h;
+  }
+
+  private openRow(tile: TileRef, w: number, cell: number): number {
+    const { open } = this;
+    let wet = 0;
+    for (let x = 0; x < w; x++) {
+      if (!this.isWater(tile + x)) continue;
+      open[cell + x] = 1;
+      wet++;
+    }
+    return wet;
+  }
+
+  /** The same on the open sea, where nothing is in the way: nothing to search. */
+  private linkAcross(
+    nodes: readonly AbstractNode[],
+    minX: number,
+    minY: number,
+    cx: number,
+    cy: number,
+  ): void {
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j];
+        if (a.componentId !== b.componentId) continue;
+        let steps = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+        // Both outside on the same side: in, along the edge, and out again.
+        const outside =
+          (a.x < minX && b.x < minX) || (a.y < minY && b.y < minY);
+        if (outside && steps > 1) steps += 2;
+        this.addOrUpdateEdge(a.id, b.id, steps, cx, cy);
+      }
+    }
+  }
+
+  /** Links node `i`, in the cell `from`, to the `left` nodes after it. */
+  private linkFrom(
+    nodes: readonly AbstractNode[],
+    i: number,
+    from: number,
+    left: number,
+    cx: number,
+    cy: number,
+  ): void {
+    const { across, open, targets, seen, dist, queue } = this;
+    const stamp = ++this.stamp;
+    const component = nodes[i].componentId;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = from;
+    seen[from] = stamp;
+    dist[from] = 0;
+    while (head < tail) {
+      const at = queue[head++];
+      const steps = dist[at] + 1;
+      for (let side = 0; side < 4; side++) {
+        const cell =
+          side < 2 ? at + (side * 2 - 1) * across : at + side * 2 - 5;
+        // Above the first row, there is no cell at all.
+        if (open[cell] !== 1 || seen[cell] === stamp) continue;
+        seen[cell] = stamp;
+        dist[cell] = steps;
+        queue[tail++] = cell;
+        const j = targets[cell];
+        if (j <= i || nodes[j].componentId !== component) continue;
+        this.addOrUpdateEdge(nodes[i].id, nodes[j].id, steps, cx, cy);
+        if (--left === 0) return;
+      }
     }
   }
 
@@ -618,7 +672,7 @@ export class AbstractGraphBuilder {
    * and the ways between them depend on its own tiles and on those right
    * beside it.
    */
-  private markDirtyClusters(tiles: ReadonlySet<TileRef>): void {
+  private markDirtyClusters(tiles: Iterable<TileRef>): void {
     const { clusterSize, clustersX, width, height } = this;
     const dirty = new Uint8Array(clustersX * this.clustersY);
     for (const tile of tiles) {
