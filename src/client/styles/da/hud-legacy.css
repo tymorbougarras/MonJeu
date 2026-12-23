@@ -214,6 +214,24 @@ body.in-game .fronts-list {
   overflow-y: auto;
   scrollbar-width: thin;
 }
+/* Someone waits for an answer (peace, alliance): the list gives way, one
+   front at least, so the card under it shows its buttons whole. 190px is a
+   card of two lines and the gaps round it. */
+@media (min-width: 64rem) {
+  body.in-game:has(actionable-events [data-event-card]:not([data-answered]))
+    .fronts-list {
+    max-height: max(
+      48px,
+      min(
+        40vh,
+        calc(
+          100vh - 126px - var(--sov-rank-h, 210px) -
+            var(--sov-rank-bottom, 16px) - 14px - 190px
+        )
+      )
+    );
+  }
+}
 body.in-game .fronts-go {
   display: flex;
   flex-direction: column;
