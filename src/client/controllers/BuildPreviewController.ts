@@ -75,6 +75,7 @@ import {
   BuildUnitIntentEvent,
   SendUpgradeStructureIntentEvent,
 } from "../Transport";
+import { playCue } from "../sound/CuePlayer";
 import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
@@ -735,6 +736,7 @@ export class BuildPreviewController implements Controller {
     const mySmallId = myPlayer.smallID();
     for (const ev of blocked) {
       if (ev.playerID === mySmallId) {
+        playCue("ui/refuse");
         this.view.triggerBlockedFlash(
           this.game.x(ev.tile),
           this.game.y(ev.tile),

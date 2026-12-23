@@ -1,7 +1,11 @@
 import { EventBus } from "@sovnation/shared/EventBus";
 import { HandSoundController } from "../../../src/client/controllers/HandSoundController";
 import {
+  AlternateViewEvent,
   CenterCameraEvent,
+  RefreshGraphicsEvent,
+  SelectAllWarshipsEvent,
+  ToggleCoordinateGridEvent,
   WarshipSelectionBoxCancelEvent,
   WarshipSelectionBoxCompleteEvent,
   WarshipSelectionBoxUpdateEvent,
@@ -52,5 +56,19 @@ describe("HandSoundController", () => {
     grows();
     eventBus.emit(new WarshipSelectionBoxCancelEvent());
     expect(heard.cues).toEqual(["ui/grab", "ui/drop", "ui/grab"]);
+  });
+
+  it("hears the keys no button stands for, once each", () => {
+    // Letting go of the key says it twice.
+    for (const on of [false, true, true, false, false]) {
+      eventBus.emit(new AlternateViewEvent(on));
+    }
+    expect(heard.cues).toEqual(["ui/study", "ui/study-off"]);
+    heard.cues.length = 0;
+    eventBus.emit(new ToggleCoordinateGridEvent(true));
+    eventBus.emit(new ToggleCoordinateGridEvent(false));
+    eventBus.emit(new SelectAllWarshipsEvent());
+    eventBus.emit(new RefreshGraphicsEvent());
+    expect(heard.cues).toEqual(["ui/on", "ui/off", "ui/select", "ui/tap"]);
   });
 });

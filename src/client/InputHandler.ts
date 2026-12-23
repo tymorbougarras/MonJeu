@@ -1021,6 +1021,7 @@ export class InputHandler {
         }
 
         if (this.keybindMatchesEvent(e, this.keybinds.preventStacking)) {
+          if (!this.uiState.preventStacking) playCue("ui/tick");
           this.uiState.preventStacking = true;
         }
         // SovNation G: the army follows the cursor while the key is held.
