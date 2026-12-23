@@ -59,7 +59,12 @@ export const guerrillaKind: InfluenceRules<"guerrilla"> = {
       rising?.tiles.length ?? 0,
     );
     if (rising === null) {
-      const block = running === null ? "nothing_lost" : "running";
+      const block =
+        running !== null
+          ? "running"
+          : risingLand(ask, true) !== null
+            ? "closed_ground"
+            : "nothing_lost";
       return { block, until: running?.until, price, tile: null, size: 0 };
     }
     const peace = mg.wars().peaceUntil(author, rising.invader);
@@ -171,20 +176,25 @@ interface Rising {
 /**
  * The land a guerrilla ordered at `tile` would rise on: what its author lost
  * lately around the nearest lost tile, and one invader still holds. With no
- * tile, where most was lost.
+ * tile, where most was lost. Nobody rises in the water, the flames or the
+ * sand, unless `anyway`.
  */
-function risingLand({ mg, author, tile }: InfluenceAsk): Rising | null {
+function risingLand(
+  { mg, author, tile }: InfluenceAsk,
+  anyway = false,
+): Rising | null {
   const lost = mg.influences().lostLand;
   const me = author.smallID();
   const now = mg.ticks();
   const at = tile ?? mostLost(mg, author);
   if (at === null) return null;
+  const open = (t: TileRef) => anyway || mg.closedGround(t) === null;
   const near = lost.near(me, at, GUERRILLA_AIM_RADIUS, now);
   let middle: TileRef | null = null;
   let bestD = Infinity;
   for (const t of near) {
     const d = mg.euclideanDistSquared(at, t);
-    if (d < bestD && isTaken(mg, author, t)) {
+    if (d < bestD && isTaken(mg, author, t) && open(t)) {
       middle = t;
       bestD = d;
     }
@@ -194,7 +204,7 @@ function risingLand({ mg, author, tile }: InfluenceAsk): Rising | null {
   const heart = middle;
   const tiles = lost
     .near(me, heart, GUERRILLA_RADIUS, now)
-    .filter((t) => mg.owner(t) === invader)
+    .filter((t) => mg.owner(t) === invader && open(t))
     .map((t) => ({ t, d: mg.euclideanDistSquared(heart, t) }))
     .sort((a, b) => a.d - b.d || a.t - b.t)
     .slice(0, GUERRILLA_MAX_TILES)

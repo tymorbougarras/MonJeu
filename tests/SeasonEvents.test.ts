@@ -549,12 +549,46 @@ describe("sand and fire", () => {
     expect(game.closedGround(land)).toBe(by);
     const theirs = them.numTilesOwned();
     attack(20_000);
-    expect(heard(5)).toContain(`me_id:events_display.attack_closed_${word}`);
+    const troops = me.troops();
+    const said = heard(5);
+    expect(
+      said.filter((m) => m === `me_id:events_display.attack_closed_${word}`),
+    ).toHaveLength(1);
     expect(them.numTilesOwned()).toBe(theirs);
+    // Nobody set out, and there is no war for it.
+    expect(me.troops()).toBeGreaterThanOrEqual(troops);
+    expect(game.wars().atWar(me, them)).toBe(false);
+    expect(me.canTrade(them)).toBe(true);
+    // Nor does anybody come out of it.
+    them.setTroops(40_000);
+    game.addExecution(
+      new AttackExecution(20_000, them, me.id(), null, true, null),
+    );
+    expect(heard(5)).toContain(`them_id:events_display.attack_closed_${word}`);
     finish(e);
     expect(game.closedGround(land)).toBe(null);
     attack(20_000);
     executeTicks(game, 10);
+    expect(them.numTilesOwned()).toBeLessThan(theirs);
+  });
+});
+
+describe("troops set down in a sandstorm", () => {
+  test("fight on: they came by the sea or the sky", () => {
+    const land = tileNear(game, 8, 25, (t) => game.isLand(t));
+    for (let dy = -9; dy <= 9; dy++) {
+      for (let dx = -9; dx <= 9; dx++) {
+        them.conquer(game.ref(game.x(land) + dx, game.y(land) + dy));
+      }
+    }
+    rage(WorldEventKind.Sandstorm, land);
+    me.conquer(land);
+    me.setTroops(40_000);
+    const theirs = them.numTilesOwned();
+    game.addExecution(
+      new AttackExecution(20_000, me, them.id(), land, false, null),
+    );
+    executeTicks(game, 5);
     expect(them.numTilesOwned()).toBeLessThan(theirs);
   });
 });

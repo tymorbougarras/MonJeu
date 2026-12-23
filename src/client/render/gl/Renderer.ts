@@ -1643,8 +1643,9 @@ export class GPURenderer {
   }
 
   /** What the season's events do to the map, all of it each time. */
-  setSeasonPicture({ storms, areas, fires }: SeasonPicture): void {
+  setSeasonPicture({ storms, areas, fires, kept }: SeasonPicture): void {
     this.stormsPass.set(storms);
+    this.seasonsPass.keep(kept);
     this.seasonsPass.set(areas, fires, this.gameSeconds());
   }
 

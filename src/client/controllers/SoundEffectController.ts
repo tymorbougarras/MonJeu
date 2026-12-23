@@ -316,6 +316,8 @@ export const NEWS: Readonly<Record<string, SoundEffect>> = {
   river_front_ends: "alert/notice",
   boat_river_dry: "alert/bad-news",
   harvest: "world/harvest",
+  buildings_flooded: "alert/bad-news",
+  buildings_shaken: "alert/bad-news",
   harvest_ruined_drought: "alert/bad-news",
   harvest_ruined_flood: "alert/bad-news",
   harvest_ruined_forest_fire: "alert/bad-news",

@@ -91,6 +91,8 @@ interface GameEvent {
   missileGroup?: InboundMissileGroup;
   /** Set on the line that stands for every trade ship of mine captured lately. */
   captureGroup?: CapturedShipsGroup;
+  /** Buildings that changed hands with their land: the next one adds up. */
+  buildingsMoved?: { key: string; count: number };
   /** Set on a strike's report: the next bomber of the wing adds to it. */
   strikeReport?: StrikeReport;
   /** The warheads of my MIRVs one country shot down: the next one adds up. */
@@ -149,6 +151,12 @@ const STRIKE_REPORTS: Readonly<Record<string, string>> = {
   "events_display.salvo_suffered": "events_display.salvo_suffered_none",
   "events_display.bomb_report": "events_display.bomb_report_none",
   "events_display.bomb_suffered": "events_display.bomb_suffered_none",
+};
+
+// Buildings that changed hands with their land, and the line for several.
+const BUILDINGS_MOVED: Readonly<Record<string, string>> = {
+  "events_display.building_lost": "events_display.buildings_lost",
+  "events_display.building_taken": "events_display.buildings_taken",
 };
 
 // The capture line names this many capturers. With more, it names the two
@@ -1009,6 +1017,44 @@ export class EventsDisplay extends LitElement implements Controller {
     });
   }
 
+  // An advance takes one building after the other: one line per country says
+  // which one, then how many.
+  private addBuildingMoved(event: DisplayMessageUpdate, many: string) {
+    const now = this.game.ticks();
+    const existing = this.events.find((e) => {
+      const age = now - e.createdAt;
+      return (
+        e.buildingsMoved?.key === event.message &&
+        e.focusID === event.focusPlayerID &&
+        age >= 0 &&
+        age < 80
+      );
+    });
+    const count = (existing?.buildingsMoved?.count ?? 0) + 1;
+    const { name, unit } = this.resolveParams(event);
+    const line = {
+      ...(count === 1
+        ? sentence(event.message, { name, unit }, ["name", "unit"])
+        : sentence(many, { name, count }, ["name"])),
+      createdAt: now,
+      // A click goes to the last one.
+      focusTile: event.focusTile,
+      buildingsMoved: { key: event.message, count },
+    };
+    if (existing) {
+      Object.assign(existing, line);
+      this.events = [...this.events];
+      this.requestUpdate();
+      return;
+    }
+    this.addEvent({
+      ...line,
+      type: event.messageType,
+      highlight: true,
+      focusID: event.focusPlayerID,
+    });
+  }
+
   // One ship keeps the sentence a single capture has always had. More name
   // the capturers who took the most first, in this viewer's names, so
   // Anonymous Names hold.
@@ -1125,6 +1171,12 @@ export class EventsDisplay extends LitElement implements Controller {
 
     if (event.message in STRIKE_REPORTS) {
       this.addStrikeReport(event);
+      return;
+    }
+
+    const moved = BUILDINGS_MOVED[event.message];
+    if (moved !== undefined) {
+      this.addBuildingMoved(event, moved);
       return;
     }
 

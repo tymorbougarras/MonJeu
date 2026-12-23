@@ -211,7 +211,7 @@
       "airlift": "Transporte par avion une part de vos troupes, depuis votre aéroport ou porte-avions le plus proche, jusqu'à l'endroit cliqué. De l'autre côté d'un océan, il faut un porte-avions tout près de cet endroit.",
       "airport": "Ses avions marchands commercent avec tous les autres aéroports, ennemis compris ; seuls les chasseurs d'un porte-avions ennemi les arrêtent. Il abrite 2 bombardiers par niveau et envoie vos troupes par avion là où vous cliquez.",
       "coastal_battery": "Défend le bout de côte autour d'elle. Les navires ennemis qui longent cette côte de près se font bombarder, par un seul canon à la fois même s'il y a plusieurs batteries ; ceux qui restent au large des bouées passent tranquilles. Un débarquement y perd la moitié de ses troupes, et chaque obus sur un bateau un cinquième des soldats à bord. Les bâtiments voisins ne perdent pas de niveau sous les missiles. Elle prélève aussi un petit péage sur chaque navire étranger qui passe si près : idéale sur un détroit ou un canal.",
-      "military_bridge": "Relie votre côte à la terre d'en face : vos attaques et votre armée passent dessus comme par une frontière. Ni les navires ni les batteries côtières ne l'arrêtent. L'ennemi peut le traverser aussi : gardez des troupes au bout. Il se construit en 10 secondes, et le pays d'en face est prévenu. Un missile IEM le ferme un moment, une bombe le casse.",
+      "military_bridge": "Relie votre côte à la terre d'en face : vos attaques et votre armée passent dessus comme par une frontière. Ni les navires ni les batteries côtières ne l'arrêtent, et il garde un passage au sec pendant une crue. L'ennemi peut le traverser aussi : gardez des troupes au bout. Il se construit en 10 secondes, et le pays d'en face est prévenu. Un missile IEM le ferme un moment, une bombe le casse.",
       "farm": "Nourrit vos troupes : elles se reforment plus vite. En plaine seulement. Chaque niveau rapporte un peu moins.",
       "fishery": "Rapporte de l'or chaque seconde. Sur votre côte en Norvège, au Pérou, au Japon et à Terre-Neuve.",
       "fleet_order": "Envoie une partie de votre flotte vers un point en mer, pour garder une côte ou mettre un pays sous pression. Les porte-avions emmènent leurs chasseurs.",
@@ -1566,9 +1566,9 @@
     "atom_bomb_detonated": "{name} - Bombe atomique explosée",
     "atom_bomb_inbound": "{name} : bombe atomique en approche",
     "attack_cancelled_retreat": "Attaque annulée, {troops} soldats ont été tués pendant la retraite",
-    "attack_closed_fire": "L'incendie ferme cette frontière : vos troupes rentrent en attendant qu'il s'éteigne.",
-    "attack_closed_flood": "Le fleuve a noyé cette frontière : seul un débarquement passe. Vos troupes rentrent en attendant la décrue.",
-    "attack_closed_sandstorm": "La tempête de sable ferme cette frontière : vos troupes rentrent en attendant qu'elle retombe.",
+    "attack_closed_fire": "L'incendie ferme cette frontière : vos troupes attendent qu'il s'éteigne.",
+    "attack_closed_flood": "Le fleuve a noyé cette frontière : seul un débarquement ou un pont militaire passe. Vos troupes attendent la décrue.",
+    "attack_closed_sandstorm": "La tempête de sable ferme cette frontière : vos troupes attendent qu'elle retombe.",
     "attack_request": "{name} vous demande d'attaquer {target}",
     "betrayal_debuff_ends": "{time} secondes restantes jusqu'à la fin du malus de trahison",
     "betrayal_description": "Vous avez rompu votre alliance avec {name}, ce qui fait de vous un TRAÎTRE (affaiblissement de défense de {malusPercent} % pendant {durationText})",
@@ -1590,9 +1590,10 @@
     "ice_front_ends": "La glace entre vous et {name} fond dans {seconds} s : ce qui attaque par là fera demi-tour.",
     "ice_gave_way": "La glace a cédé sous vos troupes : {troops} soldats perdus.",
     "ignore": "Ignorer",
+    "influence_refused_closed_ground": "Une crue, un incendie ou une tempête de sable ferme le terrain là-bas : personne n'est parti.",
     "mirv_inbound": "⚠️⚠️⚠️ {name} : MIRV EN APPROCHE ⚠️⚠️⚠️",
     "missile_intercepted": "Votre batterie antimissile a intercepté : {unit}",
-    "monsoon": "La mousson est là : les grands fleuves noient leurs rives. On ne les attaque plus à pied, il faut débarquer, et les armées y avancent lentement.",
+    "monsoon": "La mousson est là : les grands fleuves noient leurs rives. On ne les attaque plus à pied, sauf par un pont militaire : débarquez, ou jetez-en un. Les armées y avancent lentement.",
     "monsoon_ends": "Fin des pluies : les rives des fleuves sont sèches, on peut de nouveau y attaquer.",
     "naval_invasion_inbound": "Invasion navale : {name} ({troops})",
     "no_boats_available": "Aucun bateau disponible, max {max}",
@@ -1613,6 +1614,12 @@
     "sent_troops_to_player": "Vous avez envoyé {troops} troupes à {name}",
     "bridgehead_lost": "Votre zone de parachutage est tombée : encerclée, avec trop peu de troupes pour la tenir.",
     "bridgehead_opened": "Tête de pont prise : elle tient {seconds} secondes. Ensuite, gardez-la avec un poste de défense, une attaque ou beaucoup de troupes.",
+    "building_lost": "Perdu face à {name} : {unit}",
+    "building_taken": "Pris à {name} : {unit}",
+    "buildings_flooded": "Tsunami : {count, plural, one {# de vos bâtiments est} other {# de vos bâtiments sont}} hors service {seconds} s{broken, plural, =0 {} one {, # perd un niveau} other {, # perdent un niveau}}.",
+    "buildings_lost": "{count, plural, one {# bâtiment perdu} other {# bâtiments perdus}} face à {name}",
+    "buildings_shaken": "Séisme : {count, plural, one {# de vos bâtiments est} other {# de vos bâtiments sont}} hors service {seconds} s{broken, plural, =0 {} one {, # perd un niveau} other {, # perdent un niveau}}.",
+    "buildings_taken": "{count, plural, one {# bâtiment pris} other {# bâtiments pris}} à {name}",
     "cargo_plane_captured": "Les chasseurs ennemis ({name}) ont capturé un de vos avions marchands",
     "ships_aground": "{count, plural, one {Le fleuve s'est vidé sous un de vos navires.} other {Le fleuve s'est vidé sous # de vos navires.}} Il faut attendre le retour de l'eau.",
     "ships_freed": "La voie est libre : vos navires peuvent repartir.",
@@ -1624,6 +1631,7 @@
     "army_massing": "{name} masse des troupes à votre frontière. Amenez-y votre armée ({g}) ou frappez en premier.",
     "army_no_border": "Vous n'avez aucune frontière où répartir votre armée.",
     "army_unreachable": "Votre armée ne peut pas atteindre cet endroit.",
+    "assault_away": "Assaut aéroporté sur {name} : les soldats sautent dans {seconds} s.",
     "atom_bomb_inbound_count": "{name} : {count, plural, one {# bombe atomique} other {# bombes atomiques}} en approche",
     "attack_incoming": "Subie",
     "attack_no_troops_here": "Aucune troupe disponible pour ce front. Amenez-y votre armée avec {g}.",
@@ -1648,6 +1656,8 @@
     "transport_plane_shot_down": "Votre avion de troupes a été abattu par {name}.",
     "under_attack": "{name} vous attaque avec {troops} soldats",
     "feared_conqueror": "Vous avez pris tant de terres que les nations vous redoutent : celles que vous menacez peuvent s'unir contre vous.",
+    "fleet_scuttled": "Plus aucun port : {count, plural, one {votre dernier navire s'est sabordé} other {vos {count} navires se sont sabordés}}.",
+    "fleet_without_port": "Votre flotte n'a plus aucun port : construisez-en un avant {seconds} s, ou ses équipages la saborderont.",
     "idle_prey": "Vous ne prenez plus de terres : les nations vous voient maintenant comme une proie. Attaquez, ou tenez vos frontières.",
     "airlift_grounded": "Mauvais temps : vos avions ne peuvent pas voler là-bas pour l'instant.",
     "airlift_returned": "Votre avion n'a pas pu atterrir : {troops} troupes sont de retour.",
@@ -1661,6 +1671,7 @@
     "warship_driven_back": "Votre navire de guerre a été repoussé par une batterie côtière : il se répare et attend vos ordres au port.",
     "warship_kept_back": "Des batteries côtières couleraient votre navire de guerre sur le chemin de son poste : il reste de ce côté. Redonnez-lui l'ordre pour qu'il y aille quand même.",
     "enemy_carrier_near": "{name} a un porte-avions devant vos côtes : des troupes peuvent débarquer.",
+    "enemy_fleet_scuttled": "{name} n'a plus aucun port : {count, plural, one {son dernier navire s'est sabordé} other {ses {count} navires se sont sabordés}}.",
     "salvo_incoming": "{name} : ses sous-marins font surface devant vos côtes. Missiles dans {seconds} s, coulez-les avant le tir.",
     "salvo_no_submarine": "Aucun sous-marin chargé à portée de cette côte.",
     "salvo_no_gold": "Pas assez d'or pour une salve.",
@@ -1875,7 +1886,7 @@
     "advanced_settings": "Réglages avancés",
     "bots_high_warning": "Beaucoup de tribus (plus de 400) peut faire ramer les appareils modestes.",
     "crowd_control": "Crowd Control",
-    "world_events": "Événements mondiaux"
+    "world_events": "Événements du monde"
   },
   "game_starting_modal": {
     "code_license": "Code sous licence AGPL-3.0 (sans garantie)",
@@ -2036,7 +2047,7 @@
       "ground": "La neige rend les attaques plus coûteuses en soldats, la boue ralentit tout le monde.",
       "harvest": "Une fois par an, à la fin de l'été, chaque ferme rapporte {gold} d'or par niveau. Une sécheresse, une crue ou un incendie peut ruiner sa récolte.",
       "ice": "L'hiver, les mers et les fleuves du nord gèlent : les navires sont pris, les ports fermés, mais les armées traversent à pied là où la glace fait moins de {tiles} cases. Vous êtes prévenu 30 secondes avant le dégel, qui les fait rentrer.",
-      "monsoon": "La mousson noie les rives des grands fleuves, en Asie de juin à septembre, en Amazonie de mars à juin, jamais la première année. On ne les attaque plus à pied : il faut débarquer.",
+      "monsoon": "La mousson noie les rives des grands fleuves, en Asie de juin à septembre, en Amazonie de mars à juin, jamais la première année. On ne les attaque plus à pied, sauf par un pont militaire, qui garde un passage au sec : sinon, il faut débarquer.",
       "open": "Pour ouvrir la glace : une bombe, un porte-avions (large passage, à pleine vitesse) ou un navire de guerre (passage étroit, lentement). Elle reste ouverte jusqu'à l'hiver suivant.",
       "title": "Les saisons",
       "weather": "Une sécheresse vide les fleuves et les armées traversent à pied. Une vague de froid ferme un détroit. Tempêtes de sable et incendies arrêtent les attaques, les tempêtes abîment les navires. Un message prévient ceux qu'elles touchent.",
@@ -2776,6 +2787,7 @@
     "stop_trade": "Arrêter le commerce",
     "stop_trade_enemies": "Arrêter le commerce avec les ennemis",
     "stopped": "Arrêté",
+    "stopped_by_world": "Arrêté par l'embargo",
     "stopped_by_you": "Arrêté par vous",
     "target": "Cibler",
     "trading": "Commerce",
@@ -3117,11 +3129,10 @@
     "build": "Bâtir",
     "build_detail": "Ce que ce terrain peut accueillir.",
     "build_title": "Bâtir ici",
-    "building": "{unit}, niveau {level}",
     "cant_give": "Les dons ne sont pas possibles ici.",
     "defend": "Défendre",
     "drop": "Parachuter",
-    "fleet": "Flotte",
+    "fleet": "Envoyer",
     "fleet_detail": "Ils y vont et tiennent la mer.",
     "fleet_title": "Envoyer la flotte ici",
     "fly": "Par avion",
@@ -3173,12 +3184,34 @@
     "take_title": "Prendre cette terre libre",
     "troops": "Soldats",
     "troops_title": "Envoyer des soldats",
-    "upgrade": "Améliorer",
-    "upgrade_title": "{unit} : passer au niveau {level}",
+    "upgrade": "Agrandir",
+    "upgrade_title": "{n, plural, one {Agrandir} other {Agrandir # fois}} : {unit}",
     "emp_title": "Éteindre : {unit}",
     "influence": "Influence",
     "influence_title": "Agir dans l'ombre",
-    "influence_detail": "Personne ne saura que c'est vous."
+    "influence_detail": "Personne ne saura que c'est vous.",
+    "now": "En ce moment",
+    "now_over": "Trop tard : c'est fini.",
+    "share_troops": "Part de votre armée que ces ordres envoient",
+    "share_ships": "Part de votre flotte que ces ordres envoient",
+    "protect": "Protéger",
+    "protect_title": "Se protéger d'eux",
+    "protect_detail": "Armée, poste de défense, antimissile et côte.",
+    "mass_title": "Masser l'armée face à eux",
+    "soldiers_against": "{troops} soldats contre {theirs} en face",
+    "state_attacking": "Vous attaque depuis {time}",
+    "state_mood": "Pas en guerre avec vous · {mood}",
+    "now_more": "{count, plural, one {# autre ordre} other {# autres ordres}}",
+    "upgrade_price": "{price} d'or",
+    "upgrade_becomes": "Devient « {name} »",
+    "upgrade_soon": "« {name} » en {n} étapes",
+    "steps": "×{n}",
+    "share_steps": "Combien d'étapes d'un coup",
+    "upgrade_missing": "Il manque {gold} d'or",
+    "buy_ships": "Acheter",
+    "buy_ships_title": "Acheter un navire",
+    "buy_ships_detail": "Il sort de votre port le plus proche et vient ici.",
+    "fleet_count": "{count, plural, one {Envoyer # navire ici} other {Envoyer # navires ici}}"
   },
   "relation": {
     "default": "Défaut",
@@ -4185,8 +4218,10 @@
       "build_more": "Encore {n} plus bas",
       "goal_leader": "{name} {pct} % (en tête)",
       "gold_per_min": "+{n}/min",
+      "map_redrawn": "Carte redessinée",
       "rank": "#{rank} / {total} · {pct} % des terres",
       "ranking": "Classement",
+      "ranking_columns": "Colonnes",
       "ranking_land": "terres",
       "send_attack": "Envoyer à l'attaque",
       "traitor_for": "Traître · {time}",
@@ -4195,6 +4230,8 @@
       "build_hint_sea": "Cliquez en mer, près d'un de vos ports.",
       "build_hint_influence": "Tout le monde voit ce qui se passe. Personne ne sait que c'est vous.",
       "ranking_page_land": "Terres",
+      "ranking_page_table": "Tableau",
+      "ranking_relief": "Relief",
       "ranking_page_bounty": "Mises à prix"
     },
     "stance": {
@@ -4553,11 +4590,11 @@
     "everywhere": "Monde entier",
     "flood": {
       "ended": "Décrue · {region} : les rives sont de nouveau ouvertes.",
-      "warning": "Crue · {region} : les rives sont sous l'eau, personne n'y attaque à pied, il faut débarquer."
+      "warning": "Crue · {region} : les rives sont sous l'eau. On n'y attaque plus à pied, sauf par un pont militaire : il faut débarquer ou jeter un pont."
     },
     "forest_fire": {
       "ended": "Incendies éteints · {region}.",
-      "warning": "Feux de forêt · {region} : aucune attaque ne traverse les flammes."
+      "warning": "Feux de forêt · {region} : aucune attaque à pied ne traverse les flammes."
     },
     "great_cold": {
       "ended": "Le froid recule · {region}.",
@@ -4597,7 +4634,7 @@
     },
     "sandstorm": {
       "ended": "La tempête de sable est retombée · {region}.",
-      "warning": "Tempête de sable · {region} : aucune attaque ne passe et les avions restent au sol."
+      "warning": "Tempête de sable · {region} : aucune attaque à pied ne passe et les avions restent au sol."
     },
     "sea_ice": {
       "ended": "La glace se disloque · {region} : les navires repartent.",
@@ -4760,6 +4797,7 @@
     "farm_plain": "Une ferme ne pousse qu'en plaine.",
     "too_close": "Trop près d'un autre bâtiment.",
     "impassable": "Personne ne peut traverser ces terres.",
+    "inf_closed_ground": "Une crue, un incendie ou une tempête de sable ferme le terrain ici : attendez que ça passe.",
     "start_sea": "On ne démarre pas en mer : choisissez une terre libre.",
     "start_taken": "Ces terres sont déjà prises : choisissez une terre libre.",
     "ally": "Ce pays est votre allié.",
@@ -4774,6 +4812,9 @@
     "out_of_reach": "Hors de portée : vous n'avez pas de frontière avec ces terres.",
     "click_far": "Trop loin pour un simple clic : la touche {key} y envoie un bateau.",
     "click_far_wheel": "Trop loin pour un simple clic : clic droit, puis « Débarquer ».",
+    "closed_fire": "Un incendie ferme cette frontière : attendez qu'il s'éteigne, ou débarquez.",
+    "closed_flood": "Le fleuve a noyé cette frontière : débarquez, ou jetez un pont militaire.",
+    "closed_sandstorm": "Une tempête de sable ferme cette frontière : attendez qu'elle retombe, ou débarquez.",
     "no_boat": "Aucun bateau ne peut y débarquer depuis votre côte.",
     "airlift_on_sea": "Les troupes atterrissent sur la terre : cliquez sur un pays.",
     "fleet_on_land": "Les navires restent en mer : cliquez sur l'eau.",
@@ -5271,6 +5312,7 @@
       "cyberattack": "Lancer"
     },
     "short": {
+      "closed_ground": "Terrain fermé",
       "truce": "Après la trêve",
       "nothing_lost": "Aucune perte",
       "no_city": "Il faut une ville",
@@ -5294,12 +5336,28 @@
     "on_head": "{gold} d'or sur sa tête",
     "price_on_head": "prime",
     "under": {
-      "guerrilla": "Des combattants se sont levés sur vos nouvelles terres. Gardez-y des soldats ou vous les perdez.",
-      "mobilization": "Plus de soldats pour un moment, mais vos terres et vos trains ne rapportent rien.",
-      "mercenaries": "Une armée sans drapeau vous attaque. Battez-la, ou tenez jusqu'à ce qu'on ne la paie plus.",
-      "bounty": "Qui prend vos terres est payé. La prime baisse à mesure.",
-      "embargo": "Plus personne ne commerce avec vous. Sans puits de pétrole, navires de guerre et bombardiers restent chez vous.",
-      "cyberattack": "Vos bâtiments sont éteints. Vos soldats défendent toujours."
+      "guerrilla": "Des combattants se sont levés sur des terres que vous venez de prendre.",
+      "mobilization": "Vos villes vous prêtent des soldats, mais vos terres et vos trains ne rapportent plus d'or.",
+      "mercenaries": "Une armée sans drapeau vous attaque. Les terres qu'elle prend n'appartiennent plus à personne.",
+      "bounty": "Il y a {gold} d'or sur votre tête : tout pays qui prend vos terres en gagne une part.",
+      "embargo": "Plus personne ne commerce avec vous. Sans puits de pétrole, vos navires de guerre et vos bombardiers restent à la base.",
+      "cyberattack": "Vos bâtiments sont éteints : villes, fermes, usines, ports, aéroports, silos et antimissiles."
+    },
+    "cope": {
+      "guerrilla": "Envoyez-y des soldats avant la fin, sinon ces terres retournent à leur ancien pays.",
+      "mobilization": "À la fin, les survivants rentrent chez eux et l'or revient.",
+      "mercenaries": "Battez-la, ou tenez : elle part dès que personne ne la paie plus.",
+      "bounty": "Gardez bien vos frontières. La somme baisse à mesure qu'elle est gagnée.",
+      "embargo": "Un seul puits de pétrole suffit à les faire repartir. Les sous-marins naviguent toujours.",
+      "cyberattack": "Vos soldats défendent toujours. Tout se rallume à la fin."
+    },
+    "on_them": {
+      "guerrilla": "Des combattants essaient de lui reprendre des terres qu'il vient de gagner.",
+      "mobilization": "Ses villes lui prêtent des soldats, mais ses terres et ses trains ne rapportent plus d'or.",
+      "mercenaries": "Une armée sans drapeau l'attaque.",
+      "bounty": "Prenez ses terres : vous gagnez une part des {gold} d'or.",
+      "embargo": "Personne ne commerce avec ce pays. Sans puits de pétrole, ses navires de guerre et ses bombardiers restent à la base.",
+      "cyberattack": "Ses bâtiments sont éteints, antimissiles compris. Ses soldats défendent toujours."
     }
   },
   "here": {
@@ -5311,6 +5369,7 @@
       "highland": "Hautes terres",
       "mountain": "Montagnes",
       "impassable": "Terres infranchissables",
+      "kept_dry": "Le pont garde ce passage au sec",
       "no_way": "Personne ne peut passer ici",
       "fallout": "Irradié : très coûteux à conquérir",
       "snow": "Neige : pertes +{loss} à l'attaque",
@@ -5344,7 +5403,10 @@
       "free_easy": "Terre libre : presque sans pertes",
       "no_defence": "Attaque : plus personne pour défendre",
       "by_boat": "Attaque possible par bateau",
-      "pace": "Avec {troops} soldats : {n} cases par seconde"
+      "pace": "Avec {troops} soldats : {n} cases par seconde",
+      "shut_fire": "Frontière fermée par le feu",
+      "shut_flood": "Frontière noyée : débarquez ou jetez un pont",
+      "shut_sandstorm": "Frontière fermée par le sable"
     },
     "refuse": {
       "impassable": "Personne ne peut passer ici",
@@ -5426,9 +5488,13 @@
       "toll": "Touche un péage des navires étrangers"
     },
     "bridge": {
+      "barred": "Fermé par la paix",
       "joins": "On traverse à pied, on attaque aussi",
       "both": "Ouvert à tous, à l'ennemi aussi",
-      "ships_pass": "Les navires passent dessous"
+      "dry": "Passage au sec dans la crue, on attaque aussi",
+      "friends": "Entre amis : aucune attaque ne passe",
+      "ships_pass": "Les navires passent dessous",
+      "shut": "Une rive est fermée par le feu ou le sable"
     },
     "trade": {
       "to_port": "Port d'arrivée :",
@@ -5506,7 +5572,7 @@
       "hurricane": "Ouragan",
       "heatwave": "Canicule",
       "drought": "Sécheresse : les fleuves se vident",
-      "flood": "Crue : seul un débarquement passe",
+      "flood": "Crue : on passe par bateau ou par un pont",
       "great_cold": "Grand froid",
       "earthquake": "Séisme",
       "volcano": "Cendres volcaniques",
@@ -5521,7 +5587,7 @@
       "coup": "Coup d'État",
       "new_deposit": "Nouveau gisement",
       "locusts": "Nuée de criquets",
-      "monsoon": "Mousson : seul un débarquement passe",
+      "monsoon": "Mousson : on passe par bateau ou par un pont",
       "dry_river": "Vidé par la sécheresse"
     },
     "does": {
@@ -5636,5 +5702,108 @@
     },
     "beast_dead": "Victime de la guerre",
     "beast_war": "La guerre les fait fuir, la paix les ramène"
+  },
+  "wheel_now": {
+    "repel": "Repousser leur attaque",
+    "repel_why": "{troops} soldats entrent chez vous",
+    "repel_name": "Repousser : {name}",
+    "repel_name_why": "{troops} soldats entrent chez vous",
+    "coast": "Défendre la côte visée",
+    "coast_why": "{count, plural, one {Un bateau} other {# bateaux}} avec {troops} soldats",
+    "recall": "Rappeler vos soldats",
+    "recall_why": "{troops} au combat",
+    "recall_boat": "{count, plural, one {Rappeler le bateau} other {Rappeler les bateaux}}",
+    "recall_boat_why": "{troops} soldats en mer",
+    "emp": "Éteindre : {unit}",
+    "emp_why": "Hors service pendant {seconds} s",
+    "atom": "Bombe atomique dessus",
+    "atom_why": "Détruit tout autour",
+    "shot_salvo": "Missiles de sous-marin dessus",
+    "shot_salvo_why": "Depuis la mer : {unit}",
+    "shot_bombers": "Bombardiers dessus",
+    "shot_bombers_why": "Abîme : {unit}",
+    "shot_saturation": "La déborder de bombes",
+    "shot_saturation_why": "Plusieurs à la fois : elle en rate",
+    "guerrilla": "Soulever les terres perdues",
+    "guerrilla_why": "{tiles} cases prises",
+    "bounty": "Mettre sa tête à prix",
+    "bounty_why": "{percent} des terres, gagne à {win}",
+    "bridge": "Jeter un pont militaire",
+    "bridge_why": "L'eau est étroite ici",
+    "stop_trade": "Cesser le commerce",
+    "stop_trade_why": "Ce pays commerce encore avec vous",
+    "trade": "Reprendre le commerce",
+    "trade_why": "Vos ports lui sont fermés",
+    "mass": "Masser l'armée face à eux",
+    "mass_why": "{theirs} en face, {mine} chez vous",
+    "fortify": "Fortifier cette frontière",
+    "fortify_why": "Aucun poste ici",
+    "peace_ends": "La paix finit dans {time}",
+    "write": "Lui écrire",
+    "write_why": "Un message à {name}",
+    "point": "Désigner aux autres",
+    "point_why": "Les alliés verront la cible",
+    "help": "Attaquer {name}",
+    "help_why": "Ce pays attaque votre ami",
+    "from_here": "Attaquer {name} d'ici",
+    "from_here_why": "{theirs} en face, {mine} chez vous",
+    "buy_warship": "Acheter un navire de guerre",
+    "buy_warship_why": "Il sort de ce port",
+    "buy_bomber": "Acheter un bombardier",
+    "buy_bomber_why": "Il part de cette base",
+    "aim_atom": "Viser avec une bombe atomique",
+    "aim_atom_why": "Cliquez ensuite sa cible",
+    "aim_bombers": "Envoyer les bombardiers",
+    "aim_bombers_why": "Cliquez ensuite leur cible",
+    "aim_airlift": "Emmener des soldats par avion",
+    "aim_airlift_why": "Cliquez ensuite où",
+    "aim_saturation": "Tirer plusieurs bombes à la fois",
+    "aim_saturation_why": "Cliquez ensuite leur cible",
+    "grow": "Agrandir : {unit}",
+    "grow_why": "{gain}"
+  },
+  "building_gain": {
+    "city": "+{troops} soldats max",
+    "farm": "vos soldats reviennent {percent} % plus vite",
+    "port": "plus de navires marchands",
+    "factory": "plus de trains",
+    "airport": "+{bombers} bombardiers, +{troops} soldats par vol",
+    "sam_launcher": "+{range} cases de portée, +{n} {n, plural, one {tir} other {tirs}} avant recharge",
+    "missile_silo": "+{n} {n, plural, one {bombe} other {bombes}} avant recharge",
+    "coastal_battery": "+{range} cases de côte défendues"
+  },
+  "building_stage": {
+    "city": {
+      "2": "Grande ville",
+      "3": "Métropole"
+    },
+    "farm": {
+      "2": "Grande ferme",
+      "3": "Domaine agricole"
+    },
+    "port": {
+      "2": "Grand port",
+      "3": "Port international"
+    },
+    "factory": {
+      "2": "Grande gare",
+      "3": "Gare centrale"
+    },
+    "airport": {
+      "2": "Grand aéroport",
+      "3": "Aéroport international"
+    },
+    "sam_launcher": {
+      "2": "Site antimissile",
+      "3": "Bouclier antimissile"
+    },
+    "missile_silo": {
+      "2": "Base de missiles",
+      "3": "Base stratégique"
+    },
+    "coastal_battery": {
+      "2": "Fort côtier",
+      "3": "Forteresse côtière"
+    }
   }
 }

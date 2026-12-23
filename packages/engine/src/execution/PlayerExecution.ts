@@ -1,6 +1,7 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Cell,
+  MessageType,
   PlayerType,
   Structures,
   UnitType,
@@ -9,7 +10,7 @@ import { zInt, zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { getMode, simpleHash } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { EngineConfig } from "../configuration/EngineConfig";
-import { Execution, Game, Player } from "../game/Game";
+import { Execution, Game, Player, Unit } from "../game/Game";
 import {
   bumpTraversalGeneration,
   tileTraversalScratch,
@@ -23,10 +24,14 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { bridgeheadStands, forgetBridgeheads } from "./Bridgehead";
 import { leftoverCaptor, LEFTOVER_MAX_TILES } from "./Leftovers";
+import { checkLostFleet } from "./LostFleet";
 import { borderCluster } from "./utils/BorderCluster";
 import { territoryAreas } from "./utils/TerritoryAreas";
 
 const TICKS_PER_CLUSTER_CALC = 20;
+
+/** The ships of a country are looked at once a second. */
+const FLEET_CHECK_TICKS = 10;
 
 const CLUSTER_SURROUNDED = 1;
 
@@ -43,6 +48,8 @@ export class PlayerExecution implements Execution {
   private nbuf: TileRef[] = [0, 0, 0, 0];
   private clusterTerritoryIds: Int32Array | null = null;
   private nextTerritoryId = 1;
+  /** Since when its ships have no port left (LostFleet), or null. */
+  private portlessSince: number | null = null;
 
   constructor(private player: Player) {}
 
@@ -108,6 +115,17 @@ export class PlayerExecution implements Execution {
     }
 
     if (
+      ticks % FLEET_CHECK_TICKS ===
+      this.player.smallID() % FLEET_CHECK_TICKS
+    ) {
+      this.portlessSince = checkLostFleet(
+        this.mg,
+        this.player,
+        this.portlessSince,
+      );
+    }
+
+    if (
       ticks - this.lastCalc > this.ticksPerClusterCalc ||
       this.player.numTilesOwned() < 100
     ) {
@@ -149,12 +167,38 @@ export class PlayerExecution implements Execution {
       }
 
       const captor = this.mg!.player(owner.id());
+      this.tellBuildingLost(u, captor);
       if (u.type() === UnitType.DefensePost) {
         u.delete(true, captor);
       } else {
         captor.captureUnit(u);
       }
     }
+  }
+
+  /** Whoever took a building with its land hears of it, and whoever lost it. */
+  private tellBuildingLost(unit: Unit, captor: Player) {
+    const mg = this.mg!;
+    const say = (key: string, type: MessageType, to: Player, other: Player) => {
+      if (to.type() !== PlayerType.Human) return;
+      mg.displayMessage(
+        `events_display.${key}`,
+        type,
+        to.id(),
+        undefined,
+        {
+          unit: `unit_type.${unit.type().toLowerCase().replace(/ /g, "_")}`,
+          name: other.displayName(),
+        },
+        unit.id(),
+        other.id(),
+        unit.tile(),
+      );
+    };
+    say("building_lost", MessageType.UNIT_DESTROYED, this.player, captor);
+    // A defense post falls with its land: nobody takes it.
+    if (unit.type() === UnitType.DefensePost) return;
+    say("building_taken", MessageType.CAPTURED_ENEMY_UNIT, captor, this.player);
   }
 
   private removeClusters() {
@@ -1256,6 +1300,7 @@ export class PlayerExecution implements Execution {
       initialized: this.mg !== undefined,
       lastCalc: this.lastCalc,
       player: w.player(this.player),
+      ...(this.portlessSince !== null && { portlessSince: this.portlessSince }),
     });
   }
 
@@ -1268,6 +1313,7 @@ export class PlayerExecution implements Execution {
       this.config = r.game.config();
     }
     this.lastCalc = s.lastCalc;
+    this.portlessSince = s.portlessSince ?? null;
     // Scratch neighbor buffers: always written before they are read.
     this.nbuf = [0, 0, 0, 0];
     this.clusterTerritoryIds = null;
@@ -1281,6 +1327,8 @@ const PlayerExecStateSchema = z.object({
   initialized: z.boolean(),
   lastCalc: zInt(),
   player: zPlayerRef(),
+  // Absent while its fleet has a port, or it has no fleet.
+  portlessSince: zInt().optional(),
 });
 type PlayerExecState = z.infer<typeof PlayerExecStateSchema>;
 

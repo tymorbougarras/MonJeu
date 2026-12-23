@@ -10,14 +10,20 @@ import type { SoundEffect } from "../../sound/Sounds";
 import { uiIconUrl } from "../../sovnation/DaIcons";
 import { clickAt, ClickAt, isSecondClick } from "../../utilities/DoubleClick";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
-import { translateText } from "../../Utils";
-import type { WheelHead, WheelItem, WheelModel } from "./RadialMenuElements";
+import { renderPercent, translateText } from "../../Utils";
+import type {
+  WheelHead,
+  WheelItem,
+  WheelModel,
+  WheelShare,
+} from "./WheelItems";
 
 /**
  * SovNation: the wheel a right click opens. It draws a WheelModel
  * (RadialMenuElements.ts says what is in it): the main order in the middle,
  * the others around it, whose land it is above, and below, what the item
- * under the cursor would do or why it can't.
+ * under the cursor would do or why it can't. Beside it, what is worth doing
+ * now; on its rim, the share of the forces the orders take.
  *
  * Plain HTML, placed here and dressed by styles/da/hud-wheel.css, which holds
  * the look and the whole motion of each art direction. The nodes are kept
@@ -71,6 +77,20 @@ const HEAD_ROOM = 62;
 const CAPTION_ROOM = 104;
 const SIDE_ROOM = 150;
 const EDGE = 8;
+/** The list beside the wheel: its width, and how far from the rim it is. */
+const NOW_WIDTH = 236;
+const NOW_GAP = 56;
+/** Its height with every line shown, to look for a free side (px). */
+const NOW_HEIGHT = 190;
+/** Lines shown at once in that list, and with the rest unfolded. */
+const NOW_LINES = 3;
+const NOW_MOST = 7;
+/** Half the bead, across and down, and its distance from the rim (px). */
+const BEAD = { x: 23, y: 11, gap: 7, near: 0.88 };
+/** The rim's bead moves by this many percent, a notch of the mouse wheel. */
+const SHARE_STEP = 5;
+/** Pixels of scrolling worth a notch: a trackpad sends many small ones. */
+const NOTCH = 40;
 /** How long the wheel takes to leave the screen; clicks go through at once. */
 const LEAVE_MS = 200;
 const REOPEN_COOLDOWN_MS = 300;
@@ -127,13 +147,15 @@ function setText(node: HTMLElement, value: string) {
   if (node.textContent !== value) node.textContent = value;
 }
 
-/** One round of the wheel, the centre included: its nodes and what they show. */
+/** One round of the wheel, the centre included: its nodes and what they show.
+ *  A line of the list beside it is one too, with its reason (`why`). */
 interface Slot {
   item: WheelItem;
   button: HTMLButtonElement;
   icon: HTMLElement;
   label: HTMLElement;
   note: HTMLElement;
+  why?: HTMLElement;
 }
 
 export class RadialMenu implements Controller {
@@ -144,6 +166,13 @@ export class RadialMenu implements Controller {
   private caption: HTMLDivElement;
   private centre: Slot;
   private slots: Slot[] = [];
+  private now: HTMLDivElement;
+  private rows: Slot[] = [];
+  private more: HTMLButtonElement;
+  private rim: SVGSVGElement;
+  private bead: HTMLSpanElement;
+  /** Scrolled, not yet worth a notch of the rim (px). */
+  private scrolled = 0;
 
   private model: WheelModel | null = null;
   /** The item whose ring is open, or null on the first one. */
@@ -164,7 +193,11 @@ export class RadialMenu implements Controller {
   /** The click that last opened a ring, to tell a double click from a tap. */
   private ringOpenedBy: ClickAt | null = null;
 
-  constructor(private eventBus: EventBus) {}
+  /** `onShare`: the rim was turned, what the wheel says is out of date. */
+  constructor(
+    private eventBus: EventBus,
+    private onShare: () => void = () => {},
+  ) {}
 
   init() {
     this.build();
@@ -217,7 +250,21 @@ export class RadialMenu implements Controller {
         <circle class="is-orbit" r="66" pathLength="360"></circle>
         <path class="is-cross" d="M-98 0H-78M78 0H98M0 -98V-78M0 78V98"></path>
       </svg>`;
+    this.buildRim();
     el("i", "sov-wheel-needle", this.wheel);
+    this.now = el("div", "sov-wheel-now", this.wheel);
+    setText(
+      el("b", "sov-wheel-now-title", this.now),
+      translateText("radial_menu.now"),
+    );
+    this.now.addEventListener("click", (event) => event.stopPropagation());
+    this.more = el("button", "sov-wheel-more", this.now);
+    this.more.type = "button";
+    this.more.tabIndex = -1;
+    this.more.addEventListener("click", () => {
+      playCue("ui/wheel-few");
+      this.now.classList.add("is-all");
+    });
     this.head = el("div", "sov-wheel-head", this.wheel);
     this.caption = el("div", "sov-wheel-caption", this.wheel);
     // Its button aside, the caption is text laid over the map.
@@ -274,6 +321,175 @@ export class RadialMenu implements Controller {
       if (this.hovered === slot) this.hover(null);
     });
     return slot;
+  }
+
+  /** A line of the list: what to do, why now, and its price. */
+  private createRow(): Slot {
+    const button = el("button", "sov-wheel-row", this.now);
+    button.type = "button";
+    button.tabIndex = -1;
+    const icon = el("i", "sov-wheel-icon", button);
+    const lines = el("span", "sov-wheel-row-lines", button);
+    const label = el("b", "", lines);
+    const why = el("small", "", lines);
+    const note = el("small", "sov-wheel-row-note", button);
+    const slot = { button, icon, label, note, why } as Slot;
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.pick(slot, event);
+    });
+    button.addEventListener("pointerenter", () => this.hover(slot));
+    button.addEventListener("pointerleave", () => {
+      if (this.hovered === slot) this.hover(null);
+    });
+    return slot;
+  }
+
+  // ---- The rim: how much of the forces goes ------------------------------
+
+  private buildRim() {
+    const holder = el("div", "sov-wheel-rim", this.wheel);
+    holder.innerHTML = `<svg viewBox="-100 -100 200 200" aria-hidden="true">
+      <circle r="100"></circle>
+    </svg>`;
+    this.rim = holder.querySelector("svg")!;
+    this.bead = el("span", "sov-wheel-bead", holder);
+    // Pressed anywhere on the rim, the bead comes and follows the pointer.
+    let held: number | null = null;
+    const turn = (event: PointerEvent) => {
+      const x = event.clientX - parseFloat(this.wheel.style.left);
+      const y = event.clientY - parseFloat(this.wheel.style.top);
+      const at = ((Math.atan2(x, -y) / (2 * Math.PI)) * 100 + 100) % 100;
+      const now = this.model?.share?.percent ?? 0;
+      // Past the top, it stops there instead of starting over.
+      this.setShare(Math.abs(at - now) > 50 ? (now > 50 ? 100 : 0) : at);
+    };
+    holder.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      held = event.pointerId;
+      holder.setPointerCapture(held);
+      this.wheel.classList.add("is-turning");
+      const now = this.model?.share?.percent ?? 0;
+      if (event.target !== this.bead || now === 0) turn(event);
+    });
+    holder.addEventListener("pointermove", (event) => {
+      if (event.pointerId === held) turn(event);
+    });
+    const drop = (event: PointerEvent) => {
+      if (event.pointerId !== held) return;
+      held = null;
+      this.wheel.classList.remove("is-turning");
+    };
+    holder.addEventListener("pointerup", drop);
+    holder.addEventListener("pointercancel", drop);
+    holder.addEventListener("click", (event) => event.stopPropagation());
+    this.overlay.addEventListener("wheel", this.onScroll, { passive: false });
+  }
+
+  private onScroll = (event: WheelEvent) => {
+    event.preventDefault();
+    const share = this.shownShare();
+    if (share === undefined) return;
+    const by = event.deltaY === 0 ? event.deltaX : event.deltaY;
+    // A mouse sends whole notches, of a size that changes with the browser.
+    const whole = event.deltaMode !== 0 || Math.abs(by) >= NOTCH;
+    this.scrolled = whole ? Math.sign(by) * NOTCH : this.scrolled + by;
+    if (Math.abs(this.scrolled) < NOTCH) return;
+    const up = this.scrolled < 0;
+    this.scrolled = 0;
+    // A rim cut in seven never falls quite on its notches.
+    const step = share.step ?? SHARE_STEP;
+    const notch = Math.round((share.percent / step) * 1e6) / 1e6;
+    this.setShare((up ? Math.floor(notch) + 1 : Math.ceil(notch) - 1) * step);
+  };
+
+  /** Turned on the first ring only: nothing in the others takes a share. */
+  private shownShare(): WheelShare | undefined {
+    return this.ringOf === null ? this.model?.share : undefined;
+  }
+
+  private setShare(percent: number) {
+    const share = this.shownShare();
+    if (share === undefined) return;
+    const step = share.step ?? SHARE_STEP;
+    const last = Math.round(100 / step);
+    const next = Math.max(1, Math.min(last, Math.round(percent / step))) * step;
+    if (next === share.percent) return;
+    playCue("ui/wheel-hover");
+    share.set(next);
+    this.onShare();
+  }
+
+  private drawShare() {
+    const share = this.shownShare();
+    this.wheel.classList.toggle("has-share", share !== undefined);
+    if (share === undefined) {
+      this.wheel.classList.remove("is-bead-up", "is-bead-down");
+      return;
+    }
+    const { style } = this.wheel;
+    const turn = (share.percent / 100) * 2 * Math.PI;
+    const x = Math.sin(turn);
+    const y = -Math.cos(turn);
+    // Wholly outside the rim, whichever way it lies there.
+    const out = Math.abs(x) * BEAD.x + Math.abs(y) * BEAD.y + BEAD.gap;
+    style.setProperty("--share", `${share.percent}`);
+    style.setProperty("--bead-x", x.toFixed(4));
+    style.setProperty("--bead-y", y.toFixed(4));
+    style.setProperty("--bead-out", `${out.toFixed(1)}px`);
+    // At the top and at the foot, the name or the caption makes room for it.
+    this.wheel.classList.toggle("is-bead-up", y < -BEAD.near);
+    this.wheel.classList.toggle("is-bead-down", y > BEAD.near);
+    this.rim.parentElement!.dataset.tone = share.tone;
+    setText(this.bead, share.label ?? renderPercent(share.percent));
+    this.bead.title = share.title;
+  }
+
+  // ---- The list: what is worth doing now ----------------------------------
+
+  /**
+   * The lines of the list keep the place they were given when the wheel
+   * opened: what a line said goes grey when it is over, what is new comes
+   * below. Nothing moves under the cursor. Past the third, they are folded
+   * under a last one that says how many there are.
+   */
+  private drawNow() {
+    const items = this.model?.now ?? [];
+    const kept = this.rows.map(({ item }) => item.id);
+    for (const row of this.rows) {
+      const fresh = items.find(({ id }) => id === row.item.id);
+      if (fresh !== undefined) this.fillRow(row, fresh);
+      else if (row.item.off === undefined) {
+        this.fillRow(row, {
+          ...row.item,
+          off: translateText("radial_menu.now_over"),
+          calm: true,
+        });
+      }
+    }
+    for (const item of items) {
+      if (kept.includes(item.id) || this.rows.length >= NOW_MOST) continue;
+      const row = this.createRow();
+      row.button.classList.toggle("is-extra", this.rows.length >= NOW_LINES);
+      row.button.style.setProperty("--i", `${this.rows.length}`);
+      this.fillRow(row, item);
+      this.rows.push(row);
+      if (this.rows.length === 1) this.place();
+    }
+    const count = Math.max(0, this.rows.length - NOW_LINES);
+    this.more.hidden = count === 0;
+    if (count > 0) {
+      this.now.append(this.more);
+      setText(this.more, translateText("radial_menu.now_more", { count }));
+    }
+    const shown = this.rows.length > 0 && this.ringOf === null;
+    this.now.classList.toggle("is-shown", shown);
+  }
+
+  private fillRow(row: Slot, item: WheelItem) {
+    this.fill(row, { ...item, label: item.title });
+    setText(row.why!, item.off ?? item.why ?? "");
+    row.why!.hidden = row.why!.textContent === "";
   }
 
   // ---- What it shows -----------------------------------------------------
@@ -340,6 +556,8 @@ export class RadialMenu implements Controller {
       this.deal(items);
       this.wheel.dataset.key = key;
     }
+    this.drawNow();
+    this.drawShare();
     this.drawCaption();
   }
 
@@ -417,7 +635,11 @@ export class RadialMenu implements Controller {
 
   /** What the item under the cursor does; at rest, what the centre does. */
   private drawCaption() {
-    const slot = this.hovered ?? this.pinned ?? this.centre;
+    let slot = this.hovered ?? this.pinned ?? this.centre;
+    // A line of the list says it all by itself, unless it has more to tell.
+    if (slot.why !== undefined && slot.item.detail === undefined) {
+      if (slot.item.off === undefined) slot = this.centre;
+    }
     const { title, detail, off, calm, fix } = slot.item;
     // The button is only within reach once the refusal was clicked: on the
     // way to it, the cursor crosses other items.
@@ -523,6 +745,10 @@ export class RadialMenu implements Controller {
     this.wheel.classList.toggle("is-still", prefersReducedMotion());
     this.centre.button.classList.remove("is-picked");
     delete this.wheel.dataset.key;
+    for (const { button } of this.rows) button.remove();
+    this.rows = [];
+    this.now.classList.remove("is-all");
+    this.scrolled = 0;
     this.draw();
     // Under the cursor as it opens: no pointerenter will say so.
     if (this.lastPointerType !== "touch") this.drawCaption();
@@ -554,6 +780,19 @@ export class RadialMenu implements Controller {
     this.leaving = window.setTimeout(gone, LEAVE_MS);
   }
 
+  /**
+   * The list goes to the right, unless only the left has room for it, or the
+   * right is where the panels are.
+   */
+  private listGoesLeft(list: number): boolean {
+    const { x, y } = this.anchor;
+    const right = x + list + EDGE <= window.innerWidth;
+    const left = x - list - EDGE >= 0;
+    if (right !== left) return left;
+    const inner = list - NOW_WIDTH;
+    return panelsOver(x - list, y) < panelsOver(x + inner, y);
+  }
+
   /** Centres the wheel on the click, or as close as the window allows. */
   private place = () => {
     if (!this.visible) return;
@@ -564,7 +803,16 @@ export class RadialMenu implements Controller {
       return low > high ? size / 2 : Math.max(low, Math.min(high, at));
     };
     const side = Math.max(reach, SIDE_ROOM);
-    const x = fit(this.anchor.x, side, side, window.innerWidth);
+    const list = this.rows.length === 0 ? 0 : reach + NOW_GAP + NOW_WIDTH;
+    const width = window.innerWidth;
+    const left = list > 0 && this.listGoesLeft(list);
+    this.now.dataset.side = left ? "left" : "right";
+    const x = fit(
+      this.anchor.x,
+      left ? Math.max(side, list) : side,
+      left ? side : Math.max(side, list),
+      width,
+    );
     const y = fit(
       this.anchor.y,
       reach + HEAD_ROOM,
@@ -585,6 +833,30 @@ export class RadialMenu implements Controller {
       `${((Math.atan2(dy, dx) * 180) / Math.PI).toFixed(1)}deg`,
     );
   };
+}
+
+/**
+ * How much of the list would lie over a panel of the screen, put with its left
+ * side at `x` and its middle at `y`: spots under which something else than the
+ * map takes the pointer.
+ */
+function panelsOver(x: number, y: number): number {
+  if (typeof document.elementsFromPoint !== "function") return 0;
+  let count = 0;
+  for (const dx of [0.1, 0.5, 0.9]) {
+    for (const dy of [-0.5, -0.25, 0, 0.25, 0.5]) {
+      const under = document
+        .elementsFromPoint(x + dx * NOW_WIDTH, y + dy * NOW_HEIGHT)
+        .find((node) => node.closest(".radial-menu-container") === null);
+      const map =
+        under === undefined ||
+        under instanceof HTMLCanvasElement ||
+        under === document.body ||
+        under === document.documentElement;
+      if (!map) count++;
+    }
+  }
+  return count;
 }
 
 function keyRoll(keys: number): SoundEffect {

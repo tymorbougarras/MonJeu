@@ -53,6 +53,7 @@ import {
   packMotionPlans,
 } from "@sovnation/engine-lib/game/MotionPlans";
 import type { Season } from "@sovnation/engine-lib/game/Seasons";
+import { shutFront, type Tiles } from "@sovnation/engine-lib/game/ShutFront";
 import {
   assignTeams,
   resolveTeamsList,
@@ -1725,8 +1726,14 @@ export class GameImpl implements Game {
   frontsAcross(ref: TileRef): readonly TileRef[] {
     return this._map.frontsAcross(ref);
   }
-  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
-    this._map.setCrossings(links);
+  setCrossings(
+    links: ReadonlyMap<TileRef, readonly TileRef[]>,
+    causeways?: readonly ReadonlySet<TileRef>[],
+  ): void {
+    this._map.setCrossings(links, causeways);
+  }
+  isCauseway(ref: TileRef): boolean {
+    return this._map.isCauseway(ref);
   }
   setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void {
     this._map.setFootWays(ways, changed);
@@ -1932,6 +1939,19 @@ export class GameImpl implements Game {
     }
     if (this.wetSeason === null && events.length === 0) return null;
     return closedGroundAt(this._map, tile, this.wetSeason, events, this._ticks);
+  }
+  shutFront(
+    front: Tiles,
+    target: number,
+    about: TileRef | null = null,
+  ): TileRef | null {
+    return shutFront(
+      this._map,
+      (tile) => this.closedGround(tile) !== null,
+      front,
+      target,
+      about,
+    );
   }
   closeWater(closed: ClosedWater): void {
     this._waterManager.closeWater(closed, this._ticks);

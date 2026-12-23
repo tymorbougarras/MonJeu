@@ -63,6 +63,8 @@ export type InfluenceBlock =
   | "too_many"
   /** Mercenaries: no border and no coast near there. */
   | "not_a_border"
+  /** Mercenaries, guerrilla: a flood, a fire or a sandstorm there. */
+  | "closed_ground"
   /** Guerrilla: nobody took land around there lately. */
   | "nothing_lost"
   /** Guerrilla: a peace holds with whoever took the land. */

@@ -10,13 +10,20 @@ import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import "../../components/OfIcon";
+import type { OfIconName } from "../../components/OfIcon";
 import { Controller } from "../../Controller";
+import { AlternateViewEvent } from "../../InputHandler";
+import type { StatsTableKind } from "../../StatsConstants";
 import { GoToPlayerEvent } from "../../TransformHandler";
 import type { UIState } from "../../UIState";
 import { renderPercent, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { armInfluence, influenceStatus } from "../Influence";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import type { ColumnPicker } from "./ColumnPicker";
+import "./ColumnPicker";
+import type { PlayerStats } from "./PlayerStats";
+import "./PlayerStats";
 
 interface Row {
   key: string;
@@ -37,6 +44,11 @@ const FOLDED = 3;
 const OPEN = 10;
 /** The interface may have changed size meanwhile, ms. */
 const MEASURES_EVERY = 3000;
+/** The table is worked out again this often, ms. */
+const TABLE_EVERY = 1000;
+const PAGES = ["land", "bounty", "table"] as const;
+type Page = (typeof PAGES)[number];
+const TABLES: StatsTableKind[] = ["player"];
 
 /**
  * SovNation: the ranking, bottom right on wide screens (lg+). Folded, the
@@ -45,9 +57,10 @@ const MEASURES_EVERY = 3000;
  * holds; a click on a nation takes the camera there. Below lg the full
  * leaderboard (game-left-sidebar) keeps that job.
  *
- * Open, it has a second page: what the head of each country is worth, all of
- * them, with a button to put gold there too. On the first page a small sign
- * marks those with a price on their head.
+ * Open, it has two more pages. What the head of each country is worth, all of
+ * them, with a button to put gold there too (on the first page a small sign
+ * marks those with a price on their head). And the full leaderboard: every
+ * country, sorted by any of the columns the player chose to see.
  */
 @customElement("sov-ranking")
 export class SovRanking extends LitElement implements Controller {
@@ -58,12 +71,14 @@ export class SovRanking extends LitElement implements Controller {
   @state() private rows: Row[] = [];
   @state() private me: Row | null = null;
   @state() private open = false;
-  @state() private page: "land" | "bounty" = "land";
+  @state() private page: Page = "land";
+  @state() private alternateView = false;
   @state() private visible = false;
 
   /** What was measured, and when. */
   private measured = "";
   private measuredAt = 0;
+  private tableAt = 0;
 
   /** Its height, so the notification column above stops short of it. */
   updated() {
@@ -96,6 +111,10 @@ export class SovRanking extends LitElement implements Controller {
   init() {
     if (this.eventBus === undefined) return;
     foldForOthers(this.eventBus, "ranking", () => this.setOpen(false));
+    // The toggle-view key switches it too.
+    this.eventBus.on(AlternateViewEvent, (e) => {
+      this.alternateView = e.alternateView;
+    });
   }
 
   getTickIntervalMs() {
@@ -118,6 +137,7 @@ export class SovRanking extends LitElement implements Controller {
       this.me = null;
       return;
     }
+    if (this.showsTable) this.refreshTable();
     const all =
       game.config().gameConfig().gameMode === GameMode.FFA
         ? this.nations(game, land, myPlayer)
@@ -186,10 +206,21 @@ export class SovRanking extends LitElement implements Controller {
     this.tick();
   }
 
-  private turnTo(page: "land" | "bounty") {
+  private turnTo(page: Page) {
     if (page === this.page) return;
     this.page = page;
+    this.tableAt = 0;
     this.tick();
+  }
+
+  private get showsTable(): boolean {
+    return this.open && this.page === "table";
+  }
+
+  private refreshTable(at = performance.now()) {
+    if (at - this.tableAt < TABLE_EVERY) return;
+    this.tableAt = at;
+    this.querySelector<PlayerStats>("player-stats")?.refresh();
   }
 
   /** Puts a bounty in hand, on that country. */
@@ -273,7 +304,7 @@ export class SovRanking extends LitElement implements Controller {
   /** The two pages of the open ranking. */
   private renderPages() {
     return html`<div class="sov-rank-pages" role="tablist">
-      ${(["land", "bounty"] as const).map(
+      ${PAGES.map(
         (page) =>
           html`<button
             type="button"
@@ -290,12 +321,73 @@ export class SovRanking extends LitElement implements Controller {
     </div>`;
   }
 
+  /** One of the two buttons under the full leaderboard. */
+  private tool(
+    icon: OfIconName,
+    label: string,
+    onClick: (button: HTMLElement) => void,
+    pressed?: boolean,
+  ) {
+    return html`<button
+      type="button"
+      class="sov-rank-tool"
+      aria-pressed=${pressed ?? nothing}
+      @mousedown=${(e: MouseEvent) => e.preventDefault()}
+      @click=${(e: MouseEvent) => {
+        const button = e.currentTarget as HTMLElement;
+        if (e.detail > 0) button.blur();
+        onClick(button);
+      }}
+    >
+      <of-icon name=${icon} size="15"></of-icon>${label}
+    </button>`;
+  }
+
+  /** Every country, with the columns the player chose. */
+  private renderTable() {
+    const picker = () => this.querySelector<ColumnPicker>("column-picker");
+    return html`<div
+      class="sov-rank-table"
+      @columns-menu=${(
+        e: CustomEvent<{ x: number; y: number; header: Element | null }>,
+      ) => picker()?.toggleAt(e.detail.x, e.detail.y, e.detail.header)}
+      @columns-changed=${() => {
+        this.tableAt = 0;
+        this.refreshTable();
+      }}
+    >
+      <player-stats
+        class="block min-w-0"
+        .game=${this.game}
+        .eventBus=${this.eventBus}
+        .visible=${true}
+      ></player-stats>
+      <div class="sov-rank-tools">
+        ${this.tool(
+          "columns",
+          translateText("sovnation.hud.ranking_columns"),
+          (button) => picker()?.openFrom(button),
+        )}
+        ${this.tool(
+          "terrain",
+          translateText("sovnation.hud.ranking_relief"),
+          () =>
+            this.eventBus?.emit(new AlternateViewEvent(!this.alternateView)),
+          this.alternateView,
+        )}
+      </div>
+      <!-- Its menu is drawn under <body>; it takes no room here. -->
+      <column-picker class="hidden" .tables=${TABLES}></column-picker>
+    </div>`;
+  }
+
   render() {
     if (!this.visible || this.rows.length === 0) return nothing;
     const hunts = this.open && this.page === "bounty";
+    const table = this.showsTable;
     return html`
       <section
-        class="sov-rank da-panel ${this.open ? "is-open" : ""}"
+        class="sov-rank da-panel ${this.open ? "is-open" : ""} ${table ? "is-table" : ""}"
         translate="no"
       >
         <button
@@ -321,20 +413,24 @@ export class SovRanking extends LitElement implements Controller {
           ></of-icon>
         </button>
         ${this.open ? this.renderPages() : nothing}
-        <div class="sov-rank-list ${hunts ? "is-hunts" : ""}">
-          ${repeat(
-            this.rows,
-            (r) => r.key,
-            (r) => (hunts ? this.huntRow(r) : this.row(r)),
-          )}
-          ${
-            this.me !== null
-              ? html`<div class="sov-rank-dots" aria-hidden="true">···</div>
-                  ${this.row(this.me)}`
-              : nothing
-          }
-        </div>
+        ${table ? this.renderTable() : this.renderList(hunts)}
       </section>
     `;
+  }
+
+  private renderList(hunts: boolean) {
+    return html`<div class="sov-rank-list ${hunts ? "is-hunts" : ""}">
+      ${repeat(
+        this.rows,
+        (r) => r.key,
+        (r) => (hunts ? this.huntRow(r) : this.row(r)),
+      )}
+      ${
+        this.me !== null
+          ? html`<div class="sov-rank-dots" aria-hidden="true">···</div>
+              ${this.row(this.me)}`
+          : nothing
+      }
+    </div>`;
   }
 }

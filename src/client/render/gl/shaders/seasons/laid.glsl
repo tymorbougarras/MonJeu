@@ -9,6 +9,7 @@ const int DRY = 2;
 const int FIRE = 3;
 const int GOING = 8;
 const int SETTLED = 16;
+const int KEPT = 32;
 
 float hash(ivec2 p) {
   uvec2 q = uvec2(p + 65536);
@@ -33,6 +34,12 @@ int kindAt(ivec2 cell, out float age, out bool going) {
   // Laid in the second to come, for a moment.
   if (age > 250.0 && age < 256.0) age = 0.0;
   return byte_ & 7;
+}
+
+// 1 where a military bridge keeps its way out of the flood.
+float keptAt(ivec2 cell) {
+  int byte_ = int(texelFetch(uLaid, clamp(cell, ivec2(0), textureSize(uLaid, 0) - 1), 0).r * 255.0 + 0.5);
+  return (byte_ & 7) == FLOOD && (byte_ & KEPT) != 0 ? 1.0 : 0.0;
 }
 
 // How much there is to burn on that cell: 0 bare grass, 1 thick wood.

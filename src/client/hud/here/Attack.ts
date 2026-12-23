@@ -115,7 +115,7 @@ export function attackHere(look: Look): AttackHere | null {
     };
   }
   const { cost, troops, boat } = said;
-  const { open, loss, kill, pace } = cost;
+  const { open, shut, loss, kill, pace } = cost;
   const more = cost.hardships
     .filter(({ what }) => HARDSHIPS[what] !== undefined)
     .map(hardship);
@@ -124,6 +124,14 @@ export function attackHere(look: Look): AttackHere | null {
       boat === true
         ? line("boat", "attack.by_boat")
         : line("lock", "refuse.out_of_reach");
+    // There is a border, but all of it is under water, sand or fire.
+    if (shut !== null) {
+      return {
+        line: line("lock", `attack.shut_${shut}`, {}, { tone: "bad" }),
+        more: boat === true ? [way, ...more] : more,
+        asks: true,
+      };
+    }
     return { line: way, more, asks: true };
   }
   if (pace > 0) {

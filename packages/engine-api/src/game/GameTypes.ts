@@ -452,6 +452,9 @@ export interface Hardship {
 export interface GroundForecast {
   /** An attack of this country can reach the tile's owner by land. */
   open: boolean;
+  /** What closes all of the border by which it would (engine-lib's
+   *  ClosedGround), null when nothing does. */
+  shut: "flood" | "sandstorm" | "fire" | null;
   /** Soldiers lost to take the tile, and those its owner loses with it. */
   loss: number;
   kill: number;

@@ -106,8 +106,6 @@ const PREVIEW_CEILING_MS = 10_000;
 
 /** Actions whose row the Solo site leaves out of the Keybinds tab. */
 const SOLO_HIDDEN_ACTIONS: ReadonlySet<string> = new Set([
-  "altKey",
-  "resetGfx",
   "emojiMenuModifier",
   "emojiMenu",
   "quickChat",
@@ -1379,36 +1377,28 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      ${
-        isSoloOnlyBuild()
-          ? nothing
-          : html`<setting-keybind
-              action="altKey"
-              .allowModifiers=${true}
-              label=${translateText("user_setting.graphics_refresh_modifier")}
-              description=${translateText(
-                "user_setting.graphics_refresh_modifier_desc",
-                { key: this.getKeyChar("resetGfx").toUpperCase() },
-              )}
-              .defaultKey=${this.defaultKeybinds.altKey}
-              .value=${this.getKeyValue("altKey")}
-              .display=${this.getKeyChar("altKey")}
-              @change=${this.handleKeybindChange}
-            ></setting-keybind> `
-      }
-      ${
-        isSoloOnlyBuild()
-          ? nothing
-          : html`<setting-keybind
-              action="resetGfx"
-              label=${translateText("help_modal.action_reset_gfx")}
-              description=${translateText("user_setting.reset_gfx_desc")}
-              .defaultKey=${this.defaultKeybinds.resetGfx}
-              .value=${this.getKeyValue("resetGfx")}
-              .display=${this.getKeyChar("resetGfx")}
-              @change=${this.handleKeybindChange}
-            ></setting-keybind> `
-      }
+      <setting-keybind
+        action="altKey"
+        .allowModifiers=${true}
+        label=${translateText("user_setting.graphics_refresh_modifier")}
+        description=${translateText(
+          "user_setting.graphics_refresh_modifier_desc",
+          { key: this.getKeyChar("resetGfx").toUpperCase() },
+        )}
+        .defaultKey=${this.defaultKeybinds.altKey}
+        .value=${this.getKeyValue("altKey")}
+        .display=${this.getKeyChar("altKey")}
+        @change=${this.handleKeybindChange}
+      ></setting-keybind>
+      <setting-keybind
+        action="resetGfx"
+        label=${translateText("help_modal.action_reset_gfx")}
+        description=${translateText("user_setting.reset_gfx_desc")}
+        .defaultKey=${this.defaultKeybinds.resetGfx}
+        .value=${this.getKeyValue("resetGfx")}
+        .display=${this.getKeyChar("resetGfx")}
+        @change=${this.handleKeybindChange}
+      ></setting-keybind>
 
       <h2
         class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"

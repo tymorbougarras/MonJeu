@@ -1,5 +1,9 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  MessageType,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import { airliftCapacity } from "@sovnation/engine-lib/game/Airlift";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import {
@@ -161,6 +165,17 @@ export class AirAssaultExecution implements Execution {
       },
       this.drops[0].base.id(),
       attacker.id(),
+      this.dst,
+    );
+    if (attacker.type() !== PlayerType.Human) return;
+    mg.displayMessage(
+      "events_display.assault_away",
+      MessageType.CAPTURED_ENEMY_UNIT,
+      attacker.id(),
+      undefined,
+      { name: victim.displayName(), seconds: Math.round(slowest / 10) },
+      undefined,
+      victim.id(),
       this.dst,
     );
   }

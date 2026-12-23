@@ -1,4 +1,4 @@
-import type { GameMap } from "@sovnation/engine-api/game/GameMap";
+import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   FLOOD_RANKS,
   Monsoon,
@@ -7,7 +7,7 @@ import {
 import type { Season } from "@sovnation/engine-lib/game/Seasons";
 import {
   type ActiveWorldEvent,
-  inWorldEvent,
+  inFlood,
   WorldEventKind,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { smooth } from "./render/gl/places/Dice";
@@ -40,6 +40,9 @@ export interface SeasonGame {
    *  them (SeaIce). */
   dry: ReadonlySet<number>;
   dryVersion: number;
+  /** The land that military bridges keep out of the floods, another array
+   *  each time it changes. */
+  kept: readonly TileRef[];
   /** The tiles of all farms, asked for when a drought comes. */
   farms: () => readonly number[];
 }
@@ -58,6 +61,8 @@ export class SeasonPictures {
   private areas = new Map<string, LaidArea>();
   private storms: Storm[] = [];
   private fires: Fire[] = [];
+  private keptTiles: readonly TileRef[] = [];
+  private kept: ReadonlySet<number> = new Set();
   /** The banks of each monsoon by rank, its rivers with the first. */
   private readonly banks = Array.from({ length: 3 }, () =>
     Array.from({ length: FLOOD_RANKS + 1 }, (): number[] => []),
@@ -86,11 +91,19 @@ export class SeasonPictures {
       changed = true;
     }
     if (this.syncEvents(game)) changed = true;
+    if (game.kept !== this.keptTiles) {
+      const rivers = riversOf(this.map);
+      this.keptTiles = game.kept;
+      const before = this.kept.size;
+      this.kept = new Set(game.kept.map((t) => rivers.cellOf(t)));
+      if (before + this.kept.size > 0) changed = true;
+    }
     if (!changed) return null;
     return {
       storms: this.storms,
       areas: [...this.areas.values()],
       fires: this.fires,
+      kept: this.kept,
     };
   }
 
@@ -253,7 +266,8 @@ export class SeasonPictures {
     }
   }
 
-  /** What a flood covers: the banks the engine closes, and the river. */
+  /** What a flood covers: the banks the engine closes, and the river. The
+   *  ways that bridges keep dry are apart, for those come and go. */
   private floodOf(e: ActiveWorldEvent): number[] {
     const { map } = this;
     const rivers = riversOf(map);
@@ -262,7 +276,7 @@ export class SeasonPictures {
       if (rivers.rank(cell) === 0) return false;
       const first = this.tileOf(cell);
       return [0, 1, map.width(), map.width() + 1].some((step) =>
-        inWorldEvent(map, e, first + step, e.startAt),
+        inFlood(map, e, first + step, e.startAt),
       );
     });
   }

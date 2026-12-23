@@ -8,6 +8,7 @@ import {
   Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import {
   airliftCapacity,
@@ -252,6 +253,19 @@ function freeBoats(game: GameView, me: PlayerView): number {
   return most - me.units(UnitType.TransportShip).length;
 }
 
+/** By game, when my airborne assault under way drops its soldiers. */
+const assaults = new WeakMap<GameView, number>();
+
+/** Remembers the assault the engine says has left: there is one at a time. */
+export function watchAssault(game: GameView, me: PlayerView): void {
+  const told = game.updatesSinceLastTick()?.[GameUpdateType.DisplayEvent];
+  for (const { message, playerID, params } of told ?? []) {
+    if (message !== "events_display.assault_away") continue;
+    if (playerID !== me.smallID()) continue;
+    assaults.set(game, game.ticks() + 10 * Number(params?.seconds ?? 0));
+  }
+}
+
 const ready = (
   key: string,
   params: Line["params"],
@@ -366,6 +380,7 @@ export function orderStatus(
       if (order === "airlift") {
         return ready("airlift", { troops: renderTroops(room[0]) });
       }
+      if ((assaults.get(game) ?? 0) > game.ticks()) return wait("under_way");
       const planes = room.slice(0, ASSAULT_PLANES);
       return ready("assault", {
         count: planes.length,

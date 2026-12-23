@@ -28,6 +28,7 @@ const NOTHING: SeasonGame = {
   events: [],
   dry: new Set(),
   dryVersion: 0,
+  kept: [],
   farms: () => [],
 };
 const event = (
@@ -142,6 +143,36 @@ describe("the pictures of the seasons", () => {
     expect(ruled).toBeGreaterThan(100);
     // Its very edge may cut a cell in two.
     expect(missed).toBeLessThan(ruled * 0.02);
+  });
+
+  it("tells the way a bridge keeps dry from the flood it cuts through", () => {
+    const map = game.map();
+    const e = event(
+      WorldEventKind.Flood,
+      tileNear(game, 90, 24, () => true),
+      60,
+    );
+    const wet = () =>
+      landOf(p.next({ ...NOTHING, events: [e], kept })!.areas[0].cells);
+    const p = new SeasonPictures(map);
+    let kept: number[] = [];
+    const all = wet();
+    const [first] = [...all].filter((t) => inWorldEvent(map, e, t, e.startAt));
+    kept = [first];
+    map.setCrossings(new Map(), [new Set(kept)]);
+    try {
+      expect(inWorldEvent(map, e, first, e.startAt)).toBe(false);
+      const picture = p.next({ ...NOTHING, events: [e], kept })!;
+      expect([...picture.kept]).toEqual([riversOf(map).cellOf(first)]);
+      // The water is the same: a flood that comes now finds the bridge too.
+      expect(landOf(picture.areas[0].cells)).toEqual(all);
+      expect(p.next({ ...NOTHING, events: [e], kept })).toBeNull();
+      const late = new SeasonPictures(map);
+      const { areas } = late.next({ ...NOTHING, events: [e], kept })!;
+      expect(landOf(areas[0].cells)).toEqual(all);
+    } finally {
+      map.setCrossings(new Map());
+    }
   });
 
   it("empties the rivers a drought empties, and fills them again", () => {
