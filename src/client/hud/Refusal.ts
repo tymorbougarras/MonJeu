@@ -34,7 +34,10 @@ import {
 } from "@sovnation/engine-lib/game/Resources";
 import { shutFront } from "@sovnation/engine-lib/game/ShutFront";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
-import type { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
+import {
+  type ClosedBy,
+  skyShutFor,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import {
   renderClock,
   renderDuration,
@@ -604,6 +607,39 @@ export function airliftFar(
     : { key: "airlift_far", params: { range: AIRLIFT_RANGE } };
 }
 
+/**
+ * Seconds before my fleet and my planes have oil again, or null when they do:
+ * an embargo, and no well at work. The engine says so itself (`progress`).
+ */
+export function noFuel(game: GameView, me: PlayerView): number | null {
+  const embargo = me.influenceOf?.("embargo") ?? null;
+  if (embargo === null || embargo.progress <= 0) return null;
+  return Math.max(1, Math.ceil((embargo.until - game.ticks()) / 10));
+}
+
+/** Whether planes fly at `tile` in this weather. */
+export function skyOpen(game: GameView, tile: TileRef): boolean {
+  return skyShutFor(game, game.worldEvents.all(), tile, game.ticks()) === 0;
+}
+
+/** Why the weather keeps planes from `tile`, or from leaving any of `bases`
+ *  for it: those that would, if they could. */
+export function skyRefusal(
+  game: GameView,
+  tile: TileRef,
+  bases: readonly UnitView[],
+): Refusal | null {
+  const seconds = (at: TileRef) =>
+    Math.ceil(skyShutFor(game, game.worldEvents.all(), at, game.ticks()) / 10);
+  const there = seconds(tile);
+  if (there > 0) return { key: "sky_shut_there", params: { seconds: there } };
+  if (bases.length === 0) return null;
+  const first = Math.min(...bases.map((b) => seconds(b.tile())));
+  return first > 0
+    ? { key: "sky_shut_base", params: { seconds: first } }
+    : null;
+}
+
 /** An airlift about to leave, or why none can. */
 export type AirliftPlan = { troops: number; full: boolean } | Refusal;
 
@@ -629,8 +665,15 @@ export function planAirlift(
       return truceRefusal(game) ?? { key: "airlift_far" };
     }
   }
+  const dry = noFuel(game, me);
+  if (dry !== null) return { key: "no_fuel", params: { seconds: dry } };
   const bases = me.units(UnitType.Airport, UnitType.AircraftCarrier);
-  const base = nearestAirBaseOf(game, bases, tile);
+  const base =
+    nearestAirBaseOf(
+      game,
+      bases.filter((b) => skyOpen(game, b.tile())),
+      tile,
+    ) ?? nearestAirBaseOf(game, bases, tile);
   if (base === null) {
     const far = airliftFar(game, me, tile);
     return far.key === "airlift_far" && !bases.some(isAirBase)
@@ -641,6 +684,8 @@ export function planAirlift(
     const sea = continentRefusal(game, me, tile);
     if (sea !== null) return sea;
   }
+  const sky = skyRefusal(game, tile, [base]);
+  if (sky !== null) return sky;
   // Fewer than one troop as the player counts them.
   if (Math.min(troops, me.troops()) < 10) return { key: "no_troops" };
   const cap = airliftCapacity(base);

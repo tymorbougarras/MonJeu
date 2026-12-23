@@ -738,6 +738,21 @@ export function worldEventArmySpeed(
   return speed;
 }
 
+/** The ticks before the weather lets planes fly at `tile` again, 0 when it does. */
+export function skyShutFor(
+  map: GameMap,
+  events: readonly ActiveWorldEvent[],
+  tile: TileRef,
+  tick: number,
+): number {
+  let until = tick;
+  for (const e of events) {
+    if (e.endAt <= until || !WORLD_EVENTS[e.kind].groundsAir) continue;
+    if (inWorldEvent(map, e, tile, tick)) until = e.endAt;
+  }
+  return until - tick;
+}
+
 /** Whether some raging event with `flag` covers `tile`. */
 export function worldEventFlagAt(
   map: GameMap,

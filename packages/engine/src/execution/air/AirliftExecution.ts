@@ -12,6 +12,7 @@ import {
 import { z } from "zod";
 import { returnTroopsAt } from "../../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import { worldEvents } from "../../game/WorldEventState";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
@@ -78,22 +79,35 @@ export class AirliftExecution implements Execution {
       this.active = false;
       return;
     }
-    const base =
-      this.from !== null &&
-      isAirBase(this.from) &&
-      this.from.owner() === this.owner_
-        ? this.from
-        : nearestAirBase(mg, this.owner_, this.dst);
-    if (base === null) {
+    // The planes of an assault were let go together (AirAssaultExecution).
+    if (this.from === null && isGrounded(mg, this.owner_)) {
+      mg.displayMessage(
+        "events_display.grounded_planes",
+        MessageType.ATTACK_FAILED,
+        this.owner_.id(),
+      );
       this.active = false;
       return;
     }
     // Volcanic ash: no drop into the cloud, no take-off from under it.
     const events = worldEvents(mg);
-    if (
-      worldEventFlagAt(mg, events, this.dst, mg.ticks(), "groundsAir") ||
-      worldEventFlagAt(mg, events, base.tile(), mg.ticks(), "groundsAir")
-    ) {
+    const shut = (tile: TileRef) =>
+      worldEventFlagAt(mg, events, tile, mg.ticks(), "groundsAir");
+    const own =
+      this.from !== null &&
+      isAirBase(this.from) &&
+      this.from.owner() === this.owner_
+        ? this.from
+        : null;
+    const base =
+      own ??
+      nearestAirBase(mg, this.owner_, this.dst, shut) ??
+      nearestAirBase(mg, this.owner_, this.dst);
+    if (base === null) {
+      this.active = false;
+      return;
+    }
+    if (shut(this.dst) || shut(base.tile())) {
       mg.displayMessage(
         "events_display.airlift_grounded",
         MessageType.ATTACK_CANCELLED,

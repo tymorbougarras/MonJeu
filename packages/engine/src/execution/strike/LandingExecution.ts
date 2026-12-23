@@ -471,7 +471,8 @@ export class LandingExecution implements Execution {
       this.end("events_display.landing_no_more_planes");
       return;
     }
-    if (ticks < this.reinforceAt) return;
+    // No oil under an embargo: they wait for it with the carrier.
+    if (ticks < this.reinforceAt || isGrounded(this.mg, this.attacker)) return;
     this.mg.addExecution(
       new AirliftExecution(
         this.attacker,

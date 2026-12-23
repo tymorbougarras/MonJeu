@@ -238,7 +238,7 @@ test("it sends its mercenaries away before its last coin", async () => {
   expect(Number(us.gold())).toBeGreaterThan(0);
 });
 
-test("without oil under an embargo, it plans no bombing and no landing", async () => {
+test("without oil under an embargo, it plans no bombing, landing nor airlift", async () => {
   await start(Difficulty.Impossible);
   us.buildUnit(UnitType.Port, at(40, 50), {}, true);
   w.order(them, "embargo", { on: us });
@@ -251,8 +251,11 @@ test("without oil under an embargo, it plans no bombing and no landing", async (
   );
   const bombers = vi.spyOn(us, "units");
   const looked = () =>
-    bombers.mock.calls.some(([type]) => type === UnitType.Bomber);
+    bombers.mock.calls.some(
+      ([type]) => type === UnitType.Bomber || type === UnitType.Airport,
+    );
   strikes["bomb"]({} as never);
   strikes["land"]({} as never);
+  strikes["airlift"]({} as never);
   expect(looked()).toBe(false);
 });

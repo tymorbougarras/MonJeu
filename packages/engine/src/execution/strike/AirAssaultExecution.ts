@@ -22,6 +22,7 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../../game/Game";
+import { isGrounded } from "../../game/influence/Embargo";
 import { worldEvents } from "../../game/WorldEventState";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
@@ -93,6 +94,9 @@ export class AirAssaultExecution implements Execution {
           e.runningFor() === attacker,
       );
     if (busy) return this.refuse("events_display.assault_under_way");
+    if (isGrounded(mg, attacker)) {
+      return this.refuse("events_display.grounded_planes");
+    }
     if (!canLandOn(mg, attacker, this.dst)) {
       return this.refuse("events_display.needs_carrier");
     }
