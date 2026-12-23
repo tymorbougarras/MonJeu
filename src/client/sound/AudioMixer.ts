@@ -196,6 +196,8 @@ const PREVIEW_CUE: Record<Exclude<CueCategory, "ambience">, SoundEffect> = {
 const STILL_FADE_MS = { out: 250, in: 350 };
 /** The same for the music. */
 const REST_FADE_MS = { out: 400, in: 800 };
+/** A slider that moves in a paused game is heard for this long after. */
+export const TASTE_MS = 2000;
 // Evicting with a hard stop clicks. Duck out over a few frames instead.
 const EVICT_FADE_MS = 60;
 /** Stopped because what it went with is over: heard to go, not cut. */
@@ -263,6 +265,7 @@ export class AudioMixer {
   private active: ActiveSound[] = [];
   private disposers: (() => void)[] = [];
   private changeListeners = new Set<(category: PlayableCategory) => void>();
+  private tasteListeners = new Set<() => void>();
   private limiter: DynamicsCompressorNode | null = null;
   private lift: GainNode | null = null;
   readonly beds = new Beds(this);
@@ -363,6 +366,7 @@ export class AudioMixer {
     this.weights.clear();
     this.registered.clear();
     this.changeListeners.clear();
+    this.tasteListeners.clear();
     this.active = [];
   }
 
@@ -451,6 +455,8 @@ export class AudioMixer {
     for (const s of this.active.filter((s) => s.halt !== undefined)) {
       this.safely(`leave ${s.name}`, () => this.letGo(s, EVICT_FADE_MS));
     }
+    this.resting.forEach((timer) => clearTimeout(timer));
+    this.resting.clear();
     this.holdGame(false);
   }
 
@@ -541,6 +547,21 @@ export class AudioMixer {
   onChange(listener: (category: PlayableCategory) => void): () => void {
     this.changeListeners.add(listener);
     return () => this.changeListeners.delete(listener);
+  }
+
+  /** Nobody sets by ear what a pause has silenced: the music comes back for
+   *  whoever moves its slider or the first one, the ambience for its own. */
+  taste(category: "master" | "music" | "ambience"): void {
+    this.safely(`taste ${category}`, () => {
+      if (category === "ambience") this.beds.taste(TASTE_MS);
+      else this.tasteListeners.forEach((listener) => listener());
+    });
+  }
+
+  /** For the music, which this class doesn't own. */
+  onTaste(listener: () => void): () => void {
+    this.tasteListeners.add(listener);
+    return () => this.tasteListeners.delete(listener);
   }
 
   private applyTo(category: PlayableCategory, fadeMs = 0): void {

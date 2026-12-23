@@ -201,6 +201,34 @@ describe("Beds", () => {
     expect(level()).toBe(0);
   });
 
+  it("lets the ambience be heard while its volume is set", async () => {
+    beds.set("war/front-battle", 0.8);
+    beds.set("amb/desert", 0.8);
+    await settle();
+    beds.hold(true);
+    beds.taste(2_000);
+    await settle();
+    expect(level(0)).toBe(0);
+    expect(level(1)).toBeCloseTo(0.8 * 0.5);
+    vi.advanceTimersByTime(1_500);
+    beds.taste(2_000);
+    vi.advanceTimersByTime(1_500);
+    expect(level(1)).toBeCloseTo(0.8 * 0.5);
+    vi.advanceTimersByTime(500);
+    expect(level(1)).toBe(0);
+    beds.hold(false);
+    expect(level(1)).toBeCloseTo(0.8 * 0.5);
+  });
+
+  it("lends the sea to a page that has no ambience", async () => {
+    beds.taste(2_000);
+    await settle();
+    expect(fetched.mock.calls[0][0]).toContain("amb/sea");
+    expect(level()).toBeGreaterThan(0);
+    vi.advanceTimersByTime(2_000);
+    expect(level()).toBe(0);
+  });
+
   it("waits a minute before asking again for a file that failed", async () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     fetched.mockResolvedValue({ ok: false, status: 404 });

@@ -31,6 +31,8 @@ const STOP_AFTER_MS = 4_000;
 const FORGET_AFTER_MS = 60_000;
 const SILENT = 0.002;
 const QUICK_S = 0.08;
+/** The sea, where it stands in for an ambience that isn't there. */
+const LENT = 0.7;
 
 interface Running {
   source: AudioBufferSourceNode;
@@ -57,6 +59,9 @@ export class Beds {
   private readonly returning = new Countdown();
   /** The game stands still: nothing in it lasts. */
   private still = false;
+  /** Its ambience is heard all the same: its volume is being set. */
+  private readonly tasting = new Countdown();
+  private lent: BedName | null = null;
   private disposed = false;
 
   constructor(private readonly host: BedHost) {}
@@ -118,6 +123,27 @@ export class Beds {
     for (const [name, s] of this.states) this.apply(name, s);
   }
 
+  /** The ambience for a moment, to hear how loud it is: where nothing of it
+   *  is heard, the sea will do. */
+  taste(ms: number): void {
+    if (this.disposed) return;
+    if (!this.tasting.runs) {
+      const heard = [...this.states].some(
+        ([name, s]) => bed(name).channel === "ambience" && s.level >= SILENT,
+      );
+      if (!heard) {
+        this.lent = "amb/sea";
+        this.set(this.lent, LENT);
+      }
+    }
+    this.tasting.start(ms, () => {
+      if (this.lent !== null) this.set(this.lent, 0);
+      this.lent = null;
+      this.follow("ambience");
+    });
+    this.follow("ambience");
+  }
+
   /** Every bed goes back to its own level. */
   comeBack(): void {
     this.returning.cancel();
@@ -129,6 +155,7 @@ export class Beds {
   dispose(): void {
     this.disposed = true;
     this.returning.cancel();
+    this.tasting.cancel();
     this.stopFollowing?.();
     this.stopFollowing = null;
     for (const s of this.states.values()) {
@@ -146,7 +173,8 @@ export class Beds {
 
   private apply(name: BedName, s: State): void {
     const bus = this.host.synth(bed(name).channel);
-    const stopped = this.still && name !== soloBed();
+    const tasted = this.tasting.runs && bed(name).channel === "ambience";
+    const stopped = this.still && !tasted && name !== soloBed();
     const heard = bus !== null && s.level >= SILENT && !stopped;
     if (heard && s.running === null) {
       if (s.buffer === null) {
@@ -161,7 +189,7 @@ export class Beds {
     const now = gain.context.currentTime;
     const back = this.back.get(bed(name).channel) ?? 1;
     // It draws back at once, and returns slowly.
-    const tau = back < 1 || stopped ? QUICK_S : bed(name).follow;
+    const tau = back < 1 || this.still ? QUICK_S : bed(name).follow;
     gain.gain.setTargetAtTime(heard ? s.level * back * bus.gain : 0, now, tau);
     pan?.pan.setTargetAtTime(s.pan, now, tau);
     if (s.timer !== null) clearTimeout(s.timer);

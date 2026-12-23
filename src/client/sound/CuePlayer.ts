@@ -78,13 +78,16 @@ export function soloBed(): BedName | null {
 
 /**
  * The slice of the mixer the settings tab needs: preview a channel's cue, and
- * ask whether that channel would be heard at all. Registered here for the same
+ * ask whether that channel would be heard at all, or let what lasts on it be
+ * heard while it is set. Registered here for the same
  * reason as the cue player — the Audio tab must not drag howler into the
  * import graph of every test that mounts a settings modal.
  */
 export interface AudioControls {
   previewCue(category: CueCategory): Promise<void>;
   isAudible(category: AudioCategory): boolean;
+  /** Its slider moves: a paused game lets it be heard for a moment. */
+  taste(category: "master" | "music" | "ambience"): void;
 }
 
 /** A Web Audio place to plug into, and how loud its channel is now. */

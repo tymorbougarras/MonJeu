@@ -642,6 +642,16 @@ export class UserSettingModal extends BaseModal {
     }
     this.userSettings.setAudioVolume(category, value / 100);
     this.requestUpdate();
+    this.letHear(category);
+  }
+
+  /** Nobody sets by ear what can't be heard. The interface answers by itself:
+   *  a slider ticks as it moves (DeskSounds). */
+  private letHear(category: AudioCategory) {
+    if (category === "effects" || category === "alerts") {
+      // One at a time: the one that plays follows the slider.
+      void this.playTestCue(category);
+    } else if (category !== "interface") audioControls()?.taste(category);
   }
 
   private resetAudio() {
@@ -649,6 +659,7 @@ export class UserSettingModal extends BaseModal {
     // moving a slider, and the result is audible immediately.
     this.userSettings.resetAudio();
     this.requestUpdate();
+    this.letHear("master");
   }
 
   private toggleMuteOnBlur(e: Event) {

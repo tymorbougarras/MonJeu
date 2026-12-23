@@ -2,7 +2,7 @@ import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Howl } from "howler";
 import { FilmPlaysEvent } from "../story/StoryEvents";
-import { AudioMixer, streamsMusic } from "./AudioMixer";
+import { AudioMixer, streamsMusic, TASTE_MS } from "./AudioMixer";
 import { Countdown } from "./Countdown";
 import {
   answersHand,
@@ -65,6 +65,8 @@ export class SoundManager {
   private readonly rest = new Countdown();
   /** Since when the game stands still; null while it goes on. */
   private stillSince: number | null = null;
+  /** The music is heard all the same: its volume is being set. */
+  private readonly tasting = new Countdown();
   /** A pause was asked for, and what the last ticks bring stays unheard. */
   private deaf = false;
   /** No piece starts before this, whatever happens. */
@@ -80,6 +82,7 @@ export class SoundManager {
     if (still && settled) queueMicrotask(() => (this.deaf = false));
   };
   private stopFollowingVolume: () => void;
+  private stopTasting: () => void;
 
   constructor(
     private readonly eventBus: EventBus,
@@ -100,6 +103,7 @@ export class SoundManager {
     this.stopFollowingVolume = this.mixer.onChange((category) => {
       if (category === "music") this.startMusicIfAudible();
     });
+    this.stopTasting = this.mixer.onTaste(() => this.taste());
   }
 
   /**
@@ -198,10 +202,38 @@ export class SoundManager {
       if (music !== null) this.mixer.rest(music);
       return;
     }
+    this.tasting.cancel();
     if (this.quietUntil > since) this.quietUntil += now - since;
     this.rest.release();
-    if (music !== null) this.mixer.goOnWith(music, this.playID);
-    else this.startMusicIfAudible();
+    if (music === null) return this.startMusicIfAudible();
+    // Only there to be tasted: the music of the end isn't over.
+    const quiet = this.rest.runs ? 0 : this.quietUntil - now;
+    if (quiet > 0) this.leave(music, END_FADE_MS, quiet);
+    else this.mixer.goOnWith(music, this.playID);
+  }
+
+  /** Its volume is being set, and has to be heard: a pause gives way for a
+   *  moment, and the silence between two pieces for good. */
+  private taste(): void {
+    if (!this.wantsMusic || !this.mixer.isAudible("music")) return;
+    const still = this.stillSince !== null;
+    if (!still && performance.now() < this.quietUntil) return;
+    if (this.rest.runs && (still || !this.musicStarted)) {
+      this.rest.cancel();
+      const gone = this.musicStarted || this.playing !== this.mood;
+      if (gone && this.backgroundMusic) this.replaceMusic(this.backgroundMusic);
+    }
+    const already = this.tasting.runs;
+    if (still) {
+      this.tasting.start(TASTE_MS, () => {
+        if (!this.musicStarted || this.backgroundMusic === null) return;
+        this.mixer.rest(this.backgroundMusic);
+      });
+    }
+    if (!this.musicStarted) this.startMusicIfAudible();
+    else if (still && !already && this.backgroundMusic !== null) {
+      this.mixer.goOnWith(this.backgroundMusic, this.playID);
+    }
   }
 
   /** War comes, or goes: the piece leaves slowly and one that fits follows. */
@@ -253,6 +285,8 @@ export class SoundManager {
     this.mixer.leaveGame();
     this.mixer.yieldToFilm(false);
     this.stopFollowingVolume();
+    this.stopTasting();
+    this.tasting.cancel();
     if (this.backgroundMusic !== null) {
       const music = this.backgroundMusic;
       this.mixer.unregister(music);
@@ -293,7 +327,7 @@ export class SoundManager {
     const music = this.backgroundMusic;
     if (music === null || !this.wantsMusic || this.musicStarted) return;
     // Whatever is asked for while the game stands still waits for it.
-    if (this.stillSince !== null) return;
+    if (this.stillSince !== null && !this.tasting.runs) return;
     if (this.rest.runs || !this.mixer.isAudible("music")) return;
     // Latched before play(), not after, and in preference to playing(): this
     // runs on every tick of a slider drag, and a Howl still loading reports
