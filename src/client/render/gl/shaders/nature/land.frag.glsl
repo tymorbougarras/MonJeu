@@ -14,9 +14,11 @@ void main() {
   vec4 c = texture(uCache, vUV);
   if (c.a == 0.0) discard;
   // A plant (GROWN in looks.glsl), or a known place (KNOWN); one in the sea has
-  // no country's colour to let through.
+  // no country's colour to let through, and no army stands on it.
   float full = c.a < 0.8
     ? c.a / 0.7 * uThick * vThere
-    : min(1.0, uThick * (c.a < 0.95 ? 1.14 : 2.1)) * mix(1.0, vThere, 0.35);
+    : c.a < 0.95
+      ? min(1.0, uThick * 1.14) * mix(1.0, vThere, 0.35)
+      : min(1.0, uThick * 2.1);
   fragColor = vec4(c.rgb, full);
 }
