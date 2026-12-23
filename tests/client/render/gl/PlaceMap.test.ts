@@ -936,6 +936,31 @@ describe("the places on the map", () => {
     expect(game.things().some((t) => t.picture.name === "works")).toBe(true);
   });
 
+  it.each(["City", ...Object.keys(WORKS)])(
+    "a %s goes up behind scaffolding at each new stage, and only then",
+    (type) => {
+      const game = new Game();
+      const shows = (level: number) => {
+        game.time += 100;
+        game.shows(site(1, { type, level, y: 126 }));
+        return [...game.map.inside(EVERYWHERE)]
+          .flatMap(([, s]) => s.things)
+          .filter((t) => /^works\d$/.test(t.picture.name) && t.gone > game.time)
+          .map((t) => t.picture.name);
+      };
+      const [small, large] = [1, 3].map((l) => WORKS[type]?.main(l, STYLES[0]));
+      const grows = type === "City" || small !== large;
+      expect(shows(1)).toEqual([]);
+      expect(shows(2)).toEqual([]);
+      expect(shows(3)).toEqual(grows ? ["works2"] : []);
+      // What comes next is not there before it is over.
+      const next = game.things().filter((t) => t.born > game.time + 2);
+      expect(next.length > 0).toBe(grows);
+      expect(shows(4)).toEqual([]);
+      expect(shows(7)).toEqual(grows ? ["works3"] : []);
+    },
+  );
+
   it("know every structure of the game", () => {
     const known = new Set(["City", ...Object.keys(WORKS)]);
     expect([...STRUCTURE_TYPES].filter((t) => !known.has(t))).toEqual([]);
