@@ -4,6 +4,7 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { GameRightSidebar } from "../src/client/hud/layers/GameRightSidebar";
 import { ImmunityBarVisibleEvent } from "../src/client/hud/layers/ImmunityTimer";
 import { SpawnBarVisibleEvent } from "../src/client/hud/layers/SpawnTimer";
+import { EndScreenShownEvent } from "../src/client/story/StoryEvents";
 import { SendWinnerEvent } from "../src/client/Transport";
 import type { GameView } from "../src/client/view";
 
@@ -247,5 +248,21 @@ describe("GameRightSidebar end timer warnings", () => {
       "game-end-timer-sidebar-flash",
     );
     expect(toasts).toHaveLength(0);
+  });
+});
+
+describe("GameRightSidebar once the game has ended", () => {
+  it("makes room for the button to the summary (hud.css)", async () => {
+    const { sidebar, eventBus } = createSidebar();
+    await sidebar.updateComplete;
+    const row = () => sidebar.querySelector("aside")!;
+    const buttons = row().querySelectorAll(".sov-top-btn").length;
+    expect(row().hasAttribute("data-ended")).toBe(false);
+
+    eventBus.emit(new EndScreenShownEvent());
+    await sidebar.updateComplete;
+
+    expect(row().hasAttribute("data-ended")).toBe(true);
+    expect(row().querySelectorAll(".sov-top-btn")).toHaveLength(buttons + 1);
   });
 });

@@ -468,6 +468,7 @@ export class GameRightSidebar extends LitElement implements Controller {
             this._isVisible ? "translate-x-0" : "translate-x-full"
           }`}
           ?data-crowded=${this.isLobbyCreator && this.isPrivateLobby}
+          ?data-ended=${this.hasEnded}
           @contextmenu=${(e: Event) => e.preventDefault()}
         >
           <!-- In-game time -->

@@ -876,6 +876,18 @@ body.in-game game-right-sidebar aside > button.sov-top-btn:disabled {
   }
 }
 
+/* Once the game has ended, the button to its summary is one more: the same,
+   for the narrower windows a price on your head already fills. */
+@media (max-width: 93.74rem) {
+  body.in-game game-right-sidebar aside[data-ended] .sov-top-lab {
+    display: none;
+  }
+  body.in-game game-right-sidebar aside[data-ended] > button.sov-top-btn {
+    min-width: 38px;
+    padding: 0 4px;
+  }
+}
+
 /* The smallest windows: the same for everybody. */
 @media (min-width: 64rem) and (max-width: 1100px) {
   body.in-game game-right-sidebar aside .sov-top-lab {

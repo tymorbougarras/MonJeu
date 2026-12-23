@@ -2014,6 +2014,10 @@ export class GPURenderer {
    */
   wholeMap(w: number, h: number, what: "ground" | "countries"): ImageData {
     const gl = this.gl;
+    // What changed since the last frame goes to the graphics card first: sent
+    // on the way (TerritoryPass.draw), it left the rest to be drawn on screen.
+    this.uploadTextures();
+    this.computeTextures();
     this.terrainPass.prepare();
     // North is up in a picture, and first in its rows.
     const cam = new Float32Array([
