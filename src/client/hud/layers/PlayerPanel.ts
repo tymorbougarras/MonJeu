@@ -75,6 +75,7 @@ import "./SendResourceModal";
 import { EmojiTable, ShowPlayerEmojiMenuEvent } from "./EmojiTable";
 import { ghostLeave } from "./lib/ghostLeave";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
+import { peaceItem } from "./WheelItems";
 
 /** The pill's colour for each tone of a nation's attitude. */
 const TONE_RELATION: Record<AttitudeTone, Relation> = {
@@ -716,20 +717,65 @@ export class PlayerPanel extends LitElement implements Controller {
     `;
   }
 
-  private renderRelationPillIfNation(other: PlayerView, my: PlayerView) {
-    if (other.type() !== PlayerType.Nation) return html``;
-    if (other.isTraitor()) return html``;
-    if (my?.isAlliedWith && my.isAlliedWith(other)) return html``;
-    if (!this.otherProfile || !my) return html``;
+  /** "En paix · 3min 20s", "En guerre", or null: neither. */
+  private warOrPeace(other: PlayerView, my: PlayerView): string | null {
+    const left = my.peaceUntil(other) - this.g.ticks();
+    if (left > 0) {
+      const time = renderDuration(Math.ceil(ticksToSeconds(left)));
+      return `${translateText("unit_info.at_peace")} · ${time}`;
+    }
+    return my.isAtWarWith(other) ? translateText("unit_info.at_war") : null;
+  }
+
+  /** Offering peace, or saying yes to it, as on the wheel. */
+  private renderPeaceButton(my: PlayerView, other: PlayerView) {
+    const peace = this.actions?.interaction?.peace;
+    if (peace === undefined || (peace.war === null && !peace.offered)) {
+      return "";
+    }
+    if (this.g.myPlayer() !== my || my.isFriendly(other)) return "";
+    const { title, detail, off, run } = peaceItem(
+      { game: this.g, eventBus: this.eventBus },
+      other,
+      peace,
+    );
+    return actionButton({
+      onClick: (e: MouseEvent) => {
+        e.stopPropagation();
+        run?.();
+        this.hide();
+      },
+      icon: "peace",
+      title: off ?? (detail === undefined ? title : `${title} : ${detail}`),
+      label: title,
+      type: "green",
+      disabled: off !== undefined,
+    });
+  }
+
+  private renderRelationPill(other: PlayerView, my: PlayerView) {
+    const nation = other.type() === PlayerType.Nation;
+    if (!nation && other.type() !== PlayerType.Human) return html``;
+    if (!my || other === my || this.g.myPlayer() !== my) return html``;
+    if (my.isAlliedWith(other)) return html``;
+    const between = this.warOrPeace(other, my);
+    // Nobody can tell the mood of a person.
+    if (between === null && !nation) return html``;
+    if (between === null && other.isTraitor()) return html``;
+    if (nation && !this.otherProfile) return html``;
 
     // The words of the hover card: the peace, the war, or its mood.
     const attitude = nationAttitude(this.g, other, this.otherProfile);
     const relation =
       attitude !== null
         ? TONE_RELATION[attitude.tone]
-        : (this.otherProfile.relations?.[my.smallID()] ?? Relation.Neutral);
+        : between !== null
+          ? my.isAtWarWith(other)
+            ? Relation.Hostile
+            : Relation.Friendly
+          : (this.otherProfile?.relations?.[my.smallID()] ?? Relation.Neutral);
     const cls = this.getRelationClass(relation);
-    const name = attitude?.word ?? this.getRelationName(relation);
+    const name = between ?? attitude?.word ?? this.getRelationName(relation);
 
     return html`
       <div class="mt-1">
@@ -847,8 +893,7 @@ export class PlayerPanel extends LitElement implements Controller {
           ></player-card>
           ${this.renderCloseButton()}
         </div>
-        ${this.renderTraitorBadge(other)}
-        ${this.renderRelationPillIfNation(other, my)}
+        ${this.renderTraitorBadge(other)} ${this.renderRelationPill(other, my)}
       `;
     }
     const flagPath = other.cosmetics.flag;
@@ -920,8 +965,7 @@ export class PlayerPanel extends LitElement implements Controller {
         }
         ${this.renderCloseButton()}
       </div>
-      ${this.renderTraitorBadge(other)}
-      ${this.renderRelationPillIfNation(other, my)}
+      ${this.renderTraitorBadge(other)} ${this.renderRelationPill(other, my)}
     `;
   }
 
@@ -1317,6 +1361,7 @@ export class PlayerPanel extends LitElement implements Controller {
                         })
                       : ""
                   }
+                  ${this.renderPeaceButton(my, other)}
                   ${
                     this.canPutBounty(my, other)
                       ? actionButton({

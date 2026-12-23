@@ -316,7 +316,7 @@ function odds(p: WheelParams): string {
 }
 
 export function peaceItem(
-  p: WheelParams,
+  p: Pick<WheelParams, "game" | "eventBus">,
   other: PlayerView,
   peace: PeaceInfo,
 ): WheelItem {
