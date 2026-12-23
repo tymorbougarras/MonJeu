@@ -399,6 +399,25 @@ describe("key G: absorption", () => {
     expect(dark).toBeGreaterThan(60);
   });
 
+  test("told: those who are there, and those on their way, are all of them", () => {
+    order(70, 70, "grab");
+    for (let i = 0; i < 60; i++) {
+      const u = game.executeNextTick();
+      const told = u[GameUpdateType.ArmyPull]?.[0]?.held;
+      const f = u[GameUpdateType.ArmyField]?.[0];
+      if (told === undefined || told === null || f === undefined) continue;
+      let walk = 0;
+      for (let k = 0; k < f.walkers.length; k += WALKER_FIELDS) {
+        walk += f.walkers[k + 5];
+      }
+      const all = carried(held());
+      expect(Math.abs(told.troops - all)).toBeLessThan(2);
+      // Drawn walking: those not in the crowd yet, all of them, no one else.
+      expect(Math.abs(told.here + walk - all)).toBeLessThan(all * 0.01 + 20);
+    }
+    expect(near(70, 70, 1)).toBeGreaterThan(0);
+  });
+
   test("the arrived troops make a pool that grows with them", () => {
     const width = () => {
       let r = 0;

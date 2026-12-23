@@ -356,10 +356,17 @@ export class ArmyPull {
   }
 
   /** What the client's gauge shows of the army G holds. */
-  heldState(p: Player, o: FieldOrder): NonNullable<ArmyPullUpdate["held"]> {
+  heldState(
+    p: Player,
+    f: PlayerField,
+    o: FieldOrder,
+  ): NonNullable<ArmyPullUpdate["held"]> {
     const pull = o.pull!;
+    let here = 0;
+    for (const c of this.pool(f, o, p).keys()) here += o.carried.get(c) ?? 0;
     return {
       troops: Math.round(sum(o.carried)),
+      here: Math.round(here),
       total: Math.round(p.troops()),
       phase: pull.phase,
       strike: pull.strike,
@@ -621,11 +628,10 @@ export class ArmyPull {
         n = this.towards(c, dist, aim);
       }
       put(c, m, n >= 0 ? q : 0);
-      if (n >= 0) {
-        o.next.set(c, n);
-        if (pool.has(c))
-          shifting += Math.min(m, this.room(pool, carried, each, n));
-      }
+      if (n < 0) continue;
+      // In the crowd they are there, though it still settles.
+      if (!pool.has(c)) o.next.set(c, n);
+      else shifting += Math.min(m, this.room(pool, carried, each, n));
     }
     shifting += this.push(pool, carried, each);
     let arrived = 0;

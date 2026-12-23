@@ -67,6 +67,7 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
             ? null
             : {
                 troops: 400,
+                here: 400,
                 total: 1000,
                 phase: 0,
                 strike: -1,
@@ -178,6 +179,14 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
     bus.emit(new ArmyHoldEvent(true));
     for (let i = 0; i < 60; i++) tell({});
     expect(sent).toEqual([]);
+  });
+
+  test("it tells those who are there from those still on the way", () => {
+    bus.emit(new ArmyHoldEvent(true));
+    tell({ troops: 14_000_000, here: 3_400_000 }, { walking: true });
+    expect(text(".sag-come")).toBe("army_orders.come 340K 1.1M");
+    tell({ troops: 14_000_000, here: 13_900_000 });
+    expect(text(".sag-come")).toBe("");
   });
 
   test("boots walk to the cursor, more of them the longer it is held", () => {

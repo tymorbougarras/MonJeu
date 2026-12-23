@@ -207,6 +207,7 @@
   "army_orders": {
     "attack": "Attack {name}",
     "barred": "Needs an aircraft carrier",
+    "come": "{here} here, {coming} on the way",
     "facing": "against {troops} facing you",
     "gather": "Gathering",
     "move": "Move there",

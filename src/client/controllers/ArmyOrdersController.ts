@@ -32,6 +32,7 @@ import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
 import { formatKeyForDisplay, renderPercent, translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
+import { roughly } from "./AttackingTroopsController";
 
 /** How long H's banner and glow stay (ms). */
 const SPREAD_SHOW_MS = 2600;
@@ -55,6 +56,8 @@ const LEAVE_MS = 220;
  * attack always takes some land; below that it is spent on the first line.
  */
 const GOOD_ODDS = 1;
+/** Less of them than that still on the way: they are all there. */
+const ALL_HERE = 0.02;
 
 /** What the gauge shows, eased toward what the engine last said. */
 interface Gauge {
@@ -63,6 +66,7 @@ interface Gauge {
   label: HTMLElement;
   share: HTMLElement;
   odds: HTMLElement;
+  come: HTMLElement;
 }
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -186,7 +190,7 @@ export class ArmyOrdersController implements Controller {
     g.root.className = "sov-army-gauge";
     g.root.dataset.kind = "absorb";
     g.label.textContent = translateText("army_orders.gather");
-    g.odds.textContent = "";
+    g.odds.textContent = g.come.textContent = "";
     this.draw();
     this.place();
     void g.root.offsetWidth;
@@ -221,6 +225,8 @@ export class ArmyOrdersController implements Controller {
 
   /** What letting go would do now, and against how many. */
   private say(h: {
+    troops: number;
+    here: number;
     phase: number;
     strike: number;
     facing: number;
@@ -256,6 +262,16 @@ export class ArmyOrdersController implements Controller {
     g.root.dataset.kind = kind;
     if (g.label.textContent !== label) g.label.textContent = label;
     if (g.odds.textContent !== odds) g.odds.textContent = odds;
+    // How many of them have come, and how many are still on the way.
+    const coming = h.troops - h.here;
+    const come =
+      coming > h.troops * ALL_HERE
+        ? translateText("army_orders.come", {
+            here: roughly(h.here),
+            coming: roughly(coming),
+          })
+        : "";
+    if (g.come.textContent !== come) g.come.textContent = come;
   }
 
   private frame(now: number) {
@@ -317,6 +333,7 @@ export class ArmyOrdersController implements Controller {
       ring,
       label: line("sag-label"),
       share: line("sag-share"),
+      come: line("sag-come"),
       odds: line("sag-odds"),
     };
     root.append(svg, card);

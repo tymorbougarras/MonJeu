@@ -23,7 +23,7 @@ const ON_DARK = [0.66, 0.78, 1.35] as const;
 export const INK = { THIN: 0.4, LEVELS: 4, SOLDIER: 0.9 };
 /** Of its soldiers, how many catch the light: a few on a pale land, half of
  *  them on a dark one, where the others can't be told from the ground. */
-const LIT = { PALE: 0.16, DARK: 0.5, FROM: 0.62, TO: 0.46 };
+const LIT = { PALE: 0.16, DARK: 0.5, FROM: 0.56, TO: 0.42 };
 /** How much of its hue it keeps: the land shows through its country's own
  *  colour, and is not as vivid either. */
 const VIVID = 0.8;

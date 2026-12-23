@@ -136,7 +136,7 @@ export class ArmyFieldExecution implements Execution {
         tick,
         owner: id,
         walking: field.pull.walking(f),
-        held: held === null ? null : field.pull.heldState(p as Player, held),
+        held: held === null ? null : field.pull.heldState(p as Player, f, held),
         sent: field.pull.takeSent(id),
         landed: field.pull.takeLanded(id),
         done: !field.pull.active(f),

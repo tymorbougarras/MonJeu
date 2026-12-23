@@ -97,12 +97,17 @@
   font: 700 18px/1 var(--da-font-num);
   font-variant-numeric: tabular-nums;
 }
+.sov-army-gauge .sag-come {
+  font: 600 12px/1.1 var(--da-font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--da-sub);
+}
 .sov-army-gauge .sag-odds {
   font: 700 14px/1.1 var(--da-font-num);
   font-variant-numeric: tabular-nums;
   color: var(--sag);
 }
-.sov-army-gauge .sag-odds:empty {
+.sov-army-gauge :is(.sag-come, .sag-odds):empty {
   display: none;
 }
 :root.reduce-motion .sov-army-gauge .sag-ring {

@@ -4229,6 +4229,7 @@
   "army_orders": {
     "attack": "Attaquer {name}",
     "barred": "Porte-avions nécessaire",
+    "come": "{here} ici, {coming} en route",
     "facing": "contre {troops} en face",
     "gather": "Rassemblement",
     "move": "Déplacer ici",

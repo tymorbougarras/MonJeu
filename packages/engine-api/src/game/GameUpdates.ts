@@ -686,6 +686,9 @@ export interface ArmyPullUpdate {
     /** Troops absorbed, and all the army there was to absorb from. */
     troops: number;
     total: number;
+    /** Of those absorbed, how many stand where they gather; the others are on
+     *  their way. */
+    here: number;
     /** 0: absorbing; 1: aiming. */
     phase: number;
     /** Whom letting go attacks: smallID, 0 free land, -1 nobody. */
