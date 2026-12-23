@@ -1056,6 +1056,29 @@ describe("the places on the map", () => {
     expect(sizes[2]).toBeGreaterThan(sizes[1]);
   });
 
+  it("pave a large city out along its streets, never as one round stain", () => {
+    const pavedAt = (level: number, style: number) => {
+      const game = new Game();
+      game.world.style = style;
+      game.shows(site(1, { level }));
+      // The ground of a whole town: only there is `dress` set on a yard.
+      return [...game.map.inside(EVERYWHERE)]
+        .flatMap(([, s]) => s.patches)
+        .filter((p) => p.kind === Ground.Yard && p.dress > 0 && p.gone === 0);
+    };
+    for (const style of STYLES.keys()) {
+      expect(pavedAt(2, style)).toHaveLength(0);
+      expect(pavedAt(3, style).length).toBeGreaterThan(1);
+      const parts = pavedAt(6, style);
+      expect(parts.length).toBeGreaterThan(2);
+      const [first, ...ends] = parts.sort((p, q) => q.w - p.w);
+      const middle = first.x + first.w / 2;
+      expect(ends.every((p) => p.w < first.w)).toBe(true);
+      // Never all on the same side.
+      expect(new Set(ends.map((p) => p.x + p.w / 2 > middle)).size).toBe(2);
+    }
+  });
+
   it("keep the houses of a city that grows", () => {
     const game = new Game();
     game.shows(site(1, { level: 1 }));
