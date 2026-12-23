@@ -210,13 +210,13 @@ function lead(
   w: Writer,
   minutes: number,
 ): Pick<FrontPage, "headline" | "deck"> {
-  const { me, winner, result, nameOf, world: all, chronicle, lang } = w.of;
-  const name = nameOf(me);
+  const { me, winner, result, world: all, chronicle, lang } = w.of;
+  const I = { name: w.The(me), many: w.many(me) };
   const mine: Said =
     result === null
-      ? { name }
+      ? I
       : {
-          name,
+          ...I,
           rank: ranked(result.rank, lang),
           land: w.share(result.share),
           minutes,
@@ -225,7 +225,7 @@ function lead(
   if (winner !== 0 && winner === me && result !== null) {
     const rival = all.find((c) => c.id !== me);
     return {
-      headline: translateText("front_page.won", { name }),
+      headline: translateText("front_page.won", I),
       deck: joined(
         translateText("front_page.won_deck", mine),
         rival === undefined
@@ -242,7 +242,7 @@ function lead(
     fell === undefined
       ? ""
       : translateText("front_page.held", {
-          name,
+          ...I,
           n: Math.max(1, w.minute(fell.t) - 1),
         });
   if (winner !== 0) {
@@ -280,7 +280,7 @@ function lead(
   }
   if (first.id === me) {
     return {
-      headline: translateText("front_page.leads", { name }),
+      headline: translateText("front_page.leads", I),
       deck: translateText("front_page.leads_deck", mine),
     };
   }
@@ -309,7 +309,8 @@ function caption(
       line:
         w.of.me !== 0 && w.of.result === null
           ? translateText("front_page.lost_land", {
-              name: w.of.nameOf(w.of.me),
+              name: w.the(w.of.me),
+              many: w.many(w.of.me),
             })
           : "",
     };

@@ -140,6 +140,31 @@ describe("what the front page says", () => {
     expect(late.deck).toBe("Tymor avait tenu 13 minutes.");
   });
 
+  it("agrees with a player who plays a country", () => {
+    const usa = { me: 3, result: { rank: 1, share: 0.251 } };
+    const world = [{ id: 3, share: 0.251 }];
+    const won = pageOf(war(), { ...usa, world, winner: 3 });
+    expect(won.headline).toBe("Les États-Unis gagnent la guerre");
+    expect(won.deck).toMatch(/^Les États-Unis tiennent 25/);
+    const second = pageOf(war(), {
+      me: 2,
+      result: { rank: 2, share: 0.1 },
+      world,
+    });
+    expect(second.deck).toMatch(/La France est 2e, avec 10/);
+    expect(pageOf(war(), { ...usa, world }).headline).toBe(
+      "Les États-Unis mènent la guerre",
+    );
+    const lost = pageOf(chronicle(7, [fall(4000, 3, 2)]), {
+      me: 3,
+      result: null,
+    });
+    expect(lost.deck).toMatch(/^Les États-Unis avaient tenu/);
+    expect(lost.caption.line).toBe(
+      "Dans le cercle : là où étaient les États-Unis.",
+    );
+  });
+
   it("tells the player's own fall, with the map where they were", () => {
     const c = chronicle(7, [fall(4000, 1, 2)]);
     const page = pageOf(c, { result: null });
