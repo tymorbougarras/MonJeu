@@ -286,7 +286,8 @@ export function bombsAt(
   const y = game.y(tile);
   const waiting = game.units(UnitType.SAMLauncher).filter((sam) => {
     const owner = sam.owner();
-    return !sam.isUnderConstruction() && owner !== me && !me.isFriendly(owner);
+    if (sam.isUnderConstruction() || owner === me) return false;
+    return !me.isFriendly(owner) && me.peaceUntil(owner) <= game.ticks();
   });
   const reach = (sam: UnitView, from: TileRef): boolean => {
     const r = game.config().samRange(sam.level());
