@@ -551,6 +551,43 @@ describe("EventsDisplay handlers", () => {
       ]);
     });
 
+    it("counts the planes and missiles shot down, by kind and by country", () => {
+      const say = (
+        key: string,
+        params: Record<string, string>,
+        focusPlayerID?: number,
+      ) =>
+        ed.onDisplayMessageEvent({
+          type: GameUpdateType.DisplayEvent,
+          message: `events_display.${key}`,
+          messageType: MessageType.UNIT_DESTROYED,
+          playerID: 1,
+          params,
+          focusPlayerID,
+        });
+      Object.assign(stranger, { isPlayer: () => true });
+      const by = stranger.smallID();
+      const lines = () => events().map((event) => event.description);
+      for (let i = 0; i < 4; i++) {
+        say("bomber_shot_down", { name: "Stranger" }, by);
+        say("missile_intercepted", { unit: "unit_type.boat" });
+      }
+      say("transport_plane_shot_down", { name: "Stranger" }, by);
+      say("missile_intercepted", { unit: "unit_type.atom_bomb" });
+      expect(lines().sort()).toEqual([
+        'events_display.bomber_shot_down {"name":"Stranger","count":4}',
+        'events_display.missile_intercepted {"unit":"Atom Bomb","count":1}',
+        'events_display.missile_intercepted {"unit":"Boat","count":4}',
+        'events_display.transport_plane_shot_down {"name":"Stranger","count":1}',
+      ]);
+      // Later, it is another battle.
+      game.ticks = () => 80;
+      say("bomber_shot_down", { name: "Stranger" }, by);
+      expect(lines()).toContain(
+        'events_display.bomber_shot_down {"name":"Stranger","count":1}',
+      );
+    });
+
     it("names the building lost, then counts those that follow", () => {
       const moved = (what: "building_lost" | "building_taken") =>
         ed.onDisplayMessageEvent({
@@ -595,7 +632,7 @@ describe("EventsDisplay handlers", () => {
 
       expect(events().map((event) => event.description)).toEqual([
         'events_display.unit_destroyed {"unit":"Boat"}',
-        'events_display.missile_intercepted {"unit":"Atom Bomb"}',
+        'events_display.missile_intercepted {"unit":"Atom Bomb","count":1}',
       ]);
     });
   });

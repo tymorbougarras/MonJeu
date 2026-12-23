@@ -99,8 +99,9 @@ interface GameEvent {
   buildingsMoved?: { key: string; count: number };
   /** Set on a strike's report: the next bomber of the wing adds to it. */
   strikeReport?: StrikeReport;
-  /** The warheads of my MIRVs one country shot down: the next one adds up. */
-  warheadsLost?: number;
+  /** What was shot down, mine by one country or theirs by me: the next one of
+   *  the kind adds up. */
+  shotDown?: { of: string; count: number };
   /** How many of my soldiers march to a front: the next order updates it. */
   marching?: boolean;
   /**
@@ -162,6 +163,17 @@ const BUILDINGS_MOVED: Readonly<Record<string, string>> = {
   "events_display.building_lost": "events_display.buildings_lost",
   "events_display.building_taken": "events_display.buildings_taken",
 };
+
+/** One shot down after the other: a wing, a salvo, a MIRV's warheads. */
+const SHOT_DOWN_KEYS: ReadonlySet<string> = new Set([
+  "events_display.bomber_shot_down",
+  "events_display.transport_plane_shot_down",
+  "events_display.atom_bomb_shot_down",
+  "events_display.hydrogen_bomb_shot_down",
+  "events_display.emp_missile_shot_down",
+  "events_display.mirv_warhead_shot_down",
+  "events_display.missile_intercepted",
+]);
 
 // The capture line names this many capturers. With more, it names the two
 // that took the most and counts the rest.
@@ -1014,24 +1026,26 @@ export class EventsDisplay extends LitElement implements Controller {
     });
   }
 
-  // A MIRV loses its warheads by the dozen: one line per country counts them.
-  private addWarheadLost(event: DisplayMessageUpdate) {
+  // A wing falls one plane after the other, and a MIRV loses its warheads by
+  // the dozen: one line per country and per kind counts them.
+  private addShotDown(event: DisplayMessageUpdate) {
     const now = this.game.ticks();
+    const params = this.resolveParams(event);
+    const of = `${event.message} ${params.unit ?? ""}`;
     const existing = this.events.find((e) => {
       const age = now - e.createdAt;
       return (
-        e.warheadsLost !== undefined &&
+        e.shotDown?.of === of &&
         e.focusID === event.focusPlayerID &&
         age >= 0 &&
         age < 80
       );
     });
-    const count = (existing?.warheadsLost ?? 0) + 1;
-    const { name } = this.resolveParams(event);
+    const count = (existing?.shotDown?.count ?? 0) + 1;
     const line = {
-      ...sentence(event.message, { name, count }, ["name"]),
+      ...sentence(event.message, { ...params, count }, Object.keys(params)),
       createdAt: now,
-      warheadsLost: count,
+      shotDown: { of, count },
     };
     if (existing) {
       Object.assign(existing, line);
@@ -1043,6 +1057,7 @@ export class EventsDisplay extends LitElement implements Controller {
       ...line,
       type: event.messageType,
       highlight: true,
+      icon: iconOf(event.message),
       focusID: event.focusPlayerID,
     });
   }
@@ -1210,8 +1225,8 @@ export class EventsDisplay extends LitElement implements Controller {
       return;
     }
 
-    if (event.message === "events_display.mirv_warhead_shot_down") {
-      this.addWarheadLost(event);
+    if (SHOT_DOWN_KEYS.has(event.message)) {
+      this.addShotDown(event);
       return;
     }
 
