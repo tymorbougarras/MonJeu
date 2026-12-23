@@ -9,7 +9,7 @@ from functools import lru_cache
 import numpy as np
 from scipy import signal
 
-from dsp import SR, fades, hp, n_of, norm
+from dsp import SR, fades, hp, lp, n_of, norm
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "field")
 
@@ -51,10 +51,17 @@ def take(name, at=0.0, dur=None, pitch=1.0, tidy=1.4, fin=0.012, fout=0.12):
 def place(name, dur, at=0.0, cross=2.0):
     """`dur` seconds of a place, in stereo; one shorter than that goes round."""
     y = whole(name)
-    x = y[n_of(at) if at > 0 else 0 :]
     k = n_of(cross)
+    # Not from its very end: there has to be a seam to go round by.
+    i = n_of(at) % (len(y) - k) if at > 0 else 0
+    x = y[i:]
     a = np.sqrt(np.linspace(0, 1, k))[:, None]
     b = np.sqrt(np.linspace(1, 0, k))[:, None]
     while len(x) < n_of(dur):
         x = np.concatenate([x[:-k], x[-k:] * b + y[:k] * a, y[k:]])
     return x[: n_of(dur)].copy()
+
+
+def hearth(dur, at=0.0):
+    """The fire, without the frying: a fire heard from above has no hiss."""
+    return lp(place("fireplace", dur, at), 2300, 1)
