@@ -186,7 +186,11 @@ describe("InfluenceSoundController", () => {
     attacks = [{ targetID: PREY, retreating: false }];
     step(10);
     pays(800);
+    // Land that pays all along a march isn't a purse shaken every second.
     pays(700);
+    expect(cues().slice(1)).toEqual(["state/gold"]);
+    pays(600);
+    pays(500);
     expect(cues().slice(1)).toEqual(["state/gold", "state/gold"]);
   });
 

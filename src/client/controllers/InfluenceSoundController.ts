@@ -90,7 +90,7 @@ const SIZE: Record<InfluenceKind, number> = {
 };
 
 /** Ticks between two handfuls of the gold that taken land pays. */
-const COINS_EVERY = 9;
+const COINS_EVERY = 24;
 const COINS = 0.45;
 
 interface Known {
