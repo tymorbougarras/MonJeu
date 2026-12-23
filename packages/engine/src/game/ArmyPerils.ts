@@ -325,12 +325,14 @@ export class ArmyPerils {
     return this.at[c] === DEADLY ? (this.threat(f).out.get(c) ?? n) : n;
   }
 
-  /** Whether those on `c` wait there instead of walking into `n`. */
-  waits(f: PlayerField, c: number, n: number): boolean {
-    if ((this.at[c] & NOBODY_ENTERS) !== 0) {
-      return this.threat(f).out.get(c) !== n;
-    }
-    return (this.at[n] & NOBODY_ENTERS) !== 0;
+  /**
+   * Whether those on `c` wait there instead of walking into `n`. Not those who
+   * stand where nobody stays: they get out of it, or all their land is in it
+   * and nothing holds them back any more.
+   */
+  waits(c: number, n: number): boolean {
+    const { at } = this;
+    return at[c] !== DEADLY && ((at[c] | at[n]) & NOBODY_ENTERS) !== 0;
   }
 
   /** Whether another way than through `c` is better. */
@@ -397,6 +399,16 @@ export class ArmyPerils {
     if (theirs < 1) return;
     const soldiers = theirs + (f.posts.get(c)?.soldiers ?? 0);
     f.posts.set(c, { at, soldiers });
+  }
+
+  /** A hand has just posted soldiers on these cells: whoever waited there has
+   *  a new post. */
+  forget(f: PlayerField, cells: Iterable<number>): void {
+    for (const c of cells) {
+      for (const [home, { at }] of f.posts) {
+        if (this.af.cheb(at, c) <= WAITING_CELLS) f.posts.delete(home);
+      }
+    }
   }
 
   private goBack(f: PlayerField): void {
