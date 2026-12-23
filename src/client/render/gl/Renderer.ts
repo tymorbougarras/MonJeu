@@ -58,6 +58,7 @@ import {
 import { Camera } from "./Camera";
 import { iceOpens } from "./effects/EffectsDirector";
 import type { CrossingNews } from "./effects/iceMarch";
+import type { Rgb } from "./effects/recipes";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import { Convoys } from "./influence/convoy";
@@ -172,6 +173,9 @@ import {
 
 /** In a terrain byte (GameMapImpl). */
 const LAND_BIT = 128;
+/** Of the words over the sea: champagne for a gain, red for a loss. */
+const PRIZE_COLOR: Rgb = [1, 0.86, 0.5];
+const ROBBED_COLOR: Rgb = [1, 0.42, 0.36];
 const MAGNITUDE_MASK = 31;
 
 /** Ghost types that trigger SAM radius overlay (matches upstream SAMRadiusLayer). */
@@ -928,6 +932,13 @@ export class GPURenderer {
       isUnpaid: (smallID) => this.unpaid.has(smallID),
       isLand: (x, y) => this.isLand(x, y),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+      word: (x, y, word) =>
+        this.worldTextPass.addWord(
+          x,
+          y,
+          translateText(`map_words.${word}`),
+          word === "prize" ? PRIZE_COLOR : ROBBED_COLOR,
+        ),
     });
     this.barPass = new BarPass(gl, this.settings, config, (id) =>
       this.unitPass.courseNow(id),

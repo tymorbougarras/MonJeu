@@ -4009,6 +4009,10 @@
     "w4kland": "4K-Land",
     "w4kwater": "4K-Water"
   },
+  "map_words": {
+    "prize": "Captured!",
+    "robbed": "Cargo ship taken"
+  },
   "marketing_consent": {
     "body": "News and updates by email. Change it anytime in your account.",
     "dismiss": "Dismiss",

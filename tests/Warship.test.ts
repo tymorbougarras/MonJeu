@@ -657,12 +657,14 @@ describe("Warship", () => {
     const execution = new WarshipExecution(warship);
     const executionInternals = execution as unknown as {
       findTargetUnit: () => typeof transport | undefined;
+      findBoatToStop: () => null;
       pathfinder: {
         next: () => { status: PathStatus; node: number };
       };
     };
     execution.init(game, game.ticks());
 
+    vi.spyOn(executionInternals, "findBoatToStop").mockReturnValue(null);
     vi.spyOn(executionInternals, "findTargetUnit")
       .mockReturnValueOnce(transport)
       .mockReturnValueOnce(undefined);

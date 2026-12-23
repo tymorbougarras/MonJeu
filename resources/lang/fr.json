@@ -2574,6 +2574,10 @@
     "w4kland": "Terre-4K",
     "w4kwater": "Eau-4K"
   },
+  "map_words": {
+    "prize": "Prise !",
+    "robbed": "Cargo volé"
+  },
   "marketing_consent": {
     "body": "Recevoir les actualités et mises à jour par e-mail. Modifiez à tout moment depuis votre compte.",
     "dismiss": "Ignorer",

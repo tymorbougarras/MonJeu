@@ -49,6 +49,7 @@ import { ShellExecution } from "./ShellExecution";
 import { Cruise, CruiseStateSchema, cruiseState } from "./utils/Cruise";
 import {
   CONVOY_ESCORT_RADIUS,
+  areFoesAtSea,
   engages,
   firesAt,
   isEscorted,
@@ -121,6 +122,15 @@ const CARRIER_BERTH = 6;
 const PATROL_SPACING = 8;
 /** It sails to help a sister ship fighting this close. */
 const HELP_RANGE = 60;
+/** It fires across the bow of the merchant it runs down from this close. */
+const WARNING_RANGE = 45;
+/** It goes to meet the boats that land on its side's coast this close to its
+ *  station... */
+const INTERCEPT_RANGE = 200;
+/** ...with no more sister ships than that... */
+const INTERCEPTORS = 2;
+/** ...and gives up after that long (ticks). */
+const INTERCEPT_MAX_TICKS = 900;
 /** An enemy fighter this close gives its carrier away. */
 const AIR_ALERT_RANGE = 40;
 /** Re-plans a chase toward a moving ship at most this often... */
@@ -200,7 +210,13 @@ const WAYS_OUT = 16;
 /** With no open water in reach, it looks again this much later. */
 const WAY_OUT_RETRY_TICKS = 300;
 
-type Mode = "patrol" | "regroup" | "contact" | "escort" | "carrierRepair";
+type Mode =
+  | "patrol"
+  | "regroup"
+  | "contact"
+  | "escort"
+  | "carrierRepair"
+  | "intercept";
 
 export class WarshipExecution implements Execution {
   private random: PseudoRandom;
@@ -242,6 +258,8 @@ export class WarshipExecution implements Execution {
   private holds = false;
   /** Sent away in the middle of a fight, it starts none until then. */
   private breakOffUntil = 0;
+  /** Id of the last merchant it fired a warning shot at. */
+  private warned: number | null = null;
   /** Ports left out of this trip for repairs: guns bar the way there. */
   private guarded: TileRef[] = [];
   private noPortUntil = 0;
@@ -509,7 +527,11 @@ export class WarshipExecution implements Execution {
       this.keepClearOf(target);
       return;
     }
-    if (this.mode === "escort" || this.mode === "contact") {
+    if (
+      this.mode === "escort" ||
+      this.mode === "contact" ||
+      this.mode === "intercept"
+    ) {
       this.setMode("patrol");
     }
     if (this.mode === "regroup") {
@@ -710,6 +732,7 @@ export class WarshipExecution implements Execution {
         return;
       }
     }
+    if (this.mode === "intercept" && this.goesToMeet(ticks)) return;
     if (this.mode === "patrol") this.modeTile = null;
 
     if (this.mode === "escort") {
@@ -741,6 +764,12 @@ export class WarshipExecution implements Execution {
         this.sailTo(enemy.tile());
         return;
       }
+      const boat = this.findBoatToStop();
+      if (boat !== null) {
+        this.setMode("intercept", this.whereToStop(boat), boat);
+        this.modeUntil = ticks + INTERCEPT_MAX_TICKS;
+        if (this.goesToMeet(ticks)) return;
+      }
       const transport = this.findTransportToEscort();
       if (transport !== null) {
         this.setMode("escort", null, transport);
@@ -749,6 +778,122 @@ export class WarshipExecution implements Execution {
       }
     }
     this.patrol();
+  }
+
+  /**
+   * The boat full of soldiers to go and meet: the closest of those bound for
+   * its side's coast, or of a country at war with it, unless enough of its
+   * sister ships are nearer.
+   */
+  private findBoatToStop(): Unit | null {
+    const { mg } = this;
+    const station = this.warship.warshipState().patrolTile;
+    if (station === undefined || !mg.isValidRef(station)) return null;
+    const here = this.warship.tile();
+    let best: Unit | null = null;
+    let bestD = Infinity;
+    for (const { unit } of mg.nearbyUnits(
+      station,
+      INTERCEPT_RANGE,
+      UnitType.TransportShip,
+    )) {
+      if (!this.isBoatToStop(unit)) continue;
+      const at = this.whereToStop(unit);
+      if (at === null) continue;
+      const d = mg.euclideanDistSquared(here, at);
+      if (
+        d > bestD ||
+        (d === bestD && best !== null && unit.id() > best.id()) ||
+        this.isLeftToSisters(at, d)
+      ) {
+        continue;
+      }
+      best = unit;
+      bestD = d;
+    }
+    return best;
+  }
+
+  private isBoatToStop(boat: Unit): boolean {
+    const { mg } = this;
+    const owner = this.warship.owner();
+    if (!boat.isActive() || !firesAt(mg, owner, boat)) return false;
+    if (boat.transportShipState().isRetreating) return false;
+    if (areFoesAtSea(mg, owner, boat.owner())) return true;
+    const beach = boat.targetTile();
+    const landsOn = beach === undefined ? null : mg.owner(beach);
+    return landsOn?.isPlayer() === true && sameSide(landsOn as Player, owner);
+  }
+
+  /**
+   * Where it stops that boat: off the beach it makes for when it can be there
+   * first, else at the boat itself. Null out of its reach.
+   */
+  private whereToStop(boat: Unit): TileRef | null {
+    const { mg } = this;
+    const here = this.warship.tile();
+    const sea = mg.getWaterComponent(here);
+    const station = this.warship.warshipState().patrolTile;
+    if (sea === null || station === undefined) return null;
+    const beach = boat.targetTile();
+    const off =
+      beach === undefined
+        ? null
+        : nearestWater(mg, mg.x(beach), mg.y(beach), sea, 4);
+    const isGood = (at: TileRef) =>
+      mg.hasWaterComponent(at, sea) &&
+      mg.euclideanDistSquared(station, at) <= INTERCEPT_RANGE ** 2 &&
+      !underCoastalGuns(mg, this.warship.owner(), at);
+    if (
+      off !== null &&
+      mg.manhattanDist(here, off) <= 2 * mg.manhattanDist(boat.tile(), off) &&
+      isGood(off)
+    ) {
+      return off;
+    }
+    return isGood(boat.tile()) ? boat.tile() : null;
+  }
+
+  /** Whether enough of its owner's ships on patrol are closer to `at`. */
+  private isLeftToSisters(at: TileRef, d: number): boolean {
+    let closer = 0;
+    for (const ship of this.warship.owner().units(UnitType.Warship)) {
+      if (ship === this.warship || !ship.isActive()) continue;
+      if (ship.warshipState().state !== "patrolling") continue;
+      const theirs = this.mg.euclideanDistSquared(ship.tile(), at);
+      if (theirs < d || (theirs === d && ship.id() < this.warship.id())) {
+        if (++closer >= INTERCEPTORS) return true;
+      }
+    }
+    return false;
+  }
+
+  /** On its way to that boat, or waiting for it off the beach. */
+  private goesToMeet(ticks: number): boolean {
+    const boat = this.modeUnit;
+    if (boat === null || ticks >= this.modeUntil || !this.isBoatToStop(boat)) {
+      this.setMode("patrol");
+      return false;
+    }
+    if (ticks % THINK_INTERVAL === 0) this.modeTile = this.whereToStop(boat);
+    const at = this.modeTile;
+    if (at === null) {
+      this.setMode("patrol");
+      return false;
+    }
+    if (
+      this.mg.euclideanDistSquared(this.warship.tile(), at) <=
+      ARRIVED_DIST * ARRIVED_DIST
+    ) {
+      return true;
+    }
+    const result = this.nextStep(at, this.tollAvoider());
+    if (result.status !== PathStatus.NEXT || this.entersGuns(result.node)) {
+      this.setMode("patrol");
+      return false;
+    }
+    this.moveTo(this.sailOn(result.node, at, this.tollAvoider()));
+    return true;
   }
 
   /**
@@ -2162,6 +2307,7 @@ export class WarshipExecution implements Execution {
 
   private huntDownTradeShip() {
     this.warship.updateWarshipState({ isInCombat: true });
+    this.warn(this.warship.targetUnit()!);
     for (let i = 0; i < 2; i++) {
       const target = this.warship.targetUnit()!;
       const targetTile = target.tile();
@@ -2177,6 +2323,27 @@ export class WarshipExecution implements Execution {
 
       this.chase(targetTile, this.mg.ticks());
     }
+  }
+
+  /** One shot across the bow of the merchant it runs down. */
+  private warn(merchant: Unit) {
+    const { mg, warship } = this;
+    if (this.warned === merchant.id()) return;
+    const here = warship.tile();
+    const d = mg.euclideanDistSquared(here, merchant.tile());
+    if (d > WARNING_RANGE * WARNING_RANGE) return;
+    if (!hasWaterLineOfSight(mg, here, merchant.tile())) return;
+    this.warned = merchant.id();
+    mg.addExecution(
+      new ShellExecution(
+        here,
+        warship.owner(),
+        warship,
+        merchant,
+        undefined,
+        true,
+      ),
+    );
   }
 
   private patrol() {
@@ -2716,6 +2883,7 @@ export class WarshipExecution implements Execution {
         ...(this.breakOffUntil === 0
           ? {}
           : { breakOffUntil: this.breakOffUntil }),
+        ...(this.warned === null ? {} : { warned: this.warned }),
         ...(Number.isFinite(this.seenOrder)
           ? { seenOrder: this.seenOrder }
           : {}),
@@ -2767,6 +2935,7 @@ export class WarshipExecution implements Execution {
     this.underWay = t?.underWay ?? false;
     this.holds = t?.holds ?? false;
     this.breakOffUntil = t?.breakOffUntil ?? 0;
+    this.warned = t?.warned ?? null;
     this.seenOrder = t?.seenOrder ?? -Infinity;
     if (s.warship !== null) {
       this.cruise = new Cruise(r.game, this.warship).restore(t?.cruise);
@@ -2803,7 +2972,14 @@ const WarshipExecutionStateSchema = z.object({
   /** Absent in snapshots from before warship tactics. */
   tactics: z
     .object({
-      mode: z.enum(["patrol", "regroup", "contact", "escort", "carrierRepair"]),
+      mode: z.enum([
+        "patrol",
+        "regroup",
+        "contact",
+        "escort",
+        "carrierRepair",
+        "intercept",
+      ]),
       tile: zTile().nullable(),
       unit: zRef().nullable(),
       until: zInt(),
@@ -2814,6 +2990,7 @@ const WarshipExecutionStateSchema = z.object({
       underWay: z.boolean().optional(),
       holds: z.boolean().optional(),
       breakOffUntil: zInt().optional(),
+      warned: zInt().optional(),
       seenOrder: zInt().optional(),
       cruise: CruiseStateSchema.optional(),
       wake: z.tuple([zTile(), zTile()]).optional(),

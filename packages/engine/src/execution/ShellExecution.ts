@@ -32,6 +32,9 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { shipSeed } from "./utils/NavalFormation";
 
+/** How far short of the merchant a warning shot falls (tiles). */
+const WARNING_SHORT = 5;
+
 export class ShellExecution implements Execution {
   private active = true;
   private pathFinder: SteppingPathFinder<TileRef>;
@@ -52,6 +55,11 @@ export class ShellExecution implements Execution {
      * coastal battery's shell) instead of the rolled shell damage.
      */
     private damage?: number,
+    /**
+     * SovNation: a shot across the bow of a merchant. It falls in the water
+     * just short of it and hurts nobody.
+     */
+    private isWarning = false,
   ) {}
 
   init(mg: Game, ticks: number): void {
@@ -91,6 +99,11 @@ export class ShellExecution implements Execution {
       this.lostAt = null;
     }
     for (let i = 0; i < 3; i++) {
+      if (this.isWarning && this.isAcrossItsBow()) {
+        this.shell.delete(false);
+        this.active = false;
+        return;
+      }
       const result = this.pathFinder.next(
         this.shell.tile(),
         this.lostAt ?? this.target.tile(),
@@ -134,6 +147,14 @@ export class ShellExecution implements Execution {
         this.shell.move(result.node);
       }
     }
+  }
+
+  private isAcrossItsBow(): boolean {
+    const d = this.mg.euclideanDistSquared(
+      this.shell!.tile(),
+      this.target.tile(),
+    );
+    return d <= WARNING_SHORT * WARNING_SHORT;
   }
 
   /**
@@ -252,6 +273,7 @@ export class ShellExecution implements Execution {
       target: w.unit(this.target),
       damage: this.damage ?? null,
       ...(this.lostAt === null ? {} : { lostAt: this.lostAt }),
+      ...(this.isWarning ? { isWarning: true } : {}),
     });
   }
 
@@ -270,6 +292,7 @@ export class ShellExecution implements Execution {
     this.target = r.unit(s.target);
     this.damage = s.damage ?? undefined;
     this.lostAt = s.lostAt ?? null;
+    this.isWarning = s.isWarning ?? false;
   }
 }
 
@@ -287,6 +310,7 @@ const ShellStateSchema = z.object({
   /** Absent in snapshots from before fixed hits existed. */
   damage: zInt().nullable().optional(),
   lostAt: zTile().optional(),
+  isWarning: z.boolean().optional(),
 });
 type ShellState = z.infer<typeof ShellStateSchema>;
 
