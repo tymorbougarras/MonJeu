@@ -418,16 +418,7 @@ export class PlayerExecution implements Execution {
         );
       }
     } finally {
-      if (this.clusterTerritoryIds !== null) {
-        const scratch = this.traversalState();
-        for (let c = 0; c < clusters.length; c++) {
-          const cl = clusters[c];
-          for (let k = 0; k < cl.length; k++) {
-            scratch.clusterIndexMap[cl[k]] = 0;
-          }
-        }
-        this.clusterTerritoryIds = null;
-      }
+      this.clusterTerritoryIds = null;
       this.nextTerritoryId = 1;
     }
   }
@@ -537,7 +528,7 @@ export class PlayerExecution implements Execution {
         }
       }
       const start = cluster[j];
-      if (state.gen < pinchGen) {
+      if (state.marks.walk < pinchGen) {
         pinchGen = this.bumpGeneration();
       }
       if (map.ownerID(start) !== mySmallID || visited[start] >= pinchGen) {
@@ -605,18 +596,6 @@ export class PlayerExecution implements Execution {
     }
   }
 
-  private initClusterTerritories(clusters: readonly TileRef[][]): void {
-    const ids = new Int32Array(clusters.length).fill(-1);
-    this.clusterTerritoryIds = ids;
-    const scratch = this.traversalState();
-    for (let c = 0; c < clusters.length; c++) {
-      const cl = clusters[c];
-      for (let k = 0; k < cl.length; k++) {
-        scratch.clusterIndexMap[cl[k]] = c + 1;
-      }
-    }
-  }
-
   private isHoleCluster(
     i: number,
     clusters: readonly TileRef[][],
@@ -637,10 +616,8 @@ export class PlayerExecution implements Execution {
         boxes[jIdx + 2] >= iMaxX &&
         boxes[jIdx + 3] >= iMaxY
       ) {
-        if (this.clusterTerritoryIds === null) {
-          this.initClusterTerritories(clusters);
-        }
-        this.checkAndAssignTerritory(clusters, i, j);
+        this.clusterTerritoryIds ??= new Int32Array(clusters.length).fill(-1);
+        this.checkAndAssignTerritory(clusters, boxes, i, j);
         const tIds = this.clusterTerritoryIds;
         if (tIds !== null && tIds[i] !== -1 && tIds[i] === tIds[j]) {
           return true;
@@ -652,6 +629,7 @@ export class PlayerExecution implements Execution {
 
   private checkAndAssignTerritory(
     clusters: readonly TileRef[][],
+    boxes: Int32Array,
     cIdxA: number,
     cIdxB: number,
   ): void {
@@ -687,12 +665,14 @@ export class PlayerExecution implements Execution {
     if (start === undefined || map.ownerID(start) !== myOwner) {
       return;
     }
-    clusterTerritoryIds[startIdx] = territoryId;
     // Scanline fill of the 8-way component: a row run's diagonal neighbors
     // reach one tile past each end in the rows above and below.
-    const clusterIndexMap = state.clusterIndexMap;
     const w = map.width();
     const lastRow = (map.height() - 1) * w;
+    let minX = w,
+      maxX = 0,
+      minRow = lastRow,
+      maxRow = 0;
     stack.push(start);
     while (stack.length > 0) {
       const seed = stack.pop()!;
@@ -715,18 +695,35 @@ export class PlayerExecution implements Execution {
       ) {
         r++;
       }
-      for (let t = l; t <= r; t++) {
-        visited[t] = floodGen;
-        const cIdxPlusOne = clusterIndexMap[t];
-        if (cIdxPlusOne > 0) {
-          clusterTerritoryIds[cIdxPlusOne - 1] = territoryId;
-        }
-      }
+      for (let t = l; t <= r; t++) visited[t] = floodGen;
+      if (l - rowStart < minX) minX = l - rowStart;
+      if (r - rowStart > maxX) maxX = r - rowStart;
+      if (rowStart < minRow) minRow = rowStart;
+      if (rowStart > maxRow) maxRow = rowStart;
       const from = l > rowStart ? l - 1 : l;
       const to = r < rowEnd ? r + 1 : r;
       if (rowStart > 0) this.seedSpan(from - w, to - w, myOwner, floodGen);
       if (rowStart < lastRow) {
         this.seedSpan(from + w, to + w, myOwner, floodGen);
+      }
+    }
+    // The clusters it went through, among those near enough.
+    const minY = minRow / w;
+    const maxY = maxRow / w;
+    for (let c = 0; c < clusters.length; c++) {
+      const idx = c * 4;
+      if (
+        boxes[idx] > maxX ||
+        boxes[idx + 1] > maxY ||
+        boxes[idx + 2] < minX ||
+        boxes[idx + 3] < minY
+      ) {
+        continue;
+      }
+      for (const t of clusters[c]) {
+        if (visited[t] !== floodGen) continue;
+        clusterTerritoryIds[c] = territoryId;
+        break;
       }
     }
   }
@@ -932,7 +929,7 @@ export class PlayerExecution implements Execution {
 
     // Pinched clusters: handle each 4-way component independently
     const state = this.traversalState();
-    const floodGen = this.bumpGeneration();
+    let floodGen = this.bumpGeneration();
     const visited = state.visited;
     let anyRemoved = false;
 
@@ -949,7 +946,11 @@ export class PlayerExecution implements Execution {
       // The checks above only ever looked at this one cluster of border tiles,
       // but the fill below hands over the whole territory the cluster sits on.
       // Verify this specific 4-way component is sealed in before conquering it.
-      if (!this.isEnclosed(t, minX, minY, maxX, maxY)) {
+      const sealed = this.isEnclosed(t, minX, minY, maxX, maxY);
+      // The numbers started again: the marks so far are gone, and a high
+      // number left behind would pass for a walk to come.
+      if (state.marks.walk < floodGen) floodGen = this.bumpGeneration();
+      if (!sealed) {
         // Mark all reachable tiles of this component within the fence as floodGen,
         // guaranteeing no other seed in this component repeats the walk, while
         // safely halting at the fence to avoid flooding the open empire.
@@ -1283,7 +1284,7 @@ export class PlayerExecution implements Execution {
 
   private floodFillWithGen(
     currentGen: number,
-    visited: Uint32Array,
+    visited: Uint16Array,
     startTiles: readonly TileRef[],
     includeFn: (tile: TileRef) => boolean,
   ): TileRef[] {

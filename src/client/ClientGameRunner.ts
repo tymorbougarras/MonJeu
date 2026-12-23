@@ -1105,6 +1105,9 @@ async function createClientGame(
     const begun = copy ?? lobbyConfig.snapshot;
     const ravages = begun ? ravagesIn(begun) : null;
     if (ravages !== null) view.ravages.read(ravages);
+    // Everything was read in it: from here on it only tells that this game
+    // was resumed, so its ten megabytes can go.
+    if (lobbyConfig.snapshot) lobbyConfig.snapshot = new Uint8Array(0);
     keepRavages(gameView, view.ravages);
 
     const graphicsMonitor = new GraphicsMonitor(view, {

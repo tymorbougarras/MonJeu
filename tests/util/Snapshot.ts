@@ -192,9 +192,8 @@ const DERIVED_FIELDS = new Set<string>([
   // saved; a restore has it look again
   "lanesVersion",
   // GameMapImpl BFS scratch buffers
-  "bfsVisited",
+  "walks",
   "bfsQueue",
-  "bfsGen",
   "inBfs",
   // SharedWaterCache
   "playerWater",
