@@ -13,6 +13,7 @@ describe("CalendarSoundController", () => {
   let type: GameType;
   let seasons: boolean;
   let catchingUp: boolean;
+  let minutes: number | undefined;
   /** Where the player's country is on a map 100 tiles high. */
   let y: number;
   let controller: CalendarSoundController;
@@ -23,10 +24,12 @@ describe("CalendarSoundController", () => {
     height: () => 100,
     isCatchingUp: () => catchingUp,
     inSpawnPhase: () => tick < PHASE,
+    elapsedGameSeconds: () => (tick - PHASE) / 10,
+    gameOver: () => minutes !== undefined && tick >= PHASE + minutes * 600,
     isSpawnImmunityActive: () => tick < PHASE + TRUCE,
     myPlayer: () => ({ nameLocation: () => ({ x: 100, y, size: 1 }) }),
     config: () => ({
-      gameConfig: () => ({ gameType: type }),
+      gameConfig: () => ({ gameType: type, maxTimerValue: minutes }),
       numSpawnPhaseTurns: () => PHASE,
       hasExtendedSpawnImmunity: () => true,
       seasonAt: (t: number) => (seasons ? seasonAt(t, 0) : null),
@@ -43,6 +46,7 @@ describe("CalendarSoundController", () => {
     heard = listenIn();
     [tick, type, seasons, catchingUp] = [0, GameType.Private, false, false];
     y = 25;
+    minutes = undefined;
     controller = new CalendarSoundController(game);
   });
 
@@ -66,6 +70,13 @@ describe("CalendarSoundController", () => {
     until(PHASE + 5);
     expect(until(PHASE + TRUCE + 50)).toEqual(["state/truce-over"]);
     expect(until(PHASE + TRUCE + 500)).toEqual([]);
+  });
+
+  it("counts the last ten seconds of a game with a clock", () => {
+    minutes = 5;
+    tick = PHASE + TRUCE;
+    expect(until(PHASE + 2889)).toEqual([]);
+    expect(until(PHASE + 3100)).toEqual(new Array(10).fill("state/count"));
   });
 
   it("turns with the year, the other way round in the south", () => {

@@ -30,7 +30,7 @@ import { SendDeleteUnitIntentEvent } from "../Transport";
 import { GameView, PlayerView, UnitView } from "../view";
 
 /** What is heard when I build one: each place and each unit has its own. */
-const BUILT: Partial<Record<UnitType, SoundEffect>> = {
+export const BUILT: Partial<Record<UnitType, SoundEffect>> = {
   [UnitType.City]: "build/city",
   [UnitType.Farm]: "build/farm",
   [UnitType.Port]: "build/port",
@@ -66,7 +66,7 @@ function isRetreating(unit: UnitView): boolean {
 }
 
 /** How each ship ends. */
-const LOST: Partial<Record<UnitType, SoundEffect>> = {
+export const LOST: Partial<Record<UnitType, SoundEffect>> = {
   [UnitType.Warship]: "war/warship-lost",
   [UnitType.Submarine]: "war/sub-lost",
   [UnitType.AircraftCarrier]: "war/carrier-lost",
@@ -181,7 +181,7 @@ interface Bomb {
   razes?: boolean;
 }
 
-const BOMBS: Partial<Record<UnitType, Bomb>> = {
+export const BOMBS: Partial<Record<UnitType, Bomb>> = {
   [UnitType.AtomBomb]: {
     launch: "war/atom-launch",
     omen: { cue: "war/omen-atom", seconds: 2.6 },
@@ -389,6 +389,22 @@ export const NEWS: Readonly<Record<string, SoundEffect>> = {
   mercenaries_lost: "alert/bad-news",
   mercenaries_unpaid: "alert/bad-news",
   army_massing: "alert/notice",
+  // What an order does next, when it isn't what was clicked.
+  attack_troops_marching: "alert/notice",
+  attack_reinforcements_coming: "alert/notice",
+  boat_troops_marching: "alert/notice",
+  boat_target_friendly: "alert/notice",
+  boat_target_peace: "alert/notice",
+  boat_target_protected: "alert/notice",
+  // The report, once the smoke has cleared.
+  bomb_report: "alert/notice",
+  salvo_report: "alert/notice",
+  bomb_suffered: "alert/bad-news",
+  salvo_suffered: "alert/bad-news",
+  peace_nukes_cancelled: "alert/notice",
+  alliance_nukes_destroyed_incoming: "alert/notice",
+  alliance_nukes_destroyed_outgoing: "alert/bad-news",
+  wants_to_renew_alliance: "state/alliance-asked",
   // Troops that turn back without having been told to.
   boat_land_allied: "alert/notice",
   boat_land_peace: "alert/notice",
@@ -409,7 +425,7 @@ export const NEWS: Readonly<Record<string, SoundEffect>> = {
   peace_spares: "ui/refuse",
 };
 /** An order the engine turned down after all. */
-const REFUSED = "influence_refused_";
+export const REFUSED = "influence_refused_";
 
 /** The same, only for what wasn't seen happening: a sight says it better. */
 export const UNSEEN: Readonly<Record<string, SoundEffect>> = {
@@ -424,7 +440,7 @@ export const UNSEEN: Readonly<Record<string, SoundEffect>> = {
   unit_destroyed: "alert/bad-news",
 };
 
-const WORLD: Record<WorldEventKind, SoundEffect> = {
+export const WORLD: Record<WorldEventKind, SoundEffect> = {
   [WorldEventKind.Pirates]: "world/pirates",
   [WorldEventKind.SeaStorm]: "world/sea-storm",
   [WorldEventKind.Hurricane]: "world/hurricane",

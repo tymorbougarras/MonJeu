@@ -19,8 +19,10 @@ const DECEMBER = 0.34;
 const TROPIC = 15;
 /** It is no news: a breath behind the rest. */
 const SEASON = 0.8;
-/** The last seconds before a game between people starts are counted. */
+/** The last seconds before a game between people starts are counted, and those
+ *  before the end of a game with a clock, as long as it flashes. */
 const COUNTED = 3;
+const LAST = 10;
 
 /**
  * What only the clock decides: the last seconds before a game starts, the end
@@ -31,16 +33,18 @@ export class CalendarSoundController implements Controller {
   private season: SoundEffect | null | undefined;
   private truce = false;
   private left = Infinity;
+  private toTheEnd = Infinity;
 
   constructor(private readonly game: GameView) {}
 
   tick(): void {
-    this.count();
+    this.start();
+    this.end();
     this.truceEnds();
     this.yearTurns();
   }
 
-  private count(): void {
+  private start(): void {
     const { game } = this;
     const config = game.config();
     if (config.gameConfig().gameType === GameType.Singleplayer) return;
@@ -50,6 +54,17 @@ export class CalendarSoundController implements Controller {
       : 0;
     if (was === Infinity || this.left >= was || this.left > COUNTED) return;
     playCue("state/count", { gain: this.left > 0 ? 0.8 : 1 });
+  }
+
+  private end(): void {
+    const { game } = this;
+    const minutes = game.config().gameConfig().maxTimerValue;
+    if (!minutes || game.inSpawnPhase() || game.gameOver()) return;
+    const was = this.toTheEnd;
+    this.toTheEnd = Math.ceil(minutes * 60 - game.elapsedGameSeconds());
+    if (was === Infinity || this.toTheEnd >= was || game.isCatchingUp()) return;
+    if (this.toTheEnd > LAST || this.toTheEnd < 0) return;
+    playCue("state/count", { gain: 0.8 });
   }
 
   private truceEnds(): void {
