@@ -24,6 +24,7 @@ import {
 import { Fades } from "../../../../src/client/render/gl/units/Glide";
 import { Rails } from "../../../../src/client/render/gl/units/Rails";
 import { Scope } from "../../../../src/client/render/gl/units/Scope";
+import { TickClock } from "../../../../src/client/render/gl/units/TickClock";
 import { UNIT_LOOKS } from "../../../../src/client/render/gl/units/UnitLooks";
 import { displayDpr } from "../../../../src/client/render/gl/utils/Dpr";
 import { TrainType, type UnitState } from "../../../../src/client/render/types";
@@ -336,5 +337,39 @@ describe("wakes", () => {
     expect(wakes(unit("Trade Ship"), 0.8)).toEqual([]);
     // It wears a medal there.
     expect(wakes(unit("Warship"), 1.2)).toEqual([]);
+  });
+});
+
+describe("the time of the game", () => {
+  it("runs evenly though its ticks don't, and stops with it", () => {
+    vi.useFakeTimers();
+    const pass = Object.assign(Object.create(UnitPass.prototype), {
+      lastGameTick: -1,
+      clock: new TickClock(100),
+    }) as UnitPass & { lastGameTick: number; clock: TickClock };
+    const seen: number[] = [];
+    const show = (ms: number) => {
+      for (let t = 0; t < ms; t += 10) {
+        vi.advanceTimersByTime(10);
+        seen.push(pass.gameTime());
+      }
+    };
+    [100, 60, 140, 100, 70, 150, 90, 50, 130, 110].forEach((ms, tick) => {
+      pass.lastGameTick = tick;
+      pass.clock.tick(performance.now());
+      show(ms);
+    });
+    const steps = seen.slice(20).map((t, i) => t - seen[i + 19]);
+    // A tenth of a tick each.
+    expect(Math.min(...steps)).toBeGreaterThan(0.05);
+    expect(Math.max(...steps)).toBeLessThan(0.16);
+    // Never far from the tick that it is.
+    expect(Math.abs(seen[seen.length - 1] - 10)).toBeLessThan(0.6);
+    // Paused: it comes to rest.
+    show(5000);
+    const rests = seen[seen.length - 1];
+    show(100);
+    expect(seen[seen.length - 1] - rests).toBeLessThan(0.001);
+    vi.useRealTimers();
   });
 });

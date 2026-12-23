@@ -849,6 +849,12 @@ export class UnitPass {
     return this.clock.lasts / 1000;
   }
 
+  /** What tick of the game it is, as evenly as all that moves goes: ticks
+   *  don't come evenly. On average half a tick past the last one. */
+  gameTime(now = performance.now()): number {
+    return this.lastGameTick + 0.5 + this.clock.along(now);
+  }
+
   /** The chimney of this engine, if it burns something. */
   smokeOf(engine: number): Smoke | undefined {
     return this.rails.smokeOf(engine);
@@ -1110,7 +1116,7 @@ export class UnitPass {
     if (!this.near) return;
     if (this.planesNow.length === 0 && !this.contrails.shows) return;
     if (!this.altView) {
-      const now = this.lastGameTick + this.clock.along(performance.now());
+      const now = this.gameTime() - 0.5;
       this.contrails.draw(cameraMatrix, now, this.zoom / displayDpr());
     }
     this.drawNear(this.planes, this.planeUniforms, cameraMatrix);

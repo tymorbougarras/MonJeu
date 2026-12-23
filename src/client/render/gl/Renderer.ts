@@ -1304,10 +1304,7 @@ export class GPURenderer {
     gameTick: number,
     ways?: KnownWays,
   ): void {
-    if (gameTick !== this.sunTick) {
-      this.sunTick = gameTick;
-      this.sunTickAt = performance.now();
-    }
+    this.sunTick = gameTick;
     this.lastUnits = units;
     this.frameTick++;
     const { guests, landed } = this.convoys.at(gameTick);
@@ -2363,15 +2360,13 @@ export class GPURenderer {
   // SovNation day/night: the player's mode, kept in sync with the setting.
   private dayNightMode: DayNightMode = loadDayNightMode();
   // The cycle runs on game time, so it stops when the game is paused: ten
-  // ticks a second, smoothed between ticks (at most one tick ahead).
+  // ticks a second, as evenly as the units go.
   private sunTick = 0;
   /** The last tick the effects lived through (a frame can repeat one). */
   private effectsTick = -1;
   private followedTick = -1;
-  private sunTickAt = performance.now();
   private gameSeconds(): number {
-    const since = Math.min(1, (performance.now() - this.sunTickAt) / 100);
-    return (this.sunTick + since) / 10;
+    return Math.max(0, this.unitPass.gameTime() / 10);
   }
   private readonly onDayNight = (e: Event) => {
     this.dayNightMode = (e as CustomEvent<DayNightMode>).detail;
