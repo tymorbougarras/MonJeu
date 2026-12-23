@@ -162,9 +162,19 @@ vec3 brash(vec3 c, vec2 at) {
   return shade ? c * 0.72 : c;
 }
 
-// Broken ice: the colder, the closer the floes. `open`: a bomb or a ship made
-// a hole there, the sea is seen.
-vec3 ice(vec3 c, vec2 at, float much, float north, out bool open) {
+// Water that is ice for the engine too.
+bool stopsShips(ivec2 at) {
+  at = clamp(at, ivec2(0), textureSize(uPaint, 0) - 1);
+  return texelFetch(uPaint, at, 0).a < 0.25 && iceAt(at, float(at.y)) >= 0.0;
+}
+
+// Share of the floes that are there: where the ice begins, and beside it.
+const float PACKED = 0.82;
+const float DRIFTING = 0.3;
+
+// Broken ice: the colder, the closer the floes. `loose`: open water beside the
+// ice. `open`: a bomb or a ship made a hole there, the sea is seen.
+vec3 ice(vec3 c, vec2 at, float much, float north, bool loose, out bool open) {
   open = false;
   if (uZoom < 2.6) {
     // From afar a white veil, with leads of open water in it. Laid as on the
@@ -215,6 +225,8 @@ vec3 ice(vec3 c, vec2 at, float much, float north, out bool open) {
       }
     }
   }
+  // The ice ends with its floes, whole ones, not with the climate's squares.
+  if (loose && stopsShips(ivec2(floeOf(mine) * 7.0))) much = PACKED;
   float here = hash(mine + 31);
   if (here > much) return c;
   // Loose floes have water between them, packed ones a fold of snow.
@@ -241,19 +253,16 @@ vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float north, float 
   float off = tag >= TAG_SHORE ? 0.0 : tag - TAG_DEEP + 1.0;
   // Ice wherever it stops a ship; a few loose floes tell that it is near.
   float depth = iceAt(t, float(t.y));
-  // The climate comes in squares: the ice reaches some tiles beyond them, here
-  // more, there less, so that its edge wanders. Never less than the engine's,
-  // or a ship would be stopped by open water.
+  // Never less of it than the engine's, or a ship would be stopped by open
+  // water, and hardly more, or an army would seem to have a way across. Some
+  // tiles beyond, here more, there less, floes drift with water between them.
+  bool loose = false;
   if (depth < 0.0 && depth > -40.0 && !river) {
-    float reach = 3.0 + 9.0 * texture(uNoise, vec2(t) / 61.0).b +
-      5.0 * texture(uNoise, vec2(t) / 19.0).r;
-    for (int i = 0; i < 8 && depth < 0.0; i++) {
+    float reach = 2.0 + 6.0 * texture(uNoise, vec2(t) / 61.0).b +
+      4.0 * texture(uNoise, vec2(t) / 19.0).r;
+    for (int i = 0; i < 8 && !loose; i++) {
       float a = float(i) * 0.7854;
-      ivec2 at = t + ivec2(round(reach * vec2(cos(a), sin(a))));
-      at = clamp(at, ivec2(0), textureSize(uPaint, 0) - 1);
-      if (texelFetch(uPaint, at, 0).a < 0.25) {
-        depth = max(depth, iceAt(at, float(t.y)));
-      }
+      loose = stopsShips(t + ivec2(round(reach * vec2(cos(a), sin(a)))));
     }
   }
 
@@ -276,12 +285,14 @@ vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float north, float 
     c *= 1.0 + (floor(wind * 5.0) / 5.0 - 0.45) * 0.11;
   }
 
-  if (depth > -9.0) {
-    float much = depth < 0.0
-      ? 0.22 * (1.0 + depth / 9.0)
-      : 0.82 + 0.165 * smoothstep(0.0, 14.0, depth);
+  if (loose || depth > -9.0) {
+    float much = loose
+      ? DRIFTING
+      : depth < 0.0
+        ? 0.22 * (1.0 + depth / 9.0)
+        : PACKED + 0.165 * smoothstep(0.0, 14.0, depth);
     bool open;
-    vec3 floes = ice(c, floor(pos * fine) / fine, much, north, open);
+    vec3 floes = ice(c, floor(pos * fine) / fine, much, north, loose, open);
     if (open || floes != c) return floes;
   }
 
