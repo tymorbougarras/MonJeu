@@ -494,7 +494,7 @@ describe("The troops sent at a person", () => {
     [Difficulty.Easy, 1],
     [Difficulty.Medium, 1],
     [Difficulty.Hard, 0.8],
-    [Difficulty.Impossible, 0.8],
+    [Difficulty.Impossible, 0.5],
   ])("on %s are %f of those sent at a nation", async (difficulty, share) => {
     const [nation, human, other] = await stripes(difficulty, [
       ["nation", PlayerType.Nation, 100],

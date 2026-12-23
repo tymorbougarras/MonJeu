@@ -90,14 +90,15 @@ const IDLE_SPAWN_WATCH_SECONDS = 30;
 /**
  * Share of the troops it would send that a nation sends at a person, keyed by
  * difficulty. Since nations' boats carry a real army and each war counts once
- * in their weariness, a person took almost twice the troops on Hard and
- * Impossible. One who idles (isPrey) gets them all.
+ * in their weariness, a person took almost twice the troops on Hard, and up to
+ * five times as many past minute 20 on Impossible. One who idles (isPrey) gets
+ * them all.
  */
 const TROOPS_AT_PERSON: Record<Difficulty, number> = {
   [Difficulty.Easy]: 1,
   [Difficulty.Medium]: 1,
   [Difficulty.Hard]: 0.8,
-  [Difficulty.Impossible]: 0.8,
+  [Difficulty.Impossible]: 0.5,
 };
 
 /** Players already pressing a target that keep us from joining a crown, victim or rich-target attack on it */

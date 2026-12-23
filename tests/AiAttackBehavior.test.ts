@@ -21,9 +21,12 @@ import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 
-/** What a nation sends at a person on Hard and Impossible, of what it would at
- *  another nation (TROOPS_AT_PERSON in NationAttackBehavior). */
-const AT_PERSON = 0.8;
+/** What a nation sends at a person, of what it would at another nation
+ *  (TROOPS_AT_PERSON in NationAttackBehavior). */
+const AT_PERSON: Partial<Record<Difficulty, number>> = {
+  [Difficulty.Hard]: 0.8,
+  [Difficulty.Impossible]: 0.5,
+};
 
 describe("Ai Attack Behavior", () => {
   let game: Game;
@@ -370,7 +373,7 @@ describe("Troops kept home for the other borders (rapport de force)", () => {
       await setupTroopFloorTest(Difficulty.Impossible);
 
     attacker.addTroops(100_000);
-    neighbor.addTroops(90_000);
+    neighbor.addTroops(60_000);
 
     const addExecSpy = vi.spyOn(testGame, "addExecution");
     // Attack the neighbor directly (forced: a person is spared the first minutes)
@@ -383,7 +386,9 @@ describe("Troops kept home for the other borders (rapport de force)", () => {
     expect(exec).toBeDefined();
     const minRetained = Math.ceil(neighbor.troops() * caution);
     const expectedCap = Math.max(0, attacker.troops() - minRetained);
-    expect(exec.startTroops).toBeLessThanOrEqual(expectedCap);
+    expect(exec.startTroops).toBeLessThanOrEqual(
+      expectedCap * AT_PERSON[Difficulty.Impossible]!,
+    );
   });
 
   it("Easy: keeps less home than Hard would", async () => {
@@ -649,7 +654,9 @@ describe("Troops kept home for the other borders (rapport de force)", () => {
     expect(exec).toBeDefined();
     // The bypass allows retaliation with the incoming 50k, less the fifth a
     // person is spared on this level
-    expect(exec.startTroops).toBeGreaterThanOrEqual(50_000 * AT_PERSON);
+    expect(exec.startTroops).toBeGreaterThanOrEqual(
+      50_000 * AT_PERSON[Difficulty.Hard]!,
+    );
   });
 });
 
@@ -1003,7 +1010,8 @@ describe("Retaliation by difficulty - end-to-end via maybeAttack", () => {
       const [exec] = sentAttacks(spy, enemy);
       expect(exec).toBeDefined();
       // What it would send at another nation
-      const sent = ((exec as any).startTroops as number) / AT_PERSON;
+      const sent =
+        ((exec as any).startTroops as number) / AT_PERSON[difficulty]!;
       expect(sent).toBeGreaterThan(capCountingAttacker);
       expect(sent).toBeGreaterThanOrEqual(counter);
       expect(sent).toBeLessThanOrEqual(capFromOther);
@@ -1051,7 +1059,9 @@ describe("Retaliation by difficulty - end-to-end via maybeAttack", () => {
 
     const [exec] = sentAttacks(spy, enemy);
     expect(exec).toBeDefined();
-    expect((exec as any).startTroops).toBeCloseTo(incoming * AT_PERSON);
+    expect((exec as any).startTroops).toBeCloseTo(
+      incoming * AT_PERSON[Difficulty.Impossible]!,
+    );
   });
 
   it.each([
