@@ -96,6 +96,7 @@ import {
   MouseUpEvent,
   SpreadArmyEvent,
   TickMetricsEvent,
+  RefreshGraphicsEvent,
   ToggleRenderDebugGuiEvent,
 } from "./InputHandler";
 import { rememberLobbyPublicGameType } from "./LobbyPublicGameType";
@@ -173,7 +174,7 @@ import {
   UserSettings,
 } from "./UserSettings";
 import { type ClickAt, isDouble } from "./utilities/DoubleClick";
-import { createCanvas, formatKeyForDisplay } from "./Utils";
+import { createCanvas, formatKeyForDisplay, showToast } from "./Utils";
 import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
 import { WorkerClient } from "./WorkerClient";
@@ -1163,6 +1164,13 @@ async function createClientGame(
       onGraphicsChanged,
       { signal: graphicsListenerAbort.signal },
     );
+
+    // A map that shows wrong is drawn again from nothing.
+    eventBus.on(RefreshGraphicsEvent, () => {
+      if (view.refresh()) {
+        showToast(translateText("sovnation.hud.map_redrawn"), "green");
+      }
+    });
 
     // Loaded on demand so lil-gui and the debug GUI stay out of the main bundle.
     // Two folders: "Effect Editor" and "Render Settings".

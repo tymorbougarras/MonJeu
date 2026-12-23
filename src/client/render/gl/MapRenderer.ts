@@ -128,6 +128,8 @@ export class MapRenderer {
   };
   private lossCount = 0;
   private lostAt = 0;
+  /** Lets the context go and gets it back, while the player asked for it. */
+  private refreshing: WEBGL_lose_context | null = null;
   private rendererStartedAt = 0;
   /** SovNation: what war has done to the houses, for the saves too. */
   readonly ravages: Ravages;
@@ -218,6 +220,22 @@ export class MapRenderer {
     if (rect.width > 0) this.renderer?.resize(rect.width, rect.height);
   }
 
+  /**
+   * Draws the whole map again from nothing, for a picture that went wrong: the
+   * context is let go then asked back, by the road a real loss takes. False
+   * where the browser can't, or while the map is already on its way back.
+   */
+  refresh(): boolean {
+    if (this.renderer === null || this.refreshing !== null) return false;
+    const context = this.canvas
+      .getContext("webgl2")
+      ?.getExtension("WEBGL_lose_context");
+    if (!context) return false;
+    this.refreshing = context;
+    context.loseContext();
+    return true;
+  }
+
   private handleContextLost = (e: Event) => {
     // preventDefault is what asks the browser to restore the context. Disposal
     // must then leave the context alone: calling loseContext() re-loses it
@@ -225,16 +243,23 @@ export class MapRenderer {
     // webglcontextrestored never arrives and the map stays blank for the rest
     // of the session under a HUD that carries on updating.
     e.preventDefault();
-    console.warn("[Renderer] WebGL context lost — awaiting restore");
-    this.lossCount++;
     this.lostAt = performance.now();
-    this.emitContextEvent({
-      kind: "lost",
-      lossCount: this.lossCount,
-      rendererAgeMs: Math.round(this.lostAt - this.rendererStartedAt),
-      gpuBytes: this.lastGpu?.memory.bytes ?? 0,
-      gpuPeakBytes: this.lastGpu?.memory.peakBytes ?? 0,
-    });
+    // Let go on purpose: it doesn't come back by itself either, and only once
+    // this event is over. Nothing broke, so the monitor hears nothing.
+    const asked = this.refreshing;
+    if (asked !== null) {
+      setTimeout(() => asked.restoreContext(), 0);
+    } else {
+      console.warn("[Renderer] WebGL context lost — awaiting restore");
+      this.lossCount++;
+      this.emitContextEvent({
+        kind: "lost",
+        lossCount: this.lossCount,
+        rendererAgeMs: Math.round(this.lostAt - this.rendererStartedAt),
+        gpuBytes: this.lastGpu?.memory.bytes ?? 0,
+        gpuPeakBytes: this.lastGpu?.memory.peakBytes ?? 0,
+      });
+    }
     if (this.renderer) {
       this.renderer.dispose({ releaseContext: false });
       this.renderer = null;
@@ -242,7 +267,9 @@ export class MapRenderer {
   };
 
   private handleContextRestored = () => {
-    console.warn("[Renderer] WebGL context restored");
+    const asked = this.refreshing !== null;
+    this.refreshing = null;
+    if (!asked) console.warn("[Renderer] WebGL context restored");
     try {
       this.initRenderer();
     } catch (err) {
@@ -275,6 +302,7 @@ export class MapRenderer {
       failure ??= err;
       console.error("[Renderer] state re-upload after restore failed", err);
     }
+    if (asked && failure === null) return;
     const restoreMs = Math.round(performance.now() - this.lostAt);
     this.emitContextEvent(
       failure === null

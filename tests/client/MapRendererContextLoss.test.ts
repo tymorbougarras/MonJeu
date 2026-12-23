@@ -183,6 +183,49 @@ describe("MapRenderer context loss", () => {
     view.dispose();
   });
 
+  it("draws the map again when asked to, and tells the monitor nothing", () => {
+    vi.useFakeTimers();
+    const { view, canvas } = makeRenderer();
+    const fire = (type: string) => () =>
+      canvas.dispatchEvent(new Event(type, { cancelable: true }));
+    const context = {
+      loseContext: vi.fn(fire("webglcontextlost")),
+      restoreContext: vi.fn(fire("webglcontextrestored")),
+    };
+    canvas.getContext = (() => ({
+      getExtension: () => context,
+    })) as unknown as typeof canvas.getContext;
+    const events = vi.fn();
+    const reupload = vi.fn();
+    view.onContextEvent = events;
+    view.onContextRestored = reupload;
+
+    expect(view.refresh()).toBe(true);
+    // Asked again before it is back: once is enough.
+    expect(view.refresh()).toBe(false);
+    vi.runAllTimers();
+    vi.useRealTimers();
+
+    expect(context.loseContext).toHaveBeenCalledOnce();
+    expect(context.restoreContext).toHaveBeenCalledOnce();
+    expect(stub.constructed).toBe(2);
+    expect(reupload).toHaveBeenCalledOnce();
+    expect(events).not.toHaveBeenCalled();
+    expect(view.contextLossCount).toBe(0);
+
+    // A real loss later is still one.
+    fire("webglcontextlost")();
+    expect(view.contextLossCount).toBe(1);
+    view.dispose();
+  });
+
+  it("can't draw the map again where the browser won't let go of it", () => {
+    const { view } = makeRenderer();
+    expect(view.refresh()).toBe(false);
+    expect(stub.constructed).toBe(1);
+    view.dispose();
+  });
+
   it("reports a failed restore with its error", () => {
     const { view, canvas } = makeRenderer();
     const events = vi.fn();

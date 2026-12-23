@@ -5509,6 +5509,7 @@
       "build_more": "{n} more below",
       "goal_leader": "{name} {pct}% (leading)",
       "gold_per_min": "+{n}/min",
+      "map_redrawn": "Map redrawn",
       "rank": "#{rank} / {total} · {pct}% of the land",
       "ranking": "Ranking",
       "ranking_land": "land",

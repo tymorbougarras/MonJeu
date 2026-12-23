@@ -4185,6 +4185,7 @@
       "build_more": "Encore {n} plus bas",
       "goal_leader": "{name} {pct} % (en tête)",
       "gold_per_min": "+{n}/min",
+      "map_redrawn": "Carte redessinée",
       "rank": "#{rank} / {total} · {pct} % des terres",
       "ranking": "Classement",
       "ranking_land": "terres",
