@@ -24,6 +24,7 @@ import {
   type Patch,
 } from "src/client/render/gl/places/Plan";
 import { STYLES } from "src/client/render/gl/places/Styles";
+import { Laid } from "src/client/render/gl/seasons/Soil";
 import { describe, expect, it } from "vitest";
 
 const W = 440;
@@ -37,6 +38,7 @@ class World implements Land {
   style = 0;
   light = 1;
   lakes = new Set<string>();
+  laid = (_x: number, _y: number): Laid => Laid.None;
 
   /** From here on it is another country's. */
   border = Infinity;
@@ -92,6 +94,7 @@ class Meadow {
         claims: world.claims,
         lightAt: () => world.light,
         wooded: () => false,
+        laid: (x, y) => world.laid(x, y),
       },
       W,
       H,
@@ -433,6 +436,68 @@ describe("Beasts", () => {
       m.live(0.5);
       expect(b.away).toBe(true);
       expect(b.beasts.some((one) => one.act === Act.Fall)).toBe(false);
+    });
+
+    it("runs from a flood and from a fire, and none settles there meanwhile", () => {
+      for (const what of [Laid.Flood, Laid.Fire]) {
+        const m = new Meadow("french").live(30);
+        const h = m.herds().find((one) => one.x / PX > 120)!;
+        const [x, y] = [h.x / PX, h.y / PX];
+        const there = (margin: number) =>
+          m
+            .herds()
+            .filter(
+              ({ spot }) =>
+                Math.abs(spot.x / PX - x) < 30 + margin &&
+                Math.abs(spot.y / PX - y) < 30 + margin,
+            );
+        m.world.laid = (tx, ty) =>
+          Math.abs(tx - x) < 30 && Math.abs(ty - y) < 30 ? what : Laid.None;
+        m.live(2);
+        expect(h.away).toBe(true);
+        expect(h.beasts.some((b) => b.act === Act.Fall)).toBe(false);
+        m.live(20);
+        expect(there(-2)).toEqual([]);
+        // Nobody comes and goes at its edge either.
+        const seen = new Set<Herd>();
+        m.live(60, () => there(20).forEach((one) => seen.add(one)));
+        expect([...seen].every((one) => !one.away)).toBe(true);
+        expect(there(-2)).toEqual([]);
+        m.world.laid = () => Laid.None;
+        m.live(150);
+        expect(there(-2).length).toBeGreaterThan(0);
+      }
+    });
+
+    it("leaves the ashes of a bomb empty, though nobody saw it fall", () => {
+      const m = new Meadow("french").live(30);
+      const h = m.herds().find((one) => one.x / PX > 120)!;
+      const [x, y] = [h.x / PX, h.y / PX];
+      const there = () =>
+        m.herds().filter((o) => Math.hypot(o.x / PX - x, o.y / PX - y) < 30);
+      m.now += 5;
+      m.beasts.burnt(x, y, 30, m.now);
+      m.now += 10;
+      let fell = false;
+      m.live(80, () => {
+        expect(there()).toEqual([]);
+        fell ||= m.all().some((b) => b.act === Act.Fall);
+      });
+      expect(fell).toBe(false);
+      m.live(200);
+      expect(there().length).toBeGreaterThan(0);
+    });
+
+    it("remembers an older bomb after the hundreds of one missile", () => {
+      const m = new Meadow("french").live(30);
+      const h = m.herds().find((one) => one.x / PX > 120)!;
+      m.beasts.burnt(h.x / PX, h.y / PX, 20, m.now);
+      for (let i = 0; i < 300; i++) {
+        m.beasts.burnt((i % 20) * 2, Math.floor(i / 20) * 2, 14, m.now);
+      }
+      m.now += 5;
+      m.live(20);
+      expect(m.herds()).not.toContain(h);
     });
 
     it("comes back once peace lasts, and not before", () => {

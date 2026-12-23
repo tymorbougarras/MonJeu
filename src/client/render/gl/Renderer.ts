@@ -611,6 +611,7 @@ export class GPURenderer {
       fronts: () => this.effects.director.stretches,
       torn: () => this.tracesPass.torn(),
       wooded: (x, y) => this.naturePass?.living?.wooded(x, y) ?? false,
+      laid: (x, y) => this.seasonsPass.at(x, y),
     });
     this.bridgePass = new BridgePass(
       gl,
@@ -1439,6 +1440,7 @@ export class GPURenderer {
     this.placesPass.struck(x, y, far);
     // What the great bombs burn is told tile by tile (blast).
     if (unitType === UT_CRUISE_MISSILE) this.naturePass?.struck(x, y, far);
+    else this.beastsPass.burnt(x, y, far);
   }
 
   applyRailroadDust(tileRefs: number[]): void {
