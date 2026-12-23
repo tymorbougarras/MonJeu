@@ -5,13 +5,19 @@ import type { Line, Look } from "./Look";
 /** Nothing that grows is drawn from farther than this (CSS pixels a tile). */
 const DRAWN = 1.5;
 
-/** What grows there, as the map draws it; null at sea or from too far. */
-export function natureOf({ view, scale, x, y }: Look): NatureSeen | null {
-  return scale >= DRAWN ? (view?.natureAt(x, y) ?? null) : null;
+/**
+ * What grows there, as the map draws it; null from too far. Over water, only a
+ * famous place: falls lie on their river.
+ */
+export function natureOf(look: Look): NatureSeen | null {
+  const { game, tile, view, scale, x, y } = look;
+  const seen = scale >= DRAWN ? (view?.natureAt(x, y) ?? null) : null;
+  return seen !== null && (isSight(seen) || game.isLand(tile)) ? seen : null;
 }
 
-/** A famous place ("La Grande Barrière"): it is what the whole spot is. */
-const isSight = ({ kind }: NatureSeen): boolean => String(kind) === "sight";
+/** A famous place ("Le Grand Canyon"): it is what the whole spot is. */
+export const isSight = ({ kind }: NatureSeen): boolean =>
+  String(kind) === "sight";
 
 /** "Forêt de cèdres et de pins", or the open land around. */
 export const nameOf = (seen: NatureSeen): string | null =>
