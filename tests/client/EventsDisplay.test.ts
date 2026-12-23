@@ -833,10 +833,12 @@ describe("events-display", () => {
         createdAt: 80,
       });
 
-      // Routine 0 expires on the tick routine 4 pushes it out of the four:
-      // it goes at once, as any row pushed out does.
+      // Routine 0 expires on the tick routine 4 pushes it out of the four.
       await advanceTo(80);
-      expect(leaving()).toEqual([]);
+      expect(leaving().map((r) => r.textContent?.trim())).toEqual([
+        "routine 0",
+      ]);
+      leaving()[0].dispatchEvent(new Event("animationend", { bubbles: true }));
 
       await advanceTo(81);
       expect(leaving().map((r) => r.textContent?.trim())).toEqual([
@@ -847,6 +849,30 @@ describe("events-display", () => {
         "routine 3",
         "routine 4",
       ]);
+    });
+
+    it("folds away when a fifth one pushes it out, once", async () => {
+      for (let i = 0; i < 4; i++) {
+        feed().addEvent({
+          description: `routine ${i}`,
+          type: MessageType.ALLIANCE_EXPIRED,
+          createdAt: i,
+        });
+      }
+      await advanceTo(4);
+      feed().addEvent({
+        description: "routine 4",
+        type: MessageType.ALLIANCE_EXPIRED,
+        createdAt: 5,
+      });
+      await advanceTo(5);
+      expect(leaving().map((r) => r.textContent?.trim())).toEqual([
+        "routine 0",
+      ]);
+      leaving()[0].dispatchEvent(new Event("animationend", { bubbles: true }));
+      await advanceTo(6);
+      expect(leaving()).toEqual([]);
+      expect(rows()).toHaveLength(4);
     });
 
     it("goes at once if it came and went between two draws", async () => {

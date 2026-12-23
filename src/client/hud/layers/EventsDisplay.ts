@@ -59,6 +59,7 @@ import {
   severityColors,
   translateText,
 } from "../../Utils";
+import { type EventLook, eventLook } from "../EventLooks";
 import { requestTicksLeft, ticksToSeconds } from "../GameTicks";
 import { armyKeys, keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
 import { peaceReason } from "../PeaceText";
@@ -87,6 +88,8 @@ interface GameEvent {
   unitView?: UnitView;
   /** Replaces the type's icon, when the type alone does not say enough. */
   icon?: OfIconName;
+  /** The icon and the tone of this very message, over its type's. */
+  look?: EventLook;
   /** Set on a missile warning that stands for every bomb of one type from one sender. */
   missileGroup?: InboundMissileGroup;
   /** Set on the line that stands for every trade ship of mine captured lately. */
@@ -114,6 +117,8 @@ interface GameEvent {
   spoken?: string;
   /** The tick it was last read out: a new reading is a new line to say. */
   spokenAt?: number;
+  /** How many times the line's count went up: each one lights it up. */
+  counted?: number;
   /** Set when a MIRV joins the line, until the line is read out again. */
   joined?: boolean;
 }
@@ -203,7 +208,7 @@ const TIER_1_TYPES: ReadonlySet<MessageType> = new Set([
 ]);
 
 const isImportant = (event: GameEvent): boolean =>
-  TIER_1_TYPES.has(event.type) && !event.minor;
+  (event.look?.important ?? TIER_1_TYPES.has(event.type)) && !event.minor;
 
 const byAge = (a: GameEvent, b: GameEvent) => a.createdAt - b.createdAt;
 
@@ -586,6 +591,7 @@ export class EventsDisplay extends LitElement implements Controller {
       ...sentence(news.key, news.params, news.strong),
       type: MessageType.WORLD_EVENT,
       icon: news.icon,
+      look: eventLook(news.key),
       highlight: true,
       minor: news.minor,
       createdAt: this.game.ticks(),
@@ -754,14 +760,11 @@ export class EventsDisplay extends LitElement implements Controller {
 
   // Rows on screen that go are folded away instead of cut. Only rows the
   // last render drew: one that came and went between two renders was never
-  // seen. Not a routine row pushed out of the newest four, even on the tick
-  // it expires: it goes at once, as any row pushed out does. Nor a row from
-  // later in the game, after the replay viewer seeked back: at this point it
+  // seen. Not a row from later in the game, after the replay viewer seeked back: at this point it
   // never was. Nor while the page is hidden: animations do not run there, so
   // the rows would pile up and all fold at once when the player comes back.
   private foldAway(gone: GameEvent[]) {
     if (!this._isVisible || document.hidden || prefersReducedMotion()) return;
-    const routine = shownRoutine(this.events);
     const now = this.game.ticks();
     this.leaving = [
       ...this.leaving,
@@ -769,9 +772,23 @@ export class EventsDisplay extends LitElement implements Controller {
         (event) =>
           event.createdAt <= now &&
           this.drawn.has(event) &&
-          (isImportant(event) || routine.includes(event)),
+          !this.leaving.includes(event),
       ),
     ];
+  }
+
+  /**
+   * A routine row that a newer one pushes out of the four folds away too. It
+   * stays in the feed, and comes back if the newer ones go before it.
+   */
+  private foldPushedOut() {
+    const shown = shownRoutine(this.events);
+    this.leaving = this.leaving.filter((event) => !shown.includes(event));
+    this.foldAway(
+      this.events.filter(
+        (event) => !isImportant(event) && !shown.includes(event),
+      ),
+    );
   }
 
   // A leaving row's animation is the rest of its life: it goes when that
@@ -780,7 +797,15 @@ export class EventsDisplay extends LitElement implements Controller {
     // The row's content may still be easing in; its end bubbles up here.
     if (e.target !== e.currentTarget) return;
     this.leaving = this.leaving.filter((other) => other !== event);
+    // Folded, so no longer on screen: it cannot fold again.
+    this.drawn.delete(event);
     this.requestUpdate();
+  }
+
+  /** Lines an answer or a peace makes untrue fold away like any other. */
+  private dropEvents(gone: (event: GameEvent) => boolean) {
+    this.foldAway(this.events.filter(gone));
+    this.events = this.events.filter((event) => !gone(event));
   }
 
   private addEvent(event: Omit<GameEvent, "id">) {
@@ -859,6 +884,7 @@ export class EventsDisplay extends LitElement implements Controller {
       const group = existing.missileGroup!;
       if (!group.units.some((unit) => unit.id() === unitView.id())) {
         group.units.push(unitView);
+        existing.counted = (existing.counted ?? 0) + 1;
         existing.joined = isAlarm(existing);
       }
       Object.assign(existing, this.missileGroupSentence(group));
@@ -909,7 +935,7 @@ export class EventsDisplay extends LitElement implements Controller {
       unitView,
     };
     if (existing) {
-      Object.assign(existing, line);
+      Object.assign(existing, line, { counted: (existing.counted ?? 0) + 1 });
       this.events = [...this.events];
       this.requestUpdate();
       return;
@@ -917,6 +943,7 @@ export class EventsDisplay extends LitElement implements Controller {
     this.addEvent({
       ...line,
       type: MessageType.UNIT_DESTROYED,
+      look: eventLook("events_display.trade_ship_captured"),
       highlight: true,
       captureGroup: group,
     });
@@ -962,7 +989,7 @@ export class EventsDisplay extends LitElement implements Controller {
       focusTile: event.focusTile,
     };
     if (existing) {
-      Object.assign(existing, line);
+      Object.assign(existing, line, { counted: (existing.counted ?? 0) + 1 });
       this.events = [...this.events];
       this.requestUpdate();
       return;
@@ -970,6 +997,7 @@ export class EventsDisplay extends LitElement implements Controller {
     this.addEvent({
       ...line,
       type: event.messageType,
+      look: eventLook(event.message),
       highlight: true,
       focusID: event.focusPlayerID,
       strikeReport: report,
@@ -996,7 +1024,7 @@ export class EventsDisplay extends LitElement implements Controller {
       warheadsLost: count,
     };
     if (existing) {
-      Object.assign(existing, line);
+      Object.assign(existing, line, { counted: (existing.counted ?? 0) + 1 });
       this.events = [...this.events];
       this.requestUpdate();
       return;
@@ -1168,7 +1196,10 @@ export class EventsDisplay extends LitElement implements Controller {
         (e) => e.marching && e.createdAt <= now && now - e.createdAt < 80,
       );
       if (line !== undefined) {
-        Object.assign(line, text, { createdAt: now });
+        Object.assign(line, text, {
+          createdAt: now,
+          counted: (line.counted ?? 0) + 1,
+        });
         this.events = [...this.events];
         this.requestUpdate();
         return;
@@ -1184,11 +1215,7 @@ export class EventsDisplay extends LitElement implements Controller {
       highlight: true,
       type: event.messageType,
       unsafeDescription: true,
-      icon: event.message.startsWith("events_display.emp_missile_")
-        ? "emp-missile"
-        : event.message === "events_display.bridge_toward_you"
-          ? "military-bridge"
-          : undefined,
+      look: eventLook(event.message),
       unitView: unitView,
       focusID: event.focusPlayerID,
       focusTile: event.focusTile,
@@ -1348,10 +1375,10 @@ export class EventsDisplay extends LitElement implements Controller {
     if (silent) return;
     const otherID = mine ? update.to : update.from;
     const signed = update.event === "signed";
-    this.events = this.events.filter(
+    this.dropEvents(
       (event) =>
-        !(event.peaceOffer && event.focusID === otherID) &&
-        !(signed && event.threatFrom === otherID),
+        (event.peaceOffer === true && event.focusID === otherID) ||
+        (signed && event.threatFrom === otherID),
     );
     const other = this.game.playerBySmallID(otherID) as PlayerView;
     const reason =
@@ -1374,6 +1401,7 @@ export class EventsDisplay extends LitElement implements Controller {
         ["name", "time"],
       ),
       type: MessageType.PEACE,
+      look: eventLook(`events_display.peace_${update.event}`),
       highlight: true,
       createdAt: this.game.ticks(),
       focusID: otherID,
@@ -1500,6 +1528,7 @@ export class EventsDisplay extends LitElement implements Controller {
       ),
       type: MessageType.WORLD_EVENT,
       icon: isGoodWorldEvent(kind) ? "gold" : "warning",
+      look: isGoodWorldEvent(kind) || ended ? { tone: "success" } : undefined,
       highlight: !ended,
       minor: ended,
       createdAt: this.game.ticks(),
@@ -1796,6 +1825,7 @@ export class EventsDisplay extends LitElement implements Controller {
     this.addEvent({
       ...text,
       type: event.messageType,
+      look: eventLook(event.message),
       unsafeDescription: false,
       highlight: true,
       createdAt: this.game.ticks(),
@@ -1845,12 +1875,21 @@ export class EventsDisplay extends LitElement implements Controller {
     const look = TIERS[tier];
     const leaving = this.leaving.includes(event);
     const quiet = tier === "important" && QUIET_TIER_1_TYPES.has(event.type);
-    const toneClass = getMessageTypeClasses(event.type);
+    const toneClass =
+      event.look?.tone === undefined
+        ? getMessageTypeClasses(event.type)
+        : severityColors[event.look.tone];
     const tone = Object.keys(severityColors).find(
       (key) => severityColors[key] === toneClass,
     );
     const alarm = isAlarm(event);
-    const threat = tier === "important" ? THREATS[event.type] : undefined;
+    const threat =
+      tier === "important" && THREATS[event.type] !== undefined
+        ? // An army that gathers is not yet one that attacks.
+          event.look?.tone === "warn"
+          ? toneClass
+          : THREATS[event.type]
+        : undefined;
     const tinted = tier === "important" && tone !== "info" && !alarm && !threat;
     const iconTone = alarm ? ALARM_ICON : (threat ?? toneClass);
     const text = alarm
@@ -1881,7 +1920,7 @@ export class EventsDisplay extends LitElement implements Controller {
     const content = html`
       <span class="${ICON_BOX} ${look.icon} ${iconTone}">
         <of-icon
-          name=${event.icon ?? EVENT_ICONS[event.type]}
+          name=${event.icon ?? event.look?.icon ?? EVENT_ICONS[event.type]}
           size=${look.iconSize}
         ></of-icon>
       </span>
@@ -1954,6 +1993,7 @@ export class EventsDisplay extends LitElement implements Controller {
     return html`
       <li
         data-event-row
+        data-lean=${event.id % 3}
         data-tier=${tier}
         data-tone=${tone}
         ?data-quiet=${quiet}
@@ -1967,6 +2007,14 @@ export class EventsDisplay extends LitElement implements Controller {
         @animationcancel=${(e: AnimationEvent) => this.endLeaving(e, event)}
       >
         ${tinted ? html`<span data-tint class="${TINT} ${toneClass}"></span>` : ""}
+        ${
+          event.counted !== undefined && !alarm
+            ? keyed(
+                event.counted,
+                html`<span class="sov-feed-count" aria-hidden="true"></span>`,
+              )
+            : ""
+        }
         ${
           threat
             ? html`<span
@@ -2013,6 +2061,7 @@ export class EventsDisplay extends LitElement implements Controller {
     );
 
     // Leaving rows keep their place until they have folded away.
+    this.foldPushedOut();
     const tier1Events = [...this.events, ...this.leaving]
       .filter(isImportant)
       .sort(byAge);
