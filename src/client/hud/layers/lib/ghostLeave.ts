@@ -94,9 +94,6 @@ export function ghostLeave(
   leave.finished.catch(() => {}).finally(() => ghost.remove());
 }
 
-/** The last fold asked of each panel, so a quick second click wins. */
-const folds = new WeakMap<HTMLElement, number>();
-
 /** The shade behind a window lifts as the window goes: only its colour, so it
  * costs one flat layer. Call it with ghostLeave, before the change. */
 export function veilLeave(el: Element | null | undefined): void {
@@ -123,6 +120,9 @@ export function veilLeave(el: Element | null | undefined): void {
     .finally(() => shade.remove());
 }
 
+/** The last fold asked of each panel, so a quick second click wins. */
+const folds = new WeakMap<HTMLElement, number>();
+
 /**
  * Folds or unfolds a HUD panel without a jump: what leaves fades out first,
  * the panel glides to its new size, and what arrives fades in. `apply` makes
@@ -147,8 +147,9 @@ export async function smoothFold(
   folds.set(panel, turn);
   for (const a of panel.getAnimations({ subtree: true })) a.cancel();
   const zoom = panel.currentCSSZoom || 1;
+  let leaving: Animation[] = [];
   if (!opening) {
-    const leaving = [...panel.children].slice(1).map((child) =>
+    leaving = [...panel.children].slice(1).map((child) =>
       child.animate(
         [
           { opacity: 1, transform: "none" },
@@ -168,6 +169,18 @@ export async function smoothFold(
   const before = panel.getBoundingClientRect();
   apply();
   await host.updateComplete;
+  // What faded out but belongs to the folded panel too (the first rows of a
+  // list) comes back.
+  for (const a of leaving) a.cancel();
+  const stays = leaving
+    .map((a) => (a.effect as KeyframeEffect | null)?.target)
+    .filter((el) => el?.isConnected);
+  for (const el of stays) {
+    el?.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: 160,
+      easing: "ease-out",
+    });
+  }
   const after = panel.getBoundingClientRect();
   if (
     Math.abs(after.height - before.height) < 2 &&
