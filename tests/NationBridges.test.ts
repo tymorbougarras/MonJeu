@@ -199,7 +199,6 @@ describe.each(LEVELS)("a nation of level %s", (difficulty) => {
     returnTroopsAt(game, nation, at(5, 90), all, true);
     const there = () =>
       field.restNear(nation, far, LOCAL_RADIUS) / nation.troops();
-    const before = there();
     // It looks a few times while the bridge is being built.
     for (let i = 0; i < 3; i++) {
       mind().defend();

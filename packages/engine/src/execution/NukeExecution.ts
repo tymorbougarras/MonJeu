@@ -193,6 +193,11 @@ export class NukeExecution implements Execution {
       if (!attackedPlayer.isPlayer()) {
         continue;
       }
+      // SovNation: whoever the blast really hits is at war with us, not only
+      // the country aimed at (PlayerImpl.noteActOfWar).
+      if (!this.player.isFriendly(attackedPlayer)) {
+        this.mg.wars().hostile(this.player, attackedPlayer, this.mg.ticks());
+      }
 
       // Resolves exploit of alliance breaking in which a pending alliance request
       // was accepted in the middle of a missile attack.
@@ -207,6 +212,7 @@ export class NukeExecution implements Execution {
       const alliance = this.player.allianceWith(attackedPlayer);
       if (alliance !== null) {
         this.player.breakAlliance(alliance);
+        this.mg.wars().hostile(this.player, attackedPlayer, this.mg.ticks());
       }
       if (attackedPlayer !== this.player) {
         attackedPlayer.updateRelation(this.player, -100);

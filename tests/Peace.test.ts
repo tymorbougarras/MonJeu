@@ -111,6 +111,36 @@ describe("War ledger", () => {
     expect(game.wars().atWar(a, b)).toBe(false);
   });
 
+  it("counts whoever a bomb really hits, not only whose land it was aimed at", async () => {
+    const [a, , c, tribe] = await stripes([
+      ["a", HUMAN, 40],
+      ["b", HUMAN, 40],
+      ["c", HUMAN, 40],
+      ["t", PlayerType.Bot, 40],
+    ]);
+    a.buildUnit(UnitType.MissileSilo, game.ref(5, 50), {});
+    vi.spyOn(game.config(), "nukeMagnitudes").mockReturnValue({
+      inner: 12,
+      outer: 30,
+    });
+    // Nobody's land, between the last two.
+    for (let x = 118; x < 122; x++) {
+      for (let y = 48; y < 53; y++) {
+        const t = game.ref(x, y);
+        (game.owner(t) as Player).relinquish(t);
+      }
+    }
+    game.addExecution(
+      new NukeExecution(UnitType.AtomBomb, a, game.ref(119, 50)),
+    );
+    run(3);
+    expect(game.wars().atWar(a, c)).toBe(true);
+    expect(peaceBlock(game, c, a)).toBeNull();
+    expect(game.wars().atWar(a, tribe)).toBe(false);
+    // Too far to be hit.
+    expect(game.wars().atWar(a, game.player("b"))).toBe(false);
+  });
+
   it("knows no war with a tribe", async () => {
     const [a, tribe] = await stripes([
       ["a", HUMAN, 60],
