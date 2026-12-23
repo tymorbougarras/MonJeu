@@ -585,7 +585,7 @@ export class ArmySwarm {
     gl.uniform1i(u("uBody"), ranks ? 1 : 0);
     gl.uniform1f(
       u("uGrain"),
-      ranks ? this.share * between(1.4, 3, this.zoom) : 0,
+      ranks ? this.share * between(1.4, 4.2, this.zoom) : 0,
     );
     gl.uniform1ui(u("uMine"), mine);
     gl.uniform1f(u("uFocus"), focus);
