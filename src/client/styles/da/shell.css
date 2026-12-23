@@ -764,7 +764,7 @@ sov-home {
   margin-top: 6px;
   gap: 14px;
   text-align: left;
-  border-radius: calc(var(--da-radius) - 6px);
+  border-radius: var(--da-inner-radius);
 }
 .da-home-resume .da-ic {
   color: var(--da-acc);
@@ -788,7 +788,7 @@ sov-home {
   color: var(--da-pri-ink);
   background: var(--da-pri-bg);
   box-shadow: var(--da-pri-shadow);
-  border-radius: calc(var(--da-radius) - 2px);
+  border-radius: var(--da-inner-radius);
   transition:
     transform var(--da-t-fast) var(--da-spring),
     filter var(--da-t-fast) var(--da-ease),
@@ -857,7 +857,7 @@ sov-home {
   min-height: 62px;
   padding: 0 16px;
   gap: 12px;
-  border-radius: calc(var(--da-radius) - 6px);
+  border-radius: var(--da-inner-radius);
 }
 .da-home-sec .da-ic {
   color: var(--da-acc);
@@ -1099,7 +1099,7 @@ sov-da-chooser {
   width: 100%;
   aspect-ratio: 16 / 10;
   object-fit: cover;
-  border-radius: calc(var(--da-radius-lg) - 8px);
+  border-radius: var(--da-inner-radius);
   box-shadow: 0 0 0 1px rgb(var(--da-ink-rgb) / 0.12);
 }
 .da-chooser-name {

@@ -1,8 +1,6 @@
 import { matchHudZoom } from "../../../HudScale";
+import { daLeave } from "../../../sovnation/Da";
 import { prefersReducedMotion } from "../../../utilities/ReducedMotion";
-
-/** How long a closing card takes to fade away. */
-const LEAVE_MS = 170;
 
 function motionReduced(): boolean {
   return (
@@ -42,21 +40,29 @@ function plainBox(original: Element, copy: Element): HTMLElement {
 }
 
 /**
- * Lets a HUD card that is about to close fade out instead of blinking off.
- * A copy of it is drawn where it stood, under <body>, at the same zoom, and
- * sinks and fades away; the copy takes no clicks and nothing reads it. The
- * card's own state still changes at once, so nothing waits on the
- * animation. Call it just before the change that removes the card.
+ * Lets a HUD card that is about to close leave in the art direction's own
+ * way (Da.ts: glass that clears, a sheet taken off the desk, a screen
+ * switched off) instead of blinking off. A copy of it is drawn where it
+ * stood, under <body>, at the same zoom, and leaves; the copy takes no clicks
+ * and nothing reads it. The card's own state still changes at once, so
+ * nothing waits on the animation. Call it just before the change that removes
+ * the card. The copy stands outside the card's component: rules scoped to the
+ * component's tag don't reach it.
  */
-export function ghostLeave(el: Element | null | undefined): void {
+export function ghostLeave(
+  el: Element | null | undefined,
+  kind: "panel" | "toast" = "panel",
+): void {
   if (!(el instanceof HTMLElement) || !el.isConnected) return;
-  if (motionReduced() || typeof el.animate !== "function") return;
+  const motion = daLeave(kind);
+  if (motion === null || typeof el.animate !== "function") return;
   const box = el.getBoundingClientRect();
   if (box.width < 4 || box.height < 4) return;
   const ghost = stillCopy(el);
   for (const named of [ghost, ...ghost.querySelectorAll("[id]")]) {
     named.removeAttribute("id");
   }
+  ghost.classList.add("sov-ghost");
   ghost.setAttribute("aria-hidden", "true");
   ghost.inert = true;
   const zoom = matchHudZoom(ghost, el) || 1;
@@ -71,7 +77,6 @@ export function ghostLeave(el: Element | null | undefined): void {
     margin: "0",
     translate: "none",
     transform: "none",
-    animation: "none",
     pointerEvents: "none",
     zIndex: "10050",
   });
@@ -82,17 +87,10 @@ export function ghostLeave(el: Element | null | undefined): void {
   for (let i = 0; i < from.length && i < to.length; i++) {
     if (from[i].scrollTop > 0) to[i].scrollTop = from[i].scrollTop;
   }
-  const leave = ghost.animate(
-    [
-      { opacity: 1, transform: "none" },
-      { opacity: 0, transform: "translateY(8px) scale(0.97)" },
-    ],
-    {
-      duration: LEAVE_MS,
-      easing: "cubic-bezier(0.4, 0, 1, 1)",
-      fill: "forwards",
-    },
-  );
+  const leave = ghost.animate(motion.keyframes, {
+    ...motion.options,
+    fill: "forwards",
+  });
   leave.finished.catch(() => {}).finally(() => ghost.remove());
 }
 

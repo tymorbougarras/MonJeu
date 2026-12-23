@@ -24,6 +24,7 @@ const GLINT_AGAIN_MS = 1400;
 /** What opens with an effect: panels and windows, no bubble of help. */
 const PANELS = [
   '[role="dialog"]',
+  '[role="alertdialog"]',
   ".hud-modal",
   ".sov-nation",
   ".sov-dock",
