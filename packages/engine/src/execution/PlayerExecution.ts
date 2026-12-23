@@ -136,6 +136,7 @@ export class PlayerExecution implements Execution {
   private settleStructures() {
     if (!this.player.takeUnsettled()) return;
     const smallID = this.player.smallID();
+    let leftBehind = false;
     for (const u of this.player.units()) {
       // First, as it says no nearly every time: whose land the unit is on.
       if (this.map.ownerID(u.tile()) === smallID || !Structures.has(u.type())) {
@@ -151,10 +152,13 @@ export class PlayerExecution implements Execution {
       const captor = this.mg!.player(owner.id());
       if (u.type() === UnitType.DefensePost) {
         u.delete(true, captor);
+        // A post nothing can destroy.
+        if (u.isActive()) leftBehind = true;
       } else {
         captor.captureUnit(u);
       }
     }
+    this.player.structuresLeftBehind(leftBehind);
   }
 
   private removeClusters() {
@@ -186,12 +190,7 @@ export class PlayerExecution implements Execution {
     // skips it, so the areas would go unread.
     const areas =
       clusters.length > 1 || isPinched[0] === 1
-        ? territoryAreas(
-            this.map,
-            this.player.smallID(),
-            clusters,
-            this.traversalState().clusterIndexMap,
-          )
+        ? territoryAreas(this.map, this.player.smallID(), clusters)
         : null;
     const largestIndex =
       areas === null

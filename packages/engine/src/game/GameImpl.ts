@@ -20,6 +20,7 @@ import {
   PlayerType,
   Quads,
   SpawnArea,
+  Structures,
   Team,
   TeamGameSpawnAreas,
   TerrainType,
@@ -58,6 +59,7 @@ import {
   resolveTeamsList,
 } from "@sovnation/engine-lib/game/TeamAssignment";
 import { TerraNulliusImpl } from "@sovnation/engine-lib/game/TerraNulliusImpl";
+import { TileMarks } from "@sovnation/engine-lib/game/TileMarks";
 import { UnitGrid } from "@sovnation/engine-lib/game/UnitGrid";
 import {
   type ClosedBy,
@@ -231,6 +233,7 @@ export class GameImpl implements Game {
     this._width = _map.width();
     this._height = _map.height();
     this.unitGrid = new UnitGrid<Unit>(this._map);
+    this.builtOn = new TileMarks(this._width * this._height);
     this._waterManager = new WaterManager(
       this._map,
       this.miniGameMap,
@@ -1209,7 +1212,7 @@ export class GameImpl implements Game {
       landTaken(this, owner, previousOwner, tile);
       previousOwner._lastTileChange = this._ticks;
       previousOwner._tileChangeVersion++;
-      previousOwner._mayBeUnsettled = true;
+      this.landLost(previousOwner, tile);
       previousOwner._tiles.delete(tile);
       previousOwner._borderTiles.delete(tile);
     }
@@ -1238,7 +1241,7 @@ export class GameImpl implements Game {
     const previousOwner = this.owner(tile) as PlayerImpl;
     previousOwner._lastTileChange = this._ticks;
     previousOwner._tileChangeVersion++;
-    previousOwner._mayBeUnsettled = true;
+    this.landLost(previousOwner, tile);
     previousOwner._tiles.delete(tile);
     previousOwner._borderTiles.delete(tile);
 
@@ -1249,6 +1252,16 @@ export class GameImpl implements Game {
     this.tileOwnerListener?.(tile, prevID, 0);
     this.updateBorders(tile, prevID);
     this.recordTileUpdate(tile);
+  }
+
+  /** Where a structure stands, or once stood. */
+  private readonly builtOn: TileMarks;
+
+  /** Its structures are looked over again (PlayerExecution), if one stood there. */
+  private landLost(owner: PlayerImpl, tile: TileRef): void {
+    if (this.builtOn.has(tile) || owner._leftBehind) {
+      owner._mayBeUnsettled = true;
+    }
   }
 
   // Reusable neighbor buffer to avoid closures/allocation in updateBorders.
@@ -1619,6 +1632,7 @@ export class GameImpl implements Game {
     this.unitsByTypeMemo.delete(u.type());
     this.noteStructureChange(u);
     this.unitGrid.addUnit(u);
+    if (Structures.has(u.type())) this.builtOn.set(u.tile(), true);
     this._unitMap.set(u.id(), u);
   }
   removeUnit(u: Unit) {
@@ -2093,6 +2107,7 @@ export class GameImpl implements Game {
     this._unitMap = new Map(
       s.units.map((i) => {
         const u = r.unit(i);
+        if (Structures.has(u.type())) this.builtOn.set(u.tile(), true);
         return [u.id(), u];
       }),
     );

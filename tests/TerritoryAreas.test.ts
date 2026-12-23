@@ -89,10 +89,8 @@ function walked(map: GameMapImpl, clusters: TileRef[][]) {
 
 function check(map: GameMapImpl) {
   const clusters = bordersOf(map);
-  const slots = new Int32Array(map.width() * map.height());
-  const found = territoryAreas(map, ME, clusters, slots);
+  const found = territoryAreas(map, ME, clusters);
   expect(found).toEqual(walked(map, clusters));
-  expect(slots.every((slot) => slot === 0)).toBe(true);
   return found;
 }
 
@@ -122,6 +120,22 @@ test("the edge of the map ends a row as a border does", () => {
     drawn(["MMMMMM", "MMMMMM", "MM..MM", "MMMMMM", "..M...", "MM.MMM"]),
   );
   expect(found.territoryAreas).toEqual([0, 23, 2, 3]);
+});
+
+test("a small country after a wide one, and a wide one after a tall one", () => {
+  for (const [w, h] of [
+    [300, 2],
+    [3, 3],
+    [2, 300],
+    [300, 2],
+    [40, 40],
+  ]) {
+    const map = land(w, h);
+    map.forEachTile((tile) => {
+      if (tile % 7 !== 3) map.setOwnerID(tile, ME);
+    });
+    check(map);
+  }
 });
 
 test("random countries, of every shape and size", () => {

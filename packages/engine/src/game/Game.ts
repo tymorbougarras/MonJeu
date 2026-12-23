@@ -464,6 +464,8 @@ export interface Player extends PlayerLike {
   tileChangeVersion(): number;
   /** Whether its structures may have lost their land since this was asked. */
   takeUnsettled(): boolean;
+  /** Whether some that did stayed its own: they are looked over again. */
+  structuresLeftBehind(some: boolean): void;
 
   isDisconnected(): boolean;
   markDisconnected(
