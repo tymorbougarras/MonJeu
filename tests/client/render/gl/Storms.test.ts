@@ -95,8 +95,8 @@ describe("a storm", () => {
       for (const f of all) {
         const at = placeOf(sea, f.second);
         const ahead = ((f.x - at.x) * wx + (f.y - at.y) * wy) / 70;
-        expect(ahead).toBeGreaterThan(-0.35);
-        expect(ahead).toBeLessThan(0.45);
+        expect(ahead).toBeGreaterThan(0.1);
+        expect(ahead).toBeLessThan(0.9);
       }
     }
   });
@@ -115,7 +115,7 @@ describe("StormsPass", () => {
     second = 640,
   ) => {
     const { gl, calls } = fakeGl();
-    const pass = new StormsPass(gl, 4120, 2060);
+    const pass = new StormsPass(gl, 4120, 2060, {} as WebGLTexture);
     change(pass);
     pass.draw(camera, 2, view, second, DAY);
     return calls.drawArrays ?? 0;
@@ -139,7 +139,7 @@ describe("StormsPass", () => {
 
   it("does not flash with the motions off, nor catch up after a pause", () => {
     const { gl } = fakeGl();
-    const pass = new StormsPass(gl, 4120, 2060);
+    const pass = new StormsPass(gl, 4120, 2060, {} as WebGLTexture);
     pass.set([HURRICANE]);
     pass.flashes(606);
     expect(pass.flashes(690).length).toBeLessThan(2);

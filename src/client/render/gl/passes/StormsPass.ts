@@ -1,6 +1,6 @@
 /**
- * StormsPass — hurricanes, storms at sea, sandstorms and cold waves
- * (storms/Storms.ts), each in one rectangle that travels with it. Over all
+ * StormsPass — hurricanes, storms at sea, sandstorms, cold waves and the smoke
+ * of forest fires (storms/Storms.ts), each in one rectangle that travels with it. Over all
  * that stands, under all that moves and all that is read: nothing one plays
  * with is hidden by the weather. No storm, no cost.
  */
@@ -10,11 +10,11 @@ import type { Strike } from "../sky/Weather";
 import { NOISE, noisePicture } from "../storms/Noise";
 import {
   flashesOf,
+  FRONT,
   gone,
   placeOf,
   seedOf,
   type Storm,
-  type StormKind,
   strengthOf,
   wayOf,
 } from "../storms/Storms";
@@ -32,6 +32,7 @@ import sieveSrc from "../shaders/sky/sieve.glsl?raw";
 import coldFragSrc from "../shaders/storms/cold.frag.glsl?raw";
 import cycloneFragSrc from "../shaders/storms/cyclone.frag.glsl?raw";
 import sandFragSrc from "../shaders/storms/sand.frag.glsl?raw";
+import smokeFragSrc from "../shaders/storms/smoke.frag.glsl?raw";
 import stormSrc from "../shaders/storms/storm.glsl?raw";
 import stormVertSrc from "../shaders/storms/storm.vert.glsl?raw";
 
@@ -47,16 +48,19 @@ interface Look {
 }
 
 const CYCLONE: Look = { frag: cycloneFragSrc, reach: 1.2 };
-const LOOKS: Readonly<Record<StormKind, Look>> = {
+const LOOKS: Readonly<Record<Storm["kind"], Look>> = {
   hurricane: CYCLONE,
   sea: CYCLONE,
   sand: { frag: sandFragSrc, reach: 1.25 },
   cold: { frag: coldFragSrc, reach: 1.2 },
+  smoke: { frag: smokeFragSrc, reach: 1.15 },
 };
 
 interface Program {
   program: WebGLProgram;
   at: ReturnType<typeof uniformsOf>;
+  /** The storm it drew last, whose own settings it still has. */
+  last: Storm | null;
 }
 
 export class StormsPass {
@@ -67,11 +71,17 @@ export class StormsPass {
   private storms: Storm[] = [];
   private lively = true;
   private struck = 0;
+  /** The lightning in the clouds of each storm at sea, and the picture it was
+   *  looked for: there are twelve a second. */
+  private readonly glows = new Map<number, Strike>();
+  private glowed = -1;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly mapW: number,
     private readonly mapH: number,
+    /** The engine's bytes, a texel to a tile (R8UI). */
+    private readonly terrain: WebGLTexture,
   ) {
     const source = (text: string) =>
       shaderSrc(
@@ -79,7 +89,7 @@ export class StormsPass {
           "#include_sieve",
           sieveSrc,
         ),
-        { NOISE },
+        { NOISE, FRONT },
       );
     const vert = source(stormVertSrc);
     for (const look of new Set(Object.values(LOOKS))) {
@@ -87,7 +97,8 @@ export class StormsPass {
       const at = uniformsOf(gl, program);
       gl.useProgram(program);
       gl.uniform1i(at("uNoise"), 0);
-      this.programs.set(look, { program, at });
+      gl.uniform1i(at("uTerrain"), 1);
+      this.programs.set(look, { program, at, last: null });
     }
     this.noise = createTexture2D(gl, {
       width: NOISE,
@@ -145,6 +156,7 @@ export class StormsPass {
     this.storms = this.storms.filter((s) => !gone(s, second));
     const { gl, mapW, mapH } = this;
     const pixel = effectPixel(zoom);
+    this.findGlows(second);
     for (const s of this.storms) {
       const strength = strengthOf(s, second);
       if (strength <= 0) continue;
@@ -159,8 +171,17 @@ export class StormsPass {
       ) {
         continue;
       }
-      const { program, at } = this.programs.get(look)!;
+      const known = this.programs.get(look)!;
+      const { program, at } = known;
       gl.useProgram(program);
+      if (known.last !== s) {
+        known.last = s;
+        gl.uniform1f(at("uRadius"), s.radius);
+        gl.uniform2fv(at("uWay"), wayOf(s));
+        gl.uniform1f(at("uSeed"), seedOf(s));
+        gl.uniform1f(at("uTurn"), s.turn);
+        gl.uniform1f(at("uEye"), s.kind === "hurricane" ? 1 : 0);
+      }
       gl.uniformMatrix3fv(at("uCamera"), false, camera);
       gl.uniform1f(at("uPixel"), pixel);
       // It moves by whole pixels, and its own pixels with it.
@@ -170,28 +191,42 @@ export class StormsPass {
         Math.round(y / pixel) * pixel,
       );
       gl.uniform1f(at("uReach"), reach);
-      gl.uniform1f(at("uRadius"), s.radius);
-      gl.uniform2fv(at("uWay"), wayOf(s));
       gl.uniform1f(at("uStrength"), strength);
       const time = this.lively ? (performance.now() / 1000) % 3600 : 100;
       gl.uniform1f(at("uTime"), Math.floor(time * BEAT) / BEAT);
-      gl.uniform1f(at("uSeed"), seedOf(s));
       gl.uniform1f(at("uDay"), lightAt(light, x / mapW, y / mapH));
-      gl.uniform1f(at("uTurn"), s.turn);
-      gl.uniform1f(at("uEye"), s.kind === "hurricane" ? 1 : 0);
-      const glows = this.lively && s.kind === "sea";
-      const [flash] = glows ? flashesOf(s, second - GLOWS, second) : [];
-      gl.uniform3f(
-        at("uFlash"),
-        flash ? flash.x - x : 0,
-        flash ? flash.y - y : 0,
-        flash ? flash.power : 0,
-      );
+      if (look === CYCLONE) {
+        const flash = this.glows.get(s.id);
+        gl.uniform3f(
+          at("uFlash"),
+          flash ? flash.x - x : 0,
+          flash ? flash.y - y : 0,
+          flash ? flash.power : 0,
+        );
+      }
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.noise);
+      if (s.kind === "smoke") {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.terrain);
+        gl.activeTexture(gl.TEXTURE0);
+      }
       gl.bindVertexArray(this.vao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.bindVertexArray(null);
+    }
+  }
+
+  private findGlows(second: number): void {
+    const beat = Math.floor(second * BEAT);
+    if (beat === this.glowed) return;
+    this.glowed = beat;
+    this.glows.clear();
+    if (!this.lively) return;
+    for (const s of this.storms) {
+      if (s.kind !== "sea") continue;
+      const [flash] = flashesOf(s, second - GLOWS, second);
+      if (flash !== undefined) this.glows.set(s.id, flash);
     }
   }
 

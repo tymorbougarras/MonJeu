@@ -840,7 +840,7 @@ export class GPURenderer {
     this.wonderPass = new WonderPass(gl, this.paletteTex);
     this.wonderPass.setShine(!prefersReducedMotion());
     this.skyPass = new SkyPass(gl, mapW, mapH);
-    this.stormsPass = new StormsPass(gl, mapW, mapH);
+    this.stormsPass = new StormsPass(gl, mapW, mapH, this.terrainBytesTex);
     this.seasonsPass = new SeasonsPass(
       gl,
       mapW,

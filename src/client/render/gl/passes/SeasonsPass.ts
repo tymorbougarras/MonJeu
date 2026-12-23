@@ -246,6 +246,8 @@ export class SeasonsPass {
     { over: number; embers: Ember[]; lit: number }
   >();
   private beatAt = -Infinity;
+  /** Whether the ground is still to be told of the season: once a beat. */
+  private stale = true;
   private looked = -Infinity;
   private year = -1;
   /** The squares with mud, and the levels they were found for. */
@@ -495,6 +497,7 @@ export class SeasonsPass {
       Math.abs(seasons.year - this.year) > 0.002
     ) {
       this.beatAt = second;
+      this.stale = true;
       this.year = seasons.year;
       this.burn(second);
       this.mud = mud();
@@ -511,14 +514,20 @@ export class SeasonsPass {
     if (zoom < FROM_ZOOM || !this.changed.inView(view)) return;
     if (soil.changed !== null) this.send();
     this.begin(this.ground, at, camera, zoom, second);
-    const levels = this.mud ?? NONE;
-    gl.uniform2f(at("uMud"), levels[0], levels[1]);
     gl.uniform1f(at("uFine"), zoom >= CRACKS_FROM ? 1 : 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.terrain);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.tiles);
-    setSeasons(gl, at, seasons, 2, this.laid);
+    if (this.stale) {
+      this.stale = false;
+      const levels = this.mud ?? NONE;
+      gl.uniform2f(at("uMud"), levels[0], levels[1]);
+      setSeasons(gl, at, seasons, 2, this.laid);
+    } else {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, seasons.frost ?? this.laid);
+    }
     this.changed.draw();
     gl.activeTexture(gl.TEXTURE0);
   }
