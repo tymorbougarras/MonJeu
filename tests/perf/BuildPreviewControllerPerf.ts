@@ -129,6 +129,7 @@ function createMockGame(
   const myPlayer = createMockPlayer(mockSilos);
   const config = createMockConfig();
   return {
+    closedGround: () => null,
     isValidCoord: (x: number, y: number) =>
       x >= 0 && x < 1000 && y >= 0 && y < 500,
     ref: (x: number, y: number) => y * 1000 + x,

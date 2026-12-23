@@ -1358,7 +1358,7 @@ export class BuildPreviewController implements Controller {
 
   // With snapping on, a new structure's preview sits on the tile it will
   // actually be built on (the sim moves it off nearby buildings) instead of
-  // under the cursor.
+  // under the cursor. Always over water or fire, where it moves the furthest.
   private resolveGhostPlacement(
     u: BuildableUnit,
     tileRef: TileRef,
@@ -1369,10 +1369,11 @@ export class BuildPreviewController implements Controller {
     if (target !== null)
       return { placementTile: target, snapToPlacement: true };
     const placementTile =
-      this.userSettings?.snapBuildPreview?.() &&
       u.canUpgrade === false &&
+      u.canBuild !== false &&
       Structures.has(u.type) &&
-      u.canBuild !== false
+      (this.userSettings?.snapBuildPreview?.() ||
+        this.game.closedGround(tileRef) !== null)
         ? u.canBuild
         : tileRef;
     return { placementTile, snapToPlacement: placementTile !== tileRef };
