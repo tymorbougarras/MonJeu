@@ -176,7 +176,6 @@ export class Town implements Place {
     const mix = mixOf(site.level, rank.mass);
     const want = housesOf(site.level, rank.mass);
     const reach = 26 + 7.5 * Math.sqrt(want);
-    this.cover(reach);
     // Whoever founds a city or enlarges it builds at once, war or not.
     const grows = site.level > this.level;
     this.level = site.level;
@@ -275,6 +274,7 @@ export class Town implements Place {
       }
     }
     if (built < want) this.wanting = true;
+    this.cover(reach);
   }
 
   private unsafe({ x, y, seed }: Plot): boolean {
@@ -350,12 +350,16 @@ export class Town implements Place {
     }
   }
 
-  /** A large city paves the land between its houses: it shows from afar. */
+  /**
+   * A large city paves the land between its houses, and out along its streets:
+   * it shows from afar, and never as a round stain.
+   */
   private cover(reach: number): void {
     const { site, spot } = this;
     const stage = stageOf(site.level);
+    const homes = [...this.homes()].length;
     const looks =
-      stage < 2 ? "" : `${stage}|${Math.round(reach)}|${site.owner}`;
+      stage < 2 ? "" : `${stage}|${Math.floor(homes / 10)}|${site.owner}`;
     if (looks === this.pavementLooks) return;
     if (this.pavement !== null) this.stage.raze(this.pavement, 0);
     this.pavement = null;
@@ -363,16 +367,38 @@ export class Town implements Place {
     if (stage < 2) return;
     const b = bundleOf(site.id);
     const out = reach * (stage === 3 ? 1.55 : 1.3);
-    const middle = { x: spot.x, y: spot.core.y + spot.core.h / 2, w: 0, h: 0 };
-    b.patches.push({
-      ...this.yard(middle, this.seed, "paving"),
-      ...grown(middle, out),
-      dress: stage === 3 ? Paved.Metropolis : Paved.City,
-      only: site.owner,
-      least: LEAST.high,
-    });
+    const lay = (x: number, y: number, r: number, i: number) =>
+      b.patches.push({
+        ...this.yard({ x, y, w: 0, h: 0 }, this.seed + 977 * i, "paving"),
+        ...grown({ x, y, w: 0, h: 0 }, r),
+        dress: stage === 3 ? Paved.Metropolis : Paved.City,
+        only: site.owner,
+        least: LEAST.high,
+      });
+    const middle = { x: spot.x, y: spot.core.y + spot.core.h / 2 };
+    lay(middle.x, middle.y, out * 0.74, 0);
+    this.suburbs(middle, stage === 3 ? 6 : 3).forEach((p, i) =>
+      lay(p.x, p.y, out * (0.4 + 0.16 * dice(p.seed, 41)), i + 1),
+    );
     this.stage.raise(b, 0);
     this.pavement = b;
+  }
+
+  /** The houses furthest out, far from one another: where its streets end. */
+  private suburbs(middle: { x: number; y: number }, most: number): Plot[] {
+    const far = (p: Plot, q: { x: number; y: number }) =>
+      Math.hypot(p.x - q.x, p.y - q.y);
+    const homes = this.plots
+      .filter((p) => p.built?.standing && !p.green)
+      .sort((p, q) => far(q, middle) - far(p, middle));
+    const ends: Plot[] = [];
+    if (homes.length === 0) return ends;
+    const apart = far(homes[0], middle) * 0.6;
+    for (const p of homes) {
+      if (ends.length === most || far(p, middle) < apart) break;
+      if (ends.every((q) => far(p, q) > apart)) ends.push(p);
+    }
+    return ends;
   }
 
   /** The monument it has, "" when it has none. */
