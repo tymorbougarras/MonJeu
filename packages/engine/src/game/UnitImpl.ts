@@ -19,7 +19,11 @@ import {
   CARRIER_BURST_DAMAGE,
   CARRIER_SINK_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
-import { shelterLeft } from "@sovnation/engine-lib/game/StrikeRules";
+import {
+  captureConversionTicks,
+  shelterLeft,
+  struckEnd,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import {
   snapshotType,
@@ -41,19 +45,6 @@ import type {
 import { AllUnitParams, EngineUnitInfo, Player, Unit } from "./Game";
 import { GameImpl } from "./GameImpl";
 import { PlayerImpl } from "./PlayerImpl";
-
-/** Ticks a captured structure takes to serve its new owner (30 s + 10 s
- * per level, at most 2.5 min). */
-export const CAPTURE_CONVERSION_BASE_TICKS = 300;
-export const CAPTURE_CONVERSION_TICKS_PER_LEVEL = 100;
-export const CAPTURE_CONVERSION_MAX_TICKS = 1500;
-
-export function captureConversionTicks(level: number): number {
-  return Math.min(
-    CAPTURE_CONVERSION_MAX_TICKS,
-    CAPTURE_CONVERSION_BASE_TICKS + CAPTURE_CONVERSION_TICKS_PER_LEVEL * level,
-  );
-}
 
 /** The ships whose loss is told to their owner. */
 const SUNK_SHIP_NAMES: Partial<Record<UnitType, string>> = {
@@ -257,7 +248,7 @@ export class UnitImpl implements Unit {
     }
     // Told as long as it still shelters the building from strikes.
     return this.isConverting() ||
-      shelterLeft(this._conversionEnd, this.mg.ticks()) > 0
+      shelterLeft(this.struckEnd(), this.mg.ticks()) > 0
       ? { start: this._conversionStart, end: this._conversionEnd }
       : undefined;
   }
@@ -720,6 +711,15 @@ export class UnitImpl implements Unit {
 
   conversionEnd(): number {
     return this._conversionEnd;
+  }
+
+  struckEnd(): number {
+    return struckEnd({
+      captured: this._lastOwner !== null,
+      start: this._conversionStart,
+      end: this._conversionEnd,
+      level: this._level,
+    });
   }
 
   /**

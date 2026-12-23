@@ -697,6 +697,44 @@ describe("the harvest", () => {
     expect(me.gold()).toBe(mine);
   });
 
+  test("waits for a farm that is off that day", async () => {
+    const { unit, day } = farm(me, 2, 47);
+    for (const stop of [() => unit.disable(300), () => unit.knockOut(300)]) {
+      wait(day, 5);
+      stop();
+      expect(gained(me, 200)).toBe(0);
+      // A save remembers it.
+      const again = await resumed(game);
+      const farmer = again.player("me_id");
+      const had = farmer.gold();
+      executeTicks(again, 200);
+      expect(Number(farmer.gold() - had)).toBe(HARVEST_GOLD);
+      expect(gained(me, 200)).toBe(HARVEST_GOLD);
+      expect(gained(me, 200)).toBe(0);
+    }
+  });
+
+  test("that waits is lost with the farm", () => {
+    const { unit, day } = farm(me, 2, 47);
+    wait(day, 5);
+    unit.disable(300);
+    executeTicks(game, 20);
+    them.captureUnit(unit);
+    const mine = me.gold();
+    expect(gained(them, 600)).toBe(0);
+    expect(me.gold()).toBe(mine);
+  });
+
+  test("waits for the men who are under arms", () => {
+    const { day } = farm(me, 2, 47);
+    wait(day, 5);
+    let levied: number | null = 1_000;
+    me.levied = () => levied;
+    expect(gained(me, 50)).toBe(0);
+    levied = null;
+    expect(gained(me, 5)).toBe(HARVEST_GOLD);
+  });
+
   test("is lost to a drought while it grows, for that year only", async () => {
     const { unit, day } = farm(me, 2, 47);
     wait(day, 1_000);

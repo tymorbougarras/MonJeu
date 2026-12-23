@@ -358,6 +358,9 @@ export interface Unit extends UnitLike {
   knockOut(ticks: number): void;
   /** Tick at which the conversion ends (0 if never captured). */
   conversionEnd(): number;
+  /** Tick at which its last stop by a strike ends or ended (0 if it never was
+   *  struck, or was captured since). */
+  struckEnd(): number;
 
   // SovNation: EMP missiles (engine-lib/game/EmpRules.ts)
   /** Switches it off for at least `ticks` more; 0 switches it back on. */

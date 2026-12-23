@@ -694,7 +694,7 @@ function hitWarning(
     if (!u.isActive()) continue;
     if (game.euclideanDistSquared(u.tile(), tile) > spread * spread) continue;
     if (coastOnly && !isCoastal(game, u.tile())) continue;
-    wait = Math.min(wait, shelterLeft(u.conversionEnd(), game.ticks()));
+    wait = Math.min(wait, shelterLeft(u.struckEnd(), game.ticks()));
     if (wait === 0) return null;
   }
   return wait === Infinity

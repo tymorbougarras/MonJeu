@@ -84,7 +84,7 @@ export function iceTargets(mg: Game, tile: TileRef, count: number): TileRef[] {
 
 /** Hit lately and back in service: left alone for a while. */
 export function isSheltered(mg: Game, building: Unit): boolean {
-  return shelterLeft(building.conversionEnd(), mg.ticks()) > 0;
+  return shelterLeft(building.struckEnd(), mg.ticks()) > 0;
 }
 
 /**
