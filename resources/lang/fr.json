@@ -5369,6 +5369,8 @@
       "highland": "Hautes terres : pertes ×{loss}, temps ×{slow}",
       "mountain": "Montagnes : pertes ×{loss}, temps ×{slow}",
       "post": "Poste de défense : pertes ×{loss}, temps ×{slow}",
+      "ships": "Soutien naval : pertes ×{loss}, temps ×{slow}",
+      "held_ships": "Navires ennemis : pertes ×{loss}, temps ×{slow}",
       "traitor": "Pays traître : pertes ×{loss}, temps ×{slow}"
     },
     "building": {

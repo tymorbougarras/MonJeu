@@ -2995,9 +2995,11 @@
       "of": "Flies from a carrier"
     },
     "hard": {
+      "held_ships": "Enemy ships: losses ×{loss}, time ×{slow}",
       "highland": "Highlands: losses ×{loss}, time ×{slow}",
       "mountain": "Mountains: losses ×{loss}, time ×{slow}",
       "post": "Defense post: losses ×{loss}, time ×{slow}",
+      "ships": "Naval support: losses ×{loss}, time ×{slow}",
       "traitor": "Traitor: losses ×{loss}, time ×{slow}"
     },
     "house": {

@@ -39,6 +39,7 @@ import {
 } from "../game/ArmyField";
 import { attackLogicInput } from "../game/AttackInput";
 import { Attack, Execution, Game, Player } from "../game/Game";
+import { seaFire } from "../game/SeaFire";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -707,6 +708,7 @@ export class AttackExecution implements Execution {
     const borderSize = this.attack.borderSize() + this.random.nextInt(0, 5);
     // Each tile consumes a fraction of the tick; conquer until it is spent.
     let tickBudget = 1;
+    const ships = seaFire(this.mg, this._owner, targetPlayer);
     // Losses of the defender no troops stood near enough to take: the
     // militia that held the tile is levied from the whole country.
     let levied = 0;
@@ -781,6 +783,7 @@ export class AttackExecution implements Execution {
             troopCount,
             tileToConquer,
             borderSize,
+            ships,
           ),
         );
       tickBudget -= tickFraction;
