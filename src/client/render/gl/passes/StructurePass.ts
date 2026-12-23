@@ -352,10 +352,30 @@ export class StructurePass {
     return Array.from({ length: this.instanceCount }, (_, slot) => {
       const off = slot * FLOATS_PER_INSTANCE;
       return {
-        ...{ x: d[off], y: d[off + 1], owner: d[off + 2], state: d[off + 3] },
-        ...{ kind: d[off + 4], stage: stageOf(d[off + 6]) },
+        ...{ slot, x: d[off], y: d[off + 1], owner: d[off + 2] },
+        ...{ state: d[off + 3], kind: d[off + 4], stage: stageOf(d[off + 6]) },
       };
     });
+  }
+
+  /** Changes when one comes, goes, grows or changes hands, or when something
+   *  else happens to it; not as its reload goes on (`stateAt`). */
+  sum(): number {
+    const d = this.instanceBuf.float32;
+    let sum = this.instanceCount;
+    for (let slot = 0; slot < this.instanceCount; slot++) {
+      const off = slot * FLOATS_PER_INSTANCE;
+      const what =
+        d[off + 4] * 64 + stageOf(d[off + 6]) * 16 + (d[off + 3] | 0);
+      sum = (Math.imul(sum, 31) + this.ids[slot]) | 0;
+      sum = (Math.imul(sum, 31) + d[off + 2] * 4096 + what) | 0;
+    }
+    return sum;
+  }
+
+  /** Its ring, and how much of it is lit. */
+  stateAt(slot: number): number {
+    return this.instanceBuf.float32[slot * FLOATS_PER_INSTANCE + 3];
   }
 
   /** Which building each place in the buffer holds. */

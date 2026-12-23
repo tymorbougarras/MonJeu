@@ -2255,7 +2255,7 @@ export class GPURenderer {
     this.studyMarks.draw(
       cam,
       { zoom: css, mine: this.localPlayerID, ...this.studyMap.focus() },
-      () => this.structurePass.buildings(),
+      this.structurePass,
       (at) => {
         const view = this.camera.getWorldBounds(0, this.namesBounds);
         const scale = Math.hypot(cam[0], cam[3]);

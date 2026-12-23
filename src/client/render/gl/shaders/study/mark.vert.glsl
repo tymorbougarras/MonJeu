@@ -12,6 +12,9 @@ layout(location = 3) in vec4 aWhose; // owner, state (StructureRings.ts), opacit
 uniform mat3 uCamera;
 uniform float uZoom;                 // CSS pixels a tile
 uniform float uDpr;
+uniform float uLooked;               // the country looked at
+uniform float uPale;                 // what is left of the others' pins
+uniform float uThere;                // how far all pins have come, 0 to 1
 
 out vec2 vAt;                        // from the middle of the head
 flat out vec4 vWhat;
@@ -29,6 +32,7 @@ void main() {
   vAt = mix(from, to, aPos);
   vWhat = aWhat;
   vWhose = aWhose;
+  if (aWhose.w < 0.5) vWhose.z *= uThere * (aWhose.x == uLooked ? 1.0 : uPale);
   vec3 clip = uCamera * vec3(aAt.xy + (aAt.zw + vAt) / uZoom, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);
 }

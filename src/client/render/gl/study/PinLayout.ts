@@ -8,6 +8,8 @@
 
 /** A building, or the pin that stands for several. */
 export interface Building {
+  /** Its place among all buildings, or that of the first of several. */
+  slot: number;
   x: number;
   y: number;
   owner: number;

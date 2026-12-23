@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const WIDE = 10;
 const building = (x: number, y: number, of: Partial<Building> = {}) => ({
-  ...{ x, y, owner: 1, kind: 0, stage: 1, state: 0 },
+  ...{ slot: 0, x, y, owner: 1, kind: 0, stage: 1, state: 0 },
   ...of,
 });
 

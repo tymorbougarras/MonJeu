@@ -23,8 +23,12 @@ import { STUDY_ORDER } from "./StudyOrder";
 import { type Count, countsOf, fitLines, type Line, reachOf } from "./Tally";
 
 const FLOATS = 12;
-/** Seconds between two looks at who has built what. */
+/** Seconds between two looks at who has built what, and the longest that the
+ *  pins stay as they are when nothing was. */
 const EVERY = 1;
+const ANYWAY = 5;
+/** How far a name moves before the pins make room for it, CSS pixels. */
+const STRAYS = 8;
 /** Pins are laid from that zoom on, CSS pixels a tile, and shown from the
  *  other: never half there, but for the moment they take to come. */
 const PINS_FROM = 1.05;
@@ -69,17 +73,39 @@ export interface StudyView {
   looking: number;
 }
 
+/** All buildings on the map (StructurePass). */
+export interface Buildings {
+  buildings(): Building[];
+  sum(): number;
+  stateAt(slot: number): number;
+}
+
+/** Marks that are written together, and drawn as they are until then. */
+interface Batch {
+  vao: WebGLVertexArrayObject;
+  instances: DynamicInstanceBuffer;
+  count: number;
+}
+
 export class StudyMarks {
   private readonly program: WebGLProgram;
   private readonly at: ReturnType<typeof uniformsOf>;
-  private readonly vao: WebGLVertexArrayObject;
-  private readonly instances: DynamicInstanceBuffer;
+  /** The pins, written when one changes, and the lines, which follow the
+   *  names as these drift. */
+  private readonly pinned: Batch;
+  private readonly lined: Batch;
 
   private pins: Pin[] = [];
   private counts = new Map<number, Count[]>();
   private lines = new Map<number, Line>();
   private laidAt = -Infinity;
   private laidFor = NaN;
+  private laidOf = NaN;
+  private laidRound: readonly Plate[] = [];
+  private sawAt = -Infinity;
+  /** The pins changed since they were written, and who was looked at then. */
+  private stale = true;
+  private writtenFor = 0;
   /** How far the pins have come, 0 to 1, and when that was. */
   private there = 0;
   private drawnAt = 0;
@@ -103,20 +129,28 @@ export class StudyMarks {
       "StudyMarks",
     );
     this.at = uniformsOf(gl, this.program);
-    this.instances = new DynamicInstanceBuffer(
-      ...([gl, gl.createBuffer()!, 1024, FLOATS] as const),
-    );
-    this.vao = gl.createVertexArray()!;
-    gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()!);
+    const corners = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
     gl.bufferData(
       gl.ARRAY_BUFFER,
       new Float32Array([0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1]),
       gl.STATIC_DRAW,
     );
+    this.pinned = this.batch(corners, 1024);
+    this.lined = this.batch(corners, 512);
+  }
+
+  private batch(corners: WebGLBuffer, capacity: number): Batch {
+    const { gl } = this;
+    const instances = new DynamicInstanceBuffer(
+      ...([gl, gl.createBuffer()!, capacity, FLOATS] as const),
+    );
+    const vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.instances.buffer);
+    gl.bindBuffer(gl.ARRAY_BUFFER, instances.buffer);
     for (let i = 0; i < 3; i++) {
       gl.enableVertexAttribArray(i + 1);
       gl.vertexAttribPointer(
@@ -125,6 +159,7 @@ export class StudyMarks {
       gl.vertexAttribDivisor(i + 1, 1);
     }
     gl.bindVertexArray(null);
+    return { vao, instances, count: 0 };
   }
 
   /** `plates`: the names on the map at so many CSS pixels a tile. */
@@ -188,86 +223,165 @@ export class StudyMarks {
     );
   }
 
-  draw(
-    camera: Float32Array,
-    { zoom, mine, looked, looking }: StudyView,
-    buildings: () => Building[],
-    plates: (zoom: number) => readonly Plate[],
+  /** Whether a name has come, gone or moved since the pins were laid round
+   *  it. */
+  private strayed(plates: readonly Plate[], zoom: number): boolean {
+    const far = STRAYS / zoom;
+    return (
+      plates.length !== this.laidRound.length ||
+      plates.some((p, i) => {
+        const was = this.laidRound[i];
+        return (
+          p.owner !== was.owner ||
+          Math.abs(p.y - was.y) > far ||
+          Math.abs(p.left - was.left) > far ||
+          Math.abs(p.right - was.right) > far
+        );
+      })
+    );
+  }
+
+  /** Once a second: lays them out again if anything moved, otherwise only
+   *  tells how far a reload or a building site has come. */
+  private look(
+    now: number,
+    zoom: number,
+    all: Buildings,
+    platesAt: (zoom: number) => readonly Plate[],
   ): void {
     // Laid out for the least zoom of a small range: any nearer, there is but
     // more room.
     const step = 2 ** (Math.floor(Math.log2(zoom) * 5) / 5);
-    const now = performance.now() / 1000;
-    if (step !== this.laidFor || now - this.laidAt > EVERY) {
-      this.laidFor = step;
-      this.laidAt = now;
-      const all = buildings().sort(
+    if (step === this.laidFor && now - this.sawAt <= EVERY) return;
+    this.sawAt = now;
+    const [sum, plates] = [all.sum(), platesAt(step)];
+    if (
+      step === this.laidFor &&
+      sum === this.laidOf &&
+      now - this.laidAt < ANYWAY &&
+      !this.strayed(plates, step)
+    ) {
+      for (const pin of this.pins) {
+        const state = pin.state === 0 ? 0 : all.stateAt(pin.slot);
+        if (state === pin.state) continue;
+        pin.state = state;
+        this.stale = true;
+      }
+      return;
+    }
+    [this.laidFor, this.laidOf, this.laidAt] = [step, sum, now];
+    this.laidRound = plates;
+    this.stale = true;
+    const buildings = all
+      .buildings()
+      .sort(
         (a, b) =>
           WEIGHTS[b.kind] - WEIGHTS[a.kind] || b.stage - a.stage || a.x - b.x,
       );
-      this.lay(step, all, plates(step));
+    this.lay(step, buildings, plates);
+  }
+
+  /** The country looked at last, over the others. */
+  private writePins(looked: number): void {
+    const { pinned: to, pins } = this;
+    if (!this.stale && this.writtenFor === looked) return;
+    this.stale = false;
+    this.writtenFor = looked;
+    to.instances.ensureCapacity(pins.length);
+    const d = to.instances.float32;
+    let o = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      for (const p of pins) {
+        if ((p.owner === looked) !== (pass === 1)) continue;
+        const size = HEAD * (1 + 0.1 * (p.stage - 1));
+        d[o] = p.x + 0.5;
+        d[o + 1] = p.y + 0.5;
+        d[o + 2] = 0;
+        d[o + 3] = -size * (0.5 + PIN_POINT);
+        d[o + 4] = size;
+        d[o + 5] = p.kind;
+        d[o + 6] = p.stage;
+        d[o + 7] = p.count;
+        d[o + 8] = p.owner;
+        d[o + 9] = p.state;
+        d[o + 10] = 1;
+        d[o + 11] = 0;
+        o += FLOATS;
+      }
     }
-    const names = plates(zoom);
-    const told = names.reduce(
-      (sum, p) => sum + (this.counts.get(p.owner)?.length ?? 0) + 1,
-      0,
-    );
-    this.instances.ensureCapacity(this.pins.length + told);
-    const d = this.instances.float32;
-    let n = 0;
-    const add = (...values: number[]) => d.set(values, n++ * FLOATS);
-    const left = (owner: number, pale: number) =>
-      owner === looked ? 1 : 1 - (1 - pale) * looking;
+    this.send(to, o);
+  }
+
+  private writeLines(
+    names: readonly Plate[],
+    looked: number,
+    looking: number,
+  ): void {
+    const { lined: to, counts } = this;
+    let most = 0;
+    for (const p of names) most += (counts.get(p.owner)?.length ?? 0) + 1;
+    to.instances.ensureCapacity(most);
+    const d = to.instances.float32;
+    const y = LINE_TALL / 2 + 1;
+    let o = 0;
+    for (const p of names) {
+      const seen = p.owner === looked ? 1 : 1 - looking;
+      if (seen <= 0) continue;
+      // All of it for the one looked at: there is no other line then.
+      const whole = p.owner === looked && looking > 0.5;
+      const line = whole
+        ? { told: counts.get(p.owner) ?? [], more: 0, x: p.x }
+        : this.lines.get(p.owner);
+      if (line === undefined) continue;
+      let x = -wideOfAll(line.told, line.more) / 2;
+      const last = line.told.length;
+      for (let i = 0; i <= last; i++) {
+        const c = line.told[i];
+        if (i === last && line.more === 0) break;
+        d[o] = line.x;
+        d[o + 1] = p.bottom;
+        d[o + 2] = i < last ? x + HEAD_IN_LINE / 2 : x;
+        d[o + 3] = y;
+        d[o + 4] = i < last ? HEAD_IN_LINE : 0;
+        d[o + 5] = i < last ? c.kind : 0;
+        d[o + 6] = 1;
+        d[o + 7] = Math.min(999, i < last ? c.count : line.more);
+        d[o + 8] = p.owner;
+        d[o + 9] = 0;
+        d[o + 10] = seen;
+        d[o + 11] = i < last ? 1 : 2;
+        o += FLOATS;
+        if (i < last) x += wideOf(c);
+      }
+    }
+    this.send(to, o);
+  }
+
+  private send(to: Batch, floats: number): void {
+    const { gl } = this;
+    to.count = floats / FLOATS;
+    if (floats === 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, to.instances.buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, to.instances.float32, 0, floats);
+  }
+
+  draw(
+    camera: Float32Array,
+    { zoom, mine, looked, looking }: StudyView,
+    buildings: Buildings,
+    plates: (zoom: number) => readonly Plate[],
+  ): void {
+    const now = performance.now() / 1000;
+    this.look(now, zoom, buildings, plates);
     const goal = zoom >= PINS_AT ? 1 : 0;
     this.there +=
       (goal - this.there) * (1 - Math.exp((this.drawnAt - now) / COMES));
     this.drawnAt = now;
     if (Math.abs(goal - this.there) < 0.02) this.there = goal;
-    const { there } = this;
-    if (there > 0) {
-      for (const first of [false, true]) {
-        for (const p of this.pins) {
-          if ((p.owner === looked) !== first) continue;
-          const size = HEAD * (1 + 0.1 * (p.stage - 1));
-          add(
-            ...[p.x + 0.5, p.y + 0.5, 0, -size * (0.5 + PIN_POINT)],
-            ...[size, p.kind, p.stage, p.count],
-            ...[p.owner, p.state, there * left(p.owner, PALE), 0],
-          );
-        }
-      }
-    }
-    for (const p of names) {
-      const seen = left(p.owner, 0);
-      if (seen <= 0) continue;
-      // All of it for the one looked at: there is no other line then.
-      const whole = p.owner === looked && looking > 0.5;
-      const line = whole
-        ? { told: this.counts.get(p.owner) ?? [], more: 0, x: p.x }
-        : this.lines.get(p.owner);
-      if (line === undefined) continue;
-      let x = -wideOfAll(line.told, line.more) / 2;
-      const y = LINE_TALL / 2 + 1;
-      for (const c of line.told) {
-        add(
-          ...[line.x, p.bottom, x + HEAD_IN_LINE / 2, y],
-          ...[HEAD_IN_LINE, c.kind, 1, Math.min(999, c.count)],
-          ...[p.owner, 0, seen, 1],
-        );
-        x += wideOf(c);
-      }
-      if (line.more === 0) continue;
-      add(
-        ...[line.x, p.bottom, x, y],
-        ...[0, 0, 1, Math.min(999, line.more)],
-        ...[p.owner, 0, seen, 2],
-      );
-    }
-    if (n === 0) return;
+    if (this.there > 0) this.writePins(looked);
+    this.writeLines(plates(zoom), looked, looking);
 
     const { gl, at } = this;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.instances.buffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, d, 0, n * FLOATS);
     gl.useProgram(this.program);
     [this.paletteTex, this.icons()].forEach((tex, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
@@ -280,13 +394,22 @@ export class StudyMarks {
     gl.uniform1f(at("uDpr"), displayDpr());
     gl.uniform1f(at("uTime"), (now - this.since) % 3600);
     gl.uniform1f(at("uLocalPlayerID"), mine);
-    gl.bindVertexArray(this.vao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+    gl.uniform1f(at("uLooked"), looked);
+    gl.uniform1f(at("uPale"), 1 - (1 - PALE) * looking);
+    gl.uniform1f(at("uThere"), this.there);
+    for (const { vao, count } of [this.pinned, this.lined]) {
+      if (count === 0 || (vao === this.pinned.vao && this.there === 0))
+        continue;
+      gl.bindVertexArray(vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+    }
   }
 
   dispose(): void {
     this.gl.deleteProgram(this.program);
-    this.gl.deleteVertexArray(this.vao);
-    this.instances.dispose();
+    for (const { vao, instances } of [this.pinned, this.lined]) {
+      this.gl.deleteVertexArray(vao);
+      instances.dispose();
+    }
   }
 }
