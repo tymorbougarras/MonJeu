@@ -43,9 +43,10 @@ function country(id: number, tiles: number) {
 
 beforeEach(async () => {
   // What its rows hold is its own tests' business.
-  vi.spyOn(PlayerStats.prototype, "buildRows" as never).mockReturnValue(
-    [] as never,
-  );
+  vi.spyOn(
+    PlayerStats.prototype as unknown as { buildRows: () => unknown[] },
+    "buildRows",
+  ).mockReturnValue([]);
   const players = [900, 700, 500, 300, 100].map((t, i) => country(i + 1, t));
   bus = new EventBus();
   card = document.createElement("sov-ranking") as SovRanking;
@@ -90,9 +91,8 @@ test("the third page is the whole leaderboard, kept up to date once a second", a
   const table = card.querySelector("player-stats")!;
   expect(table).toMatchObject({ game: card.game, visible: true });
   expect(card.querySelector(".sov-rank-list")).toBeNull();
-  const refresh = vi
-    .spyOn(table as never, "refresh" as never)
-    .mockImplementation((() => {}) as never);
+  const refresh = vi.fn();
+  Object.assign(table, { refresh });
   let now = 10_000;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   card.tick();
