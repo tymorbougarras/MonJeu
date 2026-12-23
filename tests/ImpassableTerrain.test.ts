@@ -18,7 +18,10 @@ import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { createGame } from "@sovnation/engine/game/GameImpl";
 import { PathFinding } from "@sovnation/engine/pathfinding/PathFinder";
-import { encodeTerrainTile } from "../src/client/render/gl/utils/ColorUtils";
+import {
+  buildTerrainRGBA,
+  encodeTerrainTile,
+} from "../src/client/render/gl/utils/ColorUtils";
 import { TestConfig } from "./util/TestConfig";
 import { executeTicks } from "./util/utils";
 
@@ -387,6 +390,14 @@ describe("Impassable Terrain", () => {
     expect(out[1]).toBe(20);
     expect(out[2]).toBe(30);
     expect(out[3]).toBe(255);
+  });
+
+  test("buildTerrainRGBA gives every tile the colour of its byte", () => {
+    const bytes = Uint8Array.from({ length: 256 }, (_, i) => (i * 7) & 0xff);
+    const colors = { oceanColor: [1, 2, 3], sandColor: [9, 8, 7] } as const;
+    const expected = new Uint8Array(256 * 4);
+    bytes.forEach((b, i) => encodeTerrainTile(b, expected, i * 4, colors));
+    expect(buildTerrainRGBA(bytes, 32, 8, colors)).toEqual(expected);
   });
 
   test("encodeTerrainTile renders plains normally (not background)", () => {
