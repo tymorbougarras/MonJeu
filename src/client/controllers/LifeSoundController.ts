@@ -1,8 +1,11 @@
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Controller } from "../Controller";
 import type { HereView } from "../hud/here/Look";
+import { earthAt } from "../render/gl/places/Styles";
 import { playCue } from "../sound/CuePlayer";
 import { span, type Ear } from "../sound/Ear";
-import { voiceAt } from "../sound/Life";
+import { voiceAt, whistleAt } from "../sound/Life";
 import type { SoundEffect } from "../sound/Sounds";
 import type { GameView } from "../view";
 
@@ -22,6 +25,11 @@ const SAME_MS = 11_000;
 /** A wonder sings its phrase quietly, and seldom. */
 const WONDER_MS = 60_000;
 const WONDER = 0.5;
+/** A train calls as it goes by, or a crossing rings for it: this share of the
+ *  screen away, once in a while. */
+const RAILS = 0.15;
+const TRAIN_MS = 16_000;
+const CROSSING = 0.35;
 /** Never all the way to one ear. */
 const WIDEST = 0.6;
 
@@ -37,6 +45,7 @@ const WIDEST = 0.6;
 export class LifeSoundController implements Controller {
   private clock: ReturnType<typeof setInterval> | null = null;
   private quietUntil = 0;
+  private trainAt = -Infinity;
   private readonly last = new Map<SoundEffect, number>();
 
   constructor(
@@ -62,6 +71,15 @@ export class LifeSoundController implements Controller {
     if (!(near > 0) || now < this.quietUntil) return;
     if (this.ear.space() !== null || this.game.isPaused()) return;
     const { left, top, right, bottom } = this.ear.view();
+    if (now - this.trainAt >= TRAIN_MS) {
+      const x = Math.floor((left + right) / 2);
+      const y = Math.floor((top + bottom) / 2);
+      if (this.train(x, y, (right - left) * RAILS, near)) {
+        this.trainAt = now;
+        this.rest(now);
+        return;
+      }
+    }
     const dark = this.isDark();
     for (let i = 0; i < LOOKS; i++) {
       const u = (this.dice() * 2 - 1) * MIDDLE;
@@ -75,11 +93,32 @@ export class LifeSoundController implements Controller {
       const rest = wonder ? WONDER_MS : SAME_MS;
       if (now - (this.last.get(cue) ?? -Infinity) < rest) continue;
       this.last.set(cue, now);
-      const { least, most } = REST_MS;
-      this.quietUntil = now + least + this.dice() * (most - least);
+      this.rest(now);
       const gain = (LEAST + (1 - LEAST) * near) * (wonder ? WONDER : 1);
       playCue(cue, { gain, pan: u * WIDEST });
       return;
     }
+  }
+
+  private rest(now: number): void {
+    const { least, most } = REST_MS;
+    this.quietUntil = now + least + this.dice() * (most - least);
+  }
+
+  /** Whether a train goes by there, and is heard. */
+  private train(x: number, y: number, reach: number, near: number): boolean {
+    const { game } = this;
+    if (!game.isValidCoord(x, y)) return false;
+    const here: TileRef = game.ref(x, y);
+    const trains = game.nearbyUnits(here, reach, UnitType.Train);
+    if (trains.length === 0) return false;
+    const [lat, lon] = earthAt(x, y, game.width(), game.height());
+    const rings = this.dice() < CROSSING;
+    const away = game.x(trains[0].unit.tile()) - x;
+    playCue(rings ? "life/crossing" : whistleAt(lat, lon), {
+      gain: LEAST + (1 - LEAST) * near,
+      pan: (away / reach) * WIDEST * 0.5,
+    });
+    return true;
   }
 }

@@ -10,6 +10,7 @@ import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { KeyboardLayoutController } from "../../KeyboardLayout";
+import { playCue } from "../../sound/CuePlayer";
 import { GoToPlayerEvent } from "../../TransformHandler";
 import { PauseGameIntentEvent } from "../../Transport";
 import { UIState } from "../../UIState";
@@ -175,7 +176,9 @@ export class TutorialPanel extends LitElement implements Controller {
     }
 
     const ctx = this.buildContext(player);
+    const wasDone = this.progress.stepDone();
     this.progress.update(ctx);
+    if (!wasDone && this.progress.stepDone()) playCue("ui/done");
     this.ctx = ctx;
 
     const step = this.progress.current();

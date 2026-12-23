@@ -9,6 +9,7 @@ import {
 import {
   type DisplayMessageUpdate,
   GameUpdateType,
+  type UnitUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
 import { ATOM_BLAST, HYDROGEN_BLAST } from "@sovnation/engine-lib/game/Balance";
 import {
@@ -56,6 +57,13 @@ const BUILT: Partial<Record<UnitType, SoundEffect>> = {
   [UnitType.TransportShip]: "order/boat",
   [UnitType.TransportPlane]: "order/plane",
 };
+
+function isRetreating(unit: UnitView): boolean {
+  return (
+    unit.type() === UnitType.Warship &&
+    unit.warshipState().state === "retreating"
+  );
+}
 
 /** How each ship ends. */
 const LOST: Partial<Record<UnitType, SoundEffect>> = {
@@ -288,6 +296,8 @@ const EVERY = {
   thunder: 15,
   rumble: 600,
   embargo: 300,
+  prize: 8,
+  repair: 20,
 } as const;
 
 /** Ticks after a great bomb before a bridge it breaks goes in the water: its
@@ -296,6 +306,13 @@ const SINKS_AFTER = 9;
 
 /** Within this many tiles of where it was going, it had arrived. */
 const ARRIVED = 4;
+
+/** From these levels on a building is another one: a large town, then a
+ *  metropolis. It is rebuilt behind its scaffolding. */
+const STAGES = [
+  { from: 6, cue: "build/stage-3" },
+  { from: 3, cue: "build/stage-2" },
+] as const;
 
 /** A shell leaving from this near a coastal battery is the battery's, a
  *  fighter from this near a carrier has left its deck. */
@@ -477,6 +494,8 @@ interface Known {
   hull: number;
   station: boolean;
   building: boolean;
+  /** Out of the line, on its way to be mended. */
+  retreats: boolean;
 }
 
 /**
@@ -492,6 +511,8 @@ export class SoundEffectController implements Controller {
   private ruin: { tile: TileRef; mine: boolean } | null = null;
   /** A great bomb fell in this tick, on me or from me, or between others. */
   private razed = { mine: false, others: false };
+  /** Merchants that aren't their first owner's any more. */
+  private readonly prizes = new Set<number>();
   /** What I have destroyed in this tick. */
   private readonly kills = new Set<number>();
   /** Buildings an EMP missile has switched off. */
@@ -560,7 +581,10 @@ export class SoundEffectController implements Controller {
       if (k.by === this.me?.smallID()) this.kills.add(k.unit);
     }
     for (const u of updates[GameUpdateType.Unit] ?? []) {
-      if (u.isActive && TRAFFIC.has(u.unitType)) continue;
+      if (TRAFFIC.has(u.unitType)) {
+        this.prize(u);
+        if (u.isActive) continue;
+      }
       const unit = this.game.unit(u.id);
       if (unit !== undefined) this.handleUnit(unit);
     }
@@ -573,6 +597,22 @@ export class SoundEffectController implements Controller {
     this.fireworks(updates);
     this.primed = true;
     this.spawning = this.game.inSpawnPhase();
+  }
+
+  /** A merchant that is taken: its colours come down, others go up. */
+  private prize(u: UnitUpdate): void {
+    if (!u.isActive) {
+      this.prizes.delete(u.id);
+      return;
+    }
+    if (u.lastOwnerID === undefined || u.lastOwnerID === u.ownerID) return;
+    if (this.prizes.has(u.id)) return;
+    this.prizes.add(u.id);
+    // A save that opens brings those of long ago. Whoever loses it reads it in
+    // the news (NEWS).
+    const mine = u.ownerID === this.me?.smallID();
+    if (!this.primed || !this.due("prize", mine)) return;
+    this.told("war/prize", u.pos, mine, { least: 0.5 });
   }
 
   /** A country that enters the first ten, five, three, or leads. */
@@ -665,6 +705,7 @@ export class SoundEffectController implements Controller {
       station: unit.hasTrainStation(),
       // Out of service isn't back on the scaffolding.
       building: unit.isUnderConstruction() && !unit.isConverting(),
+      retreats: isRetreating(unit),
     };
     this.known.set(id, now);
     if (isOff(unit) && !this.dark.has(id)) {
@@ -769,13 +810,7 @@ export class SoundEffectController implements Controller {
         });
         return;
       case UnitType.Shell:
-        this.told(
-          this.leaves(unit, UnitType.CoastalBattery)
-            ? "war/battery-shell"
-            : "war/shell",
-          tile,
-          mine || this.isBesideMe(tile),
-        );
+        this.told(this.shot(unit), tile, mine || this.isBesideMe(tile));
         return;
       case UnitType.FighterJet:
         this.told(
@@ -798,6 +833,22 @@ export class SoundEffectController implements Controller {
   private isBesideMe(tile: TileRef, reach = AT_MY_SIDE): boolean {
     // Only for what can be seen: a late war fires all over the world.
     return this.ear.at(tile) !== null && myShipNear(this.game, tile, reach);
+  }
+
+  /** A coastal gun, a ship's, or its one round across a merchant's bow. */
+  private shot(shell: UnitView): SoundEffect {
+    if (this.leaves(shell, UnitType.CoastalBattery)) return "war/battery-shell";
+    const { game } = this;
+    const warns = game
+      .nearbyUnits(shell.tile(), MUZZLE, UnitType.Warship)
+      .some(({ unit }) => {
+        const prey = unit.owner() === shell.owner() && unit.targetUnitId();
+        return (
+          typeof prey === "number" &&
+          game.unit(prey)?.type() === UnitType.TradeShip
+        );
+      });
+    return warns ? "war/warning-shot" : "war/shell";
   }
 
   /** Whether what has just appeared comes out of a `type`. */
@@ -841,9 +892,14 @@ export class SoundEffectController implements Controller {
     if (!mine) return;
     if (now.level > was.level && this.due("upgrade")) {
       const town = now.type === UnitType.City;
-      this.heard(town ? "build/town-grows" : "build/upgrade", tile, {
-        least: 0.7,
-      });
+      const stage = STAGES.find((s) => now.level >= s.from);
+      const rises = stage !== undefined && was.level < stage.from;
+      const grows = town ? "build/town-grows" : "build/upgrade";
+      const cue = rises && PLACES.has(now.type) ? stage.cue : grows;
+      this.heard(cue, tile, { least: 0.7 });
+    }
+    if (now.retreats && !was.retreats && this.due("repair")) {
+      this.heard("order/repair", tile, { least: 0.3 });
     }
     if (now.station && !was.station && this.due("station")) {
       this.heard("build/station", tile, { least: 0.6 });

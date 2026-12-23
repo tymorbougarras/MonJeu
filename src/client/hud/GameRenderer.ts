@@ -7,10 +7,12 @@ import { BattleNameController } from "../controllers/BattleNameController";
 import { BridgeSoundController } from "../controllers/BridgeSoundController";
 import { BuildPreviewController } from "../controllers/BuildPreviewController";
 import { BurningGroundController } from "../controllers/BurningGroundController";
+import { CalendarSoundController } from "../controllers/CalendarSoundController";
 import { FamousShipController } from "../controllers/FamousShipController";
 import { FrontHoverController } from "../controllers/FrontHoverController";
 import { FrontSoundController } from "../controllers/FrontSoundController";
 import { GlobeSoundController } from "../controllers/GlobeSoundController";
+import { HandSoundController } from "../controllers/HandSoundController";
 import { HoverHighlightController } from "../controllers/HoverHighlightController";
 import { HullController } from "../controllers/HullController";
 import { IceSoundController } from "../controllers/IceSoundController";
@@ -474,6 +476,8 @@ export function createRenderer(
     new IceSoundController(game, eventBus, ear),
     new InfluenceSoundController(game, eventBus, ear),
     new StorySoundController(game, eventBus, ear),
+    new HandSoundController(eventBus),
+    new CalendarSoundController(game),
     ambience,
     new LifeSoundController(game, ear, view, () => ambience.isDark()),
     new ThunderController(view, ear, game),

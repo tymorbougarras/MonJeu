@@ -17,6 +17,16 @@ GESTES = [
     ("tick", "Curseur, molette", "slider"),
     ("refuse", "Action impossible", None),
     ("confirm", "Valider", None),
+    ("hover", "Passer sur un bouton", None),
+    ("key-1", "Écrire", None),
+    ("scroll", "Faire défiler une liste", None),
+    ("note", "Message à l'écran", None),
+    ("grab", "Commencer un cadre autour de ses navires", None),
+    ("drop", "Le relâcher", None),
+    ("done", "Étape du guide réussie", None),
+    ("glide", "La vue part vers un endroit", None),
+    ("study", "Carte d'étude (Espace)", None),
+    ("study-off", "La quitter", None),
 ]
 
 # Sounds that exist only together on the page: what the hand hears in a row.

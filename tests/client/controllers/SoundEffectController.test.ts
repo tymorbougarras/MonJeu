@@ -29,6 +29,7 @@ interface Fake {
   id: number;
   type: UnitType;
   owner: object;
+  lastOwner?: { smallID(): number };
   tile: number;
   last: number;
   target?: number;
@@ -41,6 +42,7 @@ interface Fake {
   health: number;
   station: boolean;
   building: boolean;
+  retreats?: boolean;
   /** Switched off by an EMP missile, taken or struck, until these ticks. */
   offUntil?: number;
   busyUntil?: number;
@@ -94,6 +96,7 @@ describe("SoundEffectController", () => {
     isUnderConstruction: () => u.building || busy(u) || off(u),
     isConverting: () => busy(u) || off(u),
     isDisabled: () => off(u),
+    warshipState: () => ({ state: u.retreats ? "retreating" : "patrolling" }),
   });
 
   /** One tick of the game: what changed in it, and its news. */
@@ -104,6 +107,9 @@ describe("SoundEffectController", () => {
         id: u.id,
         unitType: u.type,
         isActive: u.active,
+        ownerID: (u.owner as typeof ME).smallID(),
+        lastOwnerID: u.lastOwner?.smallID(),
+        pos: u.tile,
       })),
       ...news,
     });
@@ -256,6 +262,43 @@ describe("SoundEffectController", () => {
     });
   });
 
+  describe("a merchant that is taken", () => {
+    const taken = (by: typeof ME, more: Partial<Fake> = {}): Fake => {
+      const ship = old(UnitType.TradeShip, { owner: FOE, ...more });
+      Object.assign(ship, { lastOwner: ship.owner, owner: by });
+      step([ship]);
+      return ship;
+    };
+
+    it("strikes its colours, once, wherever I look", () => {
+      far.add(7);
+      const ship = taken(ME);
+      step([ship]);
+      expect(drain()).toEqual(["war/prize"]);
+      for (let i = 0; i < 8; i++) step();
+      taken(ME, { tile: 7, type: UnitType.CargoPlane });
+      expect(drain()).toEqual([]);
+    });
+
+    it("is a murmur between others", () => {
+      taken({ ...FOE, smallID: () => 3 });
+      expect(played.map((e) => [e.effect, e.options?.others])).toEqual([
+        ["war/prize", true],
+      ]);
+    });
+
+    it("was warned by one shot across its bow", () => {
+      const merchant = old(UnitType.TradeShip, { owner: FOE, tile: 120 });
+      const ship = old(UnitType.Warship, { prey: merchant.id });
+      appears(UnitType.Shell);
+      expect(drain()).toEqual(["war/warning-shot"]);
+      ship.prey = undefined;
+      step([ship]);
+      appears(UnitType.Shell);
+      expect(drain()).toEqual(["war/shell"]);
+    });
+  });
+
   describe("what I build", () => {
     it("has a sound for each place and each unit, for me alone", () => {
       const types: [UnitType, string][] = [
@@ -306,6 +349,38 @@ describe("SoundEffectController", () => {
       step([port]);
       expect(drain()).toEqual(["build/station"]);
       step([port]);
+      expect(drain()).toEqual([]);
+    });
+
+    it("goes up behind its scaffolding at each new stage, once", () => {
+      const city = old(UnitType.City);
+      const heard = [];
+      for (let level = 2; level <= 8; level++) {
+        city.level = level;
+        step([city]);
+        heard.push(...drain());
+        for (let i = 0; i < 4; i++) step();
+      }
+      const grows = "build/town-grows";
+      expect(heard).toEqual([
+        ...[grows, "build/stage-2", grows, grows],
+        ...["build/stage-3", grows, grows],
+      ]);
+      const port = old(UnitType.Port, { level: 2 });
+      port.level = 7;
+      step([port]);
+      expect(drain()).toEqual(["build/stage-3"]);
+    });
+
+    it("hears a ship leave the line to be mended", () => {
+      const ship = old(UnitType.Warship);
+      ship.retreats = true;
+      step([ship]);
+      step([ship]);
+      expect(drain()).toEqual(["order/repair"]);
+      const theirs = old(UnitType.Warship, { owner: FOE });
+      theirs.retreats = true;
+      step([theirs]);
       expect(drain()).toEqual([]);
     });
 

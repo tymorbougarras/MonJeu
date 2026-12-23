@@ -28,19 +28,25 @@ def rises(rng, notes, each=0.13):
                *[(thump(120 + 14 * k, 0.12, rng, 0.75, 0.09), each * k, 0.5) for k in range(n)])
 
 
+#: Seconds the drawing keeps its scaffolding (SCAFFOLD_LASTS, places/Stages.ts):
+#: the new building rises out of it then.
+SCAFFOLD = 2.4
+
+
 @cue("stage-2", -22, B)
 def stage_2(rng, i):
-    """A large town, a central station: the scaffolding goes up, then comes
-    away, and the place is another one."""
-    return place(rng, 2.6, (scaffold(rng, 4), 0.0, 0.42), (hammer(rng, 700), 0.62, 0.3, -0.2), (hammer(rng, 660), 0.78, 0.3, 0.2),
-                 (rises(rng, (D5, F5, A5)), 0.98, 0.34), hz=190, weight=1.2, wet=0.16)
+    """A large town, a central station: the scaffolding goes up, two men work
+    on it, then the place that rises is another one."""
+    return place(rng, 4.4, (scaffold(rng, 5), 0.0, 0.4), *[(hammer(rng, h), a, 0.26, p) for a, h, p in ((0.95, 700, -0.2), (1.17, 660, 0.2), (1.39, 700, -0.2), (1.75, 680, 0.1), (1.97, 640, -0.1))],
+                 (rises(rng, (D5, F5, A5)), SCAFFOLD, 0.36), hz=190, weight=1.2, wet=0.16)
 
 
 @cue("stage-3", -20.5, B)
 def stage_3(rng, i):
-    """The greatest it will ever be: the same, and its bell over the roofs."""
-    return place(rng, 3.8, (scaffold(rng, 5), 0.0, 0.38), (hammer(rng, 700), 0.72, 0.28, -0.2), (hammer(rng, 660), 0.88, 0.28, 0.2),
-                 (rises(rng, (D5, F5, A5, D6)), 1.08, 0.32), (norm(brass(D4, rng, 2.4, 2.0, 0.3)), 1.6, 0.26), (norm(brass(A4, rng, 2.2, 1.8, 0.3)), 1.62, 0.14, 0.2), hz=170, weight=1.4, at="hall", wet=0.16)
+    """The greatest it will ever be: taller scaffolding, a crane, and its bell
+    over the roofs."""
+    return place(rng, 5.6, (scaffold(rng, 8), 0.0, 0.36), (creak(rng, 0.9, 240, 0.8), 0.9, 0.12, 0.3), *[(hammer(rng, h), a, 0.24, p) for a, h, p in ((1.2, 700, -0.2), (1.4, 660, 0.2), (1.6, 700, -0.2), (1.9, 680, 0.1), (2.1, 640, -0.1))],
+                 (rises(rng, (D5, F5, A5, D6)), SCAFFOLD, 0.34), (norm(brass(D4, rng, 2.4, 2.0, 0.3)), SCAFFOLD + 0.52, 0.26), (norm(brass(A4, rng, 2.2, 1.8, 0.3)), SCAFFOLD + 0.54, 0.14, 0.2), hz=170, weight=1.4, at="hall", wet=0.16)
 
 
 # ------------------------------------------------------------------- navy

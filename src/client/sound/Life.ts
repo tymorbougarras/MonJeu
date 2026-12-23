@@ -155,3 +155,11 @@ export function voiceAt(
   // Everybody is in bed.
   return thing?.what === "house" && !dark ? "life/yard" : null;
 }
+
+/** How a locomotive calls, by its part of the world: a chord, two notes, one
+ *  high and thin, or steam. */
+export function whistleAt(lat: number, lon: number): Voice {
+  if (lon < -30) return "life/whistle-america";
+  if (lat > 35 && lon < 60) return "life/whistle-europe";
+  return lat > -11 && lon > 60 ? "life/whistle-asia" : "life/whistle-steam";
+}
