@@ -616,7 +616,7 @@ export interface ArmyFieldUpdate {
   stepTicks: number;
   owners: number[];
   cells: number[];
-  /** Darkness 0..255. */
+  /** How many soldiers stand there: a shade of 0..255 (ArmyShade.shadeOf). */
   values: number[];
   /**
    * Troops on the march, as [smallID, troops] pairs, for every player with

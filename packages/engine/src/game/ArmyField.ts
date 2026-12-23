@@ -1,5 +1,9 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  SHADE_WINDOW_TILES,
+  shadeOf,
+} from "@sovnation/engine-lib/game/ArmyShade";
 import { fieldMarchCost } from "@sovnation/engine-lib/game/Climate";
 import { nearestSharedBorderTile } from "@sovnation/engine-lib/game/Front";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
@@ -82,10 +86,6 @@ export const BORDER_SNAP = 2;
 export const LAND_LINK_STEPS = 60;
 /** Cells on each side of the border point an arriving mass covers. */
 export const BORDER_HALF_WIDTH = 3;
-/** Mass per tile at this multiple of the army's average is darkest. */
-export const DARKEST_DENSITY = 2;
-/** Darkness is measured against at least this share of the troop ceiling. */
-export const ARMY_FLOOR = 0.3;
 /** At most this many orders per player; the oldest stops where it is. */
 export const MAX_ORDERS = 32;
 /** H cuts the border into at most this many stretches, each fed its share. */
@@ -286,6 +286,9 @@ export class ArmyField {
   /** Local defence cache: (smallID * cells + cell) → per-tile density. */
   /** Used by deltaOf alone, kept from one player to the next. */
   private readonly moving: CellMap;
+  private readonly shown: CellMap;
+  /** How many countries have land in each cell. */
+  private readonly holders: Uint8Array;
   private defenseCache = new Map<number, number>();
   private defenseTick = -1;
   /** By cell: the country first asked about this tick, and its density. */
@@ -301,6 +304,8 @@ export class ArmyField {
     this.cw = Math.ceil(mg.width() / CELL);
     this.ch = Math.ceil(mg.height() / CELL);
     this.moving = new CellMap(this.cw);
+    this.shown = new CellMap(this.cw);
+    this.holders = new Uint8Array(this.cw * this.ch);
     this.densityTick = new Int32Array(this.cw * this.ch).fill(-1);
     this.densityOf = new Uint16Array(this.cw * this.ch);
     this.density = new Float64Array(this.cw * this.ch);
@@ -396,7 +401,7 @@ export class ArmyField {
       f.land.set(cell, n);
       return;
     }
-    f.land.delete(cell);
+    if (f.land.delete(cell)) this.holders[cell]--;
     f.held.delete(this.cellX(cell), this.cellY(cell));
     f.cellVersion++;
     f.lossVersion++;
@@ -408,6 +413,7 @@ export class ArmyField {
     const f = this.field(p as Player);
     const n = (f.land.get(cell) ?? 0) + 1;
     if (n === 1) {
+      this.holders[cell]++;
       f.held.add(this.cellX(cell), this.cellY(cell));
       f.cellVersion++;
       f.gained.push(cell);
@@ -429,6 +435,7 @@ export class ArmyField {
   }
 
   private buildLand(): void {
+    this.holders.fill(0);
     for (const f of this.players.values()) {
       f.land.clear();
       f.held.clear();
@@ -444,7 +451,10 @@ export class ArmyField {
         const c = this.cellOf(t);
         f.land.set(c, (f.land.get(c) ?? 0) + 1);
       });
-      for (const c of f.land.keys()) f.held.add(this.cellX(c), this.cellY(c));
+      for (const c of f.land.keys()) {
+        f.held.add(this.cellX(c), this.cellY(c));
+        this.holders[c]++;
+      }
     }
     this.landBuilt = true;
     for (const { cells, holder } of bridges(this.mg).decks()) {
@@ -2486,8 +2496,8 @@ export class ArmyField {
   /**
    * The darkness (0..255) of every (owner, cell) that changed since the
    * last call: the owner's mass there (with its attacks spread along their
-   * fronts) per tile of its land, against DARKEST_DENSITY times the
-   * average of the army it has now.
+   * fronts), on the one scale of ArmyShade. On a border it is that of the
+   * cells around, so two armies face to face are as dark as they are strong.
    */
   delta(phase = -1, but: readonly number[] = []): FieldDelta {
     const out: FieldDelta = { owners: [], cells: [], values: [] };
@@ -2554,20 +2564,39 @@ export class ArmyField {
       const each = a.troops() / cells.size;
       for (const c of cells) add(c, each);
     }
-    // Against the army it has NOW (not its ceiling), so where the mass
-    // stands always reads dark; a nearly empty country stays light
-    // (ARMY_FLOOR). Stepped by 5 % so a growing army doesn't resend
-    // every cell each step.
-    const max = this.mg.config().maxTroops(p);
-    const share = Math.max(p.troops(), ARMY_FLOOR * max) / Math.max(1, max);
-    const army = Math.min(1, Math.ceil(share * 20) / 20) * max;
-    const full = (army / Math.max(1, p.numTilesOwned())) * DARKEST_DENSITY;
+    const { holders, cw } = this;
+    const massAt = (c: number) => moving.get(c) ?? f.rest.get(c) ?? 0;
+    const pulledAt = (c: number) => pulled?.get(c) ?? 0;
+    /** Whether another country's land is next to its own in that cell. */
+    const atBorder = (c: number) => {
+      if (holders[c] > 1) return true;
+      const x = c % cw;
+      return (
+        (x > 0 && holders[c - 1] > 0 && !f.land.has(c - 1)) ||
+        (x < cw - 1 && holders[c + 1] > 0 && !f.land.has(c + 1)) ||
+        (c >= cw && holders[c - cw] > 0 && !f.land.has(c - cw)) ||
+        (c + cw < holders.length && holders[c + cw] > 0 && !f.land.has(c + cw))
+      );
+    };
+    /** Adds up `of` over that cell and the eight around it. */
+    const around = (c: number, of: (c: number) => number) => {
+      const x = c % cw;
+      let sum = 0;
+      for (let row = c - cw; row <= c + cw; row += cw) {
+        if (row < 0 || row >= holders.length) continue;
+        if (x > 0) sum += of(row - 1);
+        sum += of(row);
+        if (x < cw - 1) sum += of(row + 1);
+      }
+      return sum;
+    };
     /** How many cells are told something else than nothing. */
     let shown = 0;
-    const show = (c: number, m: number) => {
-      const land = f.land.get(c);
-      if (land === undefined) return;
-      const v = Math.min(255, Math.round((255 * (m / land)) / full));
+    const show = (c: number) => {
+      const border = atBorder(c);
+      const tiles = border ? SHADE_WINDOW_TILES : CELL * CELL;
+      const m = border ? around(c, massAt) : massAt(c);
+      const v = shadeOf(m / tiles);
       if (v > 0) {
         shown++;
         if (sent.get(c) !== v) {
@@ -2577,20 +2606,35 @@ export class ArmyField {
       } else if (sent.delete(c)) {
         tell(c, 0);
       }
-      const gone = pulled?.get(c);
-      if (gone === undefined) return;
-      const stays = Math.round((255 * ((m - gone) / land)) / full);
-      left!.push(c, Math.min(255, Math.max(0, stays)));
+      if (pulled?.has(c) !== true) return;
+      const gone = border ? around(c, pulledAt) : pulledAt(c);
+      left!.push(c, shadeOf((m - gone) / tiles));
     };
-    if (moving.size === 0) f.rest.forEach((m, c) => show(c, m));
-    else f.rest.forEach((m, c) => show(c, moving.get(c) ?? m));
-    moving.forEach((m, c) => {
-      if (!f.rest.has(c)) show(c, m);
-    });
+    const seen = this.shown;
+    seen.clear();
+    const once = (c: number) => {
+      if (seen.has(c) || !f.land.has(c)) return;
+      seen.set(c, 1);
+      show(c);
+      // The soldiers around a border cell are its own too: its neighbours
+      // there show them even where none stands.
+      if (!atBorder(c)) return;
+      const x = c % cw;
+      for (let k = 0; k < 8; k++) {
+        const nx = x + NX[k];
+        const n = c + NX[k] + NY[k] * cw;
+        if (nx < 0 || nx >= cw || n < 0 || n >= holders.length) continue;
+        if (seen.has(n) || !f.land.has(n) || !atBorder(n)) continue;
+        seen.set(n, 1);
+        show(n);
+      }
+    };
+    f.rest.forEach((_, c) => once(c));
+    moving.forEach((_, c) => once(c));
     // The cells it left, or lost.
     if (sent.size > shown) {
       for (const c of [...sent.keys()]) {
-        if (f.land.has(c) && (f.rest.has(c) || moving.has(c))) continue;
+        if (seen.has(c)) continue;
         sent.delete(c);
         tell(c, 0);
       }
