@@ -119,27 +119,9 @@ bool parts(ivec2 t) {
   return false;
 }
 
-// How much of the ground there a bridge keeps dry, smooth from cell to cell.
-float wayAt(vec2 at) {
-  vec2 p = at * 0.5 - 0.5;
-  ivec2 i = ivec2(floor(p));
-  vec2 f = fract(p);
-  return mix(mix(keptAt(i), keptAt(i + ivec2(1, 0)), f.x),
-             mix(keptAt(i + ivec2(0, 1)), keptAt(i + ivec2(1, 1)), f.x), f.y);
-}
-
 vec4 flood(ivec2 q, vec2 at) {
   bool river = (groundAt(ivec2(at)) & LAND) == 0u;
-  // The water finds its own way: no edge of it runs straight, whatever the
-  // cells. Three cells at the most (Soil.ts, STRAYS).
-  vec2 to = river ? at : at + (vec2(cloud(at / 7.0 + 11.0), cloud(at / 7.0 + 71.0)) - 0.5) * 9.0;
-  float much = smoothAt(to, FLOOD) + (cloud(at / 3.3) - 0.5) * 0.6 - 0.45;
-  // The way over a military bridge stays dry: no water strays over it, and it
-  // has no straight edge either.
-  if (!river) {
-    vec2 bent = at + (vec2(cloud(at / 4.0 + 31.0), cloud(at / 4.0 + 57.0)) - 0.5) * 6.0;
-    much -= 1.3 * max(wayAt(at), wayAt(bent));
-  }
+  float much = river ? waterAt(at, at) : overLand(at);
   if (much <= 0.0) return vec4(0.0);
   if (!river && much < 0.09 && uPixel < 0.75) {
     // The silt along its edge, seen from near only, with gaps: it must never

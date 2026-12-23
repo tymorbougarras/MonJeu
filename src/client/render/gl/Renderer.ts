@@ -712,6 +712,7 @@ export class GPURenderer {
       this.res.paletteTex,
       () => this.terrainPass.brokenIce.texture(),
       mapW,
+      mapH,
     );
     this.risingPass = new RisingPass(
       gl,
@@ -852,8 +853,15 @@ export class GPURenderer {
       {
         // Nothing but grass where no tree is known.
         burnable: (x, y) => this.naturePass?.burnable(x, y) ?? 0,
-        burn: (x, y, radius, at) =>
-          this.naturePass?.living?.harms.burn(x, y, radius, at),
+        burn: (x, y, radius, at) => {
+          this.naturePass?.living?.harms.burn(x, y, radius, at);
+          // A game taken up again tells its old fires anew: the houses have
+          // kept theirs.
+          const fresh = this.gameSeconds() - at < 10;
+          if (fresh && (this.naturePass?.burnable(x, y) ?? 0) > 0.3) {
+            this.placesPass.singed(x, y);
+          }
+        },
       },
     );
     this.tracesPass = new TracesPass(
@@ -2415,10 +2423,6 @@ export class GPURenderer {
       this.naturePass?.draw(cam);
       this.placesPass.drawGround(cam);
     }
-    if (this.skinZoom === null && !this.altView) {
-      const now = this.gameSeconds();
-      this.iceMarchPass.draw(cam, this.screenZoom(), this.inView(), now);
-    }
     if (!this.altView) {
       this.influencePass.drawLand(
         cam,
@@ -2458,6 +2462,14 @@ export class GPURenderer {
             : null,
         this.nightCompositePass.daylight(this.isLightCompositingActive()),
       );
+      // Over the bed of the rivers that have run dry.
+      this.iceMarchPass.draw(
+        cam,
+        this.screenZoom(),
+        this.inView(),
+        seconds,
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
     }
     this.spawnOverlayPass.draw(cam);
     // World events tint the land under the borders and units.
@@ -2482,6 +2494,7 @@ export class GPURenderer {
         this.screenZoom(),
         this.effectsTick,
         this.nightCompositePass.daylight(this.lit),
+        this.seasonsPass.laidOver(this.screenZoom(), this.gameSeconds()),
       );
     }
     if (!this.altView) {
@@ -2531,6 +2544,9 @@ export class GPURenderer {
       this.nightCompositePass.daylight(this.lit),
       this.gameSeconds(),
       this.influences,
+      this.altView
+        ? null
+        : this.seasonsPass.laidOver(this.screenZoom(), this.gameSeconds()),
     );
     if (this.skinZoom === null && !this.altView) {
       this.countriesPass.draw(

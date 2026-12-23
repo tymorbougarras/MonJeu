@@ -24,11 +24,9 @@ const vec3 LIGHT = vec3(0.925, 0.847, 0.690);
 const vec3 DUST = vec3(0.745, 0.647, 0.506);
 const vec3 DUG = vec3(0.541, 0.459, 0.376);
 
-float hash(ivec2 p) {
-  uint h = uint(p.x) * 0x9E3779B1u + uint(p.y) * 0x85EBCA77u;
-  h = (h ^ (h >> 15)) * 0x2C1B3C6Du;
-  return float((h ^ (h >> 12)) >> 8) / 16777216.0;
-}
+uniform bool uCovered;      // a flood or a fire somewhere
+
+#include_laid
 
 void main() {
   // Whole pixels of the map's own size, a tile or a part of one.
@@ -55,6 +53,8 @@ void main() {
     else if (mark == 5) c = sunny ? vec4(DUST, 0.7) : vec4(DUG, 0.9);
     else c = vec4(LIGHT, 0.3);
     c.a *= floor(seen * 2.0 + 0.99) / 2.0;
+    // Under water one only guesses it.
+    if (uCovered && overLand(at) > 0.0) c.a *= 0.15;
   }
   if (c.a <= 0.0) discard;
   fragColor = vec4(c.rgb * mix(0.45, 1.0, vDay), c.a * uClear);
