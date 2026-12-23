@@ -128,7 +128,7 @@ const UNSEEN = 2;
 /** How often the ground they live on is looked at again. */
 const GROUND_EVERY = 1.5;
 /** Herds put up in one look at most: each one searches the land. */
-const SETTLERS = 2;
+const SETTLERS = 4;
 
 /** What it does once it is there. The numbers are beasts.vert.glsl's. */
 export const enum Act {
