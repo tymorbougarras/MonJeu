@@ -85,7 +85,7 @@ describe("StoryNewsController", () => {
       tile: 203,
     });
     bus.emit(new BattleNamedEvent({ ...fight, attacker: 4 }, odessa, 1, true));
-    expect(last().params.name).toBe("une armée de mercenaires");
+    expect(last().params.name).toBe("film.mercenaries");
     bus.emit(new BattleRememberedEvent(battle({}), true));
     // The player defended: theirs are the attacker's.
     expect(last().key).toBe("events_display.battle_over");

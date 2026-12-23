@@ -33,6 +33,7 @@ import {
 import { storyLang } from "../story/Words";
 import { renderDuration, renderPercent, translateText } from "../Utils";
 import type { GameView } from "../view/GameView";
+import type { PlayerView } from "../view/PlayerView";
 
 const UNIT_KEY: Record<ShipKind, string> = {
   warship: "unit_type.warship",
