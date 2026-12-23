@@ -14,6 +14,7 @@ import {
   computeNukeBlastCounts,
   listNukeBreakAlliance,
 } from "@sovnation/engine-lib/execution/NukeAlliance";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -507,9 +508,9 @@ export class NukeExecution implements Execution {
     // SovNation: the ice breaks over the whole blast, and ships go through.
     mg.breakIce(this.dst, magnitude.outer, this.nuke.type());
 
-    // Retrieve all impacted players and the number of tiles
-    const tilesPerPlayers = new Map<Player, number>();
-    const hitPerPlayers = new Map<Player, TileRef[]>();
+    // Every player hit, with the land it loses in each cell of its army.
+    const field = armyField(mg);
+    const hits = new Map<Player, Map<number, number>>();
     for (const tile of toDestroy) {
       const owner = mg.owner(tile);
       // The test panel's invincibility: this land shrugs it off.
@@ -521,10 +522,10 @@ export class NukeExecution implements Execution {
       }
       if (owner.isPlayer()) {
         owner.relinquish(tile);
-        tilesPerPlayers.set(owner, (tilesPerPlayers.get(owner) ?? 0) + 1);
-        const hit = hitPerPlayers.get(owner);
-        if (hit === undefined) hitPerPlayers.set(owner, [tile]);
-        else hit.push(tile);
+        const lost = hits.get(owner) ?? new Map<number, number>();
+        const cell = field?.cellOf(tile) ?? 0;
+        lost.set(cell, (lost.get(cell) ?? 0) + 1);
+        hits.set(owner, lost);
       }
 
       // Queue land tiles for batched water conversion
@@ -537,39 +538,14 @@ export class NukeExecution implements Execution {
     }
 
     // Then compute the explosion effect on each player
-    for (const [player, numImpactedTiles] of tilesPerPlayers) {
-      const tilesBeforeNuke = player.numTilesOwned() + numImpactedTiles;
-      const maxTroops = config.maxTroops(player);
-      // Those the blow costs, wherever they are. nukeDeathFactor could compute
-      // the complete fallout in a single call instead.
-      const toll = (alive: number) => {
-        let left = alive;
-        for (let i = 0; i < numImpactedTiles && left > 0; i++) {
-          // Diminishing effect as each affected tile has been nuked
-          left -= config.nukeDeathFactor(
-            this.nukeType,
-            left,
-            tilesBeforeNuke - i,
-            maxTroops,
-          );
-        }
-        return alive - Math.max(0, left);
-      };
-      let due = toll(player.troops());
-      for (const attack of player.outgoingAttacks()) {
-        due += toll(attack.troops());
-      }
-      // SovNation: the soldiers who stand under it first, all of them, be
-      // they more than that: a crowd is a target. Then the same share of the
-      // others.
-      due -= armyField(mg)?.blast(player, hitPerPlayers.get(player)!) ?? 0;
-      let others = player.troops();
-      for (const attack of player.outgoingAttacks()) others += attack.troops();
-      if (!(due > 0) || !(others > 0)) continue;
-      const share = Math.min(1, due / others);
-      player.removeTroops(player.troops() * share);
-      for (const attack of player.outgoingAttacks()) attack.lose(share);
+    const dead = new Map<Player, number>();
+    for (const [player, lost] of hits) {
+      dead.set(
+        player,
+        field?.bombed(player, lost) ?? this.thinOut(player, lost.get(0)!),
+      );
     }
+    field?.perils.blast(this.dst, magnitude.outer);
 
     const outer2 = magnitude.outer * magnitude.outer;
     const dst = this.dst;
@@ -607,13 +583,13 @@ export class NukeExecution implements Execution {
         this.nukeType === UnitType.AtomBomb
           ? "events_display.atom_bomb_detonated"
           : "events_display.hydrogen_bomb_detonated";
-      for (const [impactedPlayer] of tilesPerPlayers) {
+      for (const [impactedPlayer, troops] of dead) {
         mg.displayMessage(
           messageKey,
           MessageType.NUKE_DETONATED,
           impactedPlayer.id(),
           undefined,
-          { name: this.player.displayName() },
+          { name: this.player.displayName(), troops: renderTroops(troops) },
           undefined,
           this.player.id(),
           this.dst,
@@ -625,6 +601,38 @@ export class NukeExecution implements Execution {
     this.mg
       .stats()
       .bombLand(this.player, this.target(), this.nuke.type() as NukeType);
+  }
+
+  /**
+   * The dead in a game whose soldiers stand nowhere (without an ArmyField): a
+   * part of everyone the player has, for each tile it lost. Returns how many.
+   */
+  private thinOut(player: Player, numImpactedTiles: number): number {
+    const config = this.mg.config();
+    const tilesBeforeNuke = player.numTilesOwned() + numImpactedTiles;
+    const maxTroops = config.maxTroops(player);
+    const groups = [
+      ...player.outgoingAttacks(),
+      ...player.units(UnitType.TransportShip),
+    ];
+    const left = groups.map((group) => group.troops());
+    let dead = 0;
+    // nukeDeathFactor could compute the complete fallout in a single call instead
+    for (let i = 0; i < numImpactedTiles; i++) {
+      // Diminishing effect as each affected tile has been nuked
+      const numTilesLeft = tilesBeforeNuke - i;
+      const deaths = (troops: number) =>
+        config.nukeDeathFactor(this.nukeType, troops, numTilesLeft, maxTroops);
+      dead += player.removeTroops(deaths(player.troops()));
+      for (let j = 0; j < left.length; j++) {
+        left[j] = Math.max(0, left[j] - deaths(left[j]));
+      }
+    }
+    groups.forEach((group, j) => {
+      dead += group.troops() - left[j];
+      group.setTroops(left[j]);
+    });
+    return dead;
   }
 
   private redrawBuildings(range: number) {

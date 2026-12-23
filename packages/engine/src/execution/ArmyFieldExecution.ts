@@ -105,10 +105,13 @@ export class ArmyFieldExecution implements Execution {
     this.field.stepPhase(phase);
     // The troops a G moves walk every tick.
     this.tellPulls(ticks, this.field.stepPulls());
+    // The dead of a bomb are told at once, not at the end of the step.
+    const { struck } = this.field;
+    this.field.struck = false;
     const d = this.gathered;
     append(d, this.field.delta(phase));
     const left = FIELD_STEP - 1 - phase;
-    if (left > 0 && !this.untold) return;
+    if (left > 0 && !struck && !this.untold) return;
     if (this.untold) {
       for (const p of this.mg.players()) this.field.deltaOf(p, d);
       this.untold = false;
@@ -337,6 +340,13 @@ const ArmyFieldExecStateSchema = z.object({
   state: z.object({
     nextOrderId: zInt(),
     stepCount: zInt(),
+    perils: z
+      .object({
+        blasts: z.array(zInt()),
+        zones: z.array(zInt()),
+        rains: z.array(zInt()),
+      })
+      .optional(),
     players: z.array(
       z.object({
         id: zInt(),
@@ -344,6 +354,7 @@ const ArmyFieldExecStateSchema = z.object({
         restMass: z.array(z.number()),
         stayCells: z.array(zInt()).optional(),
         stayMass: z.array(z.number()).optional(),
+        posts: z.array(z.number()).optional(),
         posture: z.array(zInt()).optional(),
         postureSpread: z.boolean().optional(),
         postureEnemy: z.array(zInt()).optional(),

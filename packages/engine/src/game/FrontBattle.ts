@@ -442,7 +442,8 @@ export class FrontBattle {
     this.killed += killed;
   }
 
-  /** On each tile just taken, some of those who took it stay. */
+  /** On each tile just taken, some of those who took it stay (or beside it,
+   *  while it burns). */
   private garrison(col: Column): void {
     if (this.taken.size === 0) return;
     const { af, owner } = this;
@@ -475,7 +476,8 @@ export class FrontBattle {
         if (m > 1e-9) col.arrived.set(c, m);
         else col.arrived.delete(c);
       }
-      af.setRest(f, cell, (f.rest.get(cell) ?? 0) + n);
+      const at = af.perils.behind(f, cell);
+      af.setRest(f, at, (f.rest.get(at) ?? 0) + n);
       staying += n;
     }
     col.changed();

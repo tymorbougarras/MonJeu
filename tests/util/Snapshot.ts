@@ -210,6 +210,7 @@ const DERIVED_FIELDS = new Set<string>([
   // ArmyFieldExecution: what it has told so far; a restore tells all again
   "gathered",
   "hadMarching",
+  "untold",
   "pulled",
   // Column: the way to its front, and what the last count said of it
   "dist",
