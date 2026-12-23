@@ -89,6 +89,8 @@ export class ArmyFieldExecution implements Execution {
     this.field.stepPhase(phase);
     // The troops a G moves walk every tick.
     this.tellPulls(ticks, this.field.stepPulls());
+    // The dead of a bomb are told at once, not at the end of the step.
+    const struck = this.field.struck.size > 0;
     const part = this.field.delta(phase);
     const d = this.gathered;
     for (let i = 0; i < part.cells.length; i++) {
@@ -96,7 +98,8 @@ export class ArmyFieldExecution implements Execution {
       d.cells.push(part.cells[i]);
       d.values.push(part.values[i]);
     }
-    if (phase !== FIELD_STEP - 1) return;
+    const left = FIELD_STEP - 1 - phase;
+    if (left > 0 && !struck) return;
     this.gathered = { owners: [], cells: [], values: [] };
     const marching: number[] = [];
     for (const f of this.field.allFields()) {
@@ -111,7 +114,7 @@ export class ArmyFieldExecution implements Execution {
     this.mg.addUpdate({
       type: GameUpdateType.ArmyField,
       tick: ticks,
-      stepTicks: FIELD_STEP,
+      stepTicks: left > 0 ? left : FIELD_STEP,
       owners: d.owners,
       cells: d.cells,
       values: d.values,
@@ -232,6 +235,13 @@ const ArmyFieldExecStateSchema = z.object({
   state: z.object({
     nextOrderId: zInt(),
     stepCount: zInt(),
+    perils: z
+      .object({
+        blasts: z.array(zInt()),
+        zones: z.array(zInt()),
+        rains: z.array(zInt()),
+      })
+      .optional(),
     players: z.array(
       z.object({
         id: zInt(),
@@ -239,6 +249,7 @@ const ArmyFieldExecStateSchema = z.object({
         restMass: z.array(z.number()),
         stayCells: z.array(zInt()).optional(),
         stayMass: z.array(z.number()).optional(),
+        posts: z.array(z.number()).optional(),
         posture: z.array(zInt()).optional(),
         postureSpread: z.boolean().optional(),
         postureEnemy: z.array(zInt()).optional(),

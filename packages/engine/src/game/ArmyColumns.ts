@@ -562,7 +562,7 @@ export class ArmyColumns {
         (c, m) => this.cutOff(p, f, col, c, m),
         reachOf(col),
       );
-      if (col.target !== 0) this.evenOut(col);
+      if (col.target !== 0) this.evenOut(f, col);
       col.changed();
     }
   }
@@ -589,7 +589,7 @@ export class ArmyColumns {
 
   /** Keeps the way to its stretch up to date with its land. */
   private way(f: PlayerField, col: Column): void {
-    if (col.dist === null || col.distLoss !== f.lossVersion) {
+    if (col.dist === null || this.af.waysLost(f, col)) {
       this.know(f, col, this.af.distances(f, col.stretch));
     } else if (col.distVersion !== f.cellVersion) {
       col.dist.extend(f.held, f.gained);
@@ -597,12 +597,14 @@ export class ArmyColumns {
     }
   }
 
-  /** The line has moved on: those left behind walk again. */
+  /** The line has moved on, or nobody stays there for now: they walk again. */
   private leaveBehind(p: Player, f: PlayerField, col: Column): void {
     const reach = reachOf(col);
     for (const [c, m] of [...col.arrived]) {
       const d = col.dist!.get(c);
-      if (d !== undefined && d <= reach) continue;
+      if (d !== undefined && d <= reach && !this.af.perils.flees(f, c)) {
+        continue;
+      }
       col.arrived.delete(c);
       if (d === undefined) this.cutOff(p, f, col, c, m);
       else this.put(col, c, m, 0);
@@ -655,9 +657,10 @@ export class ArmyColumns {
    * cell has as many: over a tree of the cells that touch, so nobody goes
    * further than needed.
    */
-  private evenOut(col: Column): void {
+  private evenOut(f: PlayerField, col: Column): void {
     const { cw } = this.af;
-    const { stretch, arrived } = col;
+    const { arrived } = col;
+    const stretch = this.af.perils.safe(f, col.stretch);
     const at = new Map<number, number>();
     stretch.forEach((c, i) => at.set(c, i));
     const parent = new Int32Array(stretch.length).fill(-2);

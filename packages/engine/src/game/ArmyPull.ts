@@ -459,9 +459,10 @@ export class ArmyPull {
     const out = new Map<number, number>();
     if (o.spreadGoals) {
       const at = af.cellOf(o.pull!.front >= 0 ? o.pull!.front : o.target);
+      const goals = af.perils.safe(f, o.goals);
       let near = Infinity;
-      for (const c of o.goals) near = Math.min(near, af.cheb(c, at));
-      for (const c of o.goals) {
+      for (const c of goals) near = Math.min(near, af.cheb(c, at));
+      for (const c of goals) {
         const l = f.land.get(c) ?? 0;
         if (l > 0) out.set(c, l / (1 + af.cheb(c, at) - near));
       }
@@ -469,15 +470,16 @@ export class ArmyPull {
     }
     // A round pool under the cursor, as wide as its troops call for.
     const reach = this.poolRadius(o, p) / CELL + 0.8;
-    const c0 = o.goals[0];
+    const c0 = af.perils.behind(f, o.goals[0]);
     // The cursor inside its cell, so the pool glides with it.
     const map = this.mg.map();
-    const ax = (map.x(o.target) + 0.5) / CELL - 0.5;
-    const ay = (map.y(o.target) + 0.5) / CELL - 0.5;
+    const at = c0 === o.goals[0] ? o.target : af.cellCentre(c0);
+    const ax = (map.x(at) + 0.5) / CELL - 0.5;
+    const ay = (map.y(at) + 0.5) / CELL - 0.5;
     const r = Math.ceil(reach);
     af.forCellsAround(c0, r, (c) => {
       const l = f.land.get(c);
-      if (l === undefined) return;
+      if (l === undefined || af.perils.behind(f, c) !== c) return;
       const d = o.dist!.get(c);
       if (d === undefined || d > r + 1) return;
       const dx = af.cellX(c) - ax;
@@ -510,6 +512,9 @@ export class ArmyPull {
       // Just restored.
       look = pull.stale === true;
       delete pull.stale;
+      af.setDistances(f, o, af.distances(f, o.goals));
+    } else if (!look && af.waysLost(f, o)) {
+      // Something happens on its way.
       af.setDistances(f, o, af.distances(f, o.goals));
     }
     if (look) {
@@ -572,8 +577,16 @@ export class ArmyPull {
         continue;
       }
       let left = MARCH_CELLS / FIELD_STEP;
-      let n = pool.has(c) ? -1 : this.towards(c, dist, aim);
+      const onward = () => {
+        const n =
+          pool.has(c) && !af.perils.flees(f, c)
+            ? -1
+            : this.towards(c, dist, aim);
+        return af.perils.towards(f, c, n);
+      };
+      let n = onward();
       while (n >= 0 && left > 0) {
+        if (af.perils.waits(f, c, n)) break;
         const cost = af.stepCost(c, n);
         const need = (1 - q) * cost;
         if (left < need) {
@@ -583,7 +596,7 @@ export class ArmyPull {
         left -= need;
         c = n;
         q = 0;
-        n = pool.has(c) ? -1 : this.towards(c, dist, aim);
+        n = onward();
       }
       if (n < 0) {
         q = 0;
@@ -630,10 +643,12 @@ export class ArmyPull {
     for (let y = -1; y <= 1; y++) {
       for (let x = -1; x <= 1; x++) {
         if (dist.at(cx + x, cy + y) !== d - 1) continue;
-        const e = (x - ix) * (x - ix) + (y - iy) * (y - iy);
+        const n = (cy + y) * af.cw + cx + x;
+        let e = (x - ix) * (x - ix) + (y - iy) * (y - iy);
+        if (af.perils.shuns(n)) e += SHUNNED;
         if (e < bestE) {
           bestE = e;
-          best = (cy + y) * af.cw + cx + x;
+          best = n;
         }
       }
     }
@@ -705,6 +720,8 @@ export class ArmyPull {
   }
 }
 
+/** More than any step in the wrong direction. */
+const SHUNNED = 100;
 /** Water this wide (tiles) doesn't stop a walk: a stream, not a strait. */
 const FORD = 1;
 /** Cells around the front whose defenders count as facing it. */
