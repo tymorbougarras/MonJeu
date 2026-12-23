@@ -87,6 +87,7 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { AttackImpl } from "./AttackImpl";
 import { bridgeAim } from "./Bridges";
+import { contactsOf } from "./Contacts";
 import {
   Alliance,
   AllianceRequest,
@@ -214,8 +215,10 @@ export class PlayerImpl implements Player {
    * more, and finds nothing.
    */
   public _mayBeUnsettled = true;
-  private unitsByType = new Map<UnitType, Unit[]>();
-  private unitsByTypeVersion = -1;
+  /** One was, and nobody could take it: every tile lost is a new try. */
+  public _leftBehind = false;
+  /** _units by type, in the same order. Null until it is asked for. */
+  private unitsByType: Map<UnitType, readonly Unit[]> | null = null;
   private myUnitCountMemo = new Map<
     UnitType,
     { version: number; count: number }
@@ -579,21 +582,38 @@ export class PlayerImpl implements Player {
 
   /**
    * Its units of a type, in the order of _units. The list is the memo itself:
-   * to read at once, never to keep or change. One walk over _units per change
-   * of it serves every type: nations, ports and ships ask for a dozen of them,
-   * and a large country's trains and shells change the list all the time.
+   * to read, never to change. Nations, ports and ships ask for a dozen of
+   * them a tick, and a large country's trains and shells come and go all the
+   * time: a unit more or less only makes a new list of its own type.
    */
   unitsOfType(type: UnitType): readonly Unit[] {
-    if (this.unitsByTypeVersion !== this._myUnitsVersion) {
-      for (const list of this.unitsByType.values()) list.length = 0;
+    if (this.unitsByType === null) {
+      const lists = new Map<UnitType, Unit[]>();
       for (const u of this._units) {
-        const list = this.unitsByType.get(u.type());
-        if (list === undefined) this.unitsByType.set(u.type(), [u]);
+        const list = lists.get(u.type());
+        if (list === undefined) lists.set(u.type(), [u]);
         else list.push(u);
       }
-      this.unitsByTypeVersion = this._myUnitsVersion;
+      this.unitsByType = lists;
     }
     return this.unitsByType.get(type) ?? NO_UNITS;
+  }
+
+  /** `u` is its own from now on. */
+  unitJoined(u: Unit): void {
+    this._units.push(u);
+    this._myUnitsVersion++;
+    this.unitsByType?.set(u.type(), [...this.unitsOfType(u.type()), u]);
+  }
+
+  /** `u` is gone, or someone else's. */
+  unitLeft(u: Unit): void {
+    this._units = this._units.filter((other) => other !== u);
+    this._myUnitsVersion++;
+    this.unitsByType?.set(
+      u.type(),
+      this.unitsOfType(u.type()).filter((other) => other !== u),
+    );
   }
 
   /** Adds its units of `types` to `out`, in the order of _units. */
@@ -799,73 +819,58 @@ export class PlayerImpl implements Player {
   private computeNearby(): (Player | TerraNullius)[] {
     const ns: Set<Player | TerraNullius> = new Set();
     const map = this.mg.map();
-    const smallID = this.smallID();
-    const visit = (neighbor: TileRef) => {
-      if (map.isLand(neighbor) && !map.isImpassable(neighbor)) {
-        if (!map.hasOwner(neighbor) && map.hasFallout(neighbor)) {
-          return;
-        }
-        const owner = map.ownerID(neighbor);
-        if (owner !== smallID) {
-          ns.add(
-            this.mg.playerBySmallID(owner) satisfies Player | TerraNullius,
-          );
-        }
-      }
-    };
-    for (const border of this.borderTiles()) {
-      map.forEachNeighbor(border, visit);
-      for (const far of map.frontsAcross(border)) visit(far);
+    const { count, theirs } = contactsOf(this.mg, this);
+    // They come in long runs of the same.
+    let before = -1;
+    for (let i = 0; i < count; i++) {
+      const owner = map.ownerID(theirs[i]);
+      if (owner === before) continue;
+      if (owner === 0 && map.hasFallout(theirs[i])) continue;
+      before = owner;
+      ns.add(this.mg.playerBySmallID(owner) satisfies Player | TerraNullius);
     }
-    for (const n of this.shoreReachableNeighbors()) {
-      ns.add(n);
-    }
+    this.addShoreReachable(ns);
     return Array.from(ns);
   }
 
   // Samples every 10th border tile for shore tiles, checks the tile 5 steps
   // away in each cardinal direction that immediately enters water, to detect
   // players separated by a small river (up to 4 water tiles wide)
-  private shoreReachableNeighbors(): Set<Player | TerraNullius> {
-    const ns: Set<Player | TerraNullius> = new Set();
+  private addShoreReachable(ns: Set<Player | TerraNullius>): void {
     const map = this.mg.map();
-
+    const width = map.width();
+    const height = map.height();
+    const tiles = this._borderTiles.toArray();
     let shoreIdx = 0;
-    for (const border of this.borderTiles()) {
+    for (let i = 0; i < tiles.length; i++) {
+      const border = tiles[i];
       if (!map.isShore(border)) continue;
       // Visit every 10th shore tile.
       if (shoreIdx++ % 10 !== 0) continue;
 
-      const bx = map.x(border);
-      const by = map.y(border);
+      const bx = border % width;
+      const by = (border - bx) / width;
 
       for (let d = 0; d < 4; d++) {
         const dx = SHORE_DIRECTIONS_DX[d];
         const dy = SHORE_DIRECTIONS_DY[d];
-        // Only follow directions that immediately enter water; land-adjacent
-        // directions are already covered by the direct neighbors() loop.
-        const x1 = bx + dx;
-        const y1 = by + dy;
-        if (!map.isValidCoord(x1, y1) || !map.isWater(map.ref(x1, y1)))
-          continue;
-
+        // On the map five steps away, so on it all the way there.
         const nx = bx + dx * 5;
         const ny = by + dy * 5;
-        if (!map.isValidCoord(nx, ny)) continue;
-        const tile = map.ref(nx, ny);
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        // Only follow directions that immediately enter water; the others
+        // are covered by the contacts.
+        const step = dy * width + dx;
+        if (!map.isWater(border + step)) continue;
+        const tile = border + 5 * step;
         if (!map.isLand(tile)) continue;
         if (map.isImpassable(tile)) continue;
-        if (!map.hasOwner(tile) && map.hasFallout(tile)) continue;
         const owner = map.ownerID(tile);
-        if (owner !== this.smallID()) {
-          ns.add(
-            this.mg.playerBySmallID(owner) satisfies Player | TerraNullius,
-          );
-        }
+        if (owner === this._smallID) continue;
+        if (owner === 0 && map.hasFallout(tile)) continue;
+        ns.add(this.mg.playerBySmallID(owner) satisfies Player | TerraNullius);
       }
     }
-
-    return ns;
   }
 
   isPlayer(): this is Player {
@@ -1168,6 +1173,7 @@ export class PlayerImpl implements Player {
 
   decayRelations() {
     this.relations.forEach((r: number, p: Player) => {
+      if (r === 0) return;
       const sign = -1 * Math.sign(r);
       const delta = 0.05;
       r += sign * delta;
@@ -1632,8 +1638,7 @@ export class PlayerImpl implements Player {
       this,
       params,
     );
-    this._units.push(b);
-    this._myUnitsVersion++;
+    this.unitJoined(b);
     if (Structures.has(type)) this._mayBeUnsettled = true;
     if (!free && ACTS_OF_WAR.has(type)) this.noteActOfWar(b);
     this.recordUnitConstructed(type);
@@ -2199,6 +2204,10 @@ export class PlayerImpl implements Player {
     return this._tileChangeVersion;
   }
 
+  structuresLeftBehind(some: boolean): void {
+    this._leftBehind = some;
+  }
+
   takeUnsettled(): boolean {
     const unsettled = this._mayBeUnsettled;
     this._mayBeUnsettled = false;
@@ -2463,8 +2472,7 @@ export class PlayerImpl implements Player {
     this._borderTiles = new TileSet(s.borderTiles);
     this._units = s.units.map((u) => r.unit(u));
     this._myUnitsVersion = s.unitsVersion;
-    this.unitsByType = new Map();
-    this.unitsByTypeVersion = -1;
+    this.unitsByType = null;
     this.myUnitCountMemo = new Map();
     this.myUnitsOwnedMemo = new Map();
     this.pastOutgoingAllianceRequests = s.pastOutgoingAllianceRequests.map(

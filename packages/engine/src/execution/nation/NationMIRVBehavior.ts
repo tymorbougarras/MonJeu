@@ -29,6 +29,7 @@ import {
 } from "./NationEmojiBehavior";
 import {
   type NukeFund,
+  borderBoundingBox,
   randTerritoryTileArray,
   runawayLeaderToNuke,
   winBarScale,
@@ -115,16 +116,21 @@ function samCover(game: Game, target: Player): SamCover {
   return cover;
 }
 
+/** The warheads of a MIRV that would fall on `target`. */
+function warheadsOver(target: Player): number {
+  return Math.min(
+    MIRV_MAX_WARHEADS,
+    Math.max(1, target.numTilesOwned() / LAND_TILES_PER_MIRV_WARHEAD),
+  );
+}
+
 /** Estimated share of a MIRV's warheads at `target` that SAMs, each shooting its level in warheads, would miss */
 export function mirvLeakShare(
   game: Game,
   attacker: Player,
   target: Player,
 ): number {
-  const warheads = Math.min(
-    MIRV_MAX_WARHEADS,
-    Math.max(1, target.numTilesOwned() / LAND_TILES_PER_MIRV_WARHEAD),
-  );
+  const warheads = warheadsOver(target);
   const cover = samCover(game, target);
   if (cover.samples === 0) return 1;
 
@@ -153,6 +159,24 @@ export function mirvLeakShare(
   return 1 - intercepted / warheads;
 }
 
+/**
+ * Fewer shots than these SAMs hold would stop nearly nothing: whatever the
+ * samples say, no more than this share of the warheads is lost to them.
+ */
+function mostStopped(game: Game, attacker: Player, target: Player): number {
+  const { min, max } = borderBoundingBox(game, target);
+  const reach = game.config().maxSamRange();
+  let shots = 0;
+  for (const sam of game.units(UnitType.SAMLauncher)) {
+    const x = game.x(sam.tile());
+    const y = game.y(sam.tile());
+    if (x < min.x - reach || x > max.x + reach) continue;
+    if (y < min.y - reach || y > max.y + reach) continue;
+    if (sam.owner() !== attacker) shots += sam.level();
+  }
+  return shots / warheadsOver(target);
+}
+
 /** Whether enough of a MIRV's warheads would get past the SAMs at `target`; Easy doesn't check. */
 export function mirvGetsThrough(
   game: Game,
@@ -162,7 +186,9 @@ export function mirvGetsThrough(
   const minLeakShare =
     MIN_MIRV_LEAK_SHARE[game.config().gameConfig().difficulty];
   return (
-    minLeakShare === 0 || mirvLeakShare(game, attacker, target) >= minLeakShare
+    minLeakShare === 0 ||
+    1 - mostStopped(game, attacker, target) >= minLeakShare ||
+    mirvLeakShare(game, attacker, target) >= minLeakShare
   );
 }
 

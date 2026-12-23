@@ -240,8 +240,8 @@ export class TradeShipExecution implements Execution {
 
   /**
    * SovNation: nobody trades with one of the two any more. It turns round
-   * and sails home with its cargo, for nothing. False when it has no home
-   * left: it is gone.
+   * and sails home the way it came with its cargo, for nothing. False when it
+   * has no home left: it is gone.
    */
   private turnBack(): boolean {
     const ship = this.tradeShip!;
@@ -263,6 +263,7 @@ export class TradeShipExecution implements Execution {
       return false;
     }
     this.recalled = true;
+    this.pathFinder.turnRound(here, home.tile());
     this.sailFor(home);
     return true;
   }

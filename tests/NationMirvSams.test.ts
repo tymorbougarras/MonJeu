@@ -9,6 +9,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { MirvExecution } from "@sovnation/engine/execution/MIRVExecution";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import {
+  mirvGetsThrough,
   mirvLeakShare,
   NationMIRVBehavior,
 } from "@sovnation/engine/execution/nation/NationMIRVBehavior";
@@ -222,6 +223,28 @@ describe("MIRV warheads getting past SAMs", () => {
     const leak = mirvLeakShare(game, nation, leader);
     expect(leak).toBeGreaterThanOrEqual(min);
     expect(leak).toBeLessThanOrEqual(max);
+  });
+});
+
+describe("Whether a MIRV gets through", () => {
+  // Few SAMs answer without looking where they stand: the answer is the same.
+  it("says what the share of its warheads says", () => {
+    const { game, nation, leader } = setupLeader(Difficulty.Hard, {
+      sams: false,
+    });
+    const answers: boolean[] = [];
+    for (let x = LEADER_WEST_EDGE + 12; x < SIZE; x += 25) {
+      for (let y = 12; y < SIZE; y += 25) {
+        const through = mirvGetsThrough(game, nation, leader);
+        expect(through).toBe(mirvLeakShare(game, nation, leader) >= 0.2);
+        answers.push(through);
+        leader.buildUnit(UnitType.SAMLauncher, game.ref(x, y), {});
+        // Estimated once a tick.
+        game.executeNextTick();
+      }
+    }
+    expect(answers[0]).toBe(true);
+    expect(answers[answers.length - 1]).toBe(false);
   });
 });
 

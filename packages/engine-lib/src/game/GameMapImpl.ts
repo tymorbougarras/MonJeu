@@ -267,7 +267,14 @@ export class GameMapImpl implements GameMap {
     return across.length === 0 ? over : [...over, ...across];
   }
 
+  private readonly crossingWatchers: ((bank: TileRef) => void)[] = [];
+  /** `fn` hears of every tile whose crossings() may have changed. */
+  watchCrossings(fn: (bank: TileRef) => void): void {
+    this.crossingWatchers.push(fn);
+  }
+
   private mark(bank: TileRef): void {
+    for (const tell of this.crossingWatchers) tell(bank);
     this.joined.set(bank, this.joinedTo(bank).length > 0);
     this.markApart(bank);
   }
@@ -786,11 +793,13 @@ export class GameMapImpl implements GameMap {
   }
 
   private computePristineHash(): number {
-    const mix = (i: number, b: number) =>
-      Math.imul(b + 1, Math.imul(i + 1, 0x9e3779b1) ^ 0x85ebca6b);
     let h = 0;
     const terrain = this.terrain;
-    for (let i = 0; i < terrain.length; i++) h = (h + mix(i, terrain[i])) | 0;
+    // Row by row, each in a call of its own: V8 runs one loop over the whole
+    // map several times slower.
+    for (let row = 0; row < terrain.length; row += this.width_) {
+      h = (h + hashOfRow(terrain, row, row + this.width_)) | 0;
+    }
     for (let i = 0; i < this.editCount; i++) {
       const ref = this.editTiles[i];
       h = (h - mix(ref, terrain[ref]) + mix(ref, this.editOriginal[i])) | 0;
@@ -837,6 +846,14 @@ export class GameMapImpl implements GameMap {
     };
   }
 
+  /** Whether nobody owns anything on it yet, nor left any trace. */
+  private isUntouched(): boolean {
+    for (let row = 0; row < this.state.length; row += this.width_) {
+      if (!isRowEmpty(this.state, row, row + this.width_)) return false;
+    }
+    return true;
+  }
+
   /** Applies a snapshot to a map freshly loaded from the same map file. */
   restoreSnapshot(s: GameMapState): void {
     if (s.width !== this.width_ || s.height !== this.height_) {
@@ -844,7 +861,7 @@ export class GameMapImpl implements GameMap {
         `snapshot map is ${s.width}x${s.height}, loaded map is ${this.width_}x${this.height_}`,
       );
     }
-    if (this.editedMask !== null || this.state.some((v) => v !== 0)) {
+    if (this.editedMask !== null || !this.isUntouched()) {
       throw new Error("snapshot must be restored onto a freshly loaded map");
     }
     if (this.pristineHash() !== s.pristineHash) {
@@ -920,6 +937,21 @@ export const GameMapSnapshot = snapshotType({
 });
 
 export type GameMapState = z.infer<typeof GameMapSnapshot.schema>;
+
+function mix(tile: TileRef, byte: number): number {
+  return Math.imul(byte + 1, Math.imul(tile + 1, 0x9e3779b1) ^ 0x85ebca6b);
+}
+
+function hashOfRow(terrain: Uint8Array, from: TileRef, to: TileRef): number {
+  let h = 0;
+  for (let i = from; i < to; i++) h = (h + mix(i, terrain[i])) | 0;
+  return h;
+}
+
+function isRowEmpty(state: Uint16Array, from: TileRef, to: TileRef): boolean {
+  for (let i = from; i < to; i++) if (state[i] !== 0) return false;
+  return true;
+}
 
 export function euclDistFN(
   root: TileRef,

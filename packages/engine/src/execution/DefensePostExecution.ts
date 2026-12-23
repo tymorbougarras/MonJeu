@@ -104,6 +104,7 @@ export class DefensePostExecution implements Execution {
     //   this.shoot();
     //   return;
     // }
+    this.mg.rest(this, Infinity);
   }
 
   isActive(): boolean {

@@ -193,6 +193,27 @@ describe("at sea", () => {
     expect([prey.tradeGold(), other.tradeGold()]).toEqual(before);
   });
 
+  test("a trade ship called back goes home the way it came", () => {
+    w.game.addExecution(new TradeShipExecution(prey, port, theirs));
+    w.run(2);
+    const [ship] = prey.units(UnitType.TradeShip);
+    const follow = (ticks: number) => {
+      const tiles: number[] = [];
+      for (let i = 0; i < ticks && ship.isActive(); i++) {
+        if (ship.tile() !== tiles[tiles.length - 1]) tiles.push(ship.tile());
+        w.run(1);
+      }
+      return tiles;
+    };
+    const out = follow(6);
+    expect(out.length).toBeGreaterThan(4);
+    w.order(author, "embargo", { on: prey });
+    const back = follow(60);
+    expect(ship.isActive()).toBe(false);
+    expect(back.pop()).toBe(port.tile());
+    expect(back.slice(-out.length)).toEqual(out.reverse());
+  });
+
   test("its warships go back to port and stay there, then sail again", () => {
     const warship = prey.buildUnit(UnitType.Warship, at(14, 14), {
       patrolTile: at(14, 14),

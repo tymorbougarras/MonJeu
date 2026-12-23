@@ -3,7 +3,7 @@ import { sortByColumn } from "@sovnation/engine/execution/Util";
 
 // Large inputs take a counting sort; it must order exactly like the stable comparison sort
 describe("sortByColumn", () => {
-  it.each([10, 1023, 1024, 5000])(
+  it.each([10, 95, 96, 5000])(
     "orders %i tiles like a stable sort by column",
     (n) => {
       const rand = new PseudoRandom(n);

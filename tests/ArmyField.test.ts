@@ -541,12 +541,14 @@ describe("living army", () => {
     game.wars().sign(me, enemy, now, now + 2400);
     // Not an ally's: some still stand there.
     expect(field.borderCells(me).enemy).toHaveLength(0);
-    expect(field.borderCells(me).wild).toEqual(expect.arrayContaining(east));
+    expect(field.borderCells(me).wild).toEqual(
+      expect.arrayContaining([...east]),
+    );
     run(1800);
     expect(share()).toBeLessThan(armed * 0.75);
     expect(share()).toBeGreaterThan(armed * 0.4);
     run(305);
-    expect(field.borderCells(me).enemy).toEqual(east);
+    expect(field.borderCells(me).enemy).toEqual([...east]);
     run(290);
     expect(share()).toBeGreaterThan(armed * 0.85);
   });

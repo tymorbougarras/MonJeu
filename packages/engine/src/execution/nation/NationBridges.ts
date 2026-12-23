@@ -102,7 +102,7 @@ export class NationBridges {
    */
   throwTo(
     target: Player,
-    shores: () => { ours: TileRef[]; theirs: TileRef[] },
+    shores: () => { ours: readonly TileRef[]; theirs: readonly TileRef[] },
   ): boolean {
     const { game, player } = this;
     if (
@@ -157,8 +157,8 @@ export class NationBridges {
   /** Where to throw it, or null: what the boats could do as well is left to them. */
   private bestSpot(
     target: Player,
-    ours: TileRef[],
-    theirs: TileRef[],
+    ours: readonly TileRef[],
+    theirs: readonly TileRef[],
     wanted: boolean,
   ): TileRef | null {
     const { game, tuning } = this;
@@ -185,7 +185,10 @@ export class NationBridges {
   }
 
   /** Spots of `theirs` a bridge could reach from `ours`, the nearest first. */
-  private narrows(ours: TileRef[], theirs: TileRef[]): TileRef[] {
+  private narrows(
+    ours: readonly TileRef[],
+    theirs: readonly TileRef[],
+  ): TileRef[] {
     const { game } = this;
     const reach = BRIDGE_SPAN + 1;
     // Our shores by square of `reach` tiles: only the squares around one of

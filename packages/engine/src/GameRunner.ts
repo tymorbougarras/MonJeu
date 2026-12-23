@@ -71,6 +71,7 @@ import { WinCheckExecution } from "./execution/WinCheckExecution";
 import { WonderExecution } from "./execution/WonderExecution";
 import { WorldEventsExecution } from "./execution/WorldEventsExecution";
 import { armyField, LOCAL_RADIUS } from "./game/ArmyField";
+import { surveyTollWaters } from "./game/CoastalToll";
 import { Game, Player } from "./game/Game";
 import { createGame } from "./game/GameImpl";
 import { groundForecast } from "./game/GroundForecast";
@@ -78,8 +79,9 @@ import { humanDisconnects, humanStatsSnapshot } from "./game/HumanStats";
 import { aimInfluence } from "./game/influence/Influence";
 import { placeName, placeSpawnName } from "./game/NameBoxCalculator";
 import { createNationsForGame } from "./game/NationCreation";
+import { prepareRailSearches } from "./pathfinding/PathFinder";
 import {
-  readSnapshotHeader,
+  OpenedSnapshot,
   restoreGame,
   snapshotGame,
 } from "./snapshot/GameSnapshot";
@@ -138,7 +140,10 @@ export async function createGameRunner(
     callBack,
     editor ? map.manifest : null,
   );
-  if (!editor) gr.init(playerHomes(gameStart, humans, gameMap));
+  if (!editor) {
+    gr.init(playerHomes(gameStart, humans, gameMap));
+    prepareRailSearches(game);
+  }
   return gr;
 }
 
@@ -190,14 +195,17 @@ function loadGameMap(
  */
 export async function createGameRunnerFromSnapshot(
   gameStart: GameStartInfo,
-  snapshot: Uint8Array,
+  snapshot: Uint8Array | OpenedSnapshot,
   clientID: ClientID | undefined,
   map: MapFiles,
   callBack: (gu: GameUpdateViewData | ErrorUpdate) => void,
 ): Promise<GameRunner> {
-  const header = readSnapshotHeader(snapshot);
-  const gameMap = await loadGameMap(header.gameConfig, map);
-  const game = restoreGame(snapshot, {
+  const opened =
+    snapshot instanceof OpenedSnapshot
+      ? snapshot
+      : new OpenedSnapshot(snapshot);
+  const gameMap = await loadGameMap(opened.gameConfig, map);
+  const game = restoreGame(opened, {
     config: (gc) =>
       new EngineConfig(
         gameStart.scenario !== undefined
@@ -234,6 +242,7 @@ export async function createGameRunnerFromSnapshot(
   ) {
     game.addExecution(new WorldEventsExecution(simpleHash(gameStart.gameID)));
   }
+  prepareRailSearches(game);
   return new GameRunner(
     game,
     new Executor(
@@ -314,6 +323,15 @@ export class GameRunner {
     // exported map files' manifest is based on.
     private editorManifest: MapManifest | null = null,
   ) {}
+
+  /**
+   * Works out what the first tick would otherwise have to: worth it while
+   * nobody waits for it yet. Nothing changes in the game.
+   */
+  getReady(): void {
+    armyField(this.game)?.ensureLand();
+    surveyTollWaters(this.game);
+  }
 
   /**
    * Serializes the simulation at the current tick boundary. Turns that were

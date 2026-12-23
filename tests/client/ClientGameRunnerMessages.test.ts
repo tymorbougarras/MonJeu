@@ -218,6 +218,9 @@ vi.mock("../../src/client/WorkerClient", () => ({
       scenarioMocks.workerArgs.push(args);
     }
     async initialize(): Promise<void> {}
+    async open() {
+      return { ready: this.initialize() };
+    }
     cleanup(): void {}
     start(_cb?: unknown): void {}
     sendTurn(_turn?: unknown): void {}
@@ -572,6 +575,38 @@ describe("joinLobby lobby-phase messages", () => {
         ).toBeNull();
       }
     }
+  });
+
+  it("takes the drawing of the map away if stopped while the engine opens the game", async () => {
+    let engineOpens: () => void = () => {};
+    vi.spyOn(WorkerClient.prototype, "initialize").mockReturnValue(
+      new Promise<void>((resolve) => (engineOpens = resolve)),
+    );
+    const cleanupSpy = vi.spyOn(WorkerClient.prototype, "cleanup");
+    const startSpy = vi.spyOn(ClientGameRunner.prototype, "start");
+    const result = joinLobby(new EventBus(), makeLobbyConfig(false));
+
+    captured.lobbyOnMessage!({
+      type: "start",
+      myClientID: "c0000001",
+      turns: [],
+      gameStartInfo: {
+        gameID: "game1234",
+        config: { gameMap: "world", gameMapSize: "medium" },
+        players: [],
+      },
+    });
+    // The page doesn't wait for the engine to draw the map.
+    await vi.waitFor(() => {
+      expect(document.getElementById("webgl-debug-canvas")).not.toBeNull();
+    });
+
+    result.stop();
+    engineOpens();
+    await vi.waitFor(() => expect(cleanupSpy).toHaveBeenCalled());
+    expect(document.getElementById("webgl-debug-canvas")).toBeNull();
+    expect(document.getElementById("game-input-overlay")).toBeNull();
+    expect(startSpy).not.toHaveBeenCalled();
   });
 
   it("skips worker initialization if stopped before terrain load completes", async () => {

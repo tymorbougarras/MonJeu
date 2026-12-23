@@ -60,8 +60,15 @@ export class CoastalBatteryExecution implements Execution {
       return;
     }
     if (battery.isUnderConstruction()) return;
-    if (ticks - this.lastShot < COASTAL_BATTERY_RELOAD_TICKS) return;
-    if ((ticks + battery.id()) % LOOKOUT_TICKS !== 0) return;
+    const loaded = this.lastShot + COASTAL_BATTERY_RELOAD_TICKS;
+    if (ticks < loaded) {
+      this.mg.rest(this, loaded);
+      return;
+    }
+    const since = (ticks + battery.id()) % LOOKOUT_TICKS;
+    // From one look to the next.
+    this.mg.rest(this, ticks + LOOKOUT_TICKS - since);
+    if (since !== 0) return;
     const target = this.findTarget(ticks);
     if (target === null) return;
     this.lastShot = ticks;

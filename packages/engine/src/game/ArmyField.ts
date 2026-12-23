@@ -2,8 +2,17 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { fieldMarchCost } from "@sovnation/engine-lib/game/Climate";
 import { nearestSharedBorderTile } from "@sovnation/engine-lib/game/Front";
+import type { Season } from "@sovnation/engine-lib/game/Seasons";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
-import { CellDistances, CellLandmasses, CellMap, HeldCells } from "./ArmyCells";
+import { ArmyBorders, type BorderCells } from "./ArmyBorders";
+import {
+  CELL,
+  CELL_BITS,
+  CellDistances,
+  CellLandmasses,
+  CellMap,
+  HeldCells,
+} from "./ArmyCells";
 import { ArmyPull, type PullState } from "./ArmyPull";
 import { bridges } from "./Bridges";
 import type { Game, Player } from "./Game";
@@ -14,6 +23,9 @@ export interface Landmasses {
   of(tile: TileRef): number | undefined;
   troops: ReadonlyMap<number, number>;
 }
+
+export { BANK_REACH } from "./ArmyBorders";
+export { CELL } from "./ArmyCells";
 
 /**
  * SovNation "living army": where a country's troops stand.
@@ -34,18 +46,6 @@ export interface Landmasses {
  *
  * The client draws the field as a darker shade of the owner's colour.
  */
-export const CELL = 8;
-/** CELL as a power of two. */
-const CELL_BITS = 3;
-/** The arrays of GameMapImpl, and what their bits say. */
-interface MapArrays {
-  readonly terrain: Uint8Array;
-  readonly state: Uint16Array;
-}
-const LAND_BIT = 0x80;
-/** Land of the greatest magnitude. */
-const IMPASSABLE_BITS = 0x9f;
-const OWNER_BITS = 0xfff;
 /** Ticks between two steps of the field (movement, regrowth, losses). */
 export const FIELD_STEP = 5;
 /**
@@ -94,13 +94,6 @@ export const SPREAD_STRETCHES = 12;
 export const STRETCH_CELLS = 8;
 /** H: a cell on a border with a country weighs this much more than wilderness. */
 export const ENEMY_BORDER_WEIGHT = 2;
-/** The army is back in force on a border at peace this long before the end. */
-const PEACE_WATCH_TICKS = 300;
-/**
- * A river or a strait this narrow (water tiles, straight across) is a border
- * too when the other bank is not ours: the army lines it, lightly.
- */
-export const BANK_REACH = 4;
 /**
  * A cell that is a border only across such water weighs this much of a
  * wilderness border: nobody walks over it, a thin line is enough, and the
@@ -193,6 +186,13 @@ export interface FieldOrder {
   distVersion: number;
   /** PlayerField.lossVersion when dist was last built from scratch. */
   distLoss: number;
+  /**
+   * What `next` was worked out from at the last march: the distances, as of
+   * PlayerField.cellVersion, and the cell aimed at (none for a Pull).
+   */
+  nextDist: CellDistances | null;
+  nextVersion: number;
+  nextAim: number;
 }
 
 export class PlayerField {
@@ -232,6 +232,8 @@ export class PlayerField {
   /** Not stored: the landmass of each cell, as of `landmassVersion`. */
   landmasses: CellLandmasses | null = null;
   landmassVersion = -1;
+  /** Not stored: whether some of `rest` may stand where it holds no land. */
+  astray = true;
 
   /** @param across how many cells wide the map is */
   constructor(
@@ -257,11 +259,46 @@ export class PlayerField {
   }
 }
 
+/** The border an army lines. */
+interface Line {
+  readonly cells: readonly number[];
+  /**
+   * What a cell's land counts for, where it is not 1: more facing a country
+   * (ENEMY_BORDER_WEIGHT), less where only a river or a strait makes it a
+   * border (BANK_BORDER_WEIGHT).
+   */
+  readonly factor: ReadonlyMap<number, number>;
+}
+
+function spreadGoalsOf(f: PlayerField, b: BorderCells): number[] {
+  const land = [...new Set([...b.enemy, ...b.wild, ...b.bank])]
+    .filter((c) => f.land.has(c))
+    .sort((x, y) => x - y);
+  if (land.length > 0) return land;
+  const ally = b.ally.filter((c) => f.land.has(c));
+  if (ally.length > 0) return ally;
+  return b.coast.filter((c) => f.land.has(c));
+}
+
+function borderFactors(b: BorderCells): Map<number, number> {
+  const out = new Map<number, number>();
+  const wild = new Set(b.wild);
+  for (const c of b.bank) if (!wild.has(c)) out.set(c, BANK_BORDER_WEIGHT);
+  for (const c of b.enemy) out.set(c, ENEMY_BORDER_WEIGHT);
+  return out;
+}
+
 /** One step's changes for the client: darkness 0..255 per (owner, cell). */
 export interface FieldDelta {
   owners: number[];
   cells: number[];
   values: number[];
+}
+
+function tell(out: FieldDelta, owner: number, cell: number, v: number): void {
+  out.owners.push(owner);
+  out.cells.push(cell);
+  out.values.push(v);
 }
 
 const store = new WeakMap<Game, ArmyField>();
@@ -271,9 +308,17 @@ export function armyField(mg: Game): ArmyField | null {
   return store.get(mg) ?? null;
 }
 
-/** What a border cell faces (bits: often several at once). */
-const Facing = { Enemy: 1, Wild: 2, Ally: 4, Coast: 8, Bank: 16 } as const;
-type Side = typeof Facing.Enemy | typeof Facing.Wild | typeof Facing.Ally;
+/** The cells within DEFENSE_RADIUS of one, the nearest first, then in order. */
+const WINDOW: [dx: number, dy: number][] = [];
+for (let dy = -DEFENSE_RADIUS; dy <= DEFENSE_RADIUS; dy++) {
+  for (let dx = -DEFENSE_RADIUS; dx <= DEFENSE_RADIUS; dx++) {
+    WINDOW.push([dx, dy]);
+  }
+}
+WINDOW.sort(
+  ([ax, ay], [bx, by]) =>
+    ax * ax + ay * ay - (bx * bx + by * by) || ay - by || ax - bx,
+);
 
 /** The 8 neighbour offsets, in a fixed order. */
 const NX = [1, -1, 0, 0, 1, 1, -1, -1];
@@ -292,13 +337,21 @@ export class ArmyField {
   /** Used by deltaOf alone, kept from one player to the next. */
   private readonly moving: CellMap;
   private defenseCache = new Map<number, number>();
+  /** Scratch of measureDensity(). */
+  private readonly passing: Map<number, number>[] = [];
   private defenseTick = -1;
   /** By cell: the country first asked about this tick, and its density. */
   private readonly densityTick: Int32Array;
   private readonly densityOf: Uint16Array;
   private readonly density: Float64Array;
-  /** borderCells' scratch, all zeros between two calls. */
-  private facing: Uint8Array | null = null;
+  /** What each army's border faces. */
+  private readonly borders: ArmyBorders;
+  /** What the guards make of it, as long as it stays the same. */
+  private readonly lines = new WeakMap<BorderCells, Line>();
+  /** marchCostTo's answers (0: not asked yet), for a season and a terrain. */
+  private readonly costs: Float64Array;
+  private costSeason: Season | null = null;
+  private costTerrain = -1;
   /** The troops G holds under the cursor, or has just let go. */
   readonly pull: ArmyPull;
 
@@ -309,6 +362,8 @@ export class ArmyField {
     this.densityTick = new Int32Array(this.cw * this.ch).fill(-1);
     this.densityOf = new Uint16Array(this.cw * this.ch);
     this.density = new Float64Array(this.cw * this.ch);
+    this.costs = new Float64Array(this.cw * this.ch);
+    this.borders = new ArmyBorders(mg, this.cw, this.ch);
     this.pull = new ArmyPull(mg, this);
     store.set(mg, this);
     mg.setTileOwnerListener((tile, prev, next) =>
@@ -387,6 +442,7 @@ export class ArmyField {
   // ---- land ----------------------------------------------------------
 
   private onOwnerChange(tile: TileRef, prev: number, next: number): void {
+    this.borders.stir(tile);
     if (!this.landBuilt) return;
     const cell = this.cellOf(tile);
     if (prev !== 0) this.loseLand(prev, cell);
@@ -405,6 +461,7 @@ export class ArmyField {
     f.held.delete(this.cellX(cell), this.cellY(cell));
     f.cellVersion++;
     f.lossVersion++;
+    f.astray = true;
   }
 
   private gainLand(owner: number, cell: number): void {
@@ -439,17 +496,26 @@ export class ArmyField {
       f.held.clear();
       f.cellVersion++;
       f.lossVersion++;
+      f.astray = true;
       f.gained.length = 0;
     }
+    /** Of the country being counted, its tiles in each cell. */
+    const tilesIn = new Uint8Array(this.cw * this.ch);
+    const cells: number[] = [];
     for (const p of this.mg.allPlayers()) {
       const tiles = p.tiles();
       if (tiles.size === 0) continue;
       const f = this.field(p);
       tiles.forEach((t) => {
         const c = this.cellOf(t);
-        f.land.set(c, (f.land.get(c) ?? 0) + 1);
+        if (tilesIn[c]++ === 0) cells.push(c);
       });
-      for (const c of f.land.keys()) f.held.add(this.cellX(c), this.cellY(c));
+      for (const c of cells) {
+        f.land.set(c, tilesIn[c]);
+        f.held.add(this.cellX(c), this.cellY(c));
+        tilesIn[c] = 0;
+      }
+      cells.length = 0;
     }
     this.landBuilt = true;
     for (const { cells, holder } of bridges(this.mg).decks()) {
@@ -562,29 +628,48 @@ export class ArmyField {
 
   private measureDensity(p: Player, c0: number): number {
     const f = this.field(p);
-    const marching = f.orders.filter((o) => this.passesBy(o, c0));
-    let mass = 0;
-    let land = 0;
-    this.forCellsAround(c0, DEFENSE_RADIUS, (c) => {
-      const l = f.land.get(c);
-      if (l === undefined) return;
-      land += l;
-      mass += f.rest.get(c) ?? 0;
-      for (const o of marching) mass += o.carried.get(c) ?? 0;
-    });
-    const average = p.troops() / Math.max(1, p.numTilesOwned());
-    const local = land > 0 ? mass / land : 0;
-    return Math.max(local, average * MILITIA_SHARE);
-  }
-
-  /** Whether `o` may have troops within DEFENSE_RADIUS cells of `c0`. */
-  private passesBy(o: FieldOrder, c0: number): boolean {
-    // A long column is not worth going through: its cells are looked up.
-    if (o.carried.size > DEFENSE_CELLS) return true;
-    for (const c of o.carried.keys()) {
-      if (this.cheb(c, c0) <= DEFENSE_RADIUS) return true;
+    const { land, rest } = f;
+    const { cw } = this;
+    const cx = c0 % cw;
+    const cy = (c0 - cx) / cw;
+    const x0 = Math.max(0, cx - DEFENSE_RADIUS);
+    const x1 = Math.min(cw - 1, cx + DEFENSE_RADIUS);
+    const y0 = Math.max(0, cy - DEFENSE_RADIUS);
+    const y1 = Math.min(this.ch - 1, cy + DEFENSE_RADIUS);
+    // The columns that may have troops among these cells. A long one is not
+    // worth going through: its cells are looked up.
+    const marching = this.passing;
+    marching.length = 0;
+    const first = y0 * cw + x0;
+    const last = y1 * cw + x1;
+    for (const { carried } of f.orders) {
+      let passes = carried.size > DEFENSE_CELLS;
+      if (!passes) {
+        for (const c of carried.keys()) {
+          if (c < first || c > last) continue;
+          const x = c % cw;
+          passes = x >= x0 && x <= x1;
+          if (passes) break;
+        }
+      }
+      if (passes) marching.push(carried);
     }
-    return false;
+    let mass = 0;
+    let tiles = 0;
+    for (let y = y0; y <= y1; y++) {
+      for (let c = y * cw + x0; c <= y * cw + x1; c++) {
+        const l = land.get(c);
+        if (l === undefined) continue;
+        tiles += l;
+        mass += rest.get(c) ?? 0;
+        for (let i = 0; i < marching.length; i++) {
+          mass += marching[i].get(c) ?? 0;
+        }
+      }
+    }
+    const average = p.troops() / Math.max(1, p.numTilesOwned());
+    const local = tiles > 0 ? mass / tiles : 0;
+    return Math.max(local, average * MILITIA_SHARE);
   }
 
   // ---- taking and giving mass ----------------------------------------
@@ -600,8 +685,22 @@ export class ArmyField {
   ): number[] {
     const c0 = this.cellOf(tile);
     const cells: number[] = [];
+    if (r <= DEFENSE_RADIUS) {
+      // A small window: look at its cells, already in order.
+      const cx = c0 % this.cw;
+      const cy = (c0 - cx) / this.cw;
+      for (const [dx, dy] of WINDOW) {
+        const x = cx + dx;
+        const y = cy + dy;
+        if (Math.abs(dx) > r || Math.abs(dy) > r) continue;
+        if (x < 0 || y < 0 || x >= this.cw || y >= this.ch) continue;
+        const c = y * this.cw + x;
+        if ((f.rest.get(c) ?? 0) > 0) cells.push(c);
+      }
+      return cells;
+    }
     if (r !== Infinity && (2 * r + 1) * (2 * r + 1) < f.rest.size) {
-      // A small window: look at its cells rather than at every one held.
+      // A window: look at its cells rather than at every one held.
       this.forCellsAround(c0, r, (c) => {
         if ((f.rest.get(c) ?? 0) > 0) cells.push(c);
       });
@@ -629,6 +728,14 @@ export class ArmyField {
   take(p: Player, tile: TileRef, amount: number, r: number): number {
     this.ensureLand();
     const f = this.field(p);
+    // Nearly always the nearest cell has enough.
+    const here = this.cellOf(tile);
+    const near = f.rest.get(here) ?? 0;
+    if (near >= amount && near > 0) {
+      if (!(amount > 0)) return 0;
+      this.setRest(f, here, near - amount);
+      return amount;
+    }
     let taken = 0;
     for (const c of this.cellsByDistance(f, tile, r)) {
       if (taken >= amount) break;
@@ -691,8 +798,10 @@ export class ArmyField {
   }
 
   setRest(f: PlayerField, c: number, v: number) {
-    if (v > 1e-9) f.rest.set(c, v);
-    else f.rest.delete(c);
+    if (v > 1e-9) {
+      if (!f.land.has(c)) f.astray = true;
+      f.rest.set(c, v);
+    } else f.rest.delete(c);
     // What leaves a cell leaves its free mass first, then what G put there.
     const st = f.stay.get(c);
     if (st !== undefined && st > v) {
@@ -773,6 +882,9 @@ export class ArmyField {
       distStep: -1,
       distVersion: -1,
       distLoss: -1,
+      nextDist: null,
+      nextVersion: -1,
+      nextAim: -1,
     };
   }
 
@@ -876,8 +988,7 @@ export class ArmyField {
   orderSpread(p: Player, amount: number): boolean {
     this.ensureLand();
     const f = this.field(p);
-    const b = this.borderCells(p);
-    const border = this.spreadGoalsOf(f, b);
+    const { cells: border, factor } = this.lineOf(p, f);
     if (border.length === 0) return false;
     for (const o of f.orders) {
       if (o.kind !== OrderKind.Reinforce) this.stop(f, o);
@@ -885,7 +996,6 @@ export class ArmyField {
     f.orders = f.orders.filter((o) => o.carried.size > 0);
     // Every troop answers H, those a G stationed too.
     f.stay.clear();
-    const factor = this.borderFactors(b);
     this.setPosture(f, border, true, factor);
     let rest = 0;
     f.rest.forEach((m) => (rest += m));
@@ -957,10 +1067,8 @@ export class ArmyField {
    * Troops already walking to the border count where they are going.
    */
   private guard(p: Player, f: PlayerField): void {
-    const b = this.borderCells(p);
-    const border = this.spreadGoalsOf(f, b);
+    const { cells: border, factor } = this.lineOf(p, f);
     if (border.length === 0) return;
-    const factor = this.borderFactors(b);
     // New troops join the line as it stands now.
     this.setPosture(f, border, true, factor);
     // What the orders to the border bring, where they bring it.
@@ -1156,7 +1264,7 @@ export class ArmyField {
         line = this.newOrder(
           OrderKind.Line,
           this.cellCentre(to[0]),
-          to,
+          [...to],
           false,
           new Map(),
         );
@@ -1256,7 +1364,7 @@ export class ArmyField {
    * share one).
    */
   private borderParts(
-    border: number[],
+    border: readonly number[],
     comp: CellLandmasses,
     factor: ReadonlyMap<number, number>,
   ): Map<number, number[][]> {
@@ -1269,21 +1377,6 @@ export class ArmyField {
       const w = factor.get(c) ?? 1;
       l[w > 1 ? 0 : w < 1 ? 2 : 1].push(c);
     }
-    return out;
-  }
-
-  /**
-   * What a border cell's land counts for, where it is not 1: more facing a
-   * country (ENEMY_BORDER_WEIGHT), less where only a river or a strait
-   * makes it a border (BANK_BORDER_WEIGHT).
-   */
-  private borderFactors(
-    b: ReturnType<ArmyField["borderCells"]>,
-  ): Map<number, number> {
-    const out = new Map<number, number>();
-    const wild = new Set(b.wild);
-    for (const c of b.bank) if (!wild.has(c)) out.set(c, BANK_BORDER_WEIGHT);
-    for (const c of b.enemy) out.set(c, ENEMY_BORDER_WEIGHT);
     return out;
   }
 
@@ -1435,7 +1528,7 @@ export class ArmyField {
 
   private setPosture(
     f: PlayerField,
-    cells: number[],
+    cells: readonly number[],
     spread: boolean,
     factor: ReadonlyMap<number, number> | null = null,
   ) {
@@ -1655,172 +1748,28 @@ export class ArmyField {
     };
   }
 
-  /** An open bridge, or the ice, is a border like any other (Facing). */
-  private facingAcross(
-    over: readonly TileRef[],
-    me: number,
-    sideOf: (other: number) => Side,
-  ): number {
-    let seen = 0;
-    for (const far of over) {
-      const o = this.mg.map().ownerID(far);
-      if (o === me) continue;
-      seen |= o === 0 ? Facing.Wild : sideOf(o);
-    }
-    return seen;
-  }
-
   /**
-   * The cells of `p`'s land on its edge, by what they face: a country
-   * (`enemy`), land of no one or of a country at peace with it (`wild`), an
-   * ally, the water (`coast`), and, among those, the `bank` of a river or a
-   * strait whose other side, at most BANK_REACH tiles away, is neither its
-   * own nor an ally's.
+   * The cells of `p`'s land on its edge, by what they face. Not to be
+   * changed: it is the same as long as nothing moves there.
    */
-  borderCells(p: Player): {
-    enemy: number[];
-    wild: number[];
-    ally: number[];
-    coast: number[];
-    bank: number[];
-  } {
-    const me = p.smallID();
-    const map = this.mg.map();
-    // Direct access to the terrain and the owners, same precedent as
-    // ConnectedComponents: every tile of every border is looked at here, with
-    // its neighbours, and this was the dearest thing an army asked.
-    const { terrain, state } = map as unknown as MapArrays;
-    const width = map.width();
-    const lastRow = (map.height() - 1) * width;
-    const { cw } = this;
-    const facing = (this.facing ??= new Uint8Array(cw * this.ch));
-    const cells: number[] = [];
-    // A border faces few neighbours: each is looked up once.
-    const sides = new Map<number, Side>();
-    const sideOf = (o: number): Side => {
-      let side = sides.get(o);
-      if (side === undefined) {
-        side = this.sideOf(p, o);
-        sides.set(o, side);
-      }
-      return side;
-    };
-    for (const t of p.borderTiles().toArray()) {
-      const x = t % width;
-      const c = (((t - x) / width) >> CELL_BITS) * cw + (x >> CELL_BITS);
-      const before = facing[c];
-      let seen = before;
-      for (let side = 0; side < 4; side++) {
-        let step = 0;
-        if (side === 0) {
-          if (t >= width) step = -width;
-        } else if (side === 1) {
-          if (t < lastRow) step = width;
-        } else if (side === 2) {
-          if (x !== 0) step = -1;
-        } else if (x !== width - 1) step = 1;
-        if (step === 0) continue;
-        const o = state[t + step] & OWNER_BITS;
-        if (o === me) continue;
-        const byte = terrain[t + step];
-        if ((byte & LAND_BIT) === 0) {
-          seen |= Facing.Coast;
-          // One tile of the cell facing another bank is enough.
-          if ((seen & Facing.Bank) !== 0) continue;
-          const across = this.acrossWater(t, t + step, me);
-          if (across === 0 || (across > 0 && sideOf(across) !== Facing.Ally)) {
-            seen |= Facing.Bank;
-          }
-          continue;
-        }
-        if ((byte & IMPASSABLE_BITS) === IMPASSABLE_BITS) continue;
-        seen |= o === 0 ? Facing.Wild : sideOf(o);
-      }
-      // Over a bridge or the ice, there is another border.
-      const over = map.frontsAcross(t);
-      if (over.length > 0) seen |= this.facingAcross(over, me, sideOf);
-      if (seen === before) continue;
-      if (before === 0) cells.push(c);
-      facing[c] = seen;
-    }
-    cells.sort((a, b) => a - b);
-    const enemy: number[] = [];
-    const wild: number[] = [];
-    const ally: number[] = [];
-    const coast: number[] = [];
-    const bank: number[] = [];
-    for (const c of cells) {
-      const seen = facing[c];
-      facing[c] = 0;
-      if ((seen & Facing.Enemy) !== 0) enemy.push(c);
-      if ((seen & Facing.Wild) !== 0) wild.push(c);
-      if ((seen & Facing.Ally) !== 0) ally.push(c);
-      if ((seen & Facing.Coast) !== 0) coast.push(c);
-      if ((seen & Facing.Bank) !== 0) bank.push(c);
-    }
-    return { enemy, wild, ally, coast, bank };
+  borderCells(p: Player): BorderCells {
+    this.ensureLand();
+    return this.borders.of(p, this.field(p).land);
   }
 
-  /** What the border with the country of small id `o` is to `p`. */
-  private sideOf(p: Player, o: number): Side {
-    const other = this.mg.playerBySmallID(o);
-    if (!other.isPlayer()) return Facing.Enemy;
-    if (p.isFriendly(other as Player)) return Facing.Ally;
-    // Nobody can attack over it: it holds as few men as one with free land,
-    // and they come back before the peace runs out.
-    const left =
-      this.mg.wars().peaceUntil(p, other as Player) - this.mg.ticks();
-    return left > PEACE_WATCH_TICKS ? Facing.Wild : Facing.Enemy;
-  }
-
-  /**
-   * Whose land lies straight across the water from own tile `t`, looking
-   * over its water neighbour `u`, within BANK_REACH tiles of water: that
-   * owner's smallID, 0 for land of no one, -1 when there is none (open
-   * water, ice, or our own other bank).
-   */
-  private acrossWater(t: TileRef, u: TileRef, me: number): number {
-    const map = this.mg.map();
-    const { terrain, state } = map as unknown as MapArrays;
-    const width = map.width();
-    const step = u - t;
-    const ux = u % width;
-    // How far the map goes on that way.
-    let room: number;
-    if (step === 1) room = width - 1 - ux;
-    else if (step === -1) room = ux;
-    else {
-      const uy = (u - ux) / width;
-      room = step > 0 ? map.height() - 1 - uy : uy;
+  /** The cells an army spread on `p`'s borders stands on, and their weights. */
+  private lineOf(p: Player, f: PlayerField): Line {
+    const b = this.borderCells(p);
+    let line = this.lines.get(b);
+    if (line === undefined) {
+      line = { cells: spreadGoalsOf(f, b), factor: borderFactors(b) };
+      this.lines.set(b, line);
     }
-    const reach = Math.min(BANK_REACH, room);
-    let r = u;
-    for (let i = 0; i < reach; i++) {
-      r += step;
-      const byte = terrain[r];
-      if ((byte & LAND_BIT) === 0) continue;
-      if ((byte & IMPASSABLE_BITS) === IMPASSABLE_BITS) return -1;
-      const o = state[r] & OWNER_BITS;
-      return o === me ? -1 : o;
-    }
-    return -1;
+    return line;
   }
 
   private spreadGoals(p: Player, f: PlayerField): number[] {
-    return this.spreadGoalsOf(f, this.borderCells(p));
-  }
-
-  private spreadGoalsOf(
-    f: PlayerField,
-    b: ReturnType<ArmyField["borderCells"]>,
-  ): number[] {
-    const land = [...new Set([...b.enemy, ...b.wild, ...b.bank])]
-      .filter((c) => f.land.has(c))
-      .sort((x, y) => x - y);
-    if (land.length > 0) return land;
-    const ally = b.ally.filter((c) => f.land.has(c));
-    if (ally.length > 0) return ally;
-    return b.coast.filter((c) => f.land.has(c));
+    return [...this.lineOf(p, f).cells];
   }
 
   /**
@@ -1839,7 +1788,7 @@ export class ArmyField {
     const b = this.borderCells(p);
     // (A river bank is no border here: G on it posts the troops there.)
     let borders = [...new Set([...b.enemy, ...b.wild])];
-    if (borders.length === 0) borders = b.ally;
+    if (borders.length === 0) borders = [...b.ally];
     borders = borders.filter((c) => f.land.has(c)).sort((x, y) => x - y);
     const coast = b.coast.filter((c) => f.land.has(c));
     const tx = this.cellX(tc);
@@ -2035,9 +1984,12 @@ export class ArmyField {
       put(to, m * (1 - FALLBACK_LOSS));
     };
     const orphanRest: [number, number][] = [];
-    f.rest.forEach((m, c) => {
-      if (!f.land.has(c)) orphanRest.push([c, m]);
-    });
+    if (f.astray) {
+      f.rest.forEach((m, c) => {
+        if (!f.land.has(c)) orphanRest.push([c, m]);
+      });
+      f.astray = false;
+    }
     for (const [c, m] of orphanRest) {
       f.rest.delete(c);
       f.stay.delete(c);
@@ -2056,10 +2008,9 @@ export class ArmyField {
 
   private march(p: Player, f: PlayerField): void {
     const map = this.mg.map();
-    const config = this.mg.config();
     const events = worldEvents(this.mg);
     const tick = this.mg.ticks();
-    const groundAt = config.groundOn(map, tick);
+    this.keepCosts();
     const done: FieldOrder[] = [];
     for (const o of f.orders) {
       // G's troops walk every tick (ArmyPull).
@@ -2089,12 +2040,25 @@ export class ArmyField {
       const carried = new Map<number, number>();
       const prog = new Map<number, number>();
       const put = (c: number, m: number, q: number) => {
-        const had = carried.get(c) ?? 0;
+        const had = carried.get(c);
+        if (had === undefined) {
+          prog.set(c, m > 0 ? (q * m) / m : 0);
+          carried.set(c, m);
+          return;
+        }
         const all = had + m;
         // Mass that merges walks on at its mass-weighted progress.
         prog.set(c, all > 0 ? ((prog.get(c) ?? 0) * had + q * m) / all : 0);
         carried.set(c, all);
       };
+      // Where a cell walks next stays the same as long as its land does.
+      const before =
+        o.nextDist === dist &&
+        o.nextVersion === f.cellVersion &&
+        o.nextAim === aim
+          ? o.next
+          : null;
+      const next = new Map<number, number>();
       let arrived = 0;
       const arrivedAt: number[] = [];
       let landedAt = -1;
@@ -2124,31 +2088,36 @@ export class ArmyField {
           this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
           continue;
         }
-        const n = this.nextCell(c, d, dist, aim);
+        const n = before?.get(c) ?? this.nextCell(c, d, dist, aim);
         if (n < 0) {
           put(c, m, o.prog.get(c) ?? 0);
           continue;
         }
-        const centre = this.cellCentre(n);
-        const ground = groundAt(centre);
-        let speed = o.speed / fieldMarchCost(map, centre, ground);
+        let speed = o.speed / this.marchCostTo(n);
         if (events.length > 0) {
-          speed *= worldEventArmySpeed(map, events, centre, tick);
+          speed *= worldEventArmySpeed(map, events, this.cellCentre(n), tick);
         }
         const q = (o.prog.get(c) ?? 0) + Math.min(1, MARCH_CELLS * speed);
         if (q >= 1) put(n, m, q - 1);
-        else put(c, m, q);
+        else {
+          put(c, m, q);
+          next.set(c, n);
+        }
       }
       o.carried = carried;
       o.prog = prog;
       // Where each cell walks next, for the client's smooth motion.
-      o.next.clear();
       for (const c of carried.keys()) {
+        if (next.has(c)) continue;
         const d = dist.get(c);
         if (d === undefined || d === 0) continue;
-        const n = this.nextCell(c, d, dist, aim);
-        if (n >= 0) o.next.set(c, n);
+        const n = before?.get(c) ?? this.nextCell(c, d, dist, aim);
+        if (n >= 0) next.set(c, n);
       }
+      o.next = next;
+      o.nextDist = dist;
+      o.nextVersion = f.cellVersion;
+      o.nextAim = aim;
       if (o.kind === OrderKind.Reinforce) {
         this.handOver(p, f, o, arrived, arrivedAt);
       } else if (arrived > 0 && !this.joinAttack(p, f, o, arrived, arrivedAt)) {
@@ -2172,6 +2141,26 @@ export class ArmyField {
     if (done.length > 0) f.orders = f.orders.filter((o) => !done.includes(o));
     // Every order's distances now cover the cells gained so far.
     f.gained.length = 0;
+  }
+
+  /** Forgets marchCostTo's answers once the season or the land changed. */
+  private keepCosts(): void {
+    const season = this.mg.config().seasonAt(this.mg.ticks());
+    const terrain = this.mg.map().terrainVersion();
+    if (this.costSeason === season && this.costTerrain === terrain) return;
+    this.costSeason = season;
+    this.costTerrain = terrain;
+    this.costs.fill(0);
+  }
+
+  /** What it costs an army to walk into a cell, as its middle is today. */
+  private marchCostTo(cell: number): number {
+    const known = this.costs[cell];
+    if (known !== 0) return known;
+    const map = this.mg.map();
+    const centre = this.cellCentre(cell);
+    const ground = this.mg.config().groundAt(map, centre, this.mg.ticks());
+    return (this.costs[cell] = fieldMarchCost(map, centre, ground));
   }
 
   /**
@@ -2492,8 +2481,8 @@ export class ArmyField {
       cells.length === 0 ||
       (!guarded && this.stepCount % POSTURE_REFRESH === 0)
     ) {
-      const b = this.borderCells(p);
-      this.setPosture(f, this.spreadGoalsOf(f, b), true, this.borderFactors(b));
+      const line = this.lineOf(p, f);
+      this.setPosture(f, line.cells, true, line.factor);
       cells = f.posture;
     }
     return cells;
@@ -2527,14 +2516,9 @@ export class ArmyField {
   deltaOf(p: Player, out: FieldDelta, left?: number[]): void {
     const id = p.smallID();
     const f = this.players.get(id);
-    const tell = (cell: number, value: number) => {
-      out.owners.push(id);
-      out.cells.push(cell);
-      out.values.push(value);
-    };
     let sent = this.sent.get(id);
     if (f === undefined || !p.isAlive() || p.numTilesOwned() === 0) {
-      for (const c of sent?.keys() ?? []) tell(c, 0);
+      for (const c of sent?.keys() ?? []) tell(out, id, c, 0);
       this.sent.delete(id);
       return;
     }
@@ -2582,38 +2566,73 @@ export class ArmyField {
     const full = (army / Math.max(1, p.numTilesOwned())) * DARKEST_DENSITY;
     /** How many cells are told something else than nothing. */
     let shown = 0;
-    const show = (c: number, m: number) => {
-      const land = f.land.get(c);
-      if (land === undefined) return;
-      const v = Math.min(255, Math.round((255 * (m / land)) / full));
-      if (v > 0) {
-        shown++;
-        if (sent.get(c) !== v) {
-          sent.set(c, v);
-          tell(c, v);
-        }
-      } else if (sent.delete(c)) {
-        tell(c, 0);
-      }
-      const gone = pulled?.get(c);
-      if (gone === undefined) return;
-      const stays = Math.round((255 * ((m - gone) / land)) / full);
-      left!.push(c, Math.min(255, Math.max(0, stays)));
-    };
-    if (moving.size === 0) f.rest.forEach((m, c) => show(c, m));
-    else f.rest.forEach((m, c) => show(c, moving.get(c) ?? m));
-    moving.forEach((m, c) => {
-      if (!f.rest.has(c)) show(c, m);
-    });
+    const { rest } = f;
+    for (let k = 0; k < rest.length; k++) {
+      const c = rest.cells[k];
+      if (c < 0) continue;
+      let m = rest.amounts[k];
+      if (moving.size > 0) m = moving.get(c) ?? m;
+      if (this.show(f, c, m, full, sent, out)) shown++;
+      if (pulled !== null) this.showLeft(f, c, m, full, pulled, left!);
+    }
+    for (let k = 0; k < moving.length; k++) {
+      const c = moving.cells[k];
+      if (rest.has(c)) continue;
+      const m = moving.amounts[k];
+      if (this.show(f, c, m, full, sent, out)) shown++;
+      if (pulled !== null) this.showLeft(f, c, m, full, pulled, left!);
+    }
     // The cells it left, or lost.
     if (sent.size > shown) {
       for (const c of [...sent.keys()]) {
         if (f.land.has(c) && (f.rest.has(c) || moving.has(c))) continue;
         sent.delete(c);
-        tell(c, 0);
+        tell(out, id, c, 0);
       }
     }
     if (sent.size === 0) this.sent.delete(id);
+  }
+
+  /**
+   * Tells into `out` the darkness of a cell with `m` troops, `full` a tile
+   * being the darkest, if it isn't what `sent` says. False when it is none.
+   */
+  private show(
+    f: PlayerField,
+    c: number,
+    m: number,
+    full: number,
+    sent: CellMap,
+    out: FieldDelta,
+  ): boolean {
+    const land = f.land.get(c);
+    if (land === undefined) return false;
+    const v = Math.min(255, Math.round((255 * (m / land)) / full));
+    if (v > 0) {
+      if (sent.get(c) !== v) {
+        sent.set(c, v);
+        tell(out, f.smallID, c, v);
+      }
+      return true;
+    }
+    if (sent.delete(c)) tell(out, f.smallID, c, 0);
+    return false;
+  }
+
+  /** Into `left`, how dark a cell stays without the troops G has there. */
+  private showLeft(
+    f: PlayerField,
+    c: number,
+    m: number,
+    full: number,
+    pulled: ReadonlyMap<number, number>,
+    left: number[],
+  ): void {
+    const gone = pulled.get(c);
+    const land = f.land.get(c);
+    if (gone === undefined || land === undefined) return;
+    const stays = Math.round((255 * ((m - gone) / land)) / full);
+    left.push(c, Math.min(255, Math.max(0, stays)));
   }
 
   // ---- snapshot -------------------------------------------------------
@@ -2726,6 +2745,9 @@ export class ArmyField {
           distStep: -1,
           distVersion: -1,
           distLoss: -1,
+          nextDist: null,
+          nextVersion: -1,
+          nextAim: -1,
         });
       }
       this.players.set(ps.id, f);

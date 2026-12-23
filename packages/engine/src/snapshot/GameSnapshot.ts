@@ -245,6 +245,33 @@ function decodeRoot(bytes: Uint8Array): Root {
   return root.data;
 }
 
+/** A snapshot read once, for whoever needs its header before restoring it. */
+export class OpenedSnapshot {
+  readonly gameConfig: GameConfig;
+  private root: Root | null;
+
+  constructor(bytes: Uint8Array) {
+    this.root = decodeRoot(bytes);
+    this.gameConfig = GameConfigSchema.parse(this.root.gameConfig);
+  }
+
+  header(): SnapshotHeader {
+    return headerOf(this.held(), this.gameConfig);
+  }
+
+  /** What it holds, once: the game takes over its lists. */
+  take(): Root {
+    const root = this.held();
+    this.root = null;
+    return root;
+  }
+
+  private held(): Root {
+    if (this.root === null) throw new Error("snapshot was already restored");
+    return this.root;
+  }
+}
+
 /**
  * Reads what a restore needs to load first: the config and the map, and the
  * humans whose clientIDs a resumed game's intents must carry. Also lists the
@@ -252,7 +279,10 @@ function decodeRoot(bytes: Uint8Array): Root {
  * executions can add, so a host can check a scenario's names before play.
  */
 export function readSnapshotHeader(bytes: Uint8Array): SnapshotHeader {
-  const root = decodeRoot(bytes);
+  return new OpenedSnapshot(bytes).header();
+}
+
+function headerOf(root: Root, gameConfig: GameConfig): SnapshotHeader {
   const state = readVersioned(GameSnapshot, root.game);
   const humans = state.humans.flatMap((h) =>
     h.clientID === null ? [] : [{ clientID: h.clientID, name: h.name }],
@@ -291,7 +321,7 @@ export function readSnapshotHeader(bytes: Uint8Array): SnapshotHeader {
     gitCommit: root.gitCommit,
     gameID: root.gameID,
     tick: root.tick,
-    gameConfig: GameConfigSchema.parse(root.gameConfig),
+    gameConfig,
     humans,
     players,
     nations: state.nations.map((n) => headerPlayer(n.playerInfo)),
@@ -321,18 +351,24 @@ export interface RestoreDeps {
  * Rebuilds a game from a snapshot. The game continues from the stored tick:
  * call executeNextTick as usual, without re-running GameRunner.init.
  */
-export function restoreGame(bytes: Uint8Array, deps: RestoreDeps): Game {
+export function restoreGame(
+  snapshot: Uint8Array | OpenedSnapshot,
+  deps: RestoreDeps,
+): Game {
+  const opened =
+    snapshot instanceof OpenedSnapshot
+      ? snapshot
+      : new OpenedSnapshot(snapshot);
   // Every tile ref the snapshot stores must be on the map it restores onto.
   return withRestoreTileCount(
     deps.gameMap.width() * deps.gameMap.height(),
-    () => restoreGameOnMap(bytes, deps),
+    () => restoreGameOnMap(opened, deps),
   );
 }
 
-function restoreGameOnMap(bytes: Uint8Array, deps: RestoreDeps): Game {
-  const root = decodeRoot(bytes);
-  const gameConfig = GameConfigSchema.parse(root.gameConfig);
-  const config = deps.config(gameConfig);
+function restoreGameOnMap(opened: OpenedSnapshot, deps: RestoreDeps): Game {
+  const config = deps.config(opened.gameConfig);
+  const root = opened.take();
 
   const state = readVersioned(GameSnapshot, root.game);
   // The rivers are those of the map as it was made, craters left out.
@@ -360,7 +396,7 @@ function restoreGameOnMap(bytes: Uint8Array, deps: RestoreDeps): Game {
     config,
     new StatsImpl(),
     deps.teamGameSpawnAreas,
-    true,
+    state,
   );
 
   // Pass 1: an empty shell for every object, so references resolve.

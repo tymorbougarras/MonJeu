@@ -78,8 +78,11 @@ export interface InitMessage extends BaseWorkerMessage {
   clientID: ClientID | undefined;
   /** The game's map. The engine loads nothing itself. */
   map: MapFiles;
-  /** Resume from this game snapshot instead of starting a new game. */
-  snapshot?: Uint8Array;
+  /**
+   * Resume from this game snapshot instead of starting a new game; "read" is
+   * the one whose header this worker read last (read_snapshot_header).
+   */
+  snapshot?: Uint8Array | "read";
   /**
    * The scenario editor's engine: takes editor_command messages, which any
    * other worker rejects, and starts with no executions, since it never

@@ -20,6 +20,7 @@ import {
   PlayerType,
   Quads,
   SpawnArea,
+  Structures,
   Team,
   TeamGameSpawnAreas,
   TerrainType,
@@ -59,6 +60,7 @@ import {
   resolveTeamsList,
 } from "@sovnation/engine-lib/game/TeamAssignment";
 import { TerraNulliusImpl } from "@sovnation/engine-lib/game/TerraNulliusImpl";
+import { TileMarks } from "@sovnation/engine-lib/game/TileMarks";
 import { UnitGrid } from "@sovnation/engine-lib/game/UnitGrid";
 import {
   type ClosedBy,
@@ -157,6 +159,14 @@ export function createGame(
 
 export type CellString = string;
 
+/** What the executions at rest wait for (Game.rest). */
+const WAKING: ReadonlySet<UnitType> = new Set([
+  ...Structures.types,
+  UnitType.AtomBomb,
+  UnitType.HydrogenBomb,
+  UnitType.MIRVWarhead,
+]);
+
 export class GameImpl implements Game {
   private _ticks = 0;
   private startTick: number | null = null;
@@ -223,7 +233,7 @@ export class GameImpl implements Game {
     teamGameSpawnAreas?: TeamGameSpawnAreas,
     // Restoring a snapshot: skip team and player setup, the snapshot
     // supplies both (see restoreState).
-    restoring: boolean = false,
+    saved: GameState | null = null,
   ) {
     const constructorStart = performance.now();
 
@@ -232,16 +242,18 @@ export class GameImpl implements Game {
     this._width = _map.width();
     this._height = _map.height();
     this.unitGrid = new UnitGrid<Unit>(this._map);
+    this.builtOn = new TileMarks(this._width * this._height);
     this._waterManager = new WaterManager(
       this._map,
       this.miniGameMap,
       _config.disableNavMesh(),
       _config.seasonAt(0),
+      saved === null ? null : readVersioned(WaterManagerSnapshot, saved.water),
     );
     this._sharedWaterCache = new SharedWaterCache(this);
     this._influences = new InfluenceBook(this._map);
 
-    if (!restoring) {
+    if (saved === null) {
       if (_config.gameConfig().gameMode === GameMode.Team) {
         this.populateTeams();
       }
@@ -352,6 +364,7 @@ export class GameImpl implements Game {
     this._territoryVersion++;
     // Rail paths route around water, so a rail plan must be redone too.
     this._structureVersion++;
+    this.wakeExecutions();
     this._map.setWater(tile);
     this.recordTileUpdate(tile);
   }
@@ -378,6 +391,7 @@ export class GameImpl implements Game {
     this._territoryVersion++;
     // Rail paths route around water, so a rail plan must be redone too.
     this._structureVersion++;
+    this.wakeExecutions();
   }
 
   queueWaterConversion(tile: TileRef): void {
@@ -690,14 +704,22 @@ export class GameImpl implements Game {
       this.addViewResync();
     }
     surveyTollWaters(this);
-    this.execs.forEach((e) => {
+    this.makeRoomForRests();
+    const { execs, rests, _ticks: now } = this;
+    for (let i = 0, n = execs.length; i < n; i++) {
+      if (rests[i] > now) continue;
+      const e = execs[i];
       if (
         (!this.inSpawnPhase() || e.activeDuringSpawnPhase()) &&
         e.isActive()
       ) {
-        e.tick(this._ticks);
+        e.tick(now);
+        if (this.resting === e) {
+          rests[i] = this.restUntil;
+          this.resting = null;
+        }
       }
-    });
+    }
     if (this.unInitExecs.length > 0) {
       const inited: Execution[] = [];
       const unInited: Execution[] = [];
@@ -750,7 +772,10 @@ export class GameImpl implements Game {
       this.recordTileUpdate(tile);
     }
     // Queued conversions write the map directly, bypassing setWater.
-    if (waterChangedTiles.length > 0) this._structureVersion++;
+    if (waterChangedTiles.length > 0) {
+      this._structureVersion++;
+      this.wakeExecutions();
+    }
     this._ticks++;
     return this.updates;
   }
@@ -871,19 +896,28 @@ export class GameImpl implements Game {
   removeInactiveExecutions(): void {
     // Compact in place to avoid reallocating the (large) executions array
     // every tick.
-    const execs = this.execs;
+    this.makeRoomForRests();
+    const { execs, rests, _ticks: now } = this;
     const inSpawnPhase = this.inSpawnPhase();
+    const before = execs.length;
     let w = 0;
-    for (let i = 0; i < execs.length; i++) {
+    for (let i = 0; i < before; i++) {
       const exec = execs[i];
-      const keep = inSpawnPhase
-        ? !exec.activeDuringSpawnPhase() || exec.isActive()
-        : exec.isActive();
-      if (keep) {
-        execs[w++] = exec;
+      const keep =
+        rests[i] > now ||
+        (inSpawnPhase && !exec.activeDuringSpawnPhase()) ||
+        exec.isActive();
+      if (!keep) continue;
+      if (w !== i) {
+        execs[w] = exec;
+        rests[w] = rests[i];
       }
+      w++;
     }
-    execs.length = w;
+    rests.fill(0, w, before);
+    // Setting the length made V8 throw this loop's compiled code away nearly
+    // every tick.
+    while (execs.length > w) execs.pop();
   }
 
   players(): Player[] {
@@ -902,7 +936,38 @@ export class GameImpl implements Game {
     this.unInitExecs.push(...exec);
   }
 
+  /**
+   * By place in `execs`: the tick before which it has nothing to do, 0 for
+   * one that ticks. Two thirds of a late game's executions are buildings
+   * that wait: they aren't even fetched from memory. Not saved: they all tick
+   * once after a restore.
+   */
+  private rests = new Int32Array(0);
+  private resting: Execution | null = null;
+  private restUntil = 0;
+
+  rest(exec: Execution, until: Tick): void {
+    this.resting = exec;
+    this.restUntil = Math.min(until, 0x7fffffff);
+  }
+
+  wakeExecutions(): void {
+    this.resting = null;
+    this.rests.fill(0);
+  }
+
+  private makeRoomForRests(): void {
+    if (this.rests.length >= this.execs.length) return;
+    const rests = new Int32Array(2 * this.execs.length);
+    rests.set(this.rests);
+    this.rests = rests;
+  }
+
   removeExecution(exec: Execution) {
+    // Their places change, maybe in the middle of a tick, which goes on with
+    // the old list: all awake.
+    this.wakeExecutions();
+    this.rests = new Int32Array(0);
     this.execs = this.execs.filter((execution) => execution !== exec);
     this.unInitExecs = this.unInitExecs.filter(
       (execution) => execution !== exec,
@@ -1207,7 +1272,7 @@ export class GameImpl implements Game {
       landTaken(this, owner, previousOwner, tile);
       previousOwner._lastTileChange = this._ticks;
       previousOwner._tileChangeVersion++;
-      previousOwner._mayBeUnsettled = true;
+      this.landLost(previousOwner, tile);
       previousOwner._tiles.delete(tile);
       previousOwner._borderTiles.delete(tile);
     }
@@ -1220,7 +1285,7 @@ export class GameImpl implements Game {
     owner._lastTileChange = this._ticks;
     owner._tileChangeVersion++;
     this._influences.lostLand.regained(owner.smallID(), tile);
-    this.updateBorders(tile);
+    this.updateBorders(tile, prevID);
     this._map.setFallout(tile, false);
     this.recordTileUpdate(tile);
   }
@@ -1236,7 +1301,7 @@ export class GameImpl implements Game {
     const previousOwner = this.owner(tile) as PlayerImpl;
     previousOwner._lastTileChange = this._ticks;
     previousOwner._tileChangeVersion++;
-    previousOwner._mayBeUnsettled = true;
+    this.landLost(previousOwner, tile);
     previousOwner._tiles.delete(tile);
     previousOwner._borderTiles.delete(tile);
 
@@ -1245,32 +1310,48 @@ export class GameImpl implements Game {
     this._map.setOwnerID(tile, 0);
     if (this._map.isShore(tile)) this.turnedShore.push(tile);
     this.tileOwnerListener?.(tile, prevID, 0);
-    this.updateBorders(tile);
+    this.updateBorders(tile, prevID);
     this.recordTileUpdate(tile);
+  }
+
+  /** Where a structure stands, or once stood. */
+  private readonly builtOn: TileMarks;
+
+  /** Its structures are looked over again (PlayerExecution), if one stood there. */
+  private landLost(owner: PlayerImpl, tile: TileRef): void {
+    if (this.builtOn.has(tile) || owner._leftBehind) {
+      owner._mayBeUnsettled = true;
+    }
   }
 
   // Reusable neighbor buffer to avoid closures/allocation in updateBorders.
   private borderNbuf: TileRef[] = [0, 0, 0, 0];
 
-  private updateBorders(tile: TileRef) {
-    this.updateBorderStatus(tile);
-    const numNeighbors = this._map.neighbors4(tile, this.borderNbuf);
+  /** `tile` was the land of `prevID`, and has a new owner, or none. */
+  private updateBorders(tile: TileRef, prevID: number) {
+    const map = this._map;
+    const now = map.ownerID(tile);
+    if (now !== 0 && map.isBorder(tile)) this.toBorder(tile);
+    const numNeighbors = map.neighbors4(tile, this.borderNbuf);
     for (let i = 0; i < numNeighbors; i++) {
-      this.updateBorderStatus(this.borderNbuf[i]);
+      const t = this.borderNbuf[i];
+      const id = map.ownerID(t);
+      if (id === 0) continue;
+      if (id === now) {
+        // It was on the border, `tile` was someone else's: it may not be now.
+        if (!map.isBorder(t))
+          (this.owner(t) as PlayerImpl)._borderTiles.delete(t);
+      } else if (id === prevID) {
+        this.toBorder(t);
+      }
+      // Anyone else's was on the border before, and still is.
     }
   }
 
-  private updateBorderStatus(t: TileRef): void {
-    if (!this._map.hasOwner(t)) {
-      return;
-    }
+  private toBorder(t: TileRef): void {
     const owner = this.owner(t) as PlayerImpl;
-    if (this._map.isBorder(t)) {
-      owner._borderTiles.add(t);
-      owner.shoresKept?.gained(t);
-    } else {
-      owner._borderTiles.delete(t);
-    }
+    owner._borderTiles.add(t);
+    owner.shoresKept?.gained(t);
   }
 
   target(targeter: Player, target: Player) {
@@ -1571,11 +1652,13 @@ export class GameImpl implements Game {
   private readonly unitsByTypeMemo = new Map<UnitType, Unit[]>();
   bumpUnitsVersion(): void {
     this._unitsVersion++;
+    this.wakeExecutions();
   }
   /** Call when a unit changed hands. */
   noteNewOwner(u: Unit): void {
     this._unitsVersion++;
     this.unitsByTypeMemo.delete(u.type());
+    if (WAKING.has(u.type())) this.wakeExecutions();
   }
 
   // Bumped when a City, Port or Factory is added or removed (the structures
@@ -1589,6 +1672,7 @@ export class GameImpl implements Game {
   /** Call when a unit the rail network cares about appears, vanishes or changes visibility. */
   noteStructureChange(u: Unit): void {
     const type = u.type();
+    if (WAKING.has(type)) this.wakeExecutions();
     if (
       type === UnitType.City ||
       type === UnitType.Port ||
@@ -1611,6 +1695,7 @@ export class GameImpl implements Game {
     this.unitsByTypeMemo.delete(u.type());
     this.noteStructureChange(u);
     this.unitGrid.addUnit(u);
+    if (Structures.has(u.type())) this.builtOn.set(u.tile(), true);
     this._unitMap.set(u.id(), u);
   }
   removeUnit(u: Unit) {
@@ -2104,6 +2189,7 @@ export class GameImpl implements Game {
     this._unitMap = new Map(
       s.units.map((i) => {
         const u = r.unit(i);
+        if (Structures.has(u.type())) this.builtOn.set(u.tile(), true);
         return [u.id(), u];
       }),
     );
@@ -2145,9 +2231,6 @@ export class GameImpl implements Game {
     (this._railNetwork as RailNetworkImpl).restoreSnapshot(
       readVersioned(RailNetworkSnapshot, s.rail),
       r,
-    );
-    this._waterManager.restoreSnapshot(
-      readVersioned(WaterManagerSnapshot, s.water),
     );
     this._sharedWaterCache.restoreSnapshot(
       readVersioned(SharedWaterCacheSnapshot, s.sharedWaterCache),
