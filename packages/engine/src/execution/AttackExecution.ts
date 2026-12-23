@@ -46,6 +46,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { livesOnApart } from "./Leftovers";
 import { FlatBinaryHeap } from "./utils/FlatBinaryHeap"; // adjust path if needed
 
 const malusForRetreat = 25;
@@ -55,7 +56,8 @@ const malusForRetreat = 25;
  */
 export const STRIKE_READY = 0.6;
 
-/** A player under this many tiles falls whole to the first tile an attack takes from it */
+/** A player under this many tiles falls whole to the first tile an attack takes
+ *  from it, unless it lives on apart (Leftovers.livesOnApart) */
 export const INSTANT_CONQUEST_TILES = 100;
 
 /** How far (in tiles) a front press may land from an attack's front line and
@@ -923,7 +925,10 @@ export class AttackExecution implements Execution {
     }
     const target: Player = this.target;
 
-    this.mg.conquerPlayer(this._owner, target);
+    // A country that keeps an islet is not beaten yet: what this attack can
+    // walk to is taken, and nobody says that it fell.
+    const falls = !livesOnApart(this.mg, target, this._owner);
+    if (falls) this.mg.conquerPlayer(this._owner, target);
 
     const MAX_PASSES = 100;
     for (let pass = 0; pass < MAX_PASSES; pass++) {
@@ -952,6 +957,10 @@ export class AttackExecution implements Execution {
         }
       }
       if (!progressed) break;
+    }
+    // The rocks and corners nobody touches go with the rest.
+    if (falls) {
+      for (const tile of [...target.tiles()]) this._owner.conquer(tile);
     }
   }
 
