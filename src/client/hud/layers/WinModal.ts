@@ -114,6 +114,7 @@ import { StoreTracker } from "../../StoreTracking";
 import { chroniclerOf } from "../../story/Recorder";
 import {
   EndScreenShownEvent,
+  KeepPlayingEvent,
   ShowEndScreenEvent,
   ShowStoryEvent,
 } from "../../story/StoryEvents";
@@ -478,7 +479,7 @@ export class WinModal extends LitElement implements Controller {
                         ? "win_modal.keep"
                         : "win_modal.spectate",
                     ),
-                    () => this.hide(),
+                    () => this.keepPlaying(),
                     "keep",
                   )
                 : this.actionButton(
@@ -486,7 +487,7 @@ export class WinModal extends LitElement implements Controller {
                     this.game?.myPlayer()?.isAlive()
                       ? translateText("win_modal.keep")
                       : translateText("win_modal.spectate"),
-                    () => this.hide(),
+                    () => this.keepPlaying(),
                     "keep",
                   )
             }
@@ -522,6 +523,14 @@ export class WinModal extends LitElement implements Controller {
         @legend-ceremony-closed=${this.onLegendCeremonyClosed}
       ></legend-ceremony>
     `;
+  }
+
+  /** Goes on with the game that is won, or watches the end of a lost one. */
+  private keepPlaying(): void {
+    if (this.game?.myPlayer()?.isAlive()) {
+      this.eventBus?.emit(new KeepPlayingEvent());
+    }
+    this.hide();
   }
 
   // The server's result for this game made the player a Legend: the moment
