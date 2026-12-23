@@ -90,7 +90,7 @@ async function start(mine = 1_000_000, theirs = 3_000_000) {
   game.addExecution(new ArmyFieldExecution());
   run(20);
   field = armyField(game)!;
-  game.addExecution(new BorderGarrisonExecution(me));
+  game.addExecution(new BorderGarrisonExecution(me, me.troops()));
   run(150);
 }
 
@@ -252,7 +252,8 @@ describe("a click's soldiers", () => {
       run(5, watch);
       g("drop", i % 2 === 0 ? 80 : 110, 60);
       run(40, watch);
-      if (i === 3) game.addExecution(new BorderGarrisonExecution(me));
+      if (i === 3)
+        game.addExecution(new BorderGarrisonExecution(me, me.troops()));
     }
     run(300, watch);
     // Under one soldier in 100,000.
