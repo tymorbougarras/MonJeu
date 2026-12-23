@@ -86,7 +86,7 @@ const NOW_HEIGHT = 190;
 const NOW_LINES = 3;
 const NOW_MOST = 7;
 /** Half the bead, across and down, and its distance from the rim (px). */
-const BEAD = { x: 23, y: 11, gap: 7 };
+const BEAD = { x: 23, y: 11, gap: 7, near: 0.88 };
 /** The rim's bead moves by this many percent, a notch of the mouse wheel. */
 const SHARE_STEP = 5;
 /** Pixels of scrolling worth a notch: a trackpad sends many small ones. */
@@ -397,8 +397,10 @@ export class RadialMenu implements Controller {
     if (Math.abs(this.scrolled) < NOTCH) return;
     const up = this.scrolled < 0;
     this.scrolled = 0;
-    const notch = share.percent / SHARE_STEP;
-    this.setShare((up ? Math.floor(notch) + 1 : Math.ceil(notch) - 1) * 5);
+    // A rim cut in seven never falls quite on its notches.
+    const step = share.step ?? SHARE_STEP;
+    const notch = Math.round((share.percent / step) * 1e6) / 1e6;
+    this.setShare((up ? Math.floor(notch) + 1 : Math.ceil(notch) - 1) * step);
   };
 
   /** Turned on the first ring only: nothing in the others takes a share. */
@@ -409,10 +411,9 @@ export class RadialMenu implements Controller {
   private setShare(percent: number) {
     const share = this.shownShare();
     if (share === undefined) return;
-    const next = Math.max(
-      SHARE_STEP,
-      Math.min(100, Math.round(percent / SHARE_STEP) * SHARE_STEP),
-    );
+    const step = share.step ?? SHARE_STEP;
+    const last = Math.round(100 / step);
+    const next = Math.max(1, Math.min(last, Math.round(percent / step))) * step;
     if (next === share.percent) return;
     playCue("ui/wheel-hover");
     share.set(next);
@@ -422,7 +423,10 @@ export class RadialMenu implements Controller {
   private drawShare() {
     const share = this.shownShare();
     this.wheel.classList.toggle("has-share", share !== undefined);
-    if (share === undefined) return;
+    if (share === undefined) {
+      this.wheel.classList.remove("is-bead-up", "is-bead-down");
+      return;
+    }
     const { style } = this.wheel;
     const turn = (share.percent / 100) * 2 * Math.PI;
     const x = Math.sin(turn);
@@ -433,8 +437,11 @@ export class RadialMenu implements Controller {
     style.setProperty("--bead-x", x.toFixed(4));
     style.setProperty("--bead-y", y.toFixed(4));
     style.setProperty("--bead-out", `${out.toFixed(1)}px`);
+    // At the top and at the foot, the name or the caption makes room for it.
+    this.wheel.classList.toggle("is-bead-up", y < -BEAD.near);
+    this.wheel.classList.toggle("is-bead-down", y > BEAD.near);
     this.rim.parentElement!.dataset.tone = share.tone;
-    setText(this.bead, renderPercent(share.percent));
+    setText(this.bead, share.label ?? renderPercent(share.percent));
     this.bead.title = share.title;
   }
 

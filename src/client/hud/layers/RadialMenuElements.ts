@@ -10,7 +10,7 @@ import { uiIconUrl } from "../../sovnation/DaIcons";
 import { SendArmyIntentEvent } from "../../Transport";
 import { renderClock, renderDuration } from "../../Utils";
 import type { PlayerView, UnitView } from "../../view";
-import { unitTypeName } from "../BuildCategories";
+import { stageName } from "../BuildingGrowth";
 import { ticksToSeconds } from "../GameTicks";
 import { buyAction, placeOrder, readOrder } from "../MapOrders";
 import { nationAttitude } from "../NationAttitude";
@@ -32,17 +32,18 @@ import {
   bombItem,
   bordersItem,
   bridgeItem,
-  buildingItems,
   buildingNear,
   buildItems,
   clamp01,
   context,
   defendItem,
   drawing,
+  growth,
   influenceItem,
   influenceOf,
   peaceItem,
   protectItem,
+  razeItem,
   Ring,
   roundTime,
   sheetItem,
@@ -177,7 +178,20 @@ function homeWheel(p: WheelParams): WheelModel {
       ring: () => buildItems(p, (type) => Structures.has(type)),
     },
   ];
-  if (building !== null) items.push(...buildingItems(p, building));
+  const gather: WheelItem = {
+    id: "gather",
+    icon: drawing("army"),
+    tone: "peace",
+    label: text("gather"),
+    title: text("gather_title"),
+    detail: soldiers(p),
+    ...(troops < 10 ? { off: refusalText({ key: "no_troops" }) } : {}),
+    run: () => p.eventBus.emit(new SendArmyIntentEvent(troops, p.tile)),
+  };
+  // On a building that can grow, that is what the click is for.
+  const grows = building === null ? null : growth(p, building);
+  if (grows !== null) items.push(gather);
+  if (building !== null) items.push(razeItem(p, building));
   if (ownCoastNear(game, me, p.tile) !== null) items.push(defendItem(p));
   items.push(bordersItem(p));
   if (airBases(me).length > 0) items.push(airItem(p, "airlift"));
@@ -188,19 +202,10 @@ function homeWheel(p: WheelParams): WheelModel {
       state: building === null ? text("state_home") : buildingState(building),
       tone: "peace",
     },
-    centre: {
-      id: "gather",
-      icon: drawing("army"),
-      tone: "peace",
-      label: text("gather"),
-      title: text("gather_title"),
-      detail: soldiers(p),
-      ...(troops < 10 ? { off: refusalText({ key: "no_troops" }) } : {}),
-      run: () => p.eventBus.emit(new SendArmyIntentEvent(troops, p.tile)),
-    },
+    centre: grows?.item ?? gather,
     items,
     now: nowAtHome(p, building),
-    share: armyShare(p, "peace"),
+    share: grows === null ? armyShare(p, "peace") : grows.share,
   };
 }
 
@@ -393,10 +398,7 @@ function countryState(
 }
 
 function buildingState(building: UnitView): string {
-  return text("building", {
-    unit: unitTypeName(building.type()),
-    level: building.level(),
-  });
+  return stageName(building.type(), building.level());
 }
 
 function country(

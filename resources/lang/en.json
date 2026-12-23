@@ -330,6 +330,50 @@
     "upgrade_amount": "x{amount}",
     "warship_shift_hint": "Hold Shift and drag to select multiple warships at once"
   },
+  "building_gain": {
+    "airport": "+{bombers} bombers, +{troops} soldiers per flight",
+    "city": "+{troops} max soldiers",
+    "coastal_battery": "+{range} tiles of coast defended",
+    "factory": "more trains",
+    "farm": "your soldiers come back {percent}% faster",
+    "missile_silo": "+{n} {n, plural, one {bomb} other {bombs}} before reloading",
+    "port": "more merchant ships",
+    "sam_launcher": "+{range} tiles of range, +{n} {n, plural, one {shot} other {shots}} before reloading"
+  },
+  "building_stage": {
+    "airport": {
+      "2": "Large Airport",
+      "3": "International Airport"
+    },
+    "city": {
+      "2": "Large City",
+      "3": "Metropolis"
+    },
+    "coastal_battery": {
+      "2": "Coastal Fort",
+      "3": "Coastal Fortress"
+    },
+    "factory": {
+      "2": "Large Station",
+      "3": "Central Station"
+    },
+    "farm": {
+      "2": "Large Farm",
+      "3": "Farming Estate"
+    },
+    "missile_silo": {
+      "2": "Missile Base",
+      "3": "Strategic Base"
+    },
+    "port": {
+      "2": "Large Port",
+      "3": "International Port"
+    },
+    "sam_launcher": {
+      "2": "SAM Site",
+      "3": "Missile Shield"
+    }
+  },
   "card_preview": {
     "sample_name": "Your Name"
   },
@@ -4835,7 +4879,6 @@
     "build": "Build",
     "build_detail": "What this ground can hold.",
     "build_title": "Build here",
-    "building": "{unit}, level {level}",
     "cant_give": "Gifts are not possible here.",
     "defend": "Defend",
     "drop": "Drop",
@@ -4886,6 +4929,7 @@
     "renew_title": "Renew the alliance",
     "sea": "Open sea",
     "share_ships": "Share of your fleet that these orders send",
+    "share_steps": "How many steps at once",
     "share_troops": "Share of your army that these orders send",
     "soldiers": "{troops} soldiers, {percent} of your army",
     "soldiers_against": "{troops} soldiers against {theirs} facing",
@@ -4903,12 +4947,17 @@
     "state_sea": "Your ships can come here",
     "state_team": "In your team",
     "state_war": "At war with you for {time}",
+    "steps": "×{n}",
     "take": "Take",
     "take_title": "Take this free land",
     "troops": "Soldiers",
     "troops_title": "Send soldiers",
     "upgrade": "Upgrade",
-    "upgrade_title": "{unit}: up to level {level}"
+    "upgrade_becomes": "Becomes \"{name}\"",
+    "upgrade_missing": "{gold} gold short",
+    "upgrade_price": "{price} gold",
+    "upgrade_soon": "\"{name}\" in {n} steps",
+    "upgrade_title": "{n, plural, one {Upgrade} other {Upgrade # times}}: {unit}"
   },
   "ranked_modal": {
     "casual_1v1": "Casual 1v1",
@@ -6540,7 +6589,7 @@
     "emp": "Switch it off: {unit}",
     "emp_why": "Out of order for {seconds} s",
     "fortify": "Fortify this border",
-    "fortify_why": "No defense post here",
+    "fortify_why": "No post here",
     "from_here": "Attack {name} from here",
     "from_here_why": "{theirs} facing, {mine} of yours",
     "guerrilla": "Raise the land you lost",

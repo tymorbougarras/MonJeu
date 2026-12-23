@@ -3117,7 +3117,6 @@
     "build": "Bâtir",
     "build_detail": "Ce que ce terrain peut accueillir.",
     "build_title": "Bâtir ici",
-    "building": "{unit}, niveau {level}",
     "cant_give": "Les dons ne sont pas possibles ici.",
     "defend": "Défendre",
     "drop": "Parachuter",
@@ -3173,8 +3172,8 @@
     "take_title": "Prendre cette terre libre",
     "troops": "Soldats",
     "troops_title": "Envoyer des soldats",
-    "upgrade": "Améliorer",
-    "upgrade_title": "{unit} : passer au niveau {level}",
+    "upgrade": "Agrandir",
+    "upgrade_title": "{n, plural, one {Agrandir} other {Agrandir # fois}} : {unit}",
     "emp_title": "Éteindre : {unit}",
     "influence": "Influence",
     "influence_title": "Agir dans l'ombre",
@@ -3190,7 +3189,13 @@
     "soldiers_against": "{troops} soldats contre {theirs} en face",
     "state_attacking": "Vous attaque depuis {time}",
     "state_mood": "Pas en guerre avec vous · {mood}",
-    "now_more": "{count, plural, one {# autre ordre} other {# autres ordres}}"
+    "now_more": "{count, plural, one {# autre ordre} other {# autres ordres}}",
+    "upgrade_price": "{price} d'or",
+    "upgrade_becomes": "Devient « {name} »",
+    "upgrade_soon": "« {name} » en {n} étapes",
+    "steps": "×{n}",
+    "share_steps": "Combien d'étapes d'un coup",
+    "upgrade_missing": "Il manque {gold} d'or"
   },
   "relation": {
     "default": "Défaut",
@@ -5683,7 +5688,7 @@
     "mass": "Masser l'armée face à eux",
     "mass_why": "{theirs} en face, {mine} chez vous",
     "fortify": "Fortifier cette frontière",
-    "fortify_why": "Aucun poste de défense ici",
+    "fortify_why": "Aucun poste ici",
     "peace_ends": "La paix finit dans {time}",
     "write": "Lui écrire",
     "write_why": "Un message à {name}",
@@ -5705,5 +5710,49 @@
     "aim_airlift_why": "Cliquez ensuite où",
     "aim_saturation": "Tirer plusieurs bombes à la fois",
     "aim_saturation_why": "Cliquez ensuite leur cible"
+  },
+  "building_gain": {
+    "city": "+{troops} soldats au maximum",
+    "farm": "vos soldats reviennent {percent} % plus vite",
+    "port": "plus de navires marchands",
+    "factory": "plus de trains",
+    "airport": "+{bombers} bombardiers, +{troops} soldats par vol",
+    "sam_launcher": "+{range} cases de portée, +{n} {n, plural, one {tir} other {tirs}} avant recharge",
+    "missile_silo": "+{n} {n, plural, one {bombe} other {bombes}} avant recharge",
+    "coastal_battery": "+{range} cases de côte défendues"
+  },
+  "building_stage": {
+    "city": {
+      "2": "Grande ville",
+      "3": "Métropole"
+    },
+    "farm": {
+      "2": "Grande ferme",
+      "3": "Domaine agricole"
+    },
+    "port": {
+      "2": "Grand port",
+      "3": "Port international"
+    },
+    "factory": {
+      "2": "Grande gare",
+      "3": "Gare centrale"
+    },
+    "airport": {
+      "2": "Grand aéroport",
+      "3": "Aéroport international"
+    },
+    "sam_launcher": {
+      "2": "Site antimissile",
+      "3": "Bouclier antimissile"
+    },
+    "missile_silo": {
+      "2": "Base de missiles",
+      "3": "Base stratégique"
+    },
+    "coastal_battery": {
+      "2": "Fort côtier",
+      "3": "Forteresse côtière"
+    }
   }
 }

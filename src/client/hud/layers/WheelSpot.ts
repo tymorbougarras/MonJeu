@@ -4,9 +4,11 @@ import {
   type PlayerBuildableUnitType,
   type PlayerProfile,
   PlayerType,
+  Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import type { GameView, PlayerView } from "../../view";
+import type { GameView, PlayerView, UnitView } from "../../view";
+import { askGrowth, canGrow } from "../BuildingGrowth";
 
 /**
  * SovNation: what the wheel finds out by itself around a click, beyond what
@@ -17,6 +19,8 @@ import type { GameView, PlayerView } from "../../view";
 export interface WheelSpot {
   /** How the centre goes there: it stays the same while the wheel is open. */
   way?: Way;
+  /** How many steps its building grows by, of how many paid for at first. */
+  steps?: { n: number; of: number; sale: BuildableUnit };
   /** My land that touches each neighbour's (small IDs), nearest the click. */
   fronts: ReadonlyMap<number, TileRef>;
   /** My coast nearest the click. */
@@ -24,6 +28,14 @@ export interface WheelSpot {
   guard: Guard | null;
   /** What a nation thinks of the others. */
   profile: PlayerProfile | null;
+  growth: Growth | null;
+}
+
+/** My building under the click, if it can grow. */
+export interface Growth {
+  building: UnitView;
+  /** What it costs, all steps of it. */
+  sale: BuildableUnit | null;
 }
 
 /** By land, by boat (a carrier's included), or from the sky. */
@@ -49,7 +61,13 @@ const GUARDS: readonly PlayerBuildableUnitType[] = [
 ];
 
 export function newSpot(): WheelSpot {
-  return { fronts: new Map(), coast: null, guard: null, profile: null };
+  return {
+    fronts: new Map(),
+    coast: null,
+    guard: null,
+    profile: null,
+    growth: null,
+  };
 }
 
 /** Fills `spot` for a click at `tile`, `reach` tiles wide. */
@@ -61,6 +79,10 @@ export async function readSpot(
   reach: number,
 ): Promise<void> {
   const owner = game.owner(tile);
+  const building = owner === me ? nearestBuilding(game, me, tile, reach) : null;
+  if (building !== null && canGrow(building)) {
+    spot.growth = { building, sale: await askGrowth(me, building) };
+  }
   const other = owner.isPlayer() && owner !== me ? (owner as PlayerView) : null;
   const mind =
     other?.type() === PlayerType.Nation
@@ -94,7 +116,43 @@ export async function readSpot(
 /** A click at home means the border this many times its reach away. */
 const HOME_FRONT = 4;
 
+/** The building of `owner` a click means: the nearest one, close enough. */
+export function nearestBuilding(
+  game: GameView,
+  owner: PlayerView,
+  tile: TileRef,
+  reach: number,
+): UnitView | null {
+  let best: UnitView | null = null;
+  let bestD = reach + 1;
+  for (const unit of owner.units()) {
+    if (!Structures.has(unit.type()) || unit.markedForDeletion() !== false) {
+      continue;
+    }
+    const d = game.manhattanDist(unit.tile(), tile);
+    if (d < bestD) {
+      best = unit;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
 /** What changes while the wheel is open: prices, and the troops there. */
+export async function refreshSpot(
+  spot: WheelSpot,
+  game: GameView,
+  me: PlayerView,
+): Promise<void> {
+  const { growth, guard } = spot;
+  await Promise.all([
+    guard === null ? null : refreshGuard(guard, game, me),
+    growth === null
+      ? null
+      : askGrowth(me, growth.building).then((sale) => (growth.sale = sale)),
+  ]);
+}
+
 export async function refreshGuard(
   guard: Guard,
   game: GameView,

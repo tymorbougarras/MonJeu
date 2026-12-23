@@ -23,7 +23,7 @@ import { emptyPlayerActions, PlayerPanel } from "./PlayerPanel";
 import { CloseRadialMenuEvent, RadialMenu } from "./RadialMenu";
 import { buildWheel } from "./RadialMenuElements";
 import { Ring } from "./WheelItems";
-import { newSpot, readSpot, refreshGuard, type WheelSpot } from "./WheelSpot";
+import { newSpot, readSpot, refreshSpot, type WheelSpot } from "./WheelSpot";
 
 /** A click this close to a building on screen (px) means that building. */
 const BUILDING_REACH_PX = 16;
@@ -277,10 +277,9 @@ export class MainRadialMenu implements Controller {
     if (myPlayer === null) return;
     const tile = this.clickedTile;
     const request = this.menuRequest;
-    const { guard } = this.spot;
     Promise.all([
       myPlayer.actions(tile),
-      guard === null ? null : refreshGuard(guard, this.game, myPlayer),
+      refreshSpot(this.spot, this.game, myPlayer),
     ])
       .then(([actions]) => {
         if (request === null || this.menuRequest !== request) return;

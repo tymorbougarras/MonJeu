@@ -679,7 +679,7 @@ describe("what the moment calls for", () => {
     );
     executeTicks(game, 2);
     const w = wheel(tile);
-    expect(w.head.state).toBe("radial_menu.building");
+    expect(w.head.state).toBe("unit_type.missile_silo");
     expect(lines(w).slice(0, 2)).toEqual(["emp", "atom"]);
     said(w, "emp").run!();
     expect(sent[0]).toEqual(
@@ -975,23 +975,63 @@ describe("at home", () => {
     expect(said(RAND, UnitType.GoldMine)).toBe("resource_full");
   });
 
-  test("on a building: one more level, as many times as wanted, or raze it", () => {
+  test("on a building: it grows from the middle, with its price and gain", () => {
     const tile = inland();
     const city = me.buildUnit(UnitType.City, tile, {});
     executeTicks(game, 2);
     const w = wheel(tile);
-    const upgrade = pick(w, "upgrade");
-    expect(upgrade.stay).toBe(true);
-    expect(upgrade.off).toBeUndefined();
-    upgrade.run!();
+    expect(w.centre.id).toBe("upgrade");
+    expect(w.centre.off).toBeUndefined();
+    expect(w.centre.detail).toContain("building_gain.city");
+    expect(w.head.state).toBe("unit_type.city");
+    w.centre.run!();
     expect(sent[0]).toEqual(
       new SendUpgradeStructureIntentEvent(city.id(), UnitType.City),
     );
+    expect(pick(w, "gather").off).toBeUndefined();
     pick(w, "raze").run!();
     expect(sent[1]).toEqual(new SendDeleteUnitIntentEvent(city.id()));
 
     me.removeGold(me.gold());
-    expect(pick(wheel(tile), "upgrade").off).toBeDefined();
+    const poor = wheel(tile);
+    expect(poor.centre.id).toBe("upgrade");
+    expect(poor.centre.off).toBeDefined();
+    expect(poor.centre.poor).toBe(true);
+    expect(poor.share).toBeUndefined();
+  });
+
+  test("the rim says by how many steps a building grows, up to ten", () => {
+    const tile = inland();
+    const city = me.buildUnit(UnitType.City, tile, {});
+    executeTicks(game, 2);
+    me.addGold(1_000_000_000n);
+    const spot = newSpot();
+    const open = () => wheel(tile, undefined, 5, spot);
+    const one = open();
+    expect(one.share?.step).toBe(10);
+    expect(one.share?.percent).toBe(10);
+    one.share!.set(40);
+    const four = open();
+    expect(four.share?.percent).toBe(40);
+    expect(four.centre.note).not.toBe(one.centre.note);
+    four.centre.run!();
+    expect(sent[0]).toEqual(
+      new SendUpgradeStructureIntentEvent(city.id(), UnitType.City, 4),
+    );
+    // Its notches don't move with the gold while the wheel is open.
+    me.removeGold(me.gold());
+    expect(open().share?.percent).toBe(40);
+    expect(open().centre.off).toBeDefined();
+  });
+
+  test("a building under works doesn't take the middle, nor a defense post", () => {
+    const tile = inland();
+    const city = me.buildUnit(UnitType.City, tile, {});
+    city.setUnderConstruction(true);
+    expect(wheel(tile).centre.id).toBe("gather");
+    city.delete(false);
+    me.buildUnit(UnitType.DefensePost, tile, {});
+    expect(wheel(tile).centre.id).toBe("gather");
   });
 
   test("a building just captured can be razed: nobody is building it", () => {
@@ -1012,7 +1052,8 @@ describe("at home", () => {
     executeTicks(game, 2);
     const away = game.ref(game.x(tile), game.y(tile) + 12);
     expect(actions(away).buildableUnits.some((u) => u.canUpgrade)).toBe(false);
-    const upgrade = pick(wheel(away, undefined, 30), "upgrade");
+    const upgrade = wheel(away, undefined, 30).centre;
+    expect(upgrade.id).toBe("upgrade");
     expect(upgrade.off).toBeUndefined();
     upgrade.run!();
     expect(sent[0]).toEqual(

@@ -2,6 +2,8 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableAttacks,
   BuildableUnit,
+  bulkCost,
+  maxBulkAmount,
   PeaceInfo,
   PlayerActions,
   PlayerBuildableUnitType,
@@ -42,10 +44,10 @@ import {
   BUILD_CATEGORIES,
   type BuildItem,
   influenceIcon,
-  isBulkBuyable,
   unitTypeName,
 } from "../BuildCategories";
 import { buildFact } from "../BuildFacts";
+import { canGrow, growthGain, nextStage, stageName } from "../BuildingGrowth";
 import { withFront } from "../FrontTile";
 import { ticksToSeconds } from "../GameTicks";
 import {
@@ -80,7 +82,7 @@ import {
 import { lineText, orderStatus, ownCoastNear, shareOfTroops } from "../Strikes";
 import { PlayerActionHandler } from "./PlayerActionHandler";
 import { PlayerPanel } from "./PlayerPanel";
-import type { Guard, WheelSpot } from "./WheelSpot";
+import { type Guard, nearestBuilding, type WheelSpot } from "./WheelSpot";
 
 /**
  * SovNation: the orders a right click can offer on a spot, one function each,
@@ -154,6 +156,10 @@ export interface WheelItem {
 export interface WheelShare {
   /** From 0 to 100. */
   percent: number;
+  /** Between two notches of the rim, 5 unless told. */
+  step?: number;
+  /** What the bead says, instead of the percentage. */
+  label?: string;
   title: string;
   tone: WheelTone;
   set: (percent: number) => void;
@@ -823,54 +829,102 @@ export function buildingNear(
   p: WheelParams,
   owner: PlayerView = p.myPlayer,
 ): UnitView | null {
-  let best: UnitView | null = null;
-  let bestD = p.reach + 1;
-  for (const unit of owner.units()) {
-    if (!Structures.has(unit.type()) || unit.markedForDeletion() !== false) {
-      continue;
-    }
-    const d = p.game.manhattanDist(unit.tile(), p.tile);
-    if (d < bestD) {
-      best = unit;
-      bestD = d;
-    }
-  }
-  return best;
+  return nearestBuilding(p.game, owner, p.tile, p.reach);
 }
 
-/** One more level for the building clicked, and the hammer that razes it. */
-export function buildingItems(p: WheelParams, building: UnitView): WheelItem[] {
-  const { myPlayer: me } = p;
+/** At most this many steps in one click. */
+const MOST_STEPS = 10;
+
+/**
+ * The building clicked grows, by as many steps as the rim says: its price and
+ * what it brings, in full. Null for one that can't grow, now or ever.
+ */
+export function growth(
+  p: WheelParams,
+  building: UnitView,
+): { item: WheelItem; share?: WheelShare } | null {
+  const { game, myPlayer: me, spot } = p;
   const type = building.type();
-  const unit = unitTypeName(type);
-  const items: WheelItem[] = [];
-  const sale = buildable(p, type);
-  if (
-    sale !== undefined &&
-    isBulkBuyable(type) &&
-    !building.isUnderConstruction()
-  ) {
-    // Asked of the building itself: seen from afar, the click can be too far
-    // from it for the engine to link the two.
-    const price = sale.upgradeCosts?.[0] ?? sale.cost;
-    const refusal = upgradeRefusal(p.game, me, building, price);
-    items.push({
-      id: "upgrade",
-      icon: uiIconUrl("upgrade"),
-      tone: "build",
-      label: text("upgrade"),
-      note: renderNumber(price),
-      title: text("upgrade_title", { unit, level: building.level() + 1 }),
-      stay: true,
-      ...(refusal === null ? {} : { off: refusalText(refusal) }),
-      run: () =>
-        p.eventBus.emit(
-          new SendUpgradeStructureIntentEvent(building.id(), type),
-        ),
-    });
+  const known = buildable(p, type);
+  if (known === undefined || !canGrow(building)) return null;
+  // The engine lists the prices of what my gold buys, near the click: seen
+  // from afar the wheel asks at the building itself, and it goes by the last
+  // list when the gold runs out.
+  const sale =
+    [known, spot?.growth?.sale, spot?.steps?.sale].find(
+      (s) => s?.upgradeCosts !== undefined,
+    ) ?? known;
+  const priced = sale.upgradeCosts !== undefined;
+  // The rim keeps its notches while the wheel is open.
+  const steps = spot?.steps ?? {
+    n: 1,
+    of: priced
+      ? Math.max(1, Math.min(MOST_STEPS, maxBulkAmount(sale, me.gold())))
+      : 1,
+    sale,
+  };
+  steps.sale = sale;
+  if (priced && spot !== undefined) spot.steps = steps;
+  const price = bulkCost(sale, steps.n);
+  const refusal = upgradeRefusal(game, me, building, price);
+  const next = nextStage(type, building.level());
+  const poor = refusal?.key === "gold";
+  // Short of gold, what one saves up for is still told.
+  let detail = [
+    poor
+      ? text("upgrade_missing", { gold: renderNumber(price - me.gold()) })
+      : text("upgrade_price", { price: renderNumber(price) }),
+    growthGain(game, me, building, steps.n),
+  ].join(" · ");
+  if (next !== null) {
+    const name = stageName(type, building.level() + steps.n);
+    detail += `\n${
+      steps.n < next.steps
+        ? text("upgrade_soon", { name: next.name, n: next.steps })
+        : text("upgrade_becomes", { name })
+    }`;
   }
-  const wait = Math.ceil(me.deleteUnitCooldown());
-  items.push({
+  const item: WheelItem = {
+    id: "upgrade",
+    icon: uiIconUrl("upgrade"),
+    tone: "peace",
+    label: text("upgrade"),
+    note: renderNumber(price),
+    title: text("upgrade_title", {
+      unit: stageName(type, building.level()),
+      n: steps.n,
+    }),
+    detail,
+    ...(refusal === null
+      ? {}
+      : { off: poor ? detail : refusalText(refusal), poor }),
+    run: () =>
+      p.eventBus.emit(
+        new SendUpgradeStructureIntentEvent(building.id(), type, steps.n),
+      ),
+  };
+  if (steps.of < 2) return { item };
+  const step = 100 / steps.of;
+  return {
+    item,
+    share: {
+      percent: steps.n * step,
+      step,
+      label: text("steps", { n: steps.n }),
+      title: text("share_steps"),
+      tone: "peace",
+      set: (percent) => {
+        steps.n = Math.round(percent / step);
+      },
+    },
+  };
+}
+
+/** The hammer that razes the building clicked. */
+export function razeItem(p: WheelParams, building: UnitView): WheelItem {
+  const unit = stageName(building.type(), building.level());
+  const wait = Math.ceil(p.myPlayer.deleteUnitCooldown());
+  return {
     id: "raze",
     icon: uiIconUrl("trash"),
     tone: "war",
@@ -890,6 +944,5 @@ export function buildingItems(p: WheelParams, building: UnitView): WheelItem[] {
           }
         : {}),
     run: () => p.playerActionHandler.handleDeleteUnit(building.id()),
-  });
-  return items;
+  };
 }
