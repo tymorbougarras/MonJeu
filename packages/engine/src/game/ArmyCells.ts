@@ -126,6 +126,25 @@ export class CellMap {
     return i >= 0 && i < this.slots.length && this.slots[i] !== 0;
   }
 
+  /** What that cell and the eight around it have, together. */
+  around(cell: number): number {
+    if (this.size === 0) return 0;
+    const { across, slots, amounts } = this;
+    const x = cell % across;
+    const left = x > 0 ? -1 : 0;
+    const right = x < across - 1 ? 1 : 0;
+    const middle = cell - this.first;
+    let sum = 0;
+    for (let at = middle - across; at <= middle + across; at += across) {
+      if (at < 0 || at >= slots.length) continue;
+      for (let i = at + left; i <= at + right; i++) {
+        const slot = slots[i];
+        if (slot !== 0) sum += amounts[slot - 1];
+      }
+    }
+    return sum;
+  }
+
   set(cell: number, amount: number): this {
     let i = cell - this.first;
     if (i < 0 || i >= this.slots.length) {
@@ -399,7 +418,7 @@ export class CellDistances {
       const d = steps[i] + 1;
       for (let side = 0; side < 8; side++) {
         const j = i + around[side];
-        if (held[j] === 0 || steps[j] !== 0) continue;
+        if (steps[j] !== 0 || held[j] === 0) continue;
         steps[j] = d;
         q[n++] = j;
       }

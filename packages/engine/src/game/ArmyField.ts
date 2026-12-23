@@ -2373,11 +2373,11 @@ export class ArmyField {
       return;
     }
     if (sent === undefined) this.sent.set(id, (sent = new CellMap(this.cw)));
-    /** All those of the cells where some stand at a front, or under G. */
+    /** Those who stand at a front, or under G. */
     const fronts = this.fronts;
     fronts.clear();
     const stand = (c: number, m: number) => {
-      fronts.set(c, (fronts.get(c) ?? f.rest.get(c) ?? 0) + m);
+      fronts.set(c, (fronts.get(c) ?? 0) + m);
     };
     for (const col of f.columns) {
       for (const [c, m] of col.arrived) stand(c, m);
@@ -2386,7 +2386,6 @@ export class ArmyField {
       for (const [c, m] of o.carried) if (!o.next.has(c)) stand(c, m);
     }
     const { holders, cw } = this;
-    const massAt = (c: number) => fronts.get(c) ?? f.rest.get(c) ?? 0;
     /** Whether another country's land is next to its own in that cell. */
     const atBorder = (c: number) => {
       if (holders[c] > 1) return true;
@@ -2398,24 +2397,14 @@ export class ArmyField {
         (c + cw < holders.length && holders[c + cw] > 0 && !f.land.has(c + cw))
       );
     };
-    /** Those of that cell and the eight around it. */
-    const around = (c: number) => {
-      const x = c % cw;
-      let sum = 0;
-      for (let row = c - cw; row <= c + cw; row += cw) {
-        if (row < 0 || row >= holders.length) continue;
-        if (x > 0) sum += massAt(row - 1);
-        sum += massAt(row);
-        if (x < cw - 1) sum += massAt(row + 1);
-      }
-      return sum;
-    };
     /** How many cells are told something else than nothing. */
     let shown = 0;
-    const show = (c: number) => {
-      const v = atBorder(c)
-        ? shadeOf(around(c) / SHADE_WINDOW_TILES)
-        : shadeOf(massAt(c) / (CELL * CELL));
+    const show = (c: number, border: boolean) => {
+      const v = border
+        ? shadeOf((f.rest.around(c) + fronts.around(c)) / SHADE_WINDOW_TILES)
+        : shadeOf(
+            ((f.rest.get(c) ?? 0) + (fronts.get(c) ?? 0)) / (CELL * CELL),
+          );
       if (v > 0) {
         shown++;
         if (sent.get(c) !== v) {
@@ -2426,23 +2415,27 @@ export class ArmyField {
         tell(out, id, c, 0);
       }
     };
+    /** 1 for a cell told of, 0 for one only known not to be at a border. */
     const seen = this.shown;
     seen.clear();
     const once = (c: number) => {
-      if (seen.has(c) || !f.land.has(c)) return;
+      const known = seen.get(c);
+      if (known === 1 || !f.land.has(c)) return;
       seen.set(c, 1);
-      show(c);
+      const border = known === undefined && atBorder(c);
+      show(c, border);
       // The soldiers around a border cell are its own too: its neighbours
       // there show them even where none stands.
-      if (!atBorder(c)) return;
+      if (!border) return;
       const x = c % cw;
       for (let k = 0; k < 8; k++) {
         const nx = x + NX[k];
         const n = c + NX[k] + NY[k] * cw;
         if (nx < 0 || nx >= cw || n < 0 || n >= holders.length) continue;
-        if (seen.has(n) || !f.land.has(n) || !atBorder(n)) continue;
-        seen.set(n, 1);
-        show(n);
+        if (seen.has(n) || !f.land.has(n)) continue;
+        const beside = atBorder(n);
+        seen.set(n, beside ? 1 : 0);
+        if (beside) show(n, true);
       }
     };
     f.rest.forEach((_, c) => once(c));
@@ -2450,7 +2443,7 @@ export class ArmyField {
     // The cells it left, or lost.
     if (sent.size > shown) {
       for (const c of [...sent.keys()]) {
-        if (seen.has(c)) continue;
+        if (seen.get(c) === 1) continue;
         sent.delete(c);
         tell(out, id, c, 0);
       }
