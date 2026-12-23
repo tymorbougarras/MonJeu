@@ -448,6 +448,15 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
     );
   }
 
+  /**
+   * SovNation: a ship at `from` goes back to `to`, where it left from, the way
+   * it came. When it can't (it changed course on the way), next() plans.
+   */
+  turnRound(from: TileRef, to: TileRef): void {
+    this.ensureFresh();
+    this.stepper.turnRound(from, to);
+  }
+
   /** Runs a one-shot query without changing the path consumed by next(). */
   findPath(
     from: TileRef | TileRef[],
