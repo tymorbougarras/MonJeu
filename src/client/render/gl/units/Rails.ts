@@ -42,8 +42,13 @@ const NEAR = 3;
 const TRACK = 5.5 / 12;
 /** It comes out of a station, and goes into one, over this many tiles. */
 const DOOR = 2.2;
-/** Where it turns round in a station: none of it is seen so near to there. */
+/** Where it turns round in a station: none of it is seen so near to there,
+ *  tiles, nor so many ticks away from it. */
 const INSIDE = 1.2;
+const UNSEEN = 1.8;
+/** How far below nothing `there` goes: a tick may begin before the last one
+ *  is drawn to its end, and what is on its way to 0 would never get there. */
+const GONE = -1;
 export interface Smoke {
   /** Tiles ahead of the middle of the engine. */
   readonly at: number;
@@ -200,18 +205,18 @@ class Spot {
 }
 
 /** How much of it is outside: not in its first or last station, nor in one
- *  it comes out of the way it came. `v`: tiles a tick, it goes in and out
- *  between two ticks. */
+ *  it comes out of the way it came; below 0 further in. `v`: tiles a tick, it
+ *  goes in and out between two ticks. */
 function thereAt(way: TrainWay, s: number, v: number): number {
   const long = way.at[way.at.length - 1];
   let there = Math.min(1, (s + DOOR / 4) / DOOR, (long + DOOR / 2 - s) / DOOR);
   if (way.doors.length > 0) {
-    const inside = Math.max(INSIDE, 1.1 * v);
+    const inside = Math.max(INSIDE, UNSEEN * v);
     for (const door of way.doors) {
       there = Math.min(there, (Math.abs(s - way.at[door]) - inside) / DOOR);
     }
   }
-  return Math.max(0, there);
+  return Math.max(GONE, there);
 }
 
 /** One vehicle of a train, for the tick that begins. */
@@ -225,7 +230,8 @@ export class Vehicle {
   turn = 0;
   /** It has just turned round inside a station, unseen. */
   jumps = false;
-  /** How much of it there is at the end of the tick, 0..1. */
+  /** How much of it there is at the end of the tick: none from 0 down to
+   *  GONE, all of it at 1. */
   there = 0;
   /** The same, as it is drawn. */
   readonly shows = new Fade();
@@ -289,9 +295,8 @@ class Train {
   readonly cars: readonly Vehicle[];
   /** The leg it was on when it was last asked. */
   private leg = 0;
-  /** How far its engine was at the last tick, and how fast it went. */
+  /** How far its engine was at the last tick. */
   s = 0;
-  v = 0;
   /** The tick it was last placed for. */
   placed = -Infinity;
   readonly engine = new Spot();
@@ -314,7 +319,6 @@ class Train {
   /** It shows from tick `t` on: whatever became of it until then. */
   comes(t: number): void {
     this.s = this.at(t);
-    this.v = this.speed(t);
     // The game crosses out the cars that it lost.
     const { carUnitIds } = this.run;
     const n = carUnitIds.length;
@@ -497,12 +501,11 @@ export class Rails {
     // It comes into view, or back into it.
     const comes = train.placed < tick - ticks;
     if (comes) train.comes(tick - 1);
-    // How far it is and how fast it goes; the same a tick ago.
-    const { s: before, v: vBefore } = train;
+    // How far it is and how fast it goes; how far it was a tick ago.
+    const { s: before } = train;
     const head = (train.s = train.at(tick));
-    const v = (train.v = train.speed(tick));
+    const v = train.speed(tick);
     const fades = calledOff === null ? 1 : 1 - (tick - calledOff.tick) / FADES;
-    if (fades <= 0) return false;
     train.engine.go(run.line, Math.min(head, long), 0, run.line.at.length - 1);
     const { x, y } = train.engine;
     if (!scope.has(x, y, LONGEST)) {
@@ -515,11 +518,10 @@ export class Rails {
       if (lost.has(car.id)) continue;
       const { behind } = car.car;
       const s = head - behind;
-      const there = thereAt(run.line, s, v);
-      // All of it in the last station.
-      if (s > long && there <= 0) {
-        if (thereAt(run.line, before - behind, vBefore) <= 0) continue;
-      }
+      const there = thereAt(run.line, s, v * ticks);
+      // It is gone, in its last station or on its way, and seen to be.
+      const ends = fades <= 0 || (s > long && there <= 0);
+      if (ends && !car.shows.any) continue;
       left = true;
       car.owner = owner;
       car.stand(run.line, s, v * ticks);
@@ -528,7 +530,8 @@ export class Rails {
         const at = run.line.at[d];
         if (at <= s && at > before - behind) car.jumps = true;
       }
-      car.there = there * fades;
+      car.there =
+        there > 0 && fades > 0 ? there * fades : Math.min(there, fades);
       out.push(car);
     }
     return left;

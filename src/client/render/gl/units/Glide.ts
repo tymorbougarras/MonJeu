@@ -96,7 +96,7 @@ export class Slide {
 }
 
 /** What is between 0 and 1, and goes there evenly all through a tick: how much
- *  of something there is. */
+ *  of something there is. Below 0 there is none, for longer. */
 export class Fade {
   /** What it shows at as the tick comes, and at the end of it. */
   from = 0;
@@ -110,6 +110,11 @@ export class Fade {
     else this.from = to < 1 ? 0 : 1;
     this.known = true;
     this.to = to;
+  }
+
+  /** Whether something of it shows during this tick. */
+  get any(): boolean {
+    return this.from > 0 || this.to > 0;
   }
 
   /** It is not shown for a while. */
