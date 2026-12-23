@@ -121,14 +121,18 @@ export function scale(cells: Map<number, number>, k: number): void {
   }
 }
 
-/** What a click would do: where it strikes, and who goes. */
-export interface Plan {
+/** Where a click strikes. */
+export interface Aim {
   target: number;
   front: TileRef;
   stretch: number[];
-  dist: CellDistances;
   /** The running column it strengthens. */
   joins: Column | null;
+}
+
+/** What a click would do: where it strikes, and who goes. */
+export interface Plan extends Aim {
+  dist: CellDistances;
   /** Soldiers taken, by cell, the nearest first. */
   takes: [cell: number, soldiers: number][];
   /** Or those G held: that very crowd goes, nobody else. */
@@ -190,29 +194,30 @@ export class ArmyColumns {
     /** The order of the crowd that goes (then `want` doesn't count). */
     crowd: FieldOrder | null = null,
   ): Plan | null {
-    const { af } = this;
-    af.ensureLand();
-    const f = af.field(p);
-    const at = af.cellOf(front);
-    const joins = alone ? null : this.running(p, f, target, at);
-    let stretch: number[];
-    let tile = front;
-    if (joins !== null) {
-      stretch = joins.stretch;
-      tile = joins.front;
-    } else {
-      const map = this.mg.map();
-      const seen = this.look(p, f, target, map.x(front), map.y(front), null);
-      if (seen === null) return null;
-      stretch = seen.stretch;
-      tile = seen.tile;
-    }
-    const dist = af.distances(f, stretch);
-    const takes = crowd !== null ? [] : this.nearest(f, dist, tile, want);
+    const aim = this.aim(p, target, front, alone);
+    if (aim === null) return null;
+    const f = this.af.field(p);
+    const dist = this.af.distances(f, aim.stretch);
+    const takes = crowd !== null ? [] : this.nearest(f, dist, aim.front, want);
     let total = 0;
     for (const [, n] of takes) total += n;
     if (crowd !== null) for (const n of crowd.carried.values()) total += n;
-    return { target, front: tile, stretch, dist, joins, takes, crowd, total };
+    return { ...aim, dist, takes, crowd, total };
+  }
+
+  /** The front of the column it joins, or else one of its own. */
+  aim(p: Player, target: number, front: TileRef, alone = false): Aim | null {
+    const { af } = this;
+    af.ensureLand();
+    const f = af.field(p);
+    const joins = alone ? null : this.running(p, f, target, af.cellOf(front));
+    if (joins !== null) {
+      return { target, front: joins.front, stretch: joins.stretch, joins };
+    }
+    const map = this.mg.map();
+    const seen = this.look(p, f, target, map.x(front), map.y(front), null);
+    if (seen === null) return null;
+    return { target, front: seen.tile, stretch: seen.stretch, joins };
   }
 
   /**
@@ -295,21 +300,54 @@ export class ArmyColumns {
     const f = af.field(p);
     const col =
       plan.joins ?? this.open(p, plan.target, plan.front, attack, plan.stretch);
-    for (const [c, n] of plan.takes) {
-      af.setRest(f, c, f.rest.get(c)! - n);
-      this.put(col, c, n, 0);
-    }
-    const { crowd } = plan;
-    if (crowd !== null) {
-      for (const [c, n] of crowd.carried) {
-        this.put(col, c, n, crowd.prog.get(c) ?? 0);
-      }
-      f.orders = f.orders.filter((o) => o !== crowd);
-    }
+    for (const [c, n] of plan.takes) af.setRest(f, c, f.rest.get(c)! - n);
+    f.orders = f.orders.filter((o) => o !== plan.crowd);
+    this.enlist(col, plan);
     af.count(p, f, -plan.total);
     if (plan.joins === null) this.know(f, col, plan.dist);
     this.arrive(f, col);
     return col;
+  }
+
+  /** Those of `plan`, from where they are, are of that column. */
+  private enlist(col: Column, { takes, crowd }: Plan): void {
+    for (const [c, n] of takes) this.put(col, c, n, 0);
+    for (const [c, n] of crowd?.carried ?? []) {
+      this.put(col, c, n, crowd!.prog.get(c) ?? 0);
+    }
+  }
+
+  /**
+   * What `plan` comes to: the column once the last of its soldiers is there,
+   * those of the one it joins too, and the steps they take. They walk as in
+   * the game, but on paper: nothing changes, and nobody dies on the way.
+   */
+  foresee(p: Player, plan: Plan): { column: Column; steps: number } {
+    const f = this.af.field(p);
+    const column = new Column(-1, p.smallID(), plan.target, plan.front, "");
+    column.stretch = plan.stretch;
+    this.know(f, column, plan.dist);
+    const { joins } = plan;
+    if (joins !== null) {
+      column.arrived = new Map(joins.arrived);
+      column.carried = new Map(joins.carried);
+      column.prog = new Map(joins.prog);
+    }
+    this.enlist(column, plan);
+    this.arrive(f, column);
+    let steps = 0;
+    for (; column.carried.size > 0; steps++) this.walkOn(f, column, () => {});
+    if (steps === 0 && column.target !== 0) this.evenOut(column);
+    return { column, steps };
+  }
+
+  /** `troops` more at that front, as if they all stood there already. */
+  lined(p: Player, { target, front, stretch, joins }: Aim, troops: number) {
+    const column = new Column(-1, p.smallID(), target, front, "");
+    column.stretch = stretch;
+    const each = (troops + (joins?.total() ?? 0)) / stretch.length;
+    for (const c of stretch) column.arrived.set(c, each);
+    return column;
   }
 
   /** An empty column. */
@@ -394,7 +432,7 @@ export class ArmyColumns {
    * Where `p` touches `target`, as it was when first asked this tick: all the
    * fronts of a country look on the same tick, and read its border once. For
    * the game's own steps only: a screen that asked between two ticks would
-   * change what they read.
+   * change what they read (it asks touchNow).
    */
   touch(p: Player, target: number): Touch {
     const tick = this.mg.ticks();
@@ -404,6 +442,11 @@ export class ArmyColumns {
       this.read.set(p.smallID(), known);
     }
     return known.by.get(target) ?? NO_TOUCH;
+  }
+
+  /** The same as it is now, remembering nothing. */
+  touchNow(p: Player, target: number): Touch {
+    return this.readTouch(p).get(target) ?? NO_TOUCH;
   }
 
   /** Where `p` touches each country (0: free land), as it is now. */
@@ -441,7 +484,7 @@ export class ArmyColumns {
     x: number,
     y: number,
     on: ReadonlySet<number> | null,
-    touch: Touch = this.readTouch(p).get(target) ?? NO_TOUCH,
+    touch: Touch = this.touchNow(p, target),
   ): { tile: TileRef; stretch: number[] } | null {
     const { af, mg } = this;
     const map = mg.map();
@@ -553,18 +596,27 @@ export class ArmyColumns {
       }
       this.way(f, col);
       this.leaveBehind(p, f, col);
-      this.af.walk(
-        f,
-        col,
-        col.dist!,
-        this.af.cellOf(col.front),
-        (c, m) => this.stand(col, c, m),
-        (c, m) => this.cutOff(p, f, col, c, m),
-        reachOf(col),
-      );
-      if (col.target !== 0) this.evenOut(col);
-      col.changed();
+      this.walkOn(f, col, (c, m) => this.cutOff(p, f, col, c, m));
     }
+  }
+
+  /** `cut`: for those who have no way to the front any more. */
+  private walkOn(
+    f: PlayerField,
+    col: Column,
+    cut: (cell: number, soldiers: number) => void,
+  ): void {
+    this.af.walk(
+      f,
+      col,
+      col.dist!,
+      this.af.cellOf(col.front),
+      (c, m) => this.stand(col, c, m),
+      cut,
+      reachOf(col),
+    );
+    if (col.target !== 0) this.evenOut(col);
+    col.changed();
   }
 
   /** Those whose land was lost under them step back, or are lost with it. */

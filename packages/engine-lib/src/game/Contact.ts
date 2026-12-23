@@ -1,4 +1,5 @@
 import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
+import { ColumnState } from "@sovnation/engine-api/game/GameUpdates";
 import {
   CRUSH_FROM,
   CRUSH_MOST,
@@ -45,6 +46,12 @@ export function lineSpeed(ratio: number): number {
   if (!(ratio > EDGE)) return 0;
   const crushed = Math.sqrt(Math.max(1, ratio / CRUSH_FROM));
   return FRONT_SPEED * (1 - EDGE / ratio) * Math.min(CRUSH_MOST, crushed);
+}
+
+/** What a side that has `ratio` does there. */
+export function verdictOf(ratio: number): ColumnState {
+  if (ratio > EDGE) return ColumnState.Advances;
+  return ratio * EDGE < 1 ? ColumnState.FallsBack : ColumnState.Holds;
 }
 
 /**
