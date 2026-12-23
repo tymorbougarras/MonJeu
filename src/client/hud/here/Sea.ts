@@ -25,6 +25,10 @@ const TONES: Readonly<Record<SeaState, Tone>> = {
 export function seaThingAt({ game, view, x, y, tile }: Look): Sheet | null {
   const seen = view?.seaAt(x, y) ?? null;
   if (seen === null) return null;
+  // None of it is drawn in a dry bed or under the ice, nor seals without any.
+  if (game.isDryRiver(tile) || game.isSolidIce(tile) !== seen.onIce) {
+    return null;
+  }
   const { kind, name, state } = seen;
   const lines: Line[] = [];
   if (state !== null) {

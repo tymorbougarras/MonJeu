@@ -52,12 +52,28 @@ describe("what the corner card tells", () => {
   });
 
   test("what lies in the water, and what the war did to it", () => {
-    const seen = { kind: "reef", name: "sea.reef", state: "bleached" };
+    const seen = {
+      ...{ kind: "reef", name: "sea.reef", state: "bleached" },
+      onIce: false,
+    };
     const view = bareView({ seaAt: () => seen as never });
     const { subject, lines, more } = told({ land: () => false }, { view });
     expect(subject?.title).toBe("sea.reef");
     expect(lines.map((l) => l.text)).toEqual(["sea.state.bleached"]);
     expect(more.map((l) => l.text)).toContain("here.house.only_looks");
+  });
+
+  test("nothing that the ice or a drought hides, and seals only on ice", () => {
+    const named = (onIce: boolean, water: Fake) => {
+      const thing = { kind: "beast", name: "sea.any", state: null, onIce };
+      const view = bareView({ seaAt: () => thing as never });
+      return told({ land: () => false, ...water }, { view }).subject?.title;
+    };
+    expect(named(false, {})).toBe("sea.any");
+    expect(named(false, { ice: true })).not.toBe("sea.any");
+    expect(named(false, { dry: true })).not.toBe("sea.any");
+    expect(named(true, { ice: true })).toBe("sea.any");
+    expect(named(true, {})).not.toBe("sea.any");
   });
 
   test("four lines at once, the rest when the cursor stays", () => {
