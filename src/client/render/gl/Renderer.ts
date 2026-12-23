@@ -139,6 +139,7 @@ import { isSeasons } from "./storms/Storms";
 import type { Trace } from "./traces/WarScars";
 import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
+import { BorderSquares } from "./utils/BorderSquares";
 import {
   EFFECT_PALETTE_BLOCKS,
   getPaletteSize,
@@ -154,6 +155,7 @@ import {
   toTarget,
   type RenderTarget,
 } from "./utils/GlUtils";
+import { GpuClock } from "./utils/GpuClock";
 import { type GpuMemory, trackGpuMemory } from "./utils/GpuMemory";
 import {
   createGPUResources,
@@ -202,6 +204,8 @@ export interface GpuInfo {
   readonly renderer: string;
   readonly maxTextureSize: number;
   readonly memory: GpuMemory;
+  /** How long it takes to draw a frame. */
+  readonly clock: GpuClock;
 }
 
 export class GPURenderer {
@@ -223,6 +227,7 @@ export class GPURenderer {
   private territoryPass: TerritoryPass;
   private trailPass: TrailPass;
   private spiralRibbonPass: SpiralRibbonPass;
+  private borderSquares: BorderSquares;
   private borderStampPass: BorderStampPass;
   private borderPass: BorderComputePass;
   private defenseCoveragePass: DefenseCoveragePass;
@@ -415,6 +420,7 @@ export class GPURenderer {
       renderer: res.renderer,
       maxTextureSize: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)),
       memory: trackGpuMemory(gl),
+      clock: new GpuClock(gl),
     };
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
@@ -567,6 +573,7 @@ export class GPURenderer {
       this.res.tileTex,
       this.terrainPass.texture(),
       (x, y) => this.isLand(x, y),
+      (y, into) => this.territoryPass.ownersAlong(y, 1, into),
       this.settings,
     );
     this.res.borderTex = this.borderPass.getBorderTex();
@@ -670,12 +677,16 @@ export class GPURenderer {
     // so mark the coverage stale too — one coalesced re-stamp happens per frame.
     this.territoryPass.setBorderPatchConsumer((x, y, prevOwner, newOwner) => {
       this.borderPass.patchTile(x, y, prevOwner, newOwner);
+      this.borderSquares.tileTaken(x, y);
       this.defenseCoveragePass.markTileDirty(x, y);
       this.effects.tileTaken(x, y, prevOwner, newOwner);
       this.placesPass.tileTaken(x, y, prevOwner);
       this.bridgePass.tileTaken(x, y, prevOwner, newOwner);
       this.influences.tileTaken(x, y, newOwner);
     });
+    this.territoryPass.setFalloutConsumer((x, y) =>
+      this.heatManager.flipped(x, y),
+    );
     this.influences = new InfluenceBoard(gl, {
       mapW,
       mapH,
@@ -766,6 +777,12 @@ export class GPURenderer {
     this.spiralRibbonPass = new SpiralRibbonPass(gl, this.settings);
 
     // --- Border stamp (needs tileTex, paletteTex, borderTex) ---
+    this.borderSquares = new BorderSquares(
+      mapW,
+      mapH,
+      () => this.territoryPass.shownTiles(),
+      Math.floor(this.settings.mapOverlay.highlightThicken),
+    );
     this.borderStampPass = new BorderStampPass(
       gl,
       mapW,
@@ -773,6 +790,7 @@ export class GPURenderer {
       this.res.tileTex,
       this.paletteTex,
       this.res.borderTex,
+      this.borderSquares,
       this.settings,
     );
     this.borderStampPass.setDefenseCoverageTex(
@@ -2018,9 +2036,12 @@ export class GPURenderer {
 
   draw(): void {
     if (this.isResting) return;
+    this.gpu.clock.begin();
     this.uploadTextures();
-    this.computeTextures();
+    // The globe shows all of the map, whatever the camera under it does.
+    this.computeTextures(this.globePose === null ? this.inView() : null);
     this.renderFrame();
+    this.gpu.clock.end();
     // The browser clears the canvas once this frame is on screen: a picture
     // of it can only be taken now.
     if (this.onNextDrawn !== null) {
@@ -2048,7 +2069,7 @@ export class GPURenderer {
     // What changed since the last frame goes to the graphics card first: sent
     // on the way (TerritoryPass.draw), it left the rest to be drawn on screen.
     this.uploadTextures();
-    this.computeTextures();
+    this.computeTextures(null);
     this.terrainPass.prepare();
     // North is up in a picture, and first in its rows.
     const cam = new Float32Array([
@@ -2102,22 +2123,21 @@ export class GPURenderer {
     }
     // Full uploads need a full border recompute; scatter uploads already
     // pushed per-tile border patches via the wired `borderPatchConsumer`.
-    if (this.territoryPass.flushTileTexture() === "full") {
+    const sent = this.territoryPass.flushTileTexture();
+    if (sent !== "none") this.armyTintPass.landTaken();
+    if (sent === "full") {
       this.borderPass.markGlobalDirty();
+      this.borderSquares.recount();
       this.defenseCoveragePass.markDirty();
-    }
-    // Heat decay only runs while fallout is in play — (re)activate whenever a
-    // fallout bit flipped in the tile state that just reached the GPU.
-    if (this.territoryPass.consumeFalloutTouched()) {
-      this.heatManager.activate();
     }
     this.trailPass.flushTexture();
     this.frost?.update(this.gameSeconds());
     this.heatManager.updateHeat();
   }
 
-  private computeTextures(): void {
-    if (this.settings.passEnabled.borderCompute) this.borderPass.draw();
+  /** `view`: the part of the map to be drawn, tiles; null for all of it. */
+  private computeTextures(view: Area | null): void {
+    if (this.settings.passEnabled.borderCompute) this.borderPass.draw(view);
     // Re-stamp defense coverage if posts/territory changed (dirty-gated).
     // Leaves the default framebuffer bound; renderFrame resets the viewport.
     this.defenseCoveragePass.draw();
@@ -2254,6 +2274,7 @@ export class GPURenderer {
       );
     }
 
+    this.keepPictures(cam);
     if (compositingActive) {
       this.resizeSceneTargetIfNeeded(cw, ch);
       const sceneTex = toTarget(this.gl, this.sceneTarget, () =>
@@ -2275,6 +2296,17 @@ export class GPURenderer {
     }
 
     this.renderOverlays(cam, this.screenZoom());
+  }
+
+  /** Paints aside the layers that would be painted for nothing on screen. */
+  private keepPictures(camera: Float32Array): void {
+    const { width, height } = this.canvas;
+    const sight = { camera, width, height };
+    const zoom = this.screenZoom();
+    if (this.settings.passEnabled.terrain) {
+      this.terrainPass.keep(sight, zoom, this.seasons(), this.altView);
+    }
+    if (!this.altView) this.armyTintPass.keep(sight, zoom, performance.now());
   }
 
   /** SovNation globe: the land and its countries on a ball, seen from space. */
@@ -2410,7 +2442,10 @@ export class GPURenderer {
     const seasons = this.seasons();
     this.placesPass.setSeasons(seasons);
     this.naturePass?.setSeasons(seasons);
-    if (pe.terrain) {
+    // What was kept is for the screen, not for the globe's own picture.
+    const kept =
+      pe.terrain && this.skinZoom === null && this.terrainPass.drawKept(cam);
+    if (pe.terrain && !kept) {
       this.terrainPass.draw(cam, this.screenZoom(), seasons, this.altView);
     }
     gl.enable(gl.BLEND);
@@ -2487,7 +2522,12 @@ export class GPURenderer {
     if (!this.altView) this.worldEventPass.draw(cam);
     // The living army: a darker shade of each country where its troops are.
     if (!this.altView) {
-      this.armyTintPass.draw(cam, this.screenZoom(), performance.now());
+      this.armyTintPass.draw(
+        cam,
+        this.screenZoom(),
+        performance.now(),
+        this.skinZoom === null,
+      );
     }
     // The clouds' shade, on the land and never on the globe's own picture.
     if (this.skinZoom === null) this.skyPass.drawShade(cam, this.screenZoom());
@@ -2776,6 +2816,7 @@ export class GPURenderer {
       this.gl.deleteTexture(this.terrainBytesTex);
       this.terrainBytesTex = null;
     }
+    this.gpu.clock.dispose();
     this.terrainPass.dispose();
     this.territoryPass.dispose();
     this.trailPass.dispose();

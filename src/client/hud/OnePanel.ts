@@ -13,6 +13,7 @@ export type HudPanel =
   | "goal"
   | "ranking"
   | "settings"
+  | "stats"
   | "country";
 
 /** The player opened `panel`: the others fold. */

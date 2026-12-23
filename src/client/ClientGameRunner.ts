@@ -55,6 +55,7 @@ import { isDesktopShell } from "./DesktopShell";
 import { FramePacer } from "./FramePacer";
 import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
+import { gameStats } from "./GameStats";
 import { GraphicsMonitor } from "./GraphicsMonitor";
 import { invasionTile, withFront } from "./hud/FrontTile";
 import { createRenderer, GameRenderer } from "./hud/GameRenderer";
@@ -900,12 +901,16 @@ function mountWebGLFrameLoop(
   // renderer's captured frame callback (which draws). One RAF = one
   // synchronized camera-update + WebGL render.
   let rafId: number | null = null;
-  const pacer = new FramePacer();
+  const settings = new UserSettings();
+  const pacer = new FramePacer(() => settings.unlockedFps());
   const driveFrame = (nowMs: number): void => {
     const due = pacer.due(nowMs);
+    gameStats.screen(nowMs);
     if (due) {
+      const from = performance.now();
       onFrame(nowMs);
       syncCamera();
+      gameStats.drawn(nowMs, performance.now() - from);
     }
     rafId = requestAnimationFrame(driveFrame);
     if (due) afterFrame();
@@ -1236,6 +1241,11 @@ async function createClientGame(
           })
         : null;
     pcTest?.start();
+    gameStats.play({
+      quality: () => mapQuality.current,
+      unlocked: () => userSettings.unlockedFps(),
+      gpuMs: () => view.gpu?.clock.read() ?? null,
+    });
     const tickSteps = new TickSteps();
     const { builder: webglBuilder, stopFrameLoop } = mountWebGLFrameLoop(
       view,
@@ -1258,7 +1268,11 @@ async function createClientGame(
           transformHandler.leaveGlobe();
         }
       },
-      () => tickSteps.next(),
+      () => {
+        const from = performance.now();
+        tickSteps.next();
+        gameStats.worked(from, performance.now() - from);
+      },
     );
 
     // Releases all WebGL/DOM resources this game created. Without it, stopping
@@ -1272,6 +1286,7 @@ async function createClientGame(
       graphicsMonitor.stop();
       mapQuality.stop();
       pcTest?.stop();
+      gameStats.play(null);
       gameRenderer.dispose();
       stopFrameLoop();
       view.dispose();
@@ -1544,6 +1559,7 @@ export class ClientGameRunner {
         this.stop();
         return;
       }
+      const from = performance.now();
       this.transport.turnComplete();
       gu.updates[GameUpdateType.Hash].forEach((hu: HashUpdate) => {
         this.eventBus.emit(new SendHashEvent(hu.tick, hu.hash));
@@ -1578,6 +1594,8 @@ export class ClientGameRunner {
 
       // Reset tick delay for next measurement
       this.currentTickDelay = undefined;
+      gameStats.tick(from);
+      gameStats.worked(from, performance.now() - from);
     });
 
     const onconnect = () => {

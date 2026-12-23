@@ -725,8 +725,8 @@ export class InputHandler {
       const nextDirection = !this.uiState.rocketDirectionUp;
       this.eventBus.emit(new SwapRocketDirectionEvent(nextDirection));
     });
-    this.addKeybindAndEvent(this.keybinds.performanceOverlay, () => {
-      this.eventBus.emit(new TogglePerformanceOverlayEvent());
+    this.addKeybindAndEvent(this.keybinds.showStats, () => {
+      this.userSettings.setShowStats(!this.userSettings.showStats());
     });
     this.addKeybindAndEvent(this.keybinds.toggleView, () => {
       this.alternateView = false;
