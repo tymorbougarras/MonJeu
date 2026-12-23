@@ -14,6 +14,13 @@ fleet-panel {
     z-index: 190;
     pointer-events: none;
   }
+  /* The warning of a slow PC, there before it, moves beside it. */
+  body.in-game fleet-panel[data-size="folded"] ~ game-health-indicators {
+    left: calc(336px + env(safe-area-inset-left)) !important;
+  }
+  body.in-game fleet-panel[data-size="open"] ~ game-health-indicators {
+    left: calc(468px + env(safe-area-inset-left)) !important;
+  }
 }
 body.in-game .fleet-panel {
   position: relative;
@@ -367,6 +374,7 @@ body.in-game .fleet-panel.is-planned .fleet-cut::after {
   place-items: center;
   width: 24px;
   height: 24px;
+  margin: -12px 0 0 -12px;
   padding: 0;
   background: var(--tone);
   border: 1.5px solid var(--w-on);
@@ -374,7 +382,7 @@ body.in-game .fleet-panel.is-planned .fleet-cut::after {
   box-shadow: 0 1px 5px rgb(0 0 0 / 0.4);
   cursor: var(--da-cursor-pointer);
   pointer-events: auto;
-  will-change: transform;
+  will-change: translate;
 }
 .fleet-token::before {
   content: "";

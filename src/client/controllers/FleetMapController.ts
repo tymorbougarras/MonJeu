@@ -173,7 +173,8 @@ export class FleetMapController implements Controller {
         y > window.innerHeight + 30;
       el.style.display = isOut ? "none" : "";
       if (isOut) continue;
-      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+      // Not `transform`: its `scale` would move it too.
+      el.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
     }
   };
 }

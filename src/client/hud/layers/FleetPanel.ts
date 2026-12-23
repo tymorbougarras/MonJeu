@@ -120,6 +120,14 @@ export class FleetPanel extends LitElement implements Controller {
     this.endDrag();
   }
 
+  /** What stands beside it makes room (hud-fleet.css). */
+  updated() {
+    const panel = this.querySelector(".fleet-panel");
+    const isWide = panel?.querySelector(".fleet-bar");
+    const size = panel === null ? "none" : isWide ? "open" : "folded";
+    if (this.dataset.size !== size) this.dataset.size = size;
+  }
+
   private me(): PlayerView | null {
     const me = this.game?.myPlayer() ?? null;
     return me?.isAlive() === true ? me : null;
