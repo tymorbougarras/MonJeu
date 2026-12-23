@@ -63,10 +63,14 @@ float sieve(vec2 px) {
 }
 
 vec4 yard(vec2 px, float strong) {
+  // What a whole town lies on is firmer (Plan.ts, Paved).
+  float town = float(vDress);
+  strong += 0.13 * town;
   // Soft all round, never the same twice, with no edge that shows.
   vec2 q = (px - vRect.xy - vRect.zw * 0.5) / (vRect.zw * 0.5);
-  float d = length(q) + (cloud(px * 0.19 + vSeed) - 0.5) * 0.7;
-  float a = (1.0 - d) * 2.4;
+  // Wide enough for its ragged edge.
+  float d = length(q) * (town > 0.0 ? 1.4 : 1.0) + (cloud(px * 0.19 + vSeed) - 0.5) * 0.7;
+  float a = (1.0 - d) * (2.4 + town);
   if (a < sieve(px)) discard;
   vec3 c = paint(vPaint.x);
   c *= 0.97 + 0.08 * step(0.72, dice(floor(px) + vSeed)) - 0.06 * step(0.8, cloud(px * 0.5));

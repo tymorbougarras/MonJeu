@@ -754,7 +754,7 @@ describe("houses put up since a war", () => {
 
   it("are found behind their smoke", () => {
     const game = new Land2();
-    game.shows(site(1, { level: 9 }));
+    game.shows(site(1, { level: 5 }));
     game.waits(20).overrun(4).waits(3);
     const [wisp] = game.things().filter((t) => t.picture.name === "wisp");
     expect(wisp).toBeDefined();
