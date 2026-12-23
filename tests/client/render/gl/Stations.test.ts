@@ -4,7 +4,10 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { roofsOf } from "../../../../src/client/render/gl/passes/PlacesPass";
+import {
+  roofsOf as roofsWith,
+  seatOf,
+} from "../../../../src/client/render/gl/passes/PlacesPass";
 import {
   picture,
   PX,
@@ -124,6 +127,13 @@ describe("a railway station", () => {
   });
 });
 
+function roofsOf(
+  things: readonly Thing[],
+  rails: (x: number, y: number) => boolean,
+): Thing[] {
+  return roofsWith(things, (t) => seatOf(t, rails));
+}
+
 describe("what tracks run through", () => {
   const fort = picture(WORKS["Defense Post"].main(1, STYLES[0]));
   const [w, h] = [fort.at[2], fort.at[3]];
@@ -155,6 +165,48 @@ describe("what tracks run through", () => {
     const aside = at(50 + (3 * w) / PX, 60 + step);
     const all = [things[0], things[1], aside, things[2]];
     expect(roofsOf(all, along(60 - rows + 2))).toEqual(things);
+  });
+
+  it("hides whatever it covers, in the thick of a city too", () => {
+    // Forts all over, on rows that leave a few of them clear of the tracks.
+    const all = Array.from({ length: 240 }, (_, i) =>
+      at(((i * 37) % 97) + 0.5 * (i % 2), 40 + Math.floor(i / 6)),
+    );
+    const got = new Set(roofsOf(all, along(61)));
+    expect(got.size).toBeGreaterThan(20);
+    expect(got.size).toBeLessThan(all.length);
+    // One at a time against all those before it.
+    const want: Thing[] = [];
+    for (const t of all) {
+      const { area: a, tracks } = seatOf(t, along(61));
+      const over = want.some((r) => {
+        const b = seatOf(r, along(61)).area;
+        return (
+          a.x < b.x + b.w &&
+          b.x < a.x + a.w &&
+          a.y < b.y + b.h &&
+          b.y < a.y + a.h
+        );
+      });
+      if (tracks || over) want.push(t);
+    }
+    expect([...got]).toEqual(want);
+  });
+
+  it("hides what stands on a ground that is drawn before all the rest", () => {
+    // Its south edge is far below others that come after it.
+    const deep = 4 * h;
+    const ground = at(50, 60 + 3 * Math.ceil(h / PX), { behind: deep });
+    const others = [0, 1, 2].map((i) => at(90, 60 + i));
+    const on = at(50, ground.y / PX - 1);
+    const rails = (x: number, y: number) =>
+      (x < 60 && y === ground.y / PX - 2) || (x > 60 && y === 59);
+    const roofs = roofsOf([ground, ...others, on], rails);
+    expect(roofs).toEqual([ground, ...others, on]);
+    // The same where the tracks only run behind the others.
+    expect(
+      roofsOf([ground, ...others, on], (x, y) => x > 60 && y === 59),
+    ).toEqual(others);
   });
 
   it("is not what wanders about, or floats", () => {

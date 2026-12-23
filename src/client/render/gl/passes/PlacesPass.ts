@@ -442,6 +442,7 @@ export class PlacesPass {
     if (tick % RAILS_EVERY !== 0 || this.railsTo < this.railsFrom) return;
     this.map.railsLaid(this.railsFrom, this.railsTo);
     // What stands over them is drawn after the trains.
+    this.seats = new WeakMap();
     this.held = -1;
     this.railsFrom = Infinity;
     this.railsTo = -1;
@@ -614,7 +615,7 @@ export class PlacesPass {
     const things = inDepth(squares.map((s) => s.things));
     // Over all the rest: it is what the player looks at.
     if (ghost !== null) things.push(ghost);
-    const roofs = roofsOf(things, (x, y) => this.land.taken(x, y));
+    const roofs = roofsOf(things, this.seatOf);
     const over = new Set(roofs);
     const under = things.filter((t) => !over.has(t));
     this.groundCount = patches.length;
@@ -671,6 +672,17 @@ export class PlacesPass {
   }
 
   private readonly sortedSquares = new WeakMap<Square, Sorted>();
+  /** Where each thing stands, until its square or the tracks change. */
+  private seats = new WeakMap<Thing, Seat>();
+
+  private readonly seatOf = (t: Thing): Seat => {
+    let seat = this.seats.get(t);
+    if (seat === undefined) {
+      seat = seatOf(t, (x, y) => this.land.taken(x, y));
+      this.seats.set(t, seat);
+    }
+    return seat;
+  };
 
   /** What shows of a square; most don't change between two sends. */
   private sorted(
@@ -681,6 +693,9 @@ export class PlacesPass {
     const { version } = square;
     const was = this.sortedSquares.get(square);
     if (was?.version === version && was.asked === asked) return was;
+    if (was?.version !== version) {
+      for (const t of square.things) this.seats.delete(t);
+    }
     const layers: Patch[][] = LAYERS.map(() => []);
     for (const p of square.patches) {
       if (shown(p)) layers[layerOf.get(p.kind)!].push(p);
@@ -840,28 +855,68 @@ export class PlacesPass {
   }
 }
 
+/** Where a thing stands. */
+export interface Seat {
+  /** What its picture covers. */
+  area: Rect;
+  /** Whether trains go in under it, or behind. */
+  tracks: boolean;
+}
+
+/** `rails`: whether there are any on a tile. */
+export function seatOf(
+  t: Thing,
+  rails: (x: number, y: number) => boolean,
+): Seat {
+  const area = areaOf(t);
+  return {
+    area,
+    tracks: !t.roam && !t.boat && hasRails(area, t.y, rails),
+  };
+}
+
+/** Pixels: wider than most pictures. */
+const COLUMN = 64;
+
 /** What trains go in under, or behind, and what stands before that; `things`:
- *  the northernmost first, as what comes out; `rails`: whether there are any on
- *  a tile. */
+ *  the northernmost first, as what comes out. */
 export function roofsOf(
   things: readonly Thing[],
-  rails: (x: number, y: number) => boolean,
+  seat: (t: Thing) => Seat,
 ): Thing[] {
   const roofs: Thing[] = [];
-  const areas: Rect[] = [];
+  // Those of each column, and those drawn further back than they stand, out of
+  // the order of the others.
+  const columns = new Map<number, Thing[]>();
+  const back: Thing[] = [];
   for (const t of things) {
     // A halt is open: it has tracks beside it, not under it.
     if (t.station && t.picture.name.endsWith("_halt")) continue;
-    const area = areaOf(t);
-    let over = !t.roam && !t.boat && hasRails(area, t.y, rails);
-    for (let k = roofs.length - 1; k >= 0 && !over; k--) {
-      // Nothing so far north reaches down to it.
-      if (roofs[k].y <= t.y - TALLEST) break;
-      over = overlap(areas[k], area);
+    const { area, tracks } = seat(t);
+    const covers = (roof: Thing) => overlap(seat(roof).area, area);
+    const from = Math.floor(area.x / COLUMN);
+    const to = Math.floor((area.x + area.w - 1) / COLUMN);
+    let over = tracks || back.some(covers);
+    for (let c = from; c <= to && !over; c++) {
+      const column = columns.get(c);
+      if (column === undefined) continue;
+      for (let i = column.length - 1; i >= 0 && !over; i--) {
+        // Nothing so far north reaches down to it.
+        if (column[i].y <= t.y - TALLEST) break;
+        over = covers(column[i]);
+      }
     }
     if (!over) continue;
     roofs.push(t);
-    areas.push(area);
+    if (t.behind) {
+      back.push(t);
+      continue;
+    }
+    for (let c = from; c <= to; c++) {
+      const column = columns.get(c);
+      if (column === undefined) columns.set(c, [t]);
+      else column.push(t);
+    }
   }
   return roofs;
 }
