@@ -1,6 +1,9 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { TrainType, UnitType } from "@sovnation/engine-api/game/GameTypes";
-import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import {
+  MotionPlanRecord,
+  trainRoom,
+} from "@sovnation/engine-lib/game/MotionPlans";
 import {
   zInt,
   zPlayerRef,
@@ -11,6 +14,7 @@ import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import { RailNetwork } from "../game/RailNetwork";
 import { getOrientedRailroad, OrientedRailroad } from "../game/Railroad";
+import { anyRailShut, railShutUntil } from "../game/ShutRails";
 import { TrainStation } from "../game/TrainStation";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
@@ -18,6 +22,23 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+
+/** The ticks a train takes to stand, at the least: told later that the rails
+ *  ahead are shut, it is over them before the water is. */
+const BRAKES = 12;
+/** Tiles that one train needs, when several wait for the same rails. */
+const QUEUE = 20;
+
+/** SovNation: a wait on its way (TrainHoldsPlan). */
+interface Hold {
+  /** Where in the path the railroad begins that it waits for. */
+  gate: number;
+  /** Where in the path it stands: there, or behind those that wait there. */
+  at: number;
+  /** The tick it was told at, and the one it goes on at. */
+  from: number;
+  until: number;
+}
 
 export class TrainExecution implements Execution {
   private active = true;
@@ -34,6 +55,10 @@ export class TrainExecution implements Execution {
   private _tradeStopsVisited: number = 0;
   private pathTiles: TileRef[] = [];
   private pathIndex: number = 0;
+  /** All the waits it was told of. */
+  private holds: Hold[] = [];
+  /** When it left, in its plan; null: a train of an older save. */
+  private startTick: number | null = null;
 
   constructor(
     private railNetwork: RailNetwork,
@@ -72,6 +97,11 @@ export class TrainExecution implements Execution {
         this.active = false;
         return;
       }
+      // Under water or on fire: the next one leaves once it is over.
+      if (railShutUntil(mg, segment.getState().railroad) > 0) {
+        this.active = false;
+        return;
+      }
       segments.push(segment);
     }
     this.currentRailroad = segments[0];
@@ -93,7 +123,8 @@ export class TrainExecution implements Execution {
       this.currentTile = -1;
     }
     this.pathTiles = pathTiles;
-    this.mg.recordMotionPlan(this.plan(this.train, ticks + 1));
+    this.startTick = ticks + 1;
+    this.mg.recordMotionPlan(this.plan(this.train, this.startTick));
   }
 
   /** Where the train goes, had it left its first station at `startTick`. */
@@ -102,13 +133,83 @@ export class TrainExecution implements Execution {
       kind: "train",
       engineUnitId: train.id(),
       carUnitIds: this.cars.map((c) => c.id()),
-      planId: 1,
+      planId: 1 + this.holds.length,
       startTick,
       speed: this.speed,
       spacing: this.spacing,
       path: this.pathTiles,
       stops: this.stops(),
+      holds: this.waits(),
     };
+  }
+
+  private waits(): number[] {
+    return this.holds.flatMap(({ at, from, until }) => [at, from, until]);
+  }
+
+  /** How many tiles of its path are behind the engine. */
+  private gone(): number {
+    return this.pathIndex + this.currentTile;
+  }
+
+  /** Looks whether the rails ahead are shut, and plans to wait before them. */
+  private lookAhead(ticks: number): void {
+    const { mg, stations } = this;
+    if (mg === null || this.currentRailroad === null || !anyRailShut(mg)) {
+      return;
+    }
+    const gone = this.gone();
+    // Standing before a railroad, it is counted as on it already.
+    const stands =
+      this.currentTile === 0 && this.holds.some((h) => h.at === gone);
+    let gate = this.pathIndex;
+    let told = false;
+    for (let i = 0; i + 1 < stations.length; i++) {
+      const rail = stations[i].getRailroadTo(stations[i + 1]);
+      if (rail === null) break;
+      if (i > 0 || stands) {
+        const until = railShutUntil(mg, rail);
+        if (until > ticks && this.hold(gate, until, ticks)) told = true;
+      }
+      gate += rail.tiles.length;
+    }
+    if (!told) return;
+    mg.recordMotionPlan({
+      kind: "holds",
+      engineUnitId: this.train!.id(),
+      planId: 1 + this.holds.length,
+      holds: this.waits(),
+    });
+  }
+
+  /** Plans to wait before `gate` until that tick. False: nothing new. */
+  private hold(gate: number, until: number, ticks: number): boolean {
+    const gone = this.gone();
+    const mine = this.holds.filter((h) => h.gate === gate);
+    if (mine.some((h) => h.until >= until)) return false;
+    let at = mine[0]?.at ?? NaN;
+    if (mine.length === 0) {
+      const queue = this.waitingAt(this.pathTiles[gate], ticks);
+      at = Math.max(gate - queue * QUEUE, gone + BRAKES * this.speed);
+      if (at > gate) return false;
+    }
+    // Over by the time it is there.
+    if (ticks + (at - gone) / this.speed >= until) return false;
+    this.startTick ??= ticks - Math.floor(Math.max(0, gone) / this.speed);
+    this.holds.push({ gate, at, from: ticks, until });
+    return true;
+  }
+
+  /** How many others wait, or will, for the railroad that begins there. */
+  private waitingAt(tile: TileRef, ticks: number): number {
+    let n = 0;
+    for (const e of this.mg!.executions()) {
+      if (e === this || !(e instanceof TrainExecution) || !e.active) continue;
+      const there = (h: Hold) =>
+        h.until > ticks && e.pathTiles[h.gate] === tile && e.gone() <= h.gate;
+      if (e.holds.some(there)) n++;
+    }
+    return n;
   }
 
   /**
@@ -137,8 +238,12 @@ export class TrainExecution implements Execution {
     if (this.train === null || !this.active || !this.train.isActive()) {
       return null;
     }
-    const gone = Math.max(0, this.pathIndex + this.currentTile);
-    return this.plan(this.train, ticks - Math.floor(gone / this.speed));
+    const gone = Math.max(0, this.gone());
+    const left =
+      this.holds.length > 0 && this.startTick !== null
+        ? this.startTick
+        : ticks - Math.floor(gone / this.speed);
+    return this.plan(this.train, left);
   }
 
   tick(ticks: number): void {
@@ -158,7 +263,14 @@ export class TrainExecution implements Execution {
       return;
     }
 
-    const tile = this.getNextTile();
+    this.lookAhead(ticks);
+    const { speed } = this;
+    const room =
+      this.holds.length === 0
+        ? speed
+        : trainRoom(this.waits(), this.gone(), speed, ticks + 1);
+    if (room === 0) return;
+    const tile = this.getNextTile(room);
     if (tile) {
       this.updateCarsPositions(tile);
     } else {
@@ -392,12 +504,13 @@ export class TrainExecution implements Execution {
     );
   }
 
-  private getNextTile(): TileRef | null {
+  /** `speed`: how many tiles further on. */
+  private getNextTile(speed: number): TileRef | null {
     if (this.currentRailroad === null || !this.canTradeWithDestination()) {
       return null;
     }
-    this.saveTraversedTiles(this.currentTile, this.speed);
-    this.currentTile = this.currentTile + this.speed;
+    this.saveTraversedTiles(this.currentTile, speed);
+    this.currentTile = this.currentTile + speed;
     const leftOver = this.currentTile - this.currentRailroad.getTiles().length;
     if (leftOver >= 0) {
       // Station reached, pick the next station
@@ -458,6 +571,8 @@ export class TrainExecution implements Execution {
       source: w.station(this.source),
       destination: w.station(this.destination),
       numCars: this.numCars,
+      holds: this.holds.map((h) => ({ ...h })),
+      startTick: this.startTick,
     });
   }
 
@@ -489,6 +604,8 @@ export class TrainExecution implements Execution {
     this.source = r.station(s.source);
     this.destination = r.station(s.destination);
     this.numCars = s.numCars;
+    this.holds = s.holds.map((h) => ({ ...h }));
+    this.startTick = s.startTick;
   }
 }
 
@@ -517,12 +634,18 @@ const TrainExecutionStateSchema = z.object({
   source: zRef(),
   destination: zRef(),
   numCars: zInt().min(0).max(TRAIN_CARS),
+  holds: z.array(
+    z.object({ gate: zInt(), at: zInt(), from: zInt(), until: zInt() }),
+  ),
+  startTick: zInt().nullable(),
 });
 type TrainExecutionState = z.infer<typeof TrainExecutionStateSchema>;
 
 export const TrainExecutionSnapshot = execSnapshotType({
   name: "Train",
-  version: 1,
+  version: 2,
   schema: TrainExecutionStateSchema,
+  // v2: the waits of a train before rails that a flood or a fire cuts.
+  migrations: { 1: (d) => ({ ...d, holds: [], startTick: null }) },
   cls: () => TrainExecution,
 });

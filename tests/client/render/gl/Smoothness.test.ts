@@ -21,6 +21,7 @@ import {
 } from "../../../../src/client/render/gl/units/Flights";
 import { Rails } from "../../../../src/client/render/gl/units/Rails";
 import { TickClock } from "../../../../src/client/render/gl/units/TickClock";
+import { Timetable } from "../../../../src/client/render/gl/units/Timetable";
 import { drawnSize } from "../../../../src/client/render/gl/units/UnitLooks";
 import type { UnitState } from "../../../../src/client/render/types";
 import type { TrainRun } from "../../../../src/client/view/MotionPlanResolver";
@@ -284,7 +285,30 @@ describe.each(Object.entries(PACES))("ticks %s", (_, pace) => {
     check("Warship", 3, { ticks: 59, scene }, pace, most);
   });
 
-  it("trains", () => {
+  // On time, or told on the way that rails ahead are shut: where in the path
+  // it waits, when it was told, and until when.
+  it.each<[string, number[][]]>([
+    ["trains", []],
+    ["trains that wait in a station", [[88, 9, 110]]],
+    ["trains told as late as can be", [[88, 31, 140]]],
+    ["trains told as they brake for the station before", [[158, 40, 200]]],
+    ["trains that wait behind another", [[68, 15, 110]]],
+    ["trains that hardly wait", [[88, 20, 50]]],
+    [
+      "trains that have to wait for longer",
+      [
+        [88, 9, 70],
+        [88, 47, 120],
+      ],
+    ],
+    [
+      "trains that wait twice",
+      [
+        [158, 10, 190],
+        [88, 20, 100],
+      ],
+    ],
+  ])("%s", (_name, waits) => {
     const cache = new RailroadCache(W, 600);
     const leg = (from: [number, number], route: string) => {
       let [x, y] = from;
@@ -306,10 +330,17 @@ describe.each(Object.entries(PACES))("ticks %s", (_, pace) => {
     let sum = 0;
     const stops = legs.map((l) => (sum += l.length));
     const cars = [2, 3, 4, 5, 6, 7];
-    const run: TrainRun = {
-      ...{ startTick: 0, speed: 2, path, carUnitIds: cars, stops },
-      line: cache.lineOf(path, stops),
+    const line = cache.lineOf(path, stops);
+    const runs = waits.map((_, i): TrainRun => ({
+      ...{ startTick: 0, speed: 2, path, carUnitIds: cars, stops, line },
+      holds: waits.slice(0, i + 1).flat(),
+    }));
+    const plain: TrainRun = {
+      ...{ startTick: 0, speed: 2, path, carUnitIds: cars, stops, line },
     };
+    /** What was known of it at a tick. */
+    const runAt = (tick: number) =>
+      runs[waits.filter(([, from]) => from < tick).length - 1] ?? plain;
     const rails = new Rails(W);
     const units = new Map(
       [1, ...cars].map((id) => [
@@ -317,13 +348,14 @@ describe.each(Object.entries(PACES))("ticks %s", (_, pace) => {
         { id, isActive: true, ownerID: 1, pos: path[0] } as UnitState,
       ]),
     );
-    const ends = Math.ceil(sum / 2);
+    const { arrives } = new Timetable(runs[runs.length - 1] ?? plain);
+    const ends = Math.ceil(arrives);
     let part = 0;
     const leaps: number[] = [];
     const scene: Scene = (tick, courses, over) => {
       if (tick === ends) units.forEach((u) => (u.reachedTarget = true));
       if (tick === ends) units.forEach((u) => (u.isActive = false));
-      const all = rails.step(new Map([[1, run]]), units, tick);
+      const all = rails.step(new Map([[1, runAt(tick)]]), units, tick);
       // A car that turned round out of sight is another one.
       const seen = all.flatMap((v) => {
         v.shows.aim(v.there, over.part);
@@ -334,8 +366,8 @@ describe.each(Object.entries(PACES))("ticks %s", (_, pace) => {
       });
       return new Map(seen);
     };
-    // Its way winds, there and there.
-    const most = { step: 0.45, turn: 0.9, swings: 1 };
+    // Its way winds, there and there; at the pace it has when it leaves, too.
+    const most = { step: 0.45, turn: 0.9, swings: waits.length > 0 ? 2 : 1 };
     check("TrainEngine", 2, { ticks: ends + 30, scene }, pace, most);
     // None of it showed as it turned round.
     expect(leaps.length).toBeGreaterThanOrEqual(7);

@@ -63,6 +63,7 @@ describe("TrainStation", () => {
       type: vi.fn(),
       isActive: vi.fn().mockReturnValue(true),
       isDisabled: vi.fn().mockReturnValue(false),
+      heldBy: vi.fn().mockReturnValue(null),
     } as any;
 
     trainExecution = {

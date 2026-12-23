@@ -853,6 +853,8 @@ export class GameImpl implements Game {
           this.planDrivenUnitIds.add(unitId);
         }
         break;
+      case "holds":
+        break;
     }
     this.motionPlanRecords.push(record);
   }

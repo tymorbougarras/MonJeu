@@ -8,7 +8,10 @@
  * to store real per-tick positions.
  */
 
-import type { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import {
+  type MotionPlanRecord,
+  trainRoom,
+} from "@sovnation/engine-lib/game/MotionPlans";
 import type { TrainWay } from "../render/frame/TrainWay";
 
 export interface GridMotionPlan {
@@ -29,6 +32,8 @@ export interface TrainRun {
   readonly carUnitIds: ArrayLike<number>;
   /** Where in the path each railroad but the first begins, then its length. */
   readonly stops: ArrayLike<number>;
+  /** The waits it was told of: TrainHoldsPlan.holds. */
+  readonly holds?: ArrayLike<number>;
   /** Worked out when it is first asked for: most trains go by unseen. */
   readonly line: TrainWay;
 }
@@ -47,6 +52,7 @@ interface TrainMotionPlan extends TrainRun {
   carUnitIds: Uint32Array;
   path: Uint32Array;
   stops: Uint32Array;
+  holds: Uint32Array;
   cursor: number;
   usedTilesBuf: Uint32Array;
   usedHead: number;
@@ -71,6 +77,19 @@ const NO_LINE: TrainWay = {
   stands: new Float32Array(0),
   doors: [],
 };
+
+/** The same train, that has to wait on its way. */
+const withHolds = (
+  plan: TrainMotionPlan,
+  planId: number,
+  holds: Uint32Array,
+): TrainMotionPlan =>
+  // Its line is not worked out for this.
+  Object.create(Object.getPrototypeOf(plan), {
+    ...Object.getOwnPropertyDescriptors(plan),
+    planId: { value: planId, writable: true, enumerable: true },
+    holds: { value: holds, writable: true, enumerable: true },
+  });
 
 const asUint32 = (a: ArrayLike<number>): Uint32Array =>
   a instanceof Uint32Array ? a : Uint32Array.from(a);
@@ -135,6 +154,13 @@ export class MotionPlanResolver {
           ticksPerStep: record.ticksPerStep,
           path: asUint32(record.path),
         });
+      } else if (record.kind === "holds") {
+        const plan = this.trains.get(record.engineUnitId);
+        if (plan === undefined || record.planId <= plan.planId) continue;
+        const { planId } = record;
+        const told = withHolds(plan, planId, asUint32(record.holds));
+        this.trains.set(record.engineUnitId, told);
+        continue;
       } else {
         if (record.speed < 1 || record.path.length < 1) continue;
         const existing = this.trains.get(record.engineUnitId);
@@ -149,6 +175,7 @@ export class MotionPlanResolver {
           planId: record.planId,
           startTick: record.startTick,
           stops,
+          holds: asUint32(record.holds ?? []),
           get line() {
             return (line ??= lineOf(path, stops));
           },
@@ -266,10 +293,14 @@ export class MotionPlanResolver {
       for (let step = 0; step < steps; step++) {
         const cursor = plan.cursor;
         if (cursor >= lastIndex) break;
-        for (let i = 0; i < plan.speed && cursor + i < path.length; i++) {
+        const at = plan.lastAdvancedTick + step + 1;
+        const room = trainRoom(plan.holds, cursor, plan.speed, at);
+        // It waits.
+        if (room === 0) continue;
+        for (let i = 0; i < room && cursor + i < path.length; i++) {
           pushUsed(path[cursor + i]);
         }
-        plan.cursor = Math.min(lastIndex, cursor + plan.speed);
+        plan.cursor = Math.min(lastIndex, cursor + room);
 
         for (let i = plan.carUnitIds.length - 1; i >= 0; --i) {
           const carId = plan.carUnitIds[i];

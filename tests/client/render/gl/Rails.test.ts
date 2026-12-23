@@ -10,6 +10,7 @@ import {
   type Vehicle,
 } from "../../../../src/client/render/gl/units/Rails";
 import { Scope } from "../../../../src/client/render/gl/units/Scope";
+import { Timetable } from "../../../../src/client/render/gl/units/Timetable";
 import type { UnitState } from "../../../../src/client/render/types";
 import type { TrainRun } from "../../../../src/client/view/MotionPlanResolver";
 
@@ -207,6 +208,59 @@ describe("a train on its rails", () => {
     });
     expect(late).toHaveLength(ORDER.length);
     for (const v of late) expect(drawn(v)).toEqual(drawn(from.get(v.id)!));
+  });
+
+  it("waits in a station before rails that are shut", () => {
+    const at = FIRST.length;
+    const until = START + 150;
+    const plain = new Timetable(run(FIRST, SECOND));
+    const told = START + 12;
+    const waits = { ...run(FIRST, SECOND), holds: [at, told, until] };
+    const times = new Timetable(waits);
+    // Nobody knew before.
+    expect(times.at(told - 1)).toBe(plain.at(told - 1));
+    const [stand] = waits.line.stands;
+    for (const t of [START + at / 2 + 8, START + 100, until]) {
+      expect(times.at(t)).toBeCloseTo(stand, 4);
+    }
+    expect(times.at(until + 10)).toBeGreaterThan(stand + 1);
+    // Then it takes as long as ever.
+    expect(times.arrives).toBe(until + SECOND.length / 2);
+    // Behind another train, on the open line.
+    const second = { ...waits, holds: [at - 20, told, until] };
+    const place = new Timetable(second).at(START + 100);
+    expect(place).toBeLessThan(stand - 15);
+    expect(place).toBeGreaterThan(stand - 25);
+
+    // The news comes when it stands already.
+    const more = [at, START + 120, START + 300];
+    const longer = new Timetable({
+      ...waits,
+      holds: [...waits.holds, ...more],
+    });
+    for (const t of [START + 100, until, until + 60, START + 300]) {
+      expect(longer.at(t)).toBeCloseTo(stand, 4);
+    }
+    expect(longer.arrives).toBe(START + 300 + SECOND.length / 2);
+  });
+
+  it("keeps its cars when it is told to wait", () => {
+    const way = run(FIRST, SECOND);
+    const units = new Map(ORDER.map((id) => [id, alive(id)]));
+    const rails = new Rails(W);
+    let before = rails.step(new Map([[ENGINE, way]]), units, START + 20);
+    for (let tick = START + 21; tick < START + 200; tick++) {
+      const told = tick > START + 24;
+      const holds = [FIRST.length, START + 24, START + 150];
+      const now = told ? { ...way, holds } : way;
+      const seen = rails.step(new Map([[ENGINE, now]]), units, tick);
+      if (tick === START + 25)
+        before.forEach((v, i) => expect(seen[i]).toBe(v));
+      before = seen;
+      // The plan is told anew each time here: it changes nothing.
+      const mid = START + 100;
+      if (tick === mid) expect(Math.hypot(seen[0].vx, seen[0].vy)).toBe(0);
+    }
   });
 
   it("goes straight on beyond the ends of its line", () => {

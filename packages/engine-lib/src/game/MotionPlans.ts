@@ -3,6 +3,7 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 export enum PackedMotionPlanKind {
   GridPathSet = 1,
   TrainRailPathSet = 2,
+  TrainHoldsSet = 3,
 }
 
 export interface GridPathPlan {
@@ -37,9 +38,50 @@ export interface TrainRailPathPlan {
    * the path: the train is at its next station once it has gone that far.
    */
   stops: readonly number[] | Uint32Array;
+  /** See TrainHoldsPlan; none when left out. */
+  holds?: readonly number[] | Uint32Array;
 }
 
-export type MotionPlanRecord = GridPathPlan | TrainRailPathPlan;
+/** A train that has to wait on its way, or longer than it was told. */
+export interface TrainHoldsPlan {
+  kind: "holds";
+  engineUnitId: number;
+  planId: number;
+  /**
+   * All of its waits, three numbers each: where in the path, the tick at
+   * which it was told, and until which tick. A train never goes past that
+   * place before that tick, whoever told it.
+   */
+  holds: readonly number[] | Uint32Array;
+}
+
+/** Numbers a wait takes in TrainHoldsPlan.holds. */
+export const HOLD_NUMBERS = 3;
+
+/**
+ * How many tiles of its path a train that is `gone` tiles along it may go in
+ * the tick that ends at `tick`: `speed`, or fewer before a wait. The engine
+ * and the screens move it by this very rule.
+ */
+export function trainRoom(
+  holds: ArrayLike<number>,
+  gone: number,
+  speed: number,
+  tick: number,
+): number {
+  let room = speed;
+  for (let i = 0; i < holds.length; i += HOLD_NUMBERS) {
+    const at = holds[i];
+    if (at < gone || tick > holds[i + 2]) continue;
+    room = Math.min(room, at - gone);
+  }
+  return room;
+}
+
+export type MotionPlanRecord =
+  | GridPathPlan
+  | TrainRailPathPlan
+  | TrainHoldsPlan;
 
 export function packMotionPlans(
   records: readonly MotionPlanRecord[],
@@ -55,9 +97,14 @@ export function packMotionPlans(
       case "train": {
         const carCount = (record.carUnitIds.length >>> 0) as number;
         const pathLen = (record.path.length >>> 0) as number;
-        totalWords += 2 + 8 + carCount + pathLen + record.stops.length;
+        const holdCount = record.holds?.length ?? 0;
+        totalWords +=
+          2 + 9 + carCount + pathLen + record.stops.length + holdCount;
         break;
       }
+      case "holds":
+        totalWords += 2 + 2 + record.holds.length;
+        break;
     }
   }
 
@@ -95,7 +142,10 @@ export function packMotionPlans(
         const stops = record.stops as ArrayLike<number>;
         const stopCount = stops.length >>> 0;
 
-        const wordCount = 2 + 8 + carCount + pathLen + stopCount;
+        const holds: ArrayLike<number> = record.holds ?? [];
+        const holdCount = holds.length >>> 0;
+
+        const wordCount = 2 + 9 + carCount + pathLen + stopCount + holdCount;
         out[offset++] = PackedMotionPlanKind.TrainRailPathSet;
         out[offset++] = wordCount >>> 0;
         out[offset++] = record.engineUnitId >>> 0;
@@ -106,6 +156,7 @@ export function packMotionPlans(
         out[offset++] = carCount >>> 0;
         out[offset++] = pathLen >>> 0;
         out[offset++] = stopCount >>> 0;
+        out[offset++] = holdCount >>> 0;
 
         for (let i = 0; i < carCount; i++) {
           out[offset++] = carUnitIds[i] >>> 0;
@@ -116,6 +167,18 @@ export function packMotionPlans(
         for (let i = 0; i < stopCount; i++) {
           out[offset++] = stops[i] >>> 0;
         }
+        for (let i = 0; i < holdCount; i++) {
+          out[offset++] = holds[i] >>> 0;
+        }
+        break;
+      }
+      case "holds": {
+        const { holds } = record;
+        out[offset++] = PackedMotionPlanKind.TrainHoldsSet;
+        out[offset++] = 2 + 2 + holds.length;
+        out[offset++] = record.engineUnitId >>> 0;
+        out[offset++] = record.planId >>> 0;
+        for (const n of holds) out[offset++] = n >>> 0;
         break;
       }
     }
@@ -177,7 +240,7 @@ export function unpackMotionPlans(packed: Uint32Array): MotionPlanRecord[] {
         break;
       }
       case PackedMotionPlanKind.TrainRailPathSet: {
-        if (wordCount < 2 + 8) {
+        if (wordCount < 2 + 9) {
           break;
         }
         const engineUnitId = packed[offset + 2] >>> 0;
@@ -189,19 +252,23 @@ export function unpackMotionPlans(packed: Uint32Array): MotionPlanRecord[] {
         const pathLen = packed[offset + 8] >>> 0;
 
         const stopCount = packed[offset + 9] >>> 0;
+        const holdCount = packed[offset + 10] >>> 0;
 
-        const expectedWordCount = 2 + 8 + carCount + pathLen + stopCount;
+        const expectedWordCount =
+          2 + 9 + carCount + pathLen + stopCount + holdCount;
         if (expectedWordCount !== wordCount) {
           break;
         }
 
-        const carStart = offset + 10;
+        const carStart = offset + 11;
         const carEnd = carStart + carCount;
         const pathStart = carEnd;
         const pathEnd = pathStart + pathLen;
         const carUnitIds = packed.slice(carStart, carEnd);
         const path = packed.slice(pathStart, pathEnd);
-        const stops = packed.slice(pathEnd, pathEnd + stopCount);
+        const stopEnd = pathEnd + stopCount;
+        const stops = packed.slice(pathEnd, stopEnd);
+        const holds = packed.slice(stopEnd, stopEnd + holdCount);
 
         records.push({
           kind: "train",
@@ -213,6 +280,19 @@ export function unpackMotionPlans(packed: Uint32Array): MotionPlanRecord[] {
           spacing,
           path,
           stops,
+          holds,
+        });
+        break;
+      }
+      case PackedMotionPlanKind.TrainHoldsSet: {
+        if (wordCount < 2 + 2) {
+          break;
+        }
+        records.push({
+          kind: "holds",
+          engineUnitId: packed[offset + 2] >>> 0,
+          planId: packed[offset + 3] >>> 0,
+          holds: packed.slice(offset + 4, offset + wordCount),
         });
         break;
       }

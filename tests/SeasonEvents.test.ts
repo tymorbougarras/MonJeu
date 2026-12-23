@@ -39,6 +39,8 @@ import { TransportShipExecution } from "@sovnation/engine/execution/TransportShi
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { WorldEventsExecution } from "@sovnation/engine/execution/WorldEventsExecution";
 import type { Game, Player } from "@sovnation/engine/game/Game";
+import { Railroad } from "@sovnation/engine/game/Railroad";
+import { railShutUntil } from "@sovnation/engine/game/ShutRails";
 import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { beforeEach, describe, expect, test } from "vitest";
 import { LiveWorldEvents } from "../src/client/view/LiveWorldEvents";
@@ -164,6 +166,36 @@ describe("the rivers", () => {
       const near = tileNear(game, lon, lat, (t) => game.magnitude(t) > 5);
       expect(isRiver(near), `sea at ${lon}, ${lat}`).toBe(false);
     }
+  });
+});
+
+describe("the rails along a river", () => {
+  /** Forty tiles across it. */
+  const across = ([lon, lat]: [number, number]) => {
+    const river = tileNear(game, lon, lat, isRiver);
+    const [x, y] = [game.x(river), game.y(river)];
+    const tiles = Array.from({ length: 40 }, (_, i) => game.ref(x - 20 + i, y));
+    return new Railroad(null!, null!, tiles, 1);
+  };
+
+  test("are shut by a flood, from the first word of it on", () => {
+    const river = tileNear(game, ...MISSISSIPPI, isRiver);
+    const rail = across(MISSISSIPPI);
+    expect(railShutUntil(game, rail)).toBe(0);
+    expect(events.force(WorldEventKind.Flood, game.ticks(), river)).toBe(null);
+    const [flood] = worldEvents(game);
+    expect(flood.startAt).toBeGreaterThan(game.ticks());
+    expect(railShutUntil(game, rail)).toBe(flood.endAt);
+    expect(railShutUntil(game, across(GANGES))).toBe(0);
+    finish(flood);
+    expect(railShutUntil(game, rail)).toBe(0);
+  });
+
+  test("stay open in a monsoon, which lasts for months", () => {
+    turnTo(game, MONSOON);
+    const bank = tileNear(game, ...GANGES, (t) => rank(t) === 1);
+    expect(game.closedGround(bank)).toBe(ClosedBy.Flood);
+    expect(railShutUntil(game, across(GANGES))).toBe(0);
   });
 });
 

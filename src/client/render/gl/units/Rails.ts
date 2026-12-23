@@ -221,7 +221,7 @@ export class Vehicle {
 }
 
 class Train {
-  readonly times: Timetable;
+  times: Timetable;
   /** From the engine to the last car; 0: one lost before it was seen. */
   readonly ids: readonly number[];
   readonly lost = new Set<number>([0]);
@@ -239,7 +239,7 @@ class Train {
 
   constructor(
     engine: number,
-    readonly run: TrainRun,
+    public run: TrainRun,
     make: (n: number) => Composed,
   ) {
     this.times = new Timetable(run);
@@ -248,6 +248,12 @@ class Train {
     this.cars = this.made.cars.map(
       (car, i) => new Vehicle(this.ids[i], i, car),
     );
+  }
+
+  /** It has to wait on its way: from here on it goes otherwise. */
+  toldOf(run: TrainRun): void {
+    this.run = run;
+    this.times = new Timetable(run);
   }
 
   /** It shows from tick `t` on: whatever became of it until then. */
@@ -343,6 +349,10 @@ export class Rails {
         this.ready.add(run);
       }
       if (run.line.at.length < 2) continue;
+      if (known?.run.line === run.line) {
+        known.toldOf(run);
+        continue;
+      }
       if (known) this.forget(engine, known);
       const stage = this.stageAt(run, units, engine);
       const train = new Train(engine, run, (n) =>

@@ -339,6 +339,10 @@ export class Crossings {
         }
         if (left-- <= 0) break;
         c.told.add(run);
+        // The same train, told that it has to wait on its way: it comes later.
+        for (let i = c.passages.length - 1; i >= 0; i--) {
+          if (c.passages[i].engine === engine) c.passages.splice(i, 1);
+        }
         this.pass(c, engine, run);
       }
       for (const p of c.passages) {
