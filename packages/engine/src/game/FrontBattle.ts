@@ -1,22 +1,17 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
-import {
-  PlayerType,
-  TerrainType,
-  UnitType,
-} from "@sovnation/engine-api/game/GameTypes";
+import { PlayerType, TerrainType } from "@sovnation/engine-api/game/GameTypes";
 import { MILITIA, PUSH_BACK_SECONDS } from "@sovnation/engine-lib/game/Balance";
 import {
   contactLosses,
   contactRatio,
   garrisonOf,
-  groundSlowness,
-  groundWeight,
   lineSpeed,
 } from "@sovnation/engine-lib/game/Contact";
 import type { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import type { Column } from "./ArmyColumns";
 import { type ArmyField, FIELD_STEP, type PlayerField } from "./ArmyField";
 import type { Attack, Game, Player } from "./Game";
+import { placeSlowness, placeWeight, WINDOW } from "./PlaceForecast";
 
 /**
  * SovNation: the battle of one attack, by the law of the front (Contact.ts).
@@ -29,8 +24,6 @@ import type { Attack, Game, Player } from "./Game";
  * what this attack took, for as long as it lasts and PUSH_BACK_SECONDS more.
  */
 
-/** A place counts the soldiers this many cells around it (24 tiles wide). */
-const WINDOW = 1;
 /** Tiles of a place that fall side by side, at the most. */
 const PLACE_WIDTH = 8;
 const TICKS_PER_SECOND = 10;
@@ -386,10 +379,10 @@ export class FrontBattle {
       }
       const militia = left ? 0 : MILITIA * tiles;
       if (left) d = 0;
-      const weight = this.weightOf(tile, this.target);
+      const weight = placeWeight(this.mg, tile, this.target);
       const before = p.speed;
       p.ratio = contactRatio(a, weight, d + militia);
-      p.back = contactRatio(d, this.weightOf(from, this.owner), x);
+      p.back = contactRatio(d, placeWeight(this.mg, from, this.owner), x);
       // Two attacks on one place: each moves the line for its share.
       p.speed = p.open && a > 0 ? (lineSpeed(p.ratio) * part) / a : 0;
       if (p.speed === 0 && this.wonAround(p.cell)) {
@@ -406,7 +399,7 @@ export class FrontBattle {
     }
     if (col !== null) {
       col.way = this.way();
-      col.strong = contactRatio(sentAll, 1, facing);
+      if (sentAll > 0) col.strong = contactRatio(sentAll, 1, facing);
     }
     if (live.length === 0 || col === null || sent === null) return;
     // All the places first, then the dead of all of them: a soldier who
@@ -546,41 +539,6 @@ export class FrontBattle {
     af.count(owner, f, staying);
   }
 
-  /** What each soldier of `holder` on that tile is worth. */
-  private weightOf(tile: TileRef, holder: Player): number {
-    const { mg } = this;
-    const config = mg.config();
-    return groundWeight({
-      terrain: mg.terrainType(tile),
-      post: mg.hasUnitNearby(
-        tile,
-        config.defensePostRange(),
-        UnitType.DefensePost,
-        holder.id(),
-      ),
-      ground: config.groundAt(mg.map(), tile, mg.ticks()),
-      fallout: this.falloutAt(tile),
-      traitor: holder.isTraitor() ? config.traitorDefenseDebuff() : 1,
-    });
-  }
-
-  private falloutAt(tile: TileRef): number {
-    const { mg } = this;
-    if (!mg.hasFallout(tile)) return 1;
-    return mg
-      .config()
-      .falloutDefenseModifier(mg.numTilesWithFallout() / mg.numLandTiles());
-  }
-
-  private slownessOf(tile: TileRef): number {
-    const { mg } = this;
-    return groundSlowness(
-      mg.terrainType(tile),
-      mg.config().groundAt(mg.map(), tile, mg.ticks()),
-      this.falloutAt(tile),
-    );
-  }
-
   private keep(tile: TileRef): void {
     if (this.won.has(tile)) return;
     this.won.add(tile);
@@ -619,7 +577,7 @@ export class FrontBattle {
         return true;
       }
       const tile = p.tiles[next.i];
-      const cost = this.slownessOf(tile);
+      const cost = placeSlowness(this.mg, tile);
       if (p.credit < cost) return true;
       // What a narrow place can't use isn't kept for later.
       p.credit = Math.min(p.credit, PLACE_WIDTH) - cost;
@@ -676,7 +634,7 @@ export class FrontBattle {
         p.credit = 0;
         return true;
       }
-      const cost = this.slownessOf(best);
+      const cost = placeSlowness(this.mg, best);
       if (p.credit < cost) return true;
       p.credit = Math.min(p.credit, PLACE_WIDTH) - cost;
       this.target.conquer(best);

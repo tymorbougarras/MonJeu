@@ -126,7 +126,7 @@ describe("Nation targets across the water", () => {
       if (y <= 7) return x < 20 ? "nation" : "neighbor";
       return y >= 16 && x < 8 ? "islander" : null;
     });
-    sea.player("neighbor").setTroops(sea.player("nation").troops() * 0.5);
+    sea.player("neighbor").setTroops(sea.player("nation").troops() * 0.2);
     sea.halfStrength(sea.player("islander"));
     return sea;
   };

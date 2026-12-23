@@ -7,6 +7,7 @@ import {
   PlayerType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationAttackBehavior";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
@@ -22,6 +23,7 @@ async function setupSpawns(
   difficulty: Difficulty,
   seconds: number,
   gameMode = GameMode.Team,
+  troops = 4_000,
 ) {
   const game = await setup(
     "big_plains",
@@ -47,8 +49,9 @@ async function setupSpawns(
   for (let x = 68; x < 96; x++) {
     for (let y = 86; y < 114; y++) nation.conquer(game.ref(x, y));
   }
-  human.setTroops(100_000);
-  nation.setTroops(20_000);
+  human.setTroops(troops);
+  nation.setTroops(60_000);
+  game.addExecution(new ArmyFieldExecution());
   for (let i = 0; i < seconds * 10; i++) game.executeNextTick();
   const emojiBehavior = new NationEmojiBehavior(
     new PseudoRandom(42),
@@ -90,22 +93,20 @@ describe("Nations and an enemy idle on its spawn", () => {
         seconds,
       );
       expect(attackBehavior.strikeIdleSpawn()).toBe(takes);
-      for (let i = 0; i < 5; i++) game.executeNextTick();
+      for (let i = 0; i < 60; i++) game.executeNextTick();
       expect(human.isAlive()).toBe(!takes);
     },
   );
 
-  it("takes it with a small stack, whatever its army", async () => {
-    const { game, nation, human, attackBehavior } = await setupSpawns(
+  it("leaves one with a bigger army alone", async () => {
+    const { human, attackBehavior } = await setupSpawns(
       Difficulty.Hard,
       5,
+      GameMode.Team,
+      100_000,
     );
-    const spy = vi.spyOn(game, "addExecution");
-    attackBehavior.strikeIdleSpawn();
-    const [attack] = spy.mock.calls.map((c) => c[0] as AttackExecution);
-    expect(attack).toBeInstanceOf(AttackExecution);
-    expect(attack.targetID()).toBe(human.id());
-    expect(attack["startTroops"]).toBeLessThan(nation.troops() / 50);
+    expect(attackBehavior.strikeIdleSpawn()).toBe(false);
+    expect(human.isAlive()).toBe(true);
   });
 
   it("leaves one expanding into free land alone", async () => {

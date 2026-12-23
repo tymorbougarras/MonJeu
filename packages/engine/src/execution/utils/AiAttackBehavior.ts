@@ -74,10 +74,12 @@ export abstract class AiAttackBehavior {
     w: SnapshotWriter,
     botAttackTroopsSent: number,
     followedLandings: Attack[],
+    waves: [attack: string, sent: number][] = [],
   ): Versioned {
     return w.versioned(AiAttackBehaviorSnapshot, {
       botAttackTroopsSent,
       followedLandings: followedLandings.map((a) => w.attack(a)),
+      waves,
       triggerRatio: this.triggerRatio,
       reserveRatio: this.reserveRatio,
       expandRatio: this.expandRatio,
@@ -561,6 +563,8 @@ export abstract class AiAttackBehavior {
 const AiAttackStateSchema = z.object({
   botAttackTroopsSent: zNum(),
   followedLandings: z.array(zRef()),
+  // Not in the games saved before the waves
+  waves: z.array(z.tuple([z.string(), zNum()])).optional(),
   triggerRatio: zNum(),
   reserveRatio: zNum(),
   expandRatio: zNum(),

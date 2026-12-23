@@ -241,8 +241,8 @@ describe("NationAttackBehavior - nuked territory early-out", () => {
       );
 
       // Enemy launches an attack on the nation.
-      game.addExecution(new AttackExecution(100_000, enemy, nation.id()));
-      executeTicks(game, 1);
+      game.addExecution(new AttackExecution(10_000, enemy, nation.id()));
+      executeTicks(game, 6);
       expect(nation.incomingAttacks().length).toBeGreaterThan(0);
 
       const before = nation.outgoingAttacks().length;

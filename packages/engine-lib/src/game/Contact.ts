@@ -42,6 +42,9 @@ export function contactRatio(
   return mine / Math.max(1, weight * theirs);
 }
 
+/** Tiles side by side at one place. */
+const PLACE_TILES = 8;
+
 /** Tiles a second the line moves for the side that has `ratio`; 0: it holds. */
 export function lineSpeed(ratio: number): number {
   if (!(ratio > EDGE)) return 0;
@@ -64,6 +67,25 @@ export function contactLosses(
     attacker: KILL * Math.min(weight * (there + militia), LOSS_CAP * sent),
     defender: KILL * Math.min(sent, LOSS_CAP * there),
   };
+}
+
+/**
+ * What each tile taken costs the attacker: those the front loses while the
+ * line gets there, and the `garrison` it leaves. `held`: what holds a place,
+ * in attackers (weight times soldiers and inhabitants), against `there` of
+ * its own. Infinity where the line doesn't move.
+ */
+export function tileCost(
+  there: number,
+  held: number,
+  slowness: number,
+  garrison: number,
+): number {
+  const speed = lineSpeed(contactRatio(there, 1, held));
+  if (!(speed > 0)) return Infinity;
+  // A soldier in the window of three places is hit by a third of each.
+  const dead = (KILL * Math.min(held, LOSS_CAP * there)) / 3;
+  return garrison + (dead * slowness) / (speed * PLACE_TILES);
 }
 
 /** How wide a front a country of that many tiles opens, in cells. */

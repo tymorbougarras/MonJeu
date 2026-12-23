@@ -50,8 +50,9 @@ export class Column implements Walkers {
   trapped = 0;
   /** All it has lost so far, whoever killed them. */
   dead = 0;
-  /** Its soldiers at the front for each one they face, as last counted. */
-  strong = 0;
+  /** Its soldiers at the front for each one they face, as last counted
+   *  (-1: nobody has fought yet). */
+  strong = -1;
   // Not stored.
   /** Its places as last counted: cell, attackers a defender, the reverse. */
   fights: number[] = [];
@@ -743,7 +744,7 @@ export class ArmyColumns {
       c.cut = s.cut;
       c.trapped = s.trapped;
       c.dead = s.dead ?? 0;
-      c.strong = s.strong ?? 0;
+      c.strong = s.strong ?? -1;
       s.cells.forEach((x, i) => {
         c.carried.set(x, s.mass[i]);
         if (s.prog[i] > 0) c.prog.set(x, s.prog[i]);
