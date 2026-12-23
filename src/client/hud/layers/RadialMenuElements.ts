@@ -150,6 +150,17 @@ export interface WheelItem {
   stay?: boolean;
   /** The items behind this one, instead of an order. */
   ring?: () => WheelItem[];
+  /** In the list beside the wheel: what makes it worth doing now. */
+  why?: string;
+}
+
+/** How much of my forces the orders of the wheel take, set on its rim. */
+export interface WheelShare {
+  /** From 0 to 100. */
+  percent: number;
+  title: string;
+  tone: WheelTone;
+  set: (percent: number) => void;
 }
 
 export interface WheelHead {
@@ -165,6 +176,9 @@ export interface WheelModel {
   head: WheelHead;
   centre: WheelItem;
   items: WheelItem[];
+  /** What the moment calls for, the most pressing first. */
+  now?: WheelItem[];
+  share?: WheelShare;
 }
 
 export const Ring = {

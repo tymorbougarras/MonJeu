@@ -3178,7 +3178,11 @@
     "emp_title": "Éteindre : {unit}",
     "influence": "Influence",
     "influence_title": "Agir dans l'ombre",
-    "influence_detail": "Personne ne saura que c'est vous."
+    "influence_detail": "Personne ne saura que c'est vous.",
+    "now": "En ce moment",
+    "now_over": "Trop tard : c'est fini.",
+    "share_troops": "Part de votre armée que ces ordres envoient",
+    "share_ships": "Part de votre flotte que ces ordres envoient"
   },
   "relation": {
     "default": "Défaut",
