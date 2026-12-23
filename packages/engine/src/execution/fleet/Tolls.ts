@@ -62,24 +62,34 @@ export function collectTolls(
       ({ unit }) =>
         unit.isActive() &&
         (unit.tollsPaid() & bit) === 0 &&
-        unit.owner() !== owner &&
-        !unit.owner().isFriendly(owner) &&
-        !areFoesAtSea(mg, owner, unit.owner()),
+        paysToll(mg, owner, unit),
     )
     .sort((a, b) => a.distSquared - b.distSquared || a.unit.id() - b.unit.id());
   for (const { unit } of merchants) {
     if (checks-- === 0) return;
-    const carried =
-      (Number(mg.config().tradeShipGold(unit.voyage(), unit.owner())) *
-        unit.cargoLeft()) /
-      1000;
-    const toll = tollOf(carried);
+    const toll = tollOf(cargoOf(mg, unit));
     unit.payToll(passage, TOLL_SHARE);
     if (toll <= 0) continue;
     owner.addGold(BigInt(toll), unit.tile());
     mission.gold += toll;
     tell(mg, owner, unit.owner(), passage, unit);
   }
+}
+
+/** Whether that merchant pays `holder`: neither one of its own nor an enemy. */
+export function paysToll(mg: Game, holder: Player, merchant: Unit): boolean {
+  const owner = merchant.owner();
+  return (
+    owner !== holder &&
+    !owner.isFriendly(holder) &&
+    !areFoesAtSea(mg, holder, owner)
+  );
+}
+
+/** What it still carries, in gold. */
+export function cargoOf(mg: Game, merchant: Unit): number {
+  const gold = mg.config().tradeShipGold(merchant.voyage(), merchant.owner());
+  return (Number(gold) * merchant.cargoLeft()) / 1000;
 }
 
 /** When each payer was last told of each holder. Messages only, so not part of

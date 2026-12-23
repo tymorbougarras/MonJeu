@@ -164,7 +164,7 @@ export class WaterManager {
           ? undefined
           : this.chart!.lay(season.ice);
     // The routes are worked out from those of the summer, which know no isle.
-    if (season !== null) frozen?.push(...isles);
+    if (frozen !== undefined) for (const cell of isles) frozen.push(cell);
     this.surveyFootWays();
     if (!disableNavMesh) {
       this._miniWaterCC = new ConnectedComponents(this.seaMini);

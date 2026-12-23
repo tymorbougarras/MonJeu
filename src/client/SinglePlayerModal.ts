@@ -680,7 +680,8 @@ export class SinglePlayerModal extends BaseModal {
               },
               difficulty: {
                 selected: this.selectedDifficulty,
-                disabled: this.nations === 0,
+                // 0 before the map's own nations are counted: not a choice yet.
+                disabled: this.defaultNationCount > 0 && this.nations === 0,
               },
               gameMode: {
                 selected: this.gameMode,
@@ -730,6 +731,10 @@ export class SinglePlayerModal extends BaseModal {
                     labelKey: "game_settings.seasons",
                     checked: this.seasons,
                   },
+                  {
+                    labelKey: "game_settings.world_events",
+                    checked: this.worldEvents,
+                  },
                   ...(soloOnly
                     ? []
                     : [
@@ -745,10 +750,6 @@ export class SinglePlayerModal extends BaseModal {
                   ...(soloOnly
                     ? []
                     : [
-                        {
-                          labelKey: "game_settings.world_events",
-                          checked: this.worldEvents,
-                        },
                         {
                           labelKey: "game_settings.doomsday_clock",
                           checked: this.doomsdayClock,
@@ -803,6 +804,7 @@ export class SinglePlayerModal extends BaseModal {
             translationKey=${
               this.starting ? "game_settings.starting" : "game_settings.start"
             }
+            .busy=${this.starting}
             .disable=${
               this.starting ||
               this.scenarioSelection === "pending" ||
@@ -934,12 +936,11 @@ export class SinglePlayerModal extends BaseModal {
    */
   public async startSoloWithGuide(): Promise<void> {
     // The modal never opens on this path, so onOpen's prewarm never runs.
-    // Overlap it with the manifest load below.
     void prewarmCosmetics();
     this.resetOptions();
     this.selectedDifficulty = Difficulty.Easy;
-    // A nation count of 0 means "nations disabled"; wait for the real one.
-    await this.loadNationCount();
+    // The nations are counted by startGame(), behind the starting overlay:
+    // waited for here, the click showed nothing until they were.
     new UserSettings().setTutorialDismissed(false);
     await this.startGame();
   }

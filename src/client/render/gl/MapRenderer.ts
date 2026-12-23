@@ -13,11 +13,14 @@
 
 import {
   ARMY_FIELD_CELL,
+  type ArmyFieldUpdate,
   type ArmyPullUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
+import type { KnownWays } from "../../view/MotionPlanResolver";
 import type { GunSquare } from "../frame/derive/GunWaters";
+import type { LaidRail } from "../frame/RailroadCache";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
   AttackRingInput,
@@ -49,6 +52,7 @@ import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import type { NatureSeen } from "./nature/NatureAt";
+import { ArmyPlaces } from "./passes/ArmyPlaces";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
 import type { GunLayer } from "./passes/GunWatersPass";
@@ -128,6 +132,8 @@ export class MapRenderer {
   };
   private lossCount = 0;
   private lostAt = 0;
+  /** Lets the context go and gets it back, while the player asked for it. */
+  private refreshing: WEBGL_lose_context | null = null;
   private rendererStartedAt = 0;
   /** SovNation: what war has done to the houses, for the saves too. */
   readonly ravages: Ravages;
@@ -201,9 +207,22 @@ export class MapRenderer {
     for (const [layer, squares] of this.litGuns) {
       this.renderer.updateGunWaters(layer, [...squares.values()]);
     }
+    for (const tell of this.kept.values()) tell(this.renderer);
 
     this.applyQuality();
   };
+
+  /**
+   * What stays on until told otherwise (a view, a circle, the country under
+   * the pointer), by setter: whoever set it says it once, and a restored
+   * context gets a new renderer.
+   */
+  private readonly kept = new Map<string, (to: GPURenderer) => void>();
+
+  private keep(what: string, tell: (to: GPURenderer) => void): void {
+    this.kept.set(what, tell);
+    if (this.renderer !== null) tell(this.renderer);
+  }
 
   setQuality(quality: MapDrawQuality): void {
     this.quality = quality;
@@ -218,6 +237,22 @@ export class MapRenderer {
     if (rect.width > 0) this.renderer?.resize(rect.width, rect.height);
   }
 
+  /**
+   * Draws the whole map again from nothing, for a picture that went wrong: the
+   * context is let go then asked back, by the road a real loss takes. False
+   * where the browser can't, or while the map is already on its way back.
+   */
+  refresh(): boolean {
+    if (this.renderer === null || this.refreshing !== null) return false;
+    const context = this.canvas
+      .getContext("webgl2")
+      ?.getExtension("WEBGL_lose_context");
+    if (!context) return false;
+    this.refreshing = context;
+    context.loseContext();
+    return true;
+  }
+
   private handleContextLost = (e: Event) => {
     // preventDefault is what asks the browser to restore the context. Disposal
     // must then leave the context alone: calling loseContext() re-loses it
@@ -225,16 +260,23 @@ export class MapRenderer {
     // webglcontextrestored never arrives and the map stays blank for the rest
     // of the session under a HUD that carries on updating.
     e.preventDefault();
-    console.warn("[Renderer] WebGL context lost — awaiting restore");
-    this.lossCount++;
     this.lostAt = performance.now();
-    this.emitContextEvent({
-      kind: "lost",
-      lossCount: this.lossCount,
-      rendererAgeMs: Math.round(this.lostAt - this.rendererStartedAt),
-      gpuBytes: this.lastGpu?.memory.bytes ?? 0,
-      gpuPeakBytes: this.lastGpu?.memory.peakBytes ?? 0,
-    });
+    // Let go on purpose: it doesn't come back by itself either, and only once
+    // this event is over. Nothing broke, so the monitor hears nothing.
+    const asked = this.refreshing;
+    if (asked !== null) {
+      setTimeout(() => asked.restoreContext(), 0);
+    } else {
+      console.warn("[Renderer] WebGL context lost — awaiting restore");
+      this.lossCount++;
+      this.emitContextEvent({
+        kind: "lost",
+        lossCount: this.lossCount,
+        rendererAgeMs: Math.round(this.lostAt - this.rendererStartedAt),
+        gpuBytes: this.lastGpu?.memory.bytes ?? 0,
+        gpuPeakBytes: this.lastGpu?.memory.peakBytes ?? 0,
+      });
+    }
     if (this.renderer) {
       this.renderer.dispose({ releaseContext: false });
       this.renderer = null;
@@ -242,7 +284,9 @@ export class MapRenderer {
   };
 
   private handleContextRestored = () => {
-    console.warn("[Renderer] WebGL context restored");
+    const asked = this.refreshing !== null;
+    this.refreshing = null;
+    if (!asked) console.warn("[Renderer] WebGL context restored");
     try {
       this.initRenderer();
     } catch (err) {
@@ -275,6 +319,7 @@ export class MapRenderer {
       failure ??= err;
       console.error("[Renderer] state re-upload after restore failed", err);
     }
+    if (asked && failure === null) return;
     const restoreMs = Math.round(performance.now() - this.lostAt);
     this.emitContextEvent(
       failure === null
@@ -354,6 +399,11 @@ export class MapRenderer {
    *  the war left of it: a turtle, a reef, a wreck (sea/SeaAt.ts). */
   seaAt(x: number, y: number): SeaSeen | null {
     return this.renderer?.seaAt(x, y) ?? null;
+  }
+
+  /** Where a unit that moves is drawn now, in tiles; null if it is not. */
+  drawnAt(unitID: number): { x: number; y: number } | null {
+    return this.renderer?.drawnAt(unitID) ?? null;
   }
 
   get contextLossCount(): number {
@@ -460,13 +510,28 @@ export class MapRenderer {
   }
   uploadRailroadState(
     data: Uint8Array,
+    rails: ReadonlyMap<number, LaidRail>,
     dirtyRowMin?: number,
     dirtyRowMax?: number,
   ): void {
-    this.renderer?.uploadRailroadState(data, dirtyRowMin, dirtyRowMax);
+    this.renderer?.uploadRailroadState(data, rails, dirtyRowMin, dirtyRowMax);
   }
-  updateUnits(units: Map<number, UnitState>, gameTick: number): void {
-    this.renderer?.updateUnits(units, gameTick);
+  planTraffic(
+    units: Map<number, UnitState>,
+    gameTick: number,
+    ways?: KnownWays,
+  ): void {
+    this.renderer?.planTraffic(units, gameTick, ways);
+  }
+  leaveThreads(): void {
+    this.renderer?.leaveThreads();
+  }
+  updateUnits(
+    units: Map<number, UnitState>,
+    gameTick: number,
+    ways?: KnownWays,
+  ): void {
+    this.renderer?.updateUnits(units, gameTick, ways);
   }
   playEffects(units: Map<number, UnitState>, gameTick: number): void {
     this.renderer?.playEffects(units, gameTick);
@@ -488,8 +553,15 @@ export class MapRenderer {
   updateRelations(data: Uint8Array, size: number): void {
     this.renderer?.updateRelations(data, size);
   }
+  setWars(wars: ReadonlySet<number>): void {
+    this.renderer?.setWars(wars);
+  }
+
   updateStructures(units: Map<number, UnitState>): void {
     this.renderer?.updateStructures(units);
+  }
+  spreadPins(): void {
+    this.renderer?.spreadPins();
   }
   updatePlaces(units: Map<number, UnitState>): void {
     this.renderer?.updatePlaces(units);
@@ -537,21 +609,21 @@ export class MapRenderer {
 
   /** Update ghost structure preview (build-mode visualization). null = clear. */
   updateGhostPreview(data: GhostPreviewData | null): void {
-    this.renderer?.updateGhostPreview(data);
+    this.keep("updateGhostPreview", (r) => r.updateGhostPreview(data));
   }
 
   /** SovNation resource regions to light during placement. */
   setRegionHighlights(mask: RegionMask | null): void {
-    this.renderer?.setRegionHighlights(mask);
+    this.keep("setRegionHighlights", (r) => r.setRegionHighlights(mask));
   }
 
   setFrontHover(mask: RegionMask | null): void {
-    this.renderer?.setFrontHover(mask);
+    this.keep("setFrontHover", (r) => r.setFrontHover(mask));
   }
 
   /** SovNation: the military bridge a click would build. */
   setBridgePlan(plan: BridgePlan | null): void {
-    this.renderer?.setBridgePlan(plan);
+    this.keep("setBridgePlan", (r) => r.setBridgePlan(plan));
   }
 
   /** SovNation: how far what is asked about reaches, and an armed order. */
@@ -559,7 +631,7 @@ export class MapRenderer {
     layer: "reach" | "aim" | "eyes" | "tool",
     zones: readonly Zone[],
   ): void {
-    this.renderer?.setZones(layer, zones);
+    this.keep(`setZones ${layer}`, (r) => r.setZones(layer, zones));
   }
 
   private seeAll = false;
@@ -614,7 +686,7 @@ export class MapRenderer {
 
   /** SovNation: no picture of the map while the film of the game covers it. */
   setResting(on: boolean): void {
-    this.renderer?.setResting(on);
+    this.keep("setResting", (r) => r.setResting(on));
   }
 
   /** SovNation world events to animate on the map. */
@@ -623,7 +695,7 @@ export class MapRenderer {
   private memorials: readonly MemorialVisual[] = [];
 
   setCoastalBatteries(batteries: readonly CoastalBatteryVisual[]): void {
-    this.renderer?.setCoastalBatteries(batteries);
+    this.keep("setCoastalBatteries", (r) => r.setCoastalBatteries(batteries));
   }
 
   /** The coasts lit for someone who asks: whoever lights them only tells what
@@ -647,12 +719,12 @@ export class MapRenderer {
   /** SovNation: where the player's ships are and go, which wakes the water
    *  under a coast's guns. */
   setGunShips(ships: readonly number[]): void {
-    this.renderer?.setGunShips(ships);
+    this.keep("setGunShips", (r) => r.setGunShips(ships));
   }
 
   /** SovNation: where the player is about to send a ship, which wakes it too. */
   setGunAim(at: { x: number; y: number } | null): void {
-    this.renderer?.setGunAim(at);
+    this.keep("setGunAim", (r) => r.setGunAim(at));
   }
 
   setPolarClimate(polar: boolean): void {
@@ -661,7 +733,7 @@ export class MapRenderer {
   }
 
   setWorldEvents(events: readonly WorldEventVisual[]): void {
-    this.renderer?.setWorldEvents(events);
+    this.keep("setWorldEvents", (r) => r.setWorldEvents(events));
   }
 
   private seasonPicture: SeasonPicture | null = null;
@@ -693,7 +765,7 @@ export class MapRenderer {
 
   /** SovNation: the name and the marks of the ship asked about, or none. */
   setFamousShip(ship: FamousShip | null): void {
-    this.renderer?.setFamousShip(ship);
+    this.keep("setFamousShip", (r) => r.setFamousShip(ship));
   }
 
   /** SovNation: the wonders of the world, with who has each. */
@@ -725,7 +797,7 @@ export class MapRenderer {
 
   /** Update nuke trajectory preview arc. null = hide. */
   updateNukeTrajectory(data: NukeTrajectoryData | null): void {
-    this.renderer?.updateNukeTrajectory(data);
+    this.keep("updateNukeTrajectory", (r) => r.updateNukeTrajectory(data));
   }
 
   /** Update in-flight nuke target telegraph circles. */
@@ -806,77 +878,29 @@ export class MapRenderer {
     this.armyTint?.setFocus(mine, on, performance.now());
   }
 
-  /** SovNation living army: a field step (engine ArmyFieldUpdate). */
-  applyArmyField(
-    tick: number,
-    stepTicks: number,
-    owners: readonly number[],
-    cells: readonly number[],
-    values: readonly number[],
-  ): void {
-    this.army().applyStep(tick, stepTicks, owners, cells, values);
+  /** SovNation living army: a step of the armies. */
+  applyArmyField(u: ArmyFieldUpdate): void {
+    const { places } = this.army();
+    places.step(u.tick, u.stepTicks, u, u.walkers);
+    places.fight(u.fights);
   }
 
-  /** SovNation key G: a tick of the troops it moves (ArmyPullUpdate). */
-  applyArmyPull(
-    u: ArmyPullUpdate,
-    ownerAt: (tile: number) => number,
-    landOf: (owner: number) => number,
-  ): void {
-    const army = this.army();
-    const now = performance.now();
-    army.applyPull(
-      u.tick,
-      u.owner,
-      u.cells,
-      u.values,
-      u.flow,
-      u.done,
-      now,
-      u.left,
-    );
-    const w = this.header.mapWidth;
-    const x = (t: number) => (t % w) + 0.5;
-    const y = (t: number) => Math.floor(t / w) + 0.5;
-    if (u.owner === this.armyFocus.mine) {
-      const h = u.held;
-      if (h !== null) {
-        army.gather({
-          x: x(h.muster),
-          y: y(h.muster),
-          over:
-            h.strike >= 0 && !h.boat
-              ? {
-                  x: x(h.at),
-                  y: y(h.at),
-                  theirs: (a, b) =>
-                    h.strike > 0 && this.ownedBy(h.strike, a, b, ownerAt),
-                }
-              : null,
-          share: h.troops / Math.max(1, h.total),
-          land: landOf(u.owner),
-          called: u.called,
-          mine: (a, b) => this.ownedBy(u.owner, a, b, ownerAt),
-        });
-      } else if (u.done || u.landed.length > 0) {
-        // Until then those let go keep on as they were told last.
-        army.gather(null);
-      }
+  /** SovNation key G: a tick of the troops it moves; dust where they land. */
+  applyArmyPull(u: ArmyPullUpdate): void {
+    if (u.army !== null) {
+      const { places } = this.army();
+      places.between(u.tick, u.owner, u.army, u.army.walkers);
     }
+    const w = this.header.mapWidth;
     for (let i = 0; i + 1 < u.landed.length; i += 2) {
-      army.addImpact(x(u.landed[i]), y(u.landed[i]), u.landed[i + 1], now);
+      const t = u.landed[i];
+      this.army().addImpact(
+        (t % w) + 0.5,
+        Math.floor(t / w) + 0.5,
+        u.landed[i + 1],
+        performance.now(),
+      );
     }
-  }
-
-  private ownedBy(
-    owner: number,
-    x: number,
-    y: number,
-    ownerAt: (tile: number) => number,
-  ): boolean {
-    const w = this.header.mapWidth;
-    if (x < 0 || y < 0 || x >= w || y >= this.header.mapHeight) return false;
-    return ownerAt(Math.floor(y) * w + Math.floor(x)) === owner;
   }
 
   private army(): ArmyTintState {
@@ -894,8 +918,11 @@ export class MapRenderer {
       this.renderer?.setArmyTint(this.armyTint);
       // Dev builds: let in-game audits read the tint the GPU draws.
       if (import.meta.env.DEV) {
-        (globalThis as { __sovArmyTint?: ArmyTintState }).__sovArmyTint =
-          this.armyTint;
+        Object.assign(globalThis, {
+          __sovArmyTint: this.armyTint,
+          __sovMap: this,
+          __sovPlaces: ArmyPlaces,
+        });
       }
     }
     return this.armyTint;
@@ -903,13 +930,18 @@ export class MapRenderer {
 
   /** SovNation living army: a game tick arrived (the tint's clock). */
   armyTick(tick: number): void {
-    this.armyTint?.onTick(tick, performance.now());
+    this.armyTint?.places.onTick(tick, performance.now());
   }
 
   /** The ship under the pointer: its health and its rank show. */
   /** SovNation: a bomb or a ship broke the ice there (IceBrokenUpdate). */
   breakIce(cells: Iterable<number>, tile: number, by: string): void {
     this.renderer?.breakIce(cells, tile, by);
+  }
+
+  /** SovNation: the earth or the sea hit the houses there, that far. */
+  shakeHouses(x: number, y: number, far: number): void {
+    this.renderer?.shakeHouses(x, y, far);
   }
 
   /** SovNation: all the water that cold waves freeze now. */
@@ -928,11 +960,11 @@ export class MapRenderer {
   }
 
   setPointedShip(id: number | null): void {
-    this.renderer?.setPointedShip(id);
+    this.keep("setPointedShip", (r) => r.setPointedShip(id));
   }
 
   setSelectedUnits(unitIds: readonly number[]): void {
-    this.renderer?.setSelectedUnits(unitIds);
+    this.keep("setSelectedUnits", (r) => r.setSelectedUnits(unitIds));
   }
 
   /** Flash converging-chevron animation at a warship move target. */
@@ -956,19 +988,21 @@ export class MapRenderer {
     this.renderer?.setLocalRailColor(r, g, b);
   }
   setAltView(active: boolean): void {
-    this.renderer?.setAltView(active);
+    this.keep("setAltView", (r) => r.setAltView(active));
   }
   setGridView(active: boolean): void {
-    this.renderer?.setGridView(active);
+    this.keep("setGridView", (r) => r.setGridView(active));
   }
   setHighlightOwner(ownerID: number): void {
-    this.renderer?.setHighlightOwner(ownerID);
+    this.keep("setHighlightOwner", (r) => r.setHighlightOwner(ownerID));
   }
   setMouseWorldPos(x: number, y: number): void {
     this.renderer?.setMouseWorldPos(x, y);
   }
   setHighlightStructureTypes(unitTypes: string[] | null): void {
-    this.renderer?.setHighlightStructureTypes(unitTypes);
+    this.keep("setHighlightStructureTypes", (r) =>
+      r.setHighlightStructureTypes(unitTypes),
+    );
   }
   getSettings(): RenderSettings {
     return this.renderer?.getSettings() ?? ({} as RenderSettings);

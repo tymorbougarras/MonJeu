@@ -165,7 +165,7 @@ export class TradeShipExecution implements Execution {
     }
 
     if (curTile === this.dstPort()) {
-      this.complete();
+      this.arrive(ticks, curTile);
       return;
     }
 
@@ -229,7 +229,7 @@ export class TradeShipExecution implements Execution {
         this.tilesTraveled++;
         break;
       case PathStatus.COMPLETE:
-        this.complete();
+        this.arrive(ticks, curTile);
         return;
       case PathStatus.NOT_FOUND:
         if (this.mg.joinedInSummer(curTile, dst)) {
@@ -327,14 +327,23 @@ export class TradeShipExecution implements Execution {
     here: TileRef,
     suits: (port: Unit) => boolean = () => true,
   ): Unit | null {
+    const owner = this.tradeShip!.owner();
+    return this.nearestPortOf(
+      this.mg.players().filter((p) => p !== owner && owner.canTrade(p)),
+      here,
+      suits,
+    );
+  }
+
+  private nearestPortOf(
+    players: readonly Player[],
+    here: TileRef,
+    suits: (port: Unit) => boolean = () => true,
+  ): Unit | null {
     const sea = this.mg.getWaterComponent(here);
     if (sea === null) return null;
-    const owner = this.tradeShip!.owner();
     return findClosestBy(
-      this.mg
-        .players()
-        .filter((p) => p !== owner && owner.canTrade(p))
-        .flatMap((p) => p.units(UnitType.Port)),
+      players.flatMap((p) => p.units(UnitType.Port)),
       (p) => this.mg.manhattanDist(p.tile(), here),
       (p) =>
         p.isActive() &&
@@ -364,6 +373,27 @@ export class TradeShipExecution implements Execution {
       ticksPerStep: 1,
       path: [here],
     });
+  }
+
+  /**
+   * SovNation: nobody unloads in a port that is closed. The ship sells its
+   * cargo in the nearest one that is open, or it is lost.
+   */
+  private arrive(ticks: number, here: TileRef): void {
+    if (!this.recalled && this._dstPort.isUnderConstruction()) {
+      const port = this.wasCaptured
+        ? this.nearestPortOf([this.tradeShip!.owner()], here)
+        : this.nearestOpenPort(here);
+      if (port !== null) {
+        this.sailFor(port);
+        this.lieStill(ticks, here);
+        return;
+      }
+      this.tradeShip!.delete(false);
+      this.active = false;
+      return;
+    }
+    this.complete();
   }
 
   private complete() {

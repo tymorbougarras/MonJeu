@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   MessageType,
@@ -491,6 +491,43 @@ describe("attacks-display", () => {
 
       expect(rows()).toHaveLength(3);
       expect(arrived()).toEqual([]);
+    });
+  });
+
+  describe("a row that goes", () => {
+    const box = { width: 200, height: 30, top: 100, bottom: 130, left: 0 };
+    const ghosts = () => document.querySelectorAll(".sov-ghost");
+
+    beforeEach(() => {
+      Element.prototype.animate = vi.fn(() => ({
+        finished: new Promise(() => {}),
+      })) as unknown as typeof Element.prototype.animate;
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+        () => box as DOMRect,
+      );
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      delete (Element.prototype as { animate?: unknown }).animate;
+      document.querySelectorAll(".sov-ghost").forEach((g) => g.remove());
+    });
+
+    it("leaves when its attack is over", async () => {
+      await setUp({ outgoing: [attack(ME, ENEMY, "a")] });
+      await setUp({});
+      expect(ghosts()).toHaveLength(1);
+    });
+
+    it("stays when the attack is reinforced: same front, new id", async () => {
+      await setUp({ outgoing: [attack(ME, ENEMY, "a")] });
+      expect(rows()[0].hasAttribute("data-attack-goes-on")).toBe(false);
+      await setUp({ outgoing: [attack(ME, ENEMY, "b", 2000)] });
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0].hasAttribute("data-attack-goes-on")).toBe(true);
+      expect(ghosts()).toHaveLength(0);
+      // Another country's attack that ends the same tick does leave.
+      await setUp({ outgoing: [attack(ME, BOT, "c")] });
+      expect(ghosts()).toHaveLength(1);
     });
   });
 });

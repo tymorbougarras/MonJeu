@@ -7,7 +7,8 @@ precision highp usampler2D;
 layout(location = 0) in vec2 aPos;
 // Its top left corner (atlas pixels), its picture + 1024 * its owner when it is
 // out on the water, its style + 64 * its state + 256 if nobody built it +
-// 512 * how far it wanders + 8192 if it only shows now and then
+// 512 * how far it wanders + 8192 if it only shows now and then + 16384 if it
+// is a boat + 32768 if it is a station
 layout(location = 1) in vec4 aPlace;
 // Seed 0..255, shown from this zoom on, when it went up (seconds), when it
 // sinks (0 never)
@@ -64,6 +65,7 @@ void main() {
   bool wild = (looks & 256) != 0;
   bool rare = (looks & 8192) != 0;
   bool boat = (looks & 16384) != 0;
+  bool station = (looks & 32768) != 0;
 
   // Beasts and boats wander: round and round, now slower, now faster.
   vec2 away = vec2(0.0);
@@ -78,7 +80,10 @@ void main() {
   vec2 foot = (aPlace.xy + more.xy + away) / float(PX);
 
   // It flies the colours of whoever holds its land; on nobody's, it is gone.
-  ivec2 t = ivec2(floor(foot - vec2(0.0, 0.3)));
+  // A station is that of the tile its tracks run over (place_rail.py), 12 rows
+  // from the north of its plot.
+  float up = station ? more.w - 12.0 : 0.3 * float(PX);
+  ivec2 t = ivec2(floor(foot - vec2(0.0, up / float(PX))));
   uint owner = uint(name >> 10);
   if (owner == 0u) owner = texelFetch(uTiles, t, 0).r & uint(OWNER_MASK);
   float age = uNow - aLife.z;

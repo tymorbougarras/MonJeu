@@ -111,9 +111,9 @@
   font-size: 18px;
   line-height: 28px;
 }
-:root[data-da] heads-up-message .sov-banner {
+:root[data-da] body .sov-banner {
   line-height: 20px;
 }
-:root[data-da="crise"] heads-up-message .sov-banner {
+:root[data-da="crise"] body .sov-banner {
   font-size: 13.5px;
 }

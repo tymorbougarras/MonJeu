@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
+import { readFileSync } from "node:fs";
 import { GameRightSidebar } from "../src/client/hud/layers/GameRightSidebar";
 import { ImmunityBarVisibleEvent } from "../src/client/hud/layers/ImmunityTimer";
 import { SpawnBarVisibleEvent } from "../src/client/hud/layers/SpawnTimer";
@@ -156,6 +157,32 @@ describe("GameRightSidebar end timer warnings", () => {
     expect(toasts).toHaveLength(0);
   });
 
+  it("keeps the clock going for a winner who plays on, without warnings", async () => {
+    const played = async (alive: boolean, replay: boolean) => {
+      const { sidebar, state, eventBus } = createSidebar();
+      Object.assign(sidebar.game, {
+        myPlayer: () => ({
+          isAlive: () => alive,
+          isLobbyCreator: () => false,
+        }),
+      });
+      const config = sidebar.game.config();
+      sidebar.game.config = () =>
+        Object.assign(config, { isReplay: () => replay });
+      state.elapsedSeconds = 50;
+      sidebar.tick();
+      eventBus.emit(new SendWinnerEvent(undefined, {}));
+      state.elapsedSeconds = 300;
+      sidebar.tick();
+      await sidebar.updateComplete;
+      return (sidebar as unknown as { timer: number }).timer;
+    };
+    expect(await played(true, false)).toBe(300);
+    expect(await played(false, false)).toBe(70);
+    expect(await played(true, true)).toBe(70);
+    expect(toasts).toHaveLength(0);
+  });
+
   it("flashes the timer for the last 30 seconds", async () => {
     const { sidebar, setRemainingSeconds } = createSidebar();
 
@@ -194,21 +221,21 @@ describe("GameRightSidebar end timer warnings", () => {
     const { sidebar, setRemainingSeconds } = createSidebar();
     await setRemainingSeconds(10);
     const timer = sidebar.querySelector("[data-game-timer]")!;
-    const aside = sidebar.querySelector("aside")!;
-    const animation = (el: Element) =>
-      getComputedStyle(el).getPropertyValue("animation");
-    expect(animation(timer)).toContain("game-end-timer-text-flash");
-    expect(animation(aside)).toContain("game-end-timer-sidebar-flash");
-    document.documentElement.classList.add("reduce-motion");
+    const rules = document.createElement("style");
+    rules.textContent = readFileSync(
+      "src/client/styles/da/hud-details.css",
+      "utf8",
+    );
+    document.head.append(rules);
+    const animation = () =>
+      getComputedStyle(timer).getPropertyValue("animation");
     try {
-      expect(animation(timer)).toBe("none");
-      expect(getComputedStyle(timer).color).toBe("rgb(255, 255, 255)");
-      expect(animation(aside)).toBe("none");
-      expect(getComputedStyle(aside).backgroundColor).toBe(
-        "rgba(185, 28, 28, 0.96)",
-      );
+      expect(animation()).toContain("sov-timer-beat");
+      document.documentElement.classList.add("reduce-motion");
+      expect(animation()).toBe("none");
     } finally {
       document.documentElement.classList.remove("reduce-motion");
+      rules.remove();
     }
   });
 

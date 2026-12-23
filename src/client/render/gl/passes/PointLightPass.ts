@@ -38,6 +38,7 @@ import {
   UT_TRANSPORT,
   UT_WARSHIP,
 } from "../../types";
+import { STAGE_LEVELS, stageOf } from "../places/Stages";
 import type { RenderSettings } from "../RenderSettings";
 import type { Course } from "../units/Courses";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
@@ -96,10 +97,20 @@ const LIGHT_CONFIGS: Record<string, LightConfig> = {
 
 /** Lamps are lamps; only a hint of the country's colour is left in them. */
 const COUNTRY_SHARE = 0.25;
-/** How much further each level makes a building shine. */
-const LEVEL_REACH = 0.09;
+/** How much further a building shines at each of its stages (Stages.ts), and
+ *  for each level more; never twice as far. */
+const STAGE_REACH = [0, 0.32, 0.7] as const;
+const LEVEL_REACH = 0.03;
+const MOST_REACH = 0.9;
 
-/** x, y, type; r, g, b; x, y a tick ago. */
+function reachOf(level: number): number {
+  const stage = stageOf(level) - 1;
+  const more = Math.max(1, level) - STAGE_LEVELS[stage];
+  return Math.min(MOST_REACH, STAGE_REACH[stage] + more * LEVEL_REACH);
+}
+
+/** x, y, type; r, g, b; x, y as the tick comes: light has no edges,
+ *  so it goes straight from there. */
 const FLOATS_PER_LIGHT = 8;
 const BYTES_PER_LIGHT = FLOATS_PER_LIGHT * 4;
 const MAX_LIGHT_TYPES = 64;
@@ -121,8 +132,10 @@ interface Flash {
 /** Where what moves is drawn, for its light to go with it (UnitPass). */
 export interface Moving {
   courseNow(unitID: number): Course | undefined;
-  /** How far into the current tick, 0..1. */
-  along(): number;
+  /** How much of it there is, 0..1: none inside a building. */
+  showsOf(unitID: number): number;
+  /** How much of the current tick has been drawn, 0..1. */
+  part(): number;
 }
 
 /** Whether a country's light is out at (x, y); `town`: it is a town's. */
@@ -141,7 +154,7 @@ export class PointLightPass {
   // Program + uniforms
   private lightProg: WebGLProgram;
   private uLightCam: WebGLUniformLocation;
-  private uAlong: WebGLUniformLocation;
+  private uPart: WebGLUniformLocation;
   private uRadiusMultiplier: WebGLUniformLocation;
   private uRadiusArr: WebGLUniformLocation;
   private uIntensityArr: WebGLUniformLocation;
@@ -196,7 +209,7 @@ export class PointLightPass {
       "PointLightPass",
     );
     this.uLightCam = gl.getUniformLocation(this.lightProg, "uCamera")!;
-    this.uAlong = gl.getUniformLocation(this.lightProg, "uAlong")!;
+    this.uPart = gl.getUniformLocation(this.lightProg, "uPart")!;
     this.uRadiusMultiplier = gl.getUniformLocation(
       this.lightProg,
       "uRadiusMultiplier",
@@ -284,7 +297,10 @@ export class PointLightPass {
       }
       const course = stands ? undefined : this.moving.courseNow(unit.id);
       const lit =
-        course === undefined ? (this.brightness?.(x, y, unit.ownerID) ?? 1) : 1;
+        course === undefined
+          ? (this.brightness?.(x, y, unit.ownerID) ?? 1)
+          : this.moving.showsOf(unit.id);
+      if (course !== undefined && lit <= 0) continue;
       const off = count * FLOATS_PER_LIGHT;
       const pOff = unit.ownerID * 4;
       this.lightData[off + 0] = course?.x ?? x;
@@ -292,8 +308,7 @@ export class PointLightPass {
       this.lightData[off + 6] = course?.lastX ?? x;
       this.lightData[off + 7] = course?.lastY ?? y;
       // The part after the point: how much further a larger place shines.
-      this.lightData[off + 2] =
-        typeIdx + Math.min(0.9, (Math.max(1, unit.level) - 1) * LEVEL_REACH);
+      this.lightData[off + 2] = typeIdx + reachOf(unit.level);
       const own = this.paletteData;
       const tint = (lamp: number, country: number) =>
         (lamp + (country - lamp) * COUNTRY_SHARE) * lit;
@@ -392,7 +407,7 @@ export class PointLightPass {
 
     gl.useProgram(this.lightProg);
     gl.uniformMatrix3fv(this.uLightCam, false, cameraMatrix);
-    gl.uniform1f(this.uAlong, this.moving.along());
+    gl.uniform1f(this.uPart, this.moving.part());
     gl.uniform1f(this.uRadiusMultiplier, dn.lightRadiusMultiplier);
     gl.uniform1f(this.uFalloffPower, dn.falloffPower);
 

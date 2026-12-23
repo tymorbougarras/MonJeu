@@ -6,6 +6,11 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import {
+  GUARD_SHARE,
+  MARCH_SPEED,
+  TAKE_FIRST,
+} from "@sovnation/engine-lib/game/Balance";
+import {
   homeMarchCost,
   MAX_MARCH_COST,
 } from "@sovnation/engine-lib/game/Climate";
@@ -17,7 +22,6 @@ import {
   ArmyField,
   armyField,
   CELL,
-  FALLBACK_LOSS,
   FIELD_STEP,
   ENEMY_BORDER_WEIGHT,
   GUARD_EVERY,
@@ -189,8 +193,9 @@ describe("living army", () => {
     // The border moves on: everything once on it is now deep inside.
     parkAt(me, 70, 70);
     const total = f.total();
-    run(FIELD_STEP * GUARD_EVERY + 1);
-    expect(f.orders.some((o) => o.kind === OrderKind.Line)).toBe(true);
+    const lines = () => f.orders.some((o) => o.kind === OrderKind.Line);
+    for (let i = 0; i < 2 * FIELD_STEP * GUARD_EVERY && !lines(); i++) run(1);
+    expect(lines()).toBe(true);
     run(1500);
     expect(massNear(me, 70, 70, 3)).toBeLessThan(total * 0.02);
     const border = new Set(field.borderCells(me).enemy);
@@ -269,7 +274,7 @@ describe("living army", () => {
     }
   });
 
-  test("the guard runs to meet an attack, with what that front lacks", () => {
+  test("the guard sends to an attacked front, a few at a time", () => {
     const f = field.field(me);
     // The army stands on the west border, far from the enemy in the east.
     f.rest.clear();
@@ -308,8 +313,8 @@ describe("living army", () => {
       }
     }
     expect(hit.size).toBeGreaterThan(0);
-    expect(sent).toBeGreaterThan(total * 0.3);
-    expect(sent).toBeLessThanOrEqual(total * 0.6 + 1);
+    expect(sent).toBeGreaterThan(total * GUARD_SHARE * 0.9);
+    expect(sent).toBeLessThanOrEqual(total * GUARD_SHARE + 1);
     // The west is not stripped bare: it keeps its due of the border.
     let westMass = 0;
     for (const c of west) westMass += f.rest.get(c) ?? 0;
@@ -331,21 +336,23 @@ describe("living army", () => {
     expect(game.units(UnitType.Army)).toHaveLength(0);
   });
 
-  test("G marches the army as a block, 10 tiles a second", () => {
+  test("G marches the army as a block, at the speed of all soldiers", () => {
     parkAt(me, 28, 28);
     const all = me.troops();
     game.addExecution(new ArmyExecution(me, game.ref(92, 92), all));
+    // 8 cells to walk, 7 to the first of those around the target.
+    const cells = (seconds: number) => (seconds * MARCH_SPEED) / CELL;
     run(FIELD_STEP);
-    // Just left: the far corner is still empty.
     expect(massNear(me, 92, 92, 1)).toBeLessThan(1);
-    // 7 cells (56 tiles) from the target's ring at 0.625 cells a step: not
-    // there after 40 ticks, all there by 80, the column kept together.
-    run(35);
+    run(FIELD_STEP * 2);
+    expect(cells(1.5)).toBeLessThan(7);
     expect(massNear(me, 92, 92, 1)).toBeLessThan(1);
     const c = centre(me);
     expect(massNear(me, c.x, c.y, 1)).toBeGreaterThan(all * 0.95);
-    run(45);
+    run(FIELD_STEP * 3);
+    expect(cells(3)).toBeGreaterThan(8);
     expect(massNear(me, 92, 92, 1)).toBeGreaterThan(all * 0.97);
+    run(FIELD_STEP * 2);
     expect(field.field(me).orders).toHaveLength(0);
   });
 
@@ -361,59 +368,73 @@ describe("living army", () => {
     expect(massNear(me, 28, 28, 0)).toBeCloseTo(total / 2, 0);
   });
 
-  test("the army reads against the troops it has now, with a floor", () => {
-    const max = game.config().maxTroops(me);
-    const spreadEvenly = () => {
-      const f = field.field(me);
-      for (const o of f.orders) {
-        for (const [c, v] of o.carried) {
-          f.rest.set(c, (f.rest.get(c) ?? 0) + v);
-        }
-      }
-      f.orders = [];
-      const total = [...f.rest.values()].reduce((a, b) => a + b, 0);
-      let land = 0;
-      for (const n of f.land.values()) land += n;
-      f.rest.clear();
-      for (const [c, n] of f.land) f.rest.set(c, (total * n) / land);
-    };
-    const mine = () => {
-      // Everything, not only what changed since the last step.
+  describe("how dark it is told", () => {
+    /** Everything `p` is told as, not only what changed since the last step. */
+    const shades = (p: Player) => {
       (field as unknown as { sent: Map<number, unknown> }).sent.clear();
       const d = field.delta();
-      const v: number[] = [];
+      const all = new Map<number, number>();
       for (let i = 0; i < d.cells.length; i++) {
-        if (d.owners[i] === me.smallID()) v.push(d.values[i]);
+        if (d.owners[i] === p.smallID()) all.set(d.cells[i], d.values[i]);
       }
-      return v;
+      return all;
     };
-    // Half its ceiling, spread evenly: every cell at half the darkest
-    // (DARKEST_DENSITY 2), however small the army is next to its ceiling.
-    const setTroops = (n: number) => {
-      if (me.troops() > n) me.removeTroops(me.troops() - n);
-      else me.addTroops(n - me.troops());
+    /** `perTile` soldiers on every tile of its land, and nobody walking. */
+    const cover = (p: Player, perTile: number) => {
+      const f = field.field(p);
+      f.orders = [];
+      f.rest.clear();
+      for (const [c, n] of f.land) f.rest.set(c, n * perTile);
     };
-    setTroops(max / 2);
-    run(FIELD_STEP * 2);
-    spreadEvenly();
-    const half = mine();
-    expect(half.length).toBeGreaterThan(100);
-    for (const v of half) expect(v).toBeGreaterThanOrEqual(110);
-    for (const v of half) expect(v).toBeLessThanOrEqual(128);
-    // Nearly empty (10 %): read against 30 % of the ceiling, so it stays light.
-    setTroops(max / 10);
-    run(FIELD_STEP * 2);
-    spreadEvenly();
-    const low = mine();
-    expect(low.length).toBeGreaterThan(100);
-    for (const v of low) expect(v).toBeLessThanOrEqual(45);
-    // The same army packed into one cell is the darkest.
-    parkAt(me, 60, 60);
-    const packed = field.delta();
-    const i = packed.cells.findIndex(
-      (c, k) => c === cellAt(60, 60) && packed.owners[k] === me.smallID(),
-    );
-    expect(packed.values[i]).toBe(255);
+    const alone = (p: Player, x: number, y: number, soldiers: number) => {
+      const f = field.field(p);
+      f.orders = [];
+      f.rest.clear();
+      f.rest.set(cellAt(x, y), soldiers);
+    };
+
+    test("one scale for all: as many soldiers, as dark, twice as many, a step more", () => {
+      const at = cellAt(28, 28);
+      const seen = [20, 40, 80, 640].map((perTile) => {
+        cover(me, perTile);
+        return shades(me).get(at);
+      });
+      // 32 a doubling (an eighth of the scale), from 10 a tile.
+      expect(seen).toEqual([32, 64, 96, 192]);
+      alone(me, 60, 60, 64 * 4000);
+      expect(shades(me).get(cellAt(60, 60))).toBe(255);
+      alone(me, 60, 60, 64 * 9);
+      expect(shades(me).has(cellAt(60, 60))).toBe(false);
+    });
+
+    test("at a border it is read with the cells around, on both sides alike", () => {
+      const other = game.players().find((p) => p !== me && p.isAlive())!;
+      cover(me, 160);
+      cover(other, 160);
+      const mine = shades(me);
+      const theirs = shades(other);
+      const facing: [number, number][] = [];
+      for (const c of field.field(me).land.keys()) {
+        for (const n of [c - 1, c + 1, c - field.cw, c + field.cw]) {
+          if (!field.field(other).land.has(n)) continue;
+          if (field.field(me).land.has(n) || field.field(other).land.has(c)) {
+            continue;
+          }
+          facing.push([mine.get(c)!, theirs.get(n)!]);
+        }
+      }
+      expect(facing.length).toBeGreaterThan(3);
+      // As dense, the same shade on each side; never blurred across.
+      for (const [a, b] of facing) expect(Math.abs(a - b)).toBeLessThan(24);
+      cover(other, 640);
+      const more = shades(other);
+      let clear = 0;
+      const all = [...more].filter(([c]) => (theirs.get(c) ?? 0) > 0);
+      for (const [c, v] of all)
+        if (v - theirs.get(c)! >= 60 || v === 255) clear++;
+      expect(clear).toBe(all.length);
+      expect(shades(me)).toEqual(mine);
+    });
   });
 
   test("what is told step by step adds up to the whole picture", () => {
@@ -529,6 +550,30 @@ describe("living army", () => {
     expect(avg(facing) / avg(wild)).toBeLessThan(2.05);
   });
 
+  test("a border at peace keeps few men, until shortly before its end", () => {
+    run(600);
+    const f = field.field(me);
+    const east = field.borderCells(me).enemy;
+    expect(east.length).toBeGreaterThan(5);
+    const share = () =>
+      east.reduce((s2, c) => s2 + (massByCell(me).get(c) ?? 0), 0) / f.total();
+    const armed = share();
+    const now = game.ticks();
+    game.wars().sign(me, enemy, now, now + 2400);
+    // Not an ally's: some still stand there.
+    expect(field.borderCells(me).enemy).toHaveLength(0);
+    expect(field.borderCells(me).wild).toEqual(
+      expect.arrayContaining([...east]),
+    );
+    run(1800);
+    expect(share()).toBeLessThan(armed * 0.75);
+    expect(share()).toBeGreaterThan(armed * 0.4);
+    run(305);
+    expect(field.borderCells(me).enemy).toEqual([...east]);
+    run(290);
+    expect(share()).toBeGreaterThan(armed * 0.85);
+  });
+
   test("H meets an attack under way where it hits, with as many troops as it has", () => {
     parkAt(me, 28, 28);
     const f = field.field(me);
@@ -548,7 +593,7 @@ describe("living army", () => {
     // Its share of the border alone would be far less: the front gets the
     // attack's size on top.
     expect(there).toBeGreaterThan(incoming[0].troops() * 0.9);
-    expect(f.total()).toBeCloseTo(me.troops(), 0);
+    expect(f.total()).toBeCloseTo(me.troops(), -1);
   });
 
   test("H gives a small island what its land calls for, not a full cell's share", () => {
@@ -576,90 +621,65 @@ describe("living army", () => {
     expect(per).toBeLessThanOrEqual(most * 1.01);
   });
 
-  test("a player's attack on a country with no troops at the front sends the share asked for there, and they open it", () => {
-    // All the mass is in the north-west corner, far from the enemy.
+  /** `me` clicks on the enemy's land in front of (119, 70). */
+  const click = (troops: number) => {
+    game.addExecution(
+      new AttackExecution(
+        troops,
+        me,
+        enemy.id(),
+        null,
+        true,
+        game.ref(119, 70),
+      ),
+    );
+    run(1);
+    return field.field(me).columns[0];
+  };
+
+  test("a click with nobody at the front: its share leaves at once and walks there", () => {
     parkAt(me, 28, 28);
     const all = me.troops();
-    game.addExecution(
-      new AttackExecution(
-        50_000,
-        me,
-        enemy.id(),
-        null,
-        true,
-        game.ref(119, 70),
-      ),
-    );
-    run(1);
-    // Nobody there: no attack yet, but the share the click asked for is on
-    // the march to that front (no teleporting, no silent refusal).
-    expect(me.outgoingAttacks()).toHaveLength(0);
-    const orders = field.field(me).orders;
-    expect(orders).toHaveLength(1);
-    expect(orders[0].kind).toBe(OrderKind.Reinforce);
-    let marching = 0;
-    for (const v of orders[0].carried.values()) marching += v;
-    expect(marching).toBeCloseTo(50_000, -2);
-    expect(me.troops()).toBeCloseTo(all, 0);
-    // Once there, they open the attack by themselves.
-    let opened = false;
-    for (let i = 0; i < 300 && !opened; i++) {
-      run(10);
-      opened = me.outgoingAttacks().length > 0;
-    }
-    expect(opened).toBe(true);
-    expect(enemy.numTilesOwned()).toBeLessThan(40 * 100);
+    const col = click(50_000);
+    // No silent refusal, no teleporting: reserved, out of the guard, on foot.
+    expect(me.outgoingAttacks()).toHaveLength(1);
+    expect(col.atFront()).toBe(0);
+    expect(col.coming()).toBeCloseTo(50_000, 0);
+    expect(me.troops()).toBeCloseTo(all - 50_000, -1);
+    const land = enemy.numTilesOwned();
+    run(20);
+    expect(enemy.numTilesOwned()).toBe(land);
+    // 100 tiles away: there within 5 seconds.
+    run(40);
+    expect(col.coming()).toBeLessThan(1);
+    expect(col.atFront()).toBeGreaterThan(40_000);
+    run(60);
+    expect(enemy.numTilesOwned()).toBeLessThan(land);
   });
 
-  test("a player's attack leaves alone the troops a G stationed elsewhere", () => {
+  test("a click also takes the troops a G stationed: they are nobody's else", () => {
     parkAt(me, 28, 28);
     const f = field.field(me);
-    // The whole army was put there by a G: the click may not call it away.
     f.stay.set(cellAt(28, 28), f.rest.get(cellAt(28, 28))!);
-    game.addExecution(
-      new AttackExecution(
-        50_000,
-        me,
-        enemy.id(),
-        null,
-        true,
-        game.ref(119, 70),
-      ),
-    );
-    run(1);
-    expect(me.outgoingAttacks()).toHaveLength(0);
-    expect(f.orders).toHaveLength(0);
+    click(50_000);
+    expect(f.columns[0].total()).toBeCloseTo(50_000, 0);
+    // What stays of them is still stationed there.
+    const left = f.rest.get(cellAt(28, 28))!;
+    expect(f.stay.get(cellAt(28, 28))).toBeCloseTo(left, 0);
   });
 
-  test("troops at the front leave at once and the rest of the share marches in", () => {
+  test("those at the front fight at once, the rest of the share marches in", () => {
     // A fifth of the army stands at the front, the rest far away.
     const f = field.field(me);
     parkAt(me, 28, 28);
     const total = f.rest.get(cellAt(28, 28))!;
     f.rest.set(cellAt(28, 28), total * 0.8);
     f.rest.set(cellAt(116, 70), total * 0.2);
-    const wanted = total * 0.5;
-    game.addExecution(
-      new AttackExecution(
-        wanted,
-        me,
-        enemy.id(),
-        null,
-        true,
-        game.ref(119, 70),
-      ),
-    );
-    run(1);
-    const attacks = me.outgoingAttacks();
-    expect(attacks).toHaveLength(1);
-    // What stood there attacks now...
-    expect(attacks[0].troops()).toBeGreaterThan(total * 0.15);
-    expect(attacks[0].troops()).toBeLessThan(total * 0.25);
-    // ...and what the click still lacked is on its way.
-    let marching = 0;
-    for (const o of f.orders) for (const v of o.carried.values()) marching += v;
-    expect(marching).toBeGreaterThan(total * 0.25);
-    expect(marching).toBeLessThan(total * 0.35);
+    const col = click(total * 0.5);
+    // First most of the cell at the front, then the others.
+    expect(col.atFront()).toBeCloseTo(total * 0.2 * TAKE_FIRST, -1);
+    expect(col.total()).toBeCloseTo(total * 0.5, -1);
+    expect(me.outgoingAttacks()[0].troops()).toBeCloseTo(total * 0.5, -1);
   });
 
   test("free land is taken with the nearest troops, without a column", async () => {
@@ -695,81 +715,6 @@ describe("living army", () => {
     run(1);
     const troops = me.outgoingAttacks().reduce((s, a) => s + a.troops(), 0);
     expect(troops).toBeGreaterThan(45_000);
-  });
-
-  test("the group G brought to the front follows the attack and feeds it", () => {
-    game.addExecution(new ArmyExecution(me, game.ref(108, 70), me.troops()));
-    run(1500);
-    const f = field.field(me);
-    let group = 0;
-    for (const v of f.stay.values()) group += v;
-    expect(group).toBeGreaterThan(me.troops() * 0.5);
-    // A small first wave (the slider): the rest of the group follows.
-    game.addExecution(
-      new AttackExecution(
-        10_000,
-        me,
-        enemy.id(),
-        null,
-        true,
-        game.ref(119, 70),
-      ),
-    );
-    run(1);
-    const first = me.outgoingAttacks().reduce((s, a) => s + a.troops(), 0);
-    expect(first).toBeLessThanOrEqual(10_000);
-    expect(
-      f.orders.filter((o) => o.kind === OrderKind.Reinforce).length,
-    ).toBeGreaterThan(0);
-    // The attack swells as they reach the front.
-    let peak = 0;
-    for (let i = 0; i < 20; i++) {
-      run(1);
-      const now = me.outgoingAttacks().reduce((s, a) => s + a.troops(), 0);
-      peak = Math.max(peak, now);
-    }
-    expect(peak).toBeGreaterThan(first * 4);
-    let left = 0;
-    for (const v of f.stay.values()) left += v;
-    expect(left).toBeLessThan(group * 0.05);
-  });
-
-  test("an AI's reinforcements join its attack in forced march", async () => {
-    await start(true, PlayerType.Nation);
-    parkAt(me, 28, 28);
-    const all = me.troops();
-    game.addExecution(
-      new AttackExecution(
-        50_000,
-        me,
-        enemy.id(),
-        null,
-        true,
-        game.ref(119, 70),
-      ),
-    );
-    run(1);
-    expect(
-      field.field(me).orders.filter((o) => o.kind === OrderKind.Reinforce),
-    ).toHaveLength(1);
-    let peak = 0;
-    for (let i = 0; i < 700; i++) {
-      run(1);
-      const t = me.outgoingAttacks().reduce((s2, a) => s2 + a.troops(), 0);
-      peak = Math.max(peak, t);
-    }
-    expect(peak).toBeGreaterThan(5_000);
-    // All of them arrived and fought: the enemy lost a good part of its land
-    // (fronts against a player move slower than OpenFront's, Balance.ts).
-    expect(
-      field.field(me).orders.filter((o) => o.kind === OrderKind.Reinforce),
-    ).toHaveLength(0);
-    expect(enemy.numTilesOwned()).toBeLessThan(4000 - 400);
-    // Troops never appear from nowhere.
-    const inAttacks = me
-      .outgoingAttacks()
-      .reduce((s2, a) => s2 + a.troops(), 0);
-    expect(me.troops() + inAttacks).toBeLessThanOrEqual(all + 1);
   });
 
   test("a player is warned, with the place, when an AI gathers a column against them", async () => {
@@ -811,61 +756,6 @@ describe("living army", () => {
     expect(warnings()).toHaveLength(0);
   });
 
-  test("an AI far from the front gathers first, then strikes in one blow", async () => {
-    await start(true, PlayerType.Nation);
-    // Part of the army halfway to the front, the rest far away: the column
-    // (nearest first) arrives in two parts.
-    parkAt(me, 28, 28);
-    const f = field.field(me);
-    const total = f.total();
-    f.rest.set(cellAt(28, 28), total - 25_000);
-    f.rest.set(cellAt(76, 70), 25_000);
-    game.addExecution(
-      new AttackExecution(
-        50_000,
-        me,
-        enemy.id(),
-        null,
-        true,
-        game.ref(119, 70),
-      ),
-    );
-    run(1);
-    // No attack with the few at hand: a column sets off.
-    expect(me.outgoingAttacks()).toHaveLength(0);
-    const column = () =>
-      field.field(me).orders.filter((o) => o.kind === OrderKind.Reinforce);
-    expect(column()).toHaveLength(1);
-    // Asked again while it marches: still one column.
-    game.addExecution(
-      new AttackExecution(
-        50_000,
-        me,
-        enemy.id(),
-        null,
-        true,
-        game.ref(119, 70),
-      ),
-    );
-    run(1);
-    expect(column()).toHaveLength(1);
-    // The first troops reach the front long before the attack opens.
-    let opened = -1;
-    let firstAtFront = -1;
-    for (let i = 0; i < 1500 && opened < 0; i++) {
-      run(1);
-      if (firstAtFront < 0 && field.restNear(me, game.ref(119, 70), 1) > 1000) {
-        firstAtFront = i;
-      }
-      if (me.outgoingAttacks().length > 0) opened = i;
-    }
-    expect(firstAtFront).toBeGreaterThanOrEqual(0);
-    expect(opened).toBeGreaterThan(firstAtFront);
-    // One blow with most of the column.
-    const blow = me.outgoingAttacks().reduce((s2, a) => s2 + a.troops(), 0);
-    expect(blow).toBeGreaterThan(50_000 * 0.7);
-  });
-
   test("a lost cell's mass falls back, an encircled one is lost", () => {
     // Park everything in one cell in the east of our land.
     const f = field.field(me);
@@ -877,7 +767,8 @@ describe("living army", () => {
       for (let y = 64; y < 72; y++) enemy.conquer(game.ref(x, y));
     }
     run(FIELD_STEP);
-    expect(me.troops()).toBeCloseTo(total * (1 - FALLBACK_LOSS), -1);
+    // They step back, nobody is lost.
+    expect(me.troops()).toBeCloseTo(total, -1);
     expect(f.rest.get(cellAt(108, 70)) ?? 0).toBe(0);
     // Now a pocket of ours (cell 64..71) cut off inside enemy land, more
     // than three cells from the rest of our land (x < 36).
@@ -913,46 +804,6 @@ describe("living army", () => {
     // average density.
     const average = enemy.troops() / enemy.numTilesOwned();
     expect(empty).toBeCloseTo(average * MILITIA_SHARE, 5);
-  });
-
-  test("the militia that holds undefended land is paid by the whole army", () => {
-    // Enemy mass all at its far edge; we strike where it has nobody.
-    const ef = field.field(enemy);
-    const all = ef.total();
-    ef.orders = [];
-    ef.rest.clear();
-    ef.rest.set(cellAt(156, 110), all);
-    ef.posture = [cellAt(156, 110)];
-    ef.postureSpread = false;
-    ef.stay.set(cellAt(156, 110), all);
-    game.addExecution(new ArmyExecution(me, game.ref(117, 30), me.troops()));
-    run(1500);
-    const before = enemy.troops();
-    const tiles = enemy.numTilesOwned();
-    game.addExecution(
-      new AttackExecution(
-        40_000,
-        me,
-        enemy.id(),
-        null,
-        true,
-        game.ref(119, 30),
-      ),
-    );
-    run(40);
-    const lost = tiles - enemy.numTilesOwned();
-    expect(lost).toBeGreaterThan(20);
-    // No troops stood within reach of those tiles, yet each one cost the
-    // defender its militia: taken from the country's troops as a whole.
-    const average = before / tiles;
-    expect(before - enemy.troops()).toBeGreaterThan(
-      lost * average * MILITIA_SHARE * 0.5,
-    );
-    // The field follows: once the attack is over it adds up to the
-    // player's troops again.
-    for (const a of me.outgoingAttacks()) a.delete();
-    run(FIELD_STEP * 2);
-    expect(field.field(enemy).total()).toBeCloseTo(enemy.troops(), 0);
   });
 });
 

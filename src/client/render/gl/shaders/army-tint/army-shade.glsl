@@ -1,13 +1,12 @@
-// The shade of a country's army at rest, for the army-tint shaders: put in
-// place of their //#shade line (ArmyTintPass).
+// How dark a country's army makes its land, for army-tint.frag.
 uniform usampler2D uTiles; // R16UI, owner in the low bits
-uniform usampler2D uField; // RGBA16UI: ownerA, prevA<<8|nextA, ownerB, prevB<<8|nextB
-uniform float uAlpha;
+uniform usampler2D uWalking;
+uniform bool uWalkers; // those on the way too, not only those who stand
+uniform float uWalkersFull; // soldiers a tile, at the most that is told of them
 uniform float uCell;
-uniform float uMax;
 uniform uint uMine;   // my smallID (0: none)
 uniform float uFocus; // 0..1: after H, my army lights up
-uniform float uMineAlpha; // uAlpha for my own cells (G moves them faster)
+//#standing
 
 const uint OWNER = uint(OWNER_MASK);
 
@@ -19,29 +18,36 @@ bool ownsCell(ivec2 c, uint owner) {
   return (texelFetch(uTiles, t, 0).r & OWNER) == owner;
 }
 
-// Darkness 0..1 of `owner` in cell `c`: 0 where it holds the land but has
-// no troops, -1 where the cell is someone else's (or the sea).
-float cellValue(ivec2 c, uint owner) {
-  ivec2 size = textureSize(uField, 0);
-  if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return -1.0;
-  uvec4 v = texelFetch(uField, c, 0);
-  uint pn;
-  if (v.r == owner) pn = v.g;
-  else if (v.b == owner) pn = v.a;
-  else return ownsCell(c, owner) ? 0.0 : -1.0;
-  float prev = float(pn >> 8u) / 255.0;
-  float next = float(pn & 255u) / 255.0;
-  return mix(prev, next, owner == uMine ? uMineAlpha : uAlpha);
+// The armies of cell `c`; nobody's beyond the map.
+uvec4 armiesIn(ivec2 c, ivec2 size) {
+  if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return uvec4(0u);
+  return texelFetch(uStanding, c, 0);
 }
 
-float bayer4(ivec2 p) {
-  int x = p.x & 3;
-  int y = p.y & 3;
-  int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-  return (float(m[y * 4 + x]) + 0.5) / 16.0;
+bool has(uvec4 armies, uint owner) {
+  return armies.r == owner || armies.b == owner;
 }
 
-// How dark (0..1.25, times uMax) `owner`'s troops make its tile `t`.
+// Darkness 0..1 of `owner` among the armies of cell `c`: 0 where it holds the
+// land but has no troops, -1 where the cell is someone else's (or the sea).
+float cellValue(uvec4 armies, ivec2 c, ivec2 size, uint owner) {
+  if (!has(armies, owner)) {
+    if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return -1.0;
+    return ownsCell(c, owner) ? 0.0 : -1.0;
+  }
+  bool a = armies.r == owner;
+  float stand = amount(a ? armies.g : armies.a);
+  if (!uWalkers) return stand;
+  uvec4 wk = texelFetch(uWalking, c, 0);
+  float walk = amount(a ? wk.r : wk.b);
+  if (walk <= 0.0) return stand;
+  // Soldiers a tile, and the shade of them all (ArmyShade).
+  float men = stand > 0.0 ? float(SHADE_FROM) * exp2(stand * float(SHADE_DOUBLINGS)) : 0.0;
+  men += walk * uWalkersFull;
+  return clamp(log2(max(1.0, men / float(SHADE_FROM))) / float(SHADE_DOUBLINGS), 0.0, 1.0);
+}
+
+// How dark (0..1) `owner`'s troops make its tile `t`.
 float shadeAt(ivec2 t, uint owner) {
   // Bilinear over the four nearest cell centres; a cell where this owner
   // has nothing (another country, the sea) borrows this pixel's own cell,
@@ -49,21 +55,26 @@ float shadeAt(ivec2 t, uint owner) {
   vec2 p = (vec2(t) + 0.5) / uCell - 0.5;
   ivec2 c0 = ivec2(floor(p));
   vec2 f = fract(p);
-  float own = max(0.0, cellValue(ivec2(floor((vec2(t) + 0.5) / uCell)), owner));
-  float v00 = cellValue(c0, owner);
-  float v10 = cellValue(c0 + ivec2(1, 0), owner);
-  float v01 = cellValue(c0 + ivec2(0, 1), owner);
-  float v11 = cellValue(c0 + ivec2(1, 1), owner);
+  ivec2 size = textureSize(uStanding, 0);
+  ivec2 c1 = c0 + 1;
+  uvec4 a00 = armiesIn(c0, size);
+  uvec4 a10 = armiesIn(ivec2(c1.x, c0.y), size);
+  uvec4 a01 = armiesIn(ivec2(c0.x, c1.y), size);
+  uvec4 a11 = armiesIn(c1, size);
+  // Most of the land is far from any troops: nothing more to look up there.
+  if (!has(a00, owner) && !has(a10, owner) && !has(a01, owner) && !has(a11, owner)) {
+    return 0.0;
+  }
+  float v00 = cellValue(a00, c0, size, owner);
+  float v10 = cellValue(a10, ivec2(c1.x, c0.y), size, owner);
+  float v01 = cellValue(a01, ivec2(c0.x, c1.y), size, owner);
+  float v11 = cellValue(a11, c1, size, owner);
+  // This pixel's own cell is the nearest of the four.
+  float own = f.y < 0.5 ? (f.x < 0.5 ? v00 : v10) : (f.x < 0.5 ? v01 : v11);
+  own = max(0.0, own);
   v00 = v00 < 0.0 ? own : v00;
   v10 = v10 < 0.0 ? own : v10;
   v01 = v01 < 0.0 ? own : v01;
   v11 = v11 < 0.0 ? own : v11;
-  float d = mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
-  bool mine = uMine != 0u && owner == uMine;
-  if (d <= 0.004) return 0.0;
-
-  // Contrast: a country spread thin stays light, a packed army reads dark;
-  // then 5 dithered steps.
-  float g = smoothstep(mine ? 0.02 : 0.04, 0.7, d);
-  return min(1.25, floor(g * 4.0 + bayer4(t)) / 4.0);
+  return mix(mix(v00, v10, f.x), mix(v01, v11, f.x), f.y);
 }

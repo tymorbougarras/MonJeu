@@ -16,7 +16,6 @@ import {
   PEACE_RETRY_TICKS,
   PEACE_TICKS,
 } from "@sovnation/engine-lib/game/Balance";
-import { armyField } from "./ArmyField";
 import { cancelNukesBetween } from "./CancelNukes";
 import type { Game, Player } from "./Game";
 
@@ -106,7 +105,6 @@ function signPeace(
     [from, to],
     [to, from],
   ]) {
-    armyField(game)?.cancelReinforcements(a, b.smallID());
     for (const missile of a.units(UnitType.CruiseMissile)) {
       const tile = missile.targetTile();
       if (tile !== undefined && game.owner(tile) === b) missile.delete(false);
@@ -149,6 +147,10 @@ export function endDueAgreements(game: Game): void {
     const p = game.playerBySmallID(id);
     return p.isPlayer() ? (p as Player) : null;
   };
+  for (const war of due.wars) {
+    const [a, b] = [player(war.a), player(war.b)];
+    if (a !== null && b !== null) tell(game, "faded", a, b, 0);
+  }
   for (const { from, to } of due.offers) {
     const [a, b] = [player(from), player(to)];
     if (a !== null && b !== null) tell(game, "expired", a, b, 0);

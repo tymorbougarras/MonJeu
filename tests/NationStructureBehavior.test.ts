@@ -846,7 +846,7 @@ describe("NationStructureBehavior.getAttackFrontTiles", () => {
     );
   });
 
-  it("leaves out an attacker that is only over a bridge", () => {
+  it("counts an attacker that is only over a bridge", () => {
     const { game, west, front } = makeFront();
     const here = game.ref(10, 3);
     const there = game.ref(5, 3);
@@ -857,7 +857,7 @@ describe("NationStructureBehavior.getAttackFrontTiles", () => {
         [there, [here]],
       ]),
     );
-    expect(front([makeAttack(west)])).toEqual([]);
+    expect(front([makeAttack(west)])).toEqual([100]);
   });
 
   // Our border: 10,2 touches the attacker's land, 10,7 its beachhead.
@@ -970,6 +970,7 @@ describe("NationStructureBehavior.doHandleStructures — crowded-map exception",
       unitsOwned: () => 0, // never owns a city
       units: () => [],
       numTilesOwned: () => 100_000,
+      samsLeft: () => 1,
       info: () => ({}),
     };
   }

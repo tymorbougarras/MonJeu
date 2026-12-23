@@ -3,10 +3,15 @@ import {
   EditorCommand,
   EditorCommandSchema,
 } from "@sovnation/engine-api/EditorCommands";
+import type {
+  FleetAsk,
+  FleetForecast,
+} from "@sovnation/engine-api/game/Fleets";
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllPlayers,
   BuildableUnit,
+  ClickForecast,
   ColoredTeams,
   CustomGameMap,
   GameMapSize,
@@ -57,6 +62,7 @@ import { nationMind } from "./execution/cheat/CheatMind";
 import { structureExecution } from "./execution/ConstructionExecution";
 import { DoomsdayClockExecution } from "./execution/DoomsdayClockExecution";
 import { Executor } from "./execution/ExecutionManager";
+import { forecastFleet } from "./execution/fleet/Forecast";
 import { peaceInfo } from "./execution/nation/NationPeace";
 import { nationStance } from "./execution/nation/NationStance";
 import { PlayerExecution } from "./execution/PlayerExecution";
@@ -74,7 +80,7 @@ import { armyField, LOCAL_RADIUS } from "./game/ArmyField";
 import { surveyTollWaters } from "./game/CoastalToll";
 import { Game, Player } from "./game/Game";
 import { createGame } from "./game/GameImpl";
-import { groundForecast } from "./game/GroundForecast";
+import { clickForecast, groundForecast } from "./game/GroundForecast";
 import { humanDisconnects, humanStatsSnapshot } from "./game/HumanStats";
 import { aimInfluence } from "./game/influence/Influence";
 import { placeName, placeSpawnName } from "./game/NameBoxCalculator";
@@ -778,26 +784,36 @@ export class GameRunner {
   }
 
   /**
-   * SovNation front hover: my troops near `tile` (what an attack from
-   * there leaves with) and those of the player across the front.
+   * SovNation: my soldiers around `tile`, and those of the player across the
+   * border who face them, whatever they do there.
    */
   public armyFront(
     playerID: PlayerID,
     targetSmallID: number,
     tile: TileRef,
   ): { mine: number; theirs: number } {
-    const player = this.game.player(playerID);
     const field = armyField(this.game);
-    if (!player.isPlayer() || field === null) return { mine: 0, theirs: 0 };
-    const mine = field.restNear(player, tile, LOCAL_RADIUS);
-    let theirs = 0;
-    if (targetSmallID !== 0) {
-      const other = this.game.playerBySmallID(targetSmallID);
-      if (other.isPlayer()) {
-        theirs = field.restNear(other as Player, tile, LOCAL_RADIUS + 1);
-      }
-    }
-    return { mine, theirs };
+    if (field === null) return { mine: 0, theirs: 0 };
+    const at = field.cellOf(tile);
+    const near = (p: Player, r: number) => field.standingNear(p, at, r);
+    const other = this.game.playerBySmallID(targetSmallID);
+    return {
+      mine: near(this.game.player(playerID), LOCAL_RADIUS),
+      theirs: other.isPlayer() ? near(other as Player, LOCAL_RADIUS + 1) : 0,
+    };
+  }
+
+  /** SovNation: what a click at `tile` would do, sending `troops`. */
+  public clickForecast(
+    playerID: PlayerID,
+    targetSmallID: number,
+    tile: TileRef,
+    troops: number,
+  ): ClickForecast | null {
+    const { game } = this;
+    if (!game.hasPlayer(playerID) || !game.isValidRef(tile)) return null;
+    const player = game.player(playerID);
+    return clickForecast(game, player, targetSmallID, tile, troops);
   }
 
   /** SovNation: what an attack with `troops` would cost on `tile`. */
@@ -810,6 +826,15 @@ export class GameRunner {
       return null;
     }
     return groundForecast(this.game, this.game.player(playerID), tile, troops);
+  }
+
+  /** SovNation: what each of these orders to the fleet would do now. */
+  public fleetForecasts(
+    playerID: PlayerID,
+    asks: readonly FleetAsk[],
+  ): FleetForecast[] {
+    const player = this.game.player(playerID);
+    return asks.map((ask) => forecastFleet(this.game, player, ask));
   }
 
   /** SovNation: what each Influence order would do, and cost, now. */

@@ -5,8 +5,6 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
-  AIRPORT_SONAR_RANGE,
-  PORT_SONAR_RANGE,
   SUBMARINE_RELOAD_SECONDS,
   TORPEDO_DAMAGE,
   TORPEDO_RANGE,
@@ -43,9 +41,11 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
 import { Cruise, CruiseStateSchema, cruiseState } from "./utils/Cruise";
-import { areFoesAtSea, firesAt, sameSide } from "./utils/NavalCombat";
+import { firesAt, sameSide } from "./utils/NavalCombat";
 import { keepStationAfloat, launchTile } from "./utils/NavalFormation";
 import { roadsteadOff } from "./utils/Seamanship";
+import { besiege, raidOf, SIEGE_CHECK_TICKS, showsItself } from "./utils/Siege";
+import { whoHears } from "./utils/Sonar";
 import { stormStation, weighStorms } from "./utils/Storms";
 import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
 import { winterStation } from "./utils/Winter";
@@ -66,13 +66,16 @@ const HUNT_INTERVAL = 5;
 const STALK_REPLAN_TICKS = 5;
 /** It fires from this far: inside its range, outside their sonar. */
 const FIRING_DISTANCE = TORPEDO_RANGE - 4;
-/** It lets no warship come closer than that. */
+/** It lets no warship come closer than that... */
 const KEEP_OFF = WARSHIP_SONAR_RANGE + 5;
+/** ...nor any of a pack than this: it takes a while to come about, and they
+ *  close in meanwhile. */
+const PACK_KEEP_OFF = WARSHIP_SONAR_RANGE + 16;
 /** From one it hunts, it backs off this long (ticks) before it aims again... */
 const BACK_OFF_TICKS = 10;
 /** ...from those too many for it, for this long, or until this far. */
 const EVADE_TICKS = 120;
-const EVADE_CLEARANCE = 45;
+const EVADE_CLEARANCE = 50;
 /** It leaves alone a warship with this many beside it, itself included. */
 const PACK = 3;
 const PACK_RANGE = 60;
@@ -105,17 +108,6 @@ const DETOUR_TICKS = 300;
 /** Its owner is told that it is heard once in this many ticks. */
 const HEARD_NOTICE_TICKS = 600;
 
-/**
- * Sonar: warships, and ports and airports from closer. A carrier can't see
- * below the waves: that is the submarine's prey.
- */
-const SONAR: Partial<Record<UnitType, number>> = {
-  [UnitType.Warship]: WARSHIP_SONAR_RANGE,
-  [UnitType.Port]: PORT_SONAR_RANGE,
-  [UnitType.Airport]: AIRPORT_SONAR_RANGE,
-};
-const DETECTORS = [UnitType.Warship, UnitType.Port, UnitType.Airport];
-
 /** What its torpedoes hit, the best first. */
 const TORPEDO_TARGETS = [
   UnitType.AircraftCarrier,
@@ -140,6 +132,8 @@ const RANKS: Partial<Record<UnitType, number>> = {
  *   warships that sail alone or in twos, and the merchants of a country at
  *   war with it, from further than their sonar hears;
  * - stalks them near its station, but the merchants;
+ * - closes the port it lies off, or silences the gun that its mission sent it
+ *   to (utils/Siege.ts);
  * - keeps out of the reach of the warships' sonar, slips away from those that
  *   are too many for it, and comes back once they have gone;
  * - badly hurt, goes home to mend, then comes back to its station.
@@ -236,7 +230,8 @@ export class SubmarineExecution implements Execution {
       (lastLaunch !== undefined &&
         ticks - lastLaunch < SUBMARINE_REVEAL_TICKS) ||
       ticks - sub.empFiredAt() < SUBMARINE_REVEAL_TICKS ||
-      ticks < this.revealedUntil;
+      ticks < this.revealedUntil ||
+      showsItself(sub, ticks);
     if (firedRecently) {
       sub.setTargetable(true);
     } else if (ticks % DETECTION_INTERVAL === 0) {
@@ -249,6 +244,10 @@ export class SubmarineExecution implements Execution {
     this.takeOrders(sub);
     if (ticks >= this.torpedoReadyAt && ticks % HUNT_INTERVAL === 0) {
       this.maybeFireTorpedo(sub, ticks);
+    }
+    if ((ticks + sub.id()) % SIEGE_CHECK_TICKS === 0) {
+      if (this.refuge === null) besiege(this.mg, sub, ticks);
+      else if (sub.siege() !== null) sub.setSiege(null);
     }
     // SovNation: caught in the ice, its torpedoes still run.
     if (this.mg.isIcebound(sub.tile())) return;
@@ -263,7 +262,8 @@ export class SubmarineExecution implements Execution {
       this.sailTo(sub, this.refuge);
       return;
     }
-    if (this.hunt(sub, ticks)) return;
+    // What it holds, it only leaves for its life.
+    if (raidOf(this.mg, sub) === null && this.hunt(sub, ticks)) return;
     this.sailTo(sub, this.station(sub));
   }
 
@@ -603,13 +603,16 @@ export class SubmarineExecution implements Execution {
     const station = sub.warshipState().patrolTile;
     if (station === undefined || this.refuge !== null) return false;
     const d2 = this.mg.euclideanDistSquared(sub.tile(), station);
-    if (d2 > SUBMARINE_LEASH * SUBMARINE_LEASH || d2 <= KEEP_OFF * KEEP_OFF) {
+    if (
+      d2 > SUBMARINE_LEASH * SUBMARINE_LEASH ||
+      d2 <= ARRIVED_DIST * ARRIVED_DIST
+    ) {
       return false;
     }
     if (ticks % HUNT_INTERVAL !== 0) return this.isWaiting;
     this.isWaiting = this.mg.anyUnitNearby(
       station,
-      KEEP_OFF,
+      PACK_KEEP_OFF,
       [UnitType.Warship],
       (w) => this.hostile(sub, w) && this.isInPack(sub, w),
     );
@@ -653,12 +656,18 @@ export class SubmarineExecution implements Execution {
     let bestD = Infinity;
     for (const { unit, distSquared } of this.mg.nearbyUnits(
       sub.tile(),
-      KEEP_OFF,
+      PACK_KEEP_OFF,
       UnitType.Warship,
     )) {
       // Tied up at the quay, it neither listens nor fires.
       if (unit.warshipState().state === "docked") continue;
       if (!this.hostile(sub, unit)) continue;
+      if (
+        distSquared > KEEP_OFF * KEEP_OFF &&
+        (unit === this.prey || !this.isInPack(sub, unit))
+      ) {
+        continue;
+      }
       if (
         distSquared < bestD ||
         (distSquared === bestD && best !== null && unit.id() < best.id())
@@ -881,31 +890,6 @@ function lexLess(a: readonly number[], b: readonly number[]): boolean {
     if (a[i] !== b[i]) return a[i] < b[i];
   }
   return false;
-}
-
-/**
- * The port or airport of a country it is not at peace with, or the warship
- * that fights it, that hears it at `tile`; or null.
- */
-function whoHears(mg: Game, tile: TileRef, sub: Unit): Unit | null {
-  const owner = sub.owner();
-  let ear: Unit | null = null;
-  mg.anyUnitNearby(tile, WARSHIP_SONAR_RANGE, DETECTORS, (u) => {
-    const range = SONAR[u.type()]!;
-    if (
-      !u.isActive() ||
-      u.isUnderConstruction() ||
-      u.owner() === owner ||
-      u.owner().isPeacefulWith(owner) ||
-      (u.type() === UnitType.Warship && !areFoesAtSea(mg, u.owner(), owner)) ||
-      mg.euclideanDistSquared(tile, u.tile()) > range * range
-    ) {
-      return false;
-    }
-    ear = u;
-    return true;
-  });
-  return ear;
 }
 
 const SubmarineStateSchema = z.object({

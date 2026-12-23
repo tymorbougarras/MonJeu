@@ -1,6 +1,8 @@
 import { Controller } from "../Controller";
 import { playCue } from "../sound/CuePlayer";
 import type { Ear } from "../sound/Ear";
+import { myLandNear } from "../TouchesMe";
+import type { GameView } from "../view";
 
 /** A flash that has just been drawn: where, in tiles, and how strong, 0–1. */
 export interface Flash {
@@ -27,7 +29,9 @@ const DULLED = 0.5;
  *  heard stays a flash. */
 const ROLLS_MS = 3500;
 
-/** The thunder behind each flash of lightning that is seen. */
+/** The thunder behind each flash of lightning that is seen, over the player's
+ *  own land: a storm over somebody else's is a murmur, or it would pass for
+ *  their bombs. */
 export class ThunderController implements Controller {
   private stop: (() => void) | null = null;
   private last = -Infinity;
@@ -36,6 +40,7 @@ export class ThunderController implements Controller {
   constructor(
     private readonly sky: Lightning,
     private readonly ear: Ear,
+    private readonly game: GameView,
   ) {}
 
   init(): void {
@@ -52,7 +57,12 @@ export class ThunderController implements Controller {
   private onFlash = ({ x, y, power }: Flash): void => {
     const now = performance.now();
     if (now - this.last < ROLLS_MS) return;
-    const heard = this.ear.atPoint(x, y, { size: LIGHTS, least: LEAST });
+    const [tx, ty] = [Math.floor(x), Math.floor(y)];
+    const others =
+      !this.game.isValidCoord(tx, ty) ||
+      !myLandNear(this.game, this.game.ref(tx, ty), LIGHTS);
+    const source = { size: LIGHTS, least: LEAST, others };
+    const heard = this.ear.atPoint(x, y, source);
     if (heard === null) return;
     this.last = now;
     const { left, top, right, bottom } = this.ear.view();
@@ -63,10 +73,12 @@ export class ThunderController implements Controller {
     this.coming = setTimeout(
       () => {
         this.coming = null;
+        if (this.game.isPaused()) return;
         playCue("world/thunder", {
           gain,
           pan: heard.pan,
-          far: off * DULLED,
+          far: Math.max(off * DULLED, heard.far ?? 0),
+          others: heard.others,
         });
       },
       1000 * (SOON + (LATE - SOON) * off),

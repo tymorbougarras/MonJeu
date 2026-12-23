@@ -1,8 +1,9 @@
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import { within } from "@sovnation/engine-lib/Util";
 import { EventBus } from "@sovnation/shared/EventBus";
-import { html, LitElement } from "lit";
+import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { live } from "lit/directives/live.js";
 import {
   SendDonateGoldIntentEvent,
   SendDonateTroopsIntentEvent,
@@ -11,6 +12,8 @@ import { UIState } from "../../UIState";
 import { translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { HUD_ICON_BUTTON } from "../HudModal";
+import { refusalText } from "../Refusal";
+import "../../components/OfIcon";
 
 @customElement("send-resource-modal")
 export class SendResourceModal extends LitElement {
@@ -118,9 +121,12 @@ export class SendResourceModal extends LitElement {
   private handleKeydown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
+      // This window only: the country's sheet under it stays.
+      e.stopPropagation();
       this.closeModal();
     }
-    if (e.key === "Enter") {
+    // On a button, Enter is that button's: on Cancel it used to send.
+    if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
       this.confirm();
     }
@@ -145,9 +151,7 @@ export class SendResourceModal extends LitElement {
     if (!this.isTargetAlive()) return 0;
     if (this.mode !== "troops") return null;
     if (!this.gameView || !this.target) return null;
-    const current = this.toNum(this.target.troops());
-    const max = this.toNum(this.gameView.config().maxTroops(this.target));
-    return Math.max(0, max - current);
+    return this.toNum(this.gameView.config().roomForTroops(this.target));
   }
 
   private getPercentBasis(): number {
@@ -175,12 +179,6 @@ export class SendResourceModal extends LitElement {
   private keepAfter(allowed: number): number {
     const total = this.getTotalNumber();
     return Math.max(0, total - allowed);
-  }
-
-  private getFillColor(): string {
-    return this.mode === "troops"
-      ? "rgb(168 85 247)" /* purple */
-      : "rgb(234 179 8)"; /* amber */
   }
 
   private getMinKeepRatio(): number {
@@ -243,14 +241,16 @@ export class SendResourceModal extends LitElement {
   private renderHeader() {
     const name = this.target?.name?.() ?? "";
     return html`
-      <div class="mb-3 flex items-center justify-between relative">
-        <h2
-          id="send-title"
-          class="text-lg font-semibold tracking-tight text-zinc-100"
-        >
+      <div class="sov-gift-head">
+        <span class="sov-gift-mark" aria-hidden="true">
+          <of-icon
+            name=${this.mode === "troops" ? "troops" : "gold"}
+            size="20"
+          ></of-icon>
+        </span>
+        <h2 id="send-title" class="da-title">
           ${this.heading ?? this.i18n.title(name)}
         </h2>
-        <!-- Close button -->
         <button
           type="button"
           @click=${() => this.closeModal()}
@@ -264,21 +264,16 @@ export class SendResourceModal extends LitElement {
     `;
   }
 
-  private renderAvailable() {
-    const total = this.getTotalNumber();
-
+  /** The sum, as large as it matters, and out of how much. */
+  private renderSum(allowed: number, percent: number) {
     return html`
-      <div class="mb-4 pb-3 border-b border-zinc-800">
-        <div class="flex items-center gap-2 text-[13px]">
-          <!-- Available -->
-          <span
-            class="inline-flex items-center gap-1 rounded-full bg-indigo-600/15 px-2 py-0.5 ring-1 ring-indigo-400/40 text-indigo-100"
-            title=${this.i18n.availableTooltip()}
-          >
-            <span class="opacity-90">${this.i18n.availableChip()}</span>
-            <span class="font-mono tabular-nums">${this.format(total)}</span>
-          </span>
-        </div>
+      <div class="sov-gift-sum">
+        <b class="da-num" data-gift-amount>${this.format(allowed)}</b>
+        ${percent > 0 ? html`<span class="da-num">${percent}%</span>` : nothing}
+        <small title=${this.i18n.availableTooltip()}
+          >${this.i18n.availableChip()}
+          <span class="da-num">${this.format(this.getTotalNumber())}</span>
+        </small>
       </div>
     `;
   }
@@ -288,29 +283,23 @@ export class SendResourceModal extends LitElement {
     const dead = !this.isSenderAlive() || !this.isTargetAlive();
 
     return html`
-      <div class="mb-8 grid grid-cols-5 gap-2">
+      <div class="sov-gift-presets">
         ${this.PRESETS.map((p) => {
           const pct = this.sanitizePercent(p);
           const active = (this.selectedPercent ?? percentNow) === pct;
           const label = pct === 100 ? this.i18n.max() : `${pct}%`;
           return html`
             <button
+              type="button"
               ?disabled=${dead}
-              class="rounded-lg px-3 py-2 text-sm ring-1 transition
-                ${
-                dead
-                  ? "bg-white/5 text-zinc-400 ring-white/15 cursor-not-allowed"
-                  : active
-                    ? "bg-indigo-600 text-white ring-indigo-300/60"
-                    : "bg-white/6 text-zinc-200 ring-white/15 hover:bg-white/10 hover:text-zinc-50"
-              }"
+              class="sov-gift-preset"
               @click=${() => {
                 if (dead) return;
                 this.selectedPercent = pct;
                 const raw = Math.floor((basis * pct) / 100);
                 this.sendAmount = this.clampSend(raw);
               }}
-              ?aria-pressed=${active}
+              aria-pressed=${active}
               title="${pct}%"
             >
               ${label}
@@ -326,97 +315,70 @@ export class SendResourceModal extends LitElement {
     const cap = this.getCapacityLeft();
     const hardMax = cap === null ? basis : Math.min(basis, cap);
     const dead = !this.isSenderAlive() || !this.isTargetAlive();
-
-    // Where to draw the cap marker (as % of Available)
-    const capPercent =
-      cap === null
-        ? null
-        : Math.max(
-            0,
-            Math.min(
-              100,
-              Math.round((Math.min(cap, basis) / (basis || 1)) * 100),
-            ),
-          );
-
-    const fill = this.getFillColor();
     const disabled = basis <= 0 || dead;
-    const sliderOuterMb = capPercent !== null ? "mb-8" : "mb-2";
+    // Where the ally's room ends, when it is less than what is there to send.
+    const room = hardMax < basis ? hardMax / basis : null;
 
     return html`
-      <div class="${sliderOuterMb}">
-        <div
-          class="relative px-1 rounded-lg overflow-visible focus-within:ring-2 focus-within:ring-indigo-500/30"
-        >
-          <input
-            type="range"
-            min="0"
-            .max=${basis}
-            .value=${this.sendAmount}
-            ?disabled=${disabled}
-            @input=${(e: Event) => {
-              if (dead) return;
-              const raw = Number((e.target as HTMLInputElement).value);
-              const pctRaw = basis ? Math.round((raw / basis) * 100) : 0;
-              this.selectedPercent = this.sanitizePercent(pctRaw);
-              const clamped = Math.min(raw, hardMax);
-              this.sendAmount = this.clampSend(clamped);
-            }}
-            class="w-full appearance-none bg-transparent range-x focus:outline-hidden"
-            aria-label=${this.i18n.ariaSlider()}
-            aria-valuemin="0"
-            aria-valuemax=${hardMax}
-            aria-valuetext=${this.i18n.sliderTooltip(
-              percentNow,
-              this.format(this.sendAmount),
-            )}
-            style="--percent:${percentNow}%; --fill:${fill}; --track: rgba(255,255,255,.28); --thumb-ring: rgb(24 24 27);"
-          />
-
-          <!-- Tooltip -->
-          <div
-            class="pointer-events-none absolute -top-6 -translate-x-1/2 select-none left-(--pos)"
-            style="--pos: ${percentNow}%"
-          >
-            <div
-              class="rounded-sm bg-[#0f1116] ring-1 ring-white/15 text-zinc-100 px-1.5 py-0.5 text-[12px] shadow-sm whitespace-nowrap w-max z-50"
-            >
-              ${percentNow}% • ${this.format(this.sendAmount)}
-            </div>
-          </div>
-
-          <!-- Cap marker -->
-          ${
-            capPercent !== null
-              ? html`
-                  <div
-                    class="pointer-events-none absolute top-1/2 -translate-y-1/2 h-3 w-0.5 bg-amber-400/80 shadow-sm left-(--pos)"
-                    style="--pos:${capPercent}%;"
-                    title=${this.i18n.capTooltip()}
-                  ></div>
-                  <div
-                    class="pointer-events-none absolute top-full mt-1.5 -translate-x-1/2 select-none left-(--pos)"
-                    style="--pos:${capPercent}%"
-                  >
-                    <div
-                      class="rounded-sm bg-[#0f1116] ring-1 ring-amber-400/40 text-amber-200 px-1 py-0.5 text-[11px] shadow-sm whitespace-nowrap"
-                    >
-                      ${this.i18n.cap()}
-                    </div>
-                  </div>
-                `
-              : html``
-          }
-        </div>
+      <div
+        class="sov-gift-slider"
+        style="--at:${basis > 0 ? within(this.sendAmount / basis, 0, 1) : 0}"
+      >
+        <input
+          type="range"
+          min="0"
+          .max=${String(basis)}
+          .value=${live(String(this.sendAmount))}
+          ?disabled=${disabled}
+          @input=${(e: Event) => {
+            if (dead) return;
+            const raw = Number((e.target as HTMLInputElement).value);
+            const pctRaw = basis ? Math.round((raw / basis) * 100) : 0;
+            this.selectedPercent = this.sanitizePercent(pctRaw);
+            this.sendAmount = this.clampSend(Math.min(raw, hardMax));
+            // Past the ally's room the thumb comes back to it.
+            this.requestUpdate();
+          }}
+          aria-label=${this.i18n.ariaSlider()}
+          aria-valuemin="0"
+          aria-valuemax=${hardMax}
+          aria-valuetext=${this.i18n.sliderTooltip(
+            percentNow,
+            this.format(this.sendAmount),
+          )}
+        />
+        ${
+          room === null || dead
+            ? nothing
+            : html`<span
+                class="sov-gift-room"
+                style="--at:${room}"
+                title=${this.i18n.capTooltip()}
+                ><i></i>${this.i18n.cap()}</span
+              >`
+        }
       </div>
     `;
   }
 
-  private renderCapacityNote(allowed: number) {
-    const capped = allowed !== this.sendAmount;
-    if (!capped) return html``;
-    return html`<p class="mt-1 text-xs text-amber-300">
-      ${this.i18n.capacityNote(this.format(allowed))}
+  /** Why less goes than what was asked: the ally's army has only so much
+   * room, or none. */
+  private renderCapacityNote() {
+    const cap = this.getCapacityLeft();
+    if (cap === null || !this.isTargetAlive()) return nothing;
+    const asked = Math.floor(
+      (this.getPercentBasis() * (this.selectedPercent ?? 0)) / 100,
+    );
+    if (asked <= cap) return nothing;
+    return html`<p class="sov-gift-note">
+      <of-icon name="warning" size="13"></of-icon>
+      <span
+        >${
+          cap <= 0
+            ? refusalText({ key: "army_full" })
+            : this.i18n.capacityNote(this.format(cap))
+        }</span
+      >
     </p>`;
   }
 
@@ -428,19 +390,9 @@ export class SendResourceModal extends LitElement {
       keep < Math.floor(total * this.getMinKeepRatio());
 
     return html`
-      <div class="mt-3 text-center text-sm text-zinc-200">
-        ${this.i18n.summarySend()}
-        <span class="font-semibold text-indigo-400 font-mono"
-          >${this.format(allowed)}</span
-        >
-        · ${this.i18n.summaryKeep()}
-        <span
-          class="font-semibold font-mono ${
-            belowMinKeep ? "text-amber-400" : "text-emerald-400"
-          }"
-        >
-          ${this.format(keep)}
-        </span>
+      <div class="sov-gift-keep" ?data-low=${belowMinKeep}>
+        <span>${this.i18n.summaryKeep()}</span>
+        <b class="da-num">${this.format(keep)}</b>
       </div>
     `;
   }
@@ -450,21 +402,19 @@ export class SendResourceModal extends LitElement {
     const dead = !this.isSenderAlive() || !this.isTargetAlive();
     const disabled = total <= 0 || this.clampSend(this.sendAmount) <= 0 || dead;
     return html`
-      <div class="mt-5 flex justify-end gap-2">
+      <div class="sov-gift-actions">
         <button
-          class="h-10 min-w-24 rounded-lg px-3 text-sm font-semibold
-                 text-zinc-100 bg-white/6 ring-1 ring-white/15
-                 hover:bg-white/10 focus:outline-hidden
-                 focus-visible:ring-2 focus-visible:ring-white/20"
+          type="button"
+          class="da-btn"
+          data-gift-cancel
           @click=${() => this.closeModal()}
         >
           ${this.i18n.cancel()}
         </button>
         <button
-          class="h-10 min-w-24 rounded-lg px-3 text-sm font-semibold text-white
-                 bg-indigo-600 enabled:hover:bg-indigo-500
-                 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-400/50
-                 disabled:cursor-not-allowed disabled:opacity-50"
+          type="button"
+          class="da-btn is-pri"
+          data-gift-send
           ?disabled=${disabled}
           @click=${() => this.confirm()}
         >
@@ -476,64 +426,13 @@ export class SendResourceModal extends LitElement {
 
   private renderDeadNote() {
     return html`
-      <div
-        class="mb-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-200 text-sm"
-      >
-        <div class="font-semibold">${this.i18n.targetDeadTitle()}</div>
-        <div>${this.i18n.targetDeadNote()}</div>
-      </div>
-    `;
-  }
-
-  private renderSliderStyles() {
-    return html`
-      <style>
-        .range-x {
-          -webkit-appearance: none;
-          appearance: none;
-          height: 8px;
-          outline: none;
-          background: transparent;
-        }
-        .range-x::-webkit-slider-runnable-track {
-          height: 8px;
-          border-radius: 9999px;
-          background: linear-gradient(
-            90deg,
-            var(--fill) 0,
-            var(--fill) var(--percent),
-            /* allowed (clamped) fill */ rgba(255, 255, 255, 0.22)
-              var(--percent),
-            rgba(255, 255, 255, 0.22) 100%
-          );
-        }
-        .range-x::-webkit-slider-thumb {
-          -webkit-appearance: none;
-          height: 18px;
-          width: 18px;
-          border-radius: 9999px;
-          background: var(--fill);
-          border: 3px solid var(--thumb-ring);
-          margin-top: -5px;
-        }
-        .range-x::-moz-range-track {
-          height: 8px;
-          border-radius: 9999px;
-          background: rgba(255, 255, 255, 0.22);
-        }
-        .range-x::-moz-range-progress {
-          height: 8px;
-          border-radius: 9999px;
-          background: var(--fill);
-        }
-        .range-x::-moz-range-thumb {
-          height: 18px;
-          width: 18px;
-          border-radius: 9999px;
-          background: var(--fill);
-          border: 3px solid var(--thumb-ring);
-        }
-      </style>
+      <p class="sov-gift-note">
+        <of-icon name="warning" size="13"></of-icon>
+        <span
+          ><b>${this.i18n.targetDeadTitle()}.</b>
+          ${this.i18n.targetDeadNote()}</span
+        >
+      </p>
     `;
   }
 
@@ -544,33 +443,23 @@ export class SendResourceModal extends LitElement {
     const allowed = this.limitAmount(this.sendAmount);
 
     return html`
-      <div class="absolute inset-0 z-1100 flex items-center justify-center p-4">
-        <div
-          class="absolute inset-0 bg-black/60 rounded-hud-modal"
-          @click=${() => this.closeModal()}
-        ></div>
-
+      <div class="sov-sub">
+        <div class="sov-sub-veil" @click=${() => this.closeModal()}></div>
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="send-title"
-          class="relative z-10 w-full max-w-135 focus:outline-hidden"
+          class="hud-modal sov-sub-card sov-gift"
+          data-mode=${this.mode}
           tabindex="0"
           @keydown=${this.handleKeydown}
+          @click=${(e: MouseEvent) => e.stopPropagation()}
         >
-          <div
-            class="hud-modal p-5 max-h-[calc(90vh/var(--hud-zoom,1))] text-zinc-200"
-            @click=${(e: MouseEvent) => e.stopPropagation()}
-          >
-            ${this.renderHeader()} ${this.renderAvailable()}
-            ${!this.isTargetAlive() ? this.renderDeadNote() : html``}
-            ${this.renderPresets(percent)} ${this.renderSlider(percent)}
-            ${
-              this.mode === "troops" ? this.renderCapacityNote(allowed) : html``
-            }
-            ${this.renderSummary(allowed)} ${this.renderActions()}
-            ${this.renderSliderStyles()}
-          </div>
+          ${this.renderHeader()} ${this.renderSum(allowed, percent)}
+          ${this.isTargetAlive() ? nothing : this.renderDeadNote()}
+          ${this.renderPresets(percent)} ${this.renderSlider(percent)}
+          ${this.renderCapacityNote()} ${this.renderSummary(allowed)}
+          ${this.renderActions()}
         </div>
       </div>
     `;

@@ -128,7 +128,7 @@ describe("Nations and MIRVs at players close to winning", () => {
       game,
       nation,
     );
-    expect(behavior["getSaveUpTarget"]()).toBe(41_000_000n);
+    expect(behavior["getSaveUpTarget"]()).toBe(40_000_000n);
   });
 });
 
@@ -292,9 +292,9 @@ describe("Nations and MIRVs against SAM-covered leaders", () => {
   });
 
   it.each([
-    [Difficulty.Hard, false, 41_000_000n], // a third MIRV and a hydrogen bomb
-    [Difficulty.Hard, true, 30_000_000n], // five hydrogen bombs
-    [Difficulty.Easy, true, 41_000_000n],
+    [Difficulty.Hard, false, 40_000_000n], // a third MIRV and a hydrogen bomb
+    [Difficulty.Hard, true, 25_000_000n], // five hydrogen bombs
+    [Difficulty.Easy, true, 40_000_000n],
   ])(
     "%s, leader under SAMs: %s, saves up %i",
     (difficulty, sams, saveUpTarget) => {
@@ -313,7 +313,7 @@ describe("Nations and MIRVs against SAM-covered leaders", () => {
   // Hard & Impossible keep pacing their nukes even when no MIRV is worth saving for
   it.each([
     [Difficulty.Medium, false, 20_000_000n],
-    [Difficulty.Medium, true, 6_000_000n],
+    [Difficulty.Medium, true, 5_000_000n],
     [Difficulty.Hard, true, 20_000_000n],
   ])(
     "%s, leader under SAMs: %s, a hydrogen bomb launched just now makes the next feel like %i",

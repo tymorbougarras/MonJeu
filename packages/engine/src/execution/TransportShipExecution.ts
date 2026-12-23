@@ -9,6 +9,7 @@ import { renderTroops } from "@sovnation/engine-lib/Format";
 import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import { COASTAL_WALL_LANDING_LOSS } from "@sovnation/engine-lib/game/CoastalBattery";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
+import { mostBoats } from "@sovnation/engine-lib/game/Islets";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
 import { BARGE_WAIT_RANGE } from "@sovnation/engine-lib/game/SeaRules";
 import { LANDING_RADIUS } from "@sovnation/engine-lib/game/StrikeRules";
@@ -21,10 +22,10 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
-import { armyField, returnTroopsAt } from "../game/ArmyField";
+import { type ArmyField, armyField, returnTroopsAt } from "../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../game/Game";
 import {
-  bestShoreDeploymentSource,
+  boatsLeftFor,
   launchShore,
   targetTransportTile,
 } from "../game/TransportShipUtils";
@@ -56,8 +57,12 @@ const LANDING_WAIT_TICKS = 600;
 /** Share of a landing's troops that digs in on the beach. */
 const LANDING_HOLD = 0.35;
 
-/** Cells around the coast whose troops board a player's boat at once. */
-const BOARD_RADIUS = 2;
+/** Cells around the coast whose troops board a boat at once. */
+export const BOARD_RADIUS = 2;
+/** With this share of them there, a boat leaves without the others. */
+const MOST_ABOARD = 0.9;
+/** Tiles around the soldiers within which their boat finds a shore. */
+const SHORE_REACH = 48;
 
 export class TransportShipExecution implements Execution {
   private active = true;
@@ -94,10 +99,12 @@ export class TransportShipExecution implements Execution {
     private from: TileRef | null = null,
     /**
      * One of a landing's boats (LandingExecution): it takes the troops
-     * nearest the coast, waits offshore for its carrier rather than turn
+     * mustered around `from`, waits offshore for its carrier rather than turn
      * back, and seizes a stretch of the beach instead of one tile.
      */
     private landing = false,
+    /** It waited for its soldiers: it had its place among the boats then. */
+    private ordered = false,
     /** The mission of the fleet that opens its way (FleetExecution): it waits
      *  for it out of the guns' reach, and goes home when it gives up. */
     private convoy: number | null = null,
@@ -122,16 +129,15 @@ export class TransportShipExecution implements Execution {
     const stagger = mg.nextShipStagger("transportShip");
     this.pathFinder = new WaterPathFinder(mg, stagger);
 
-    if (
-      this.attacker.unitCount(UnitType.TransportShip) >=
-      mg.config().boatMaxNumber()
-    ) {
+    this.dst = targetTransportTile(this.mg, this.attacker, this.ref);
+    const landing = this.dst ?? this.ref;
+    if (!this.ordered && boatsLeftFor(mg, this.attacker, landing) < 1) {
       mg.displayMessage(
         "events_display.no_boats_available",
         MessageType.ATTACK_FAILED,
         this.attacker.id(),
         undefined,
-        { max: mg.config().boatMaxNumber() },
+        { max: mostBoats(mg, landing, mg.config().boatMaxNumber()) },
       );
       this.active = false;
       return;
@@ -187,17 +193,13 @@ export class TransportShipExecution implements Execution {
       .boatAttackAmount(this.attacker, this.target);
     this.troops = Math.floor(Math.min(this.troops, this.attacker.troops()));
     if (this.troops <= 0) {
+      if (this.ordered) this.refuse("events_display.boat_called_off");
       this.active = false;
       return;
     }
 
-    this.dst = targetTransportTile(this.mg, this.attacker, this.ref);
-
     if (this.dst === null) {
-      console.warn(
-        `${this.attacker} cannot send ship to ${this.target}, cannot find target tile`,
-      );
-      this.active = false;
+      this.refuse("events_display.boat_no_way");
       return;
     }
 
@@ -213,9 +215,9 @@ export class TransportShipExecution implements Execution {
           60,
         ) ?? false;
       if (src === this.dst) src = false;
-    } else if (this.landing) {
-      // Its carrier may still be on its way there (see waitsForCarrier).
-      src = bestShoreDeploymentSource(mg, this.attacker, this.dst) ?? false;
+    } else if (this.from !== null) {
+      // (A landing's carrier may still be on its way: see waitsForCarrier.)
+      src = this.shoreBeside(this.from, this.dst);
     } else {
       src = this.attacker.canBuild(UnitType.TransportShip, this.dst);
     }
@@ -232,69 +234,47 @@ export class TransportShipExecution implements Execution {
     }
 
     if (src === false) {
-      console.warn(
-        `${this.attacker} cannot send ship to ${this.target}, cannot find start tile`,
+      this.refuse(
+        this.ordered
+          ? "events_display.boat_called_off"
+          : "events_display.boat_no_way",
       );
-      this.active = false;
       return;
     }
 
     // From the land its troops stand on, not from the last beach they took.
-    this.src = transfer
-      ? src
-      : launchShore(mg, this.attacker, this.dst, src, this.troops, true);
+    this.src =
+      transfer || this.from !== null
+        ? src
+        : launchShore(mg, this.attacker, this.dst, src, this.troops, true);
 
-    // SovNation living army: a player's troops walk to the coast first,
-    // then board (orderEmbark launches this boat again once they are all
-    // there); those already on that coast sail at once. Nations' boats
-    // take the troops nearest the coast, wherever they stand.
+    // SovNation living army: the soldiers walk to the coast, then board
+    // (orderEmbark launches this boat again). Those already on that coast sail
+    // at once; nobody appears aboard out of nowhere.
     const field = armyField(mg);
-    if (
-      field !== null &&
-      !this.fromField &&
-      !this.landing &&
-      this.attacker.type() === PlayerType.Human &&
-      field.restNear(this.attacker, this.src, BOARD_RADIUS) < this.troops * 0.9
-    ) {
-      const sent = field.orderEmbark(
-        this.attacker,
-        this.src,
-        this.ref,
-        this.troops,
-      );
-      if (sent < 1) {
-        mg.displayMessage(
-          "events_display.boat_no_troops_free",
-          MessageType.ATTACK_FAILED,
-          this.attacker.id(),
-        );
-      } else {
-        // The boat may leave half a minute from now: until then nothing else
-        // says that the order was heard.
-        mg.displayMessage(
-          "events_display.boat_troops_marching",
-          MessageType.ATTACK_REQUEST,
-          this.attacker.id(),
-          undefined,
-          { troops: renderTroops(sent) },
-        );
+    if (field !== null && !this.fromField && !this.landing) {
+      const near = field.restNear(this.attacker, this.src, BOARD_RADIUS);
+      if (near < this.troops * MOST_ABOARD) {
+        this.callToCoast(field);
+        this.active = false;
+        return;
       }
-      this.active = false;
-      return;
+      this.troops = Math.floor(Math.min(this.troops, near));
     }
     if (field !== null) {
-      const taken = field.take(this.attacker, this.src, this.troops, Infinity);
+      const taken = field.take(
+        this.attacker,
+        this.src,
+        this.troops,
+        // G's crowd may stand along a wide stretch of the coast.
+        this.landing || this.ordered ? BOARD_RADIUS : Infinity,
+      );
       this.troops = Math.floor(taken);
       if (taken > this.troops) {
         field.deposit(this.attacker, this.src, taken - this.troops);
       }
       if (this.troops <= 0) {
-        mg.displayMessage(
-          "events_display.boat_no_troops_free",
-          MessageType.ATTACK_FAILED,
-          this.attacker.id(),
-        );
-        this.active = false;
+        this.refuse("events_display.boat_no_troops_free");
         return;
       }
     }
@@ -335,6 +315,50 @@ export class TransportShipExecution implements Execution {
     this.mg
       .stats()
       .boatSendTroops(this.attacker, this.target, this.boat.troops());
+  }
+
+  /** No boat leaves, and a person is told why. */
+  private refuse(message: string): void {
+    this.active = false;
+    if (this.attacker.type() !== PlayerType.Human) return;
+    this.mg.displayMessage(
+      message,
+      MessageType.ATTACK_FAILED,
+      this.attacker.id(),
+    );
+  }
+
+  /** The soldiers set off for the coast: the boat waits for them there. */
+  private callToCoast(field: ArmyField): void {
+    const { sent, left } = field.orderEmbark(
+      this.attacker,
+      this.src!,
+      this.ref,
+      this.dst!,
+      this.troops,
+    );
+    if (sent < 1) return this.refuse("events_display.boat_no_troops_free");
+    if (this.attacker.type() !== PlayerType.Human) return;
+    // Until it leaves, nothing else says that the order was heard.
+    this.mg.displayMessage(
+      "events_display.boat_troops_marching",
+      MessageType.ATTACK_REQUEST,
+      this.attacker.id(),
+      undefined,
+      { troops: renderTroops(sent), seconds: Math.round(left / 10) },
+    );
+  }
+
+  /** Our shore a boat to `dst` leaves from, among those around `from`. */
+  private shoreBeside(from: TileRef, dst: TileRef): TileRef | false {
+    const mg = this.mg;
+    if (mg.owner(from) === this.attacker && mg.isShore(from)) return from;
+    const near = (t: TileRef) =>
+      mg.euclideanDistSquared(t, from) <= SHORE_REACH * SHORE_REACH;
+    return (
+      new SpatialQuery(mg).closestShoreByWater(this.attacker, dst, near) ??
+      false
+    );
   }
 
   tick(ticks: number) {
@@ -765,6 +789,7 @@ export class TransportShipExecution implements Execution {
       ...(this.from !== null ? { from: this.from } : {}),
       ...(this.turnedBack ? { turnedBack: true } : {}),
       ...(this.landing ? { landing: true, waited: this.waited } : {}),
+      ...(this.ordered ? { ordered: true } : {}),
       ...(this.convoy !== null ? { convoy: this.convoy } : {}),
     });
   }
@@ -798,6 +823,7 @@ export class TransportShipExecution implements Execution {
     this.turnedBack = s.turnedBack ?? false;
     this.landing = s.landing ?? false;
     this.waited = s.waited ?? 0;
+    this.ordered = s.ordered ?? false;
     this.convoy = s.convoy ?? null;
   }
 }
@@ -826,6 +852,7 @@ const TransportShipExecutionStateSchema = z.object({
   turnedBack: z.boolean().optional(),
   landing: z.boolean().optional(),
   waited: zInt().optional(),
+  ordered: z.boolean().optional(),
   convoy: zInt().optional(),
 });
 type TransportShipExecutionState = z.infer<

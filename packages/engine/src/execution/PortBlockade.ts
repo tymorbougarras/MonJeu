@@ -13,10 +13,13 @@ import { areFoesAtSea } from "./utils/NavalCombat";
 const NOTICE_TICKS = 900;
 
 /**
- * Who closes `port` right now (engine-lib/game/Blockade.ts), or null: only a
- * country at war with its owner. A fleet that passes by closes nothing.
+ * Who closes `port` right now, or null: only a country at war with its owner.
+ * Its submarines (utils/Siege.ts), or a fleet that holds the sea around it
+ * (engine-lib/game/Blockade.ts): one that passes by closes nothing.
  */
 export function portBlockader(mg: Game, port: Unit): Player | null {
+  const held = port.heldBy();
+  if (held !== null) return held;
   const owner = port.owner();
   const ships = mg
     .nearbyUnits(port.tile(), BLOCKADE_RANGE, BLOCKADE_TYPES)

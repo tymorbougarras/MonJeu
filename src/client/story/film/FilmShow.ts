@@ -3,8 +3,9 @@ import { endScreenStats } from "../../hud/EndScreenStats";
 import type { MapRenderer } from "../../render/gl/MapRenderer";
 import { flagPixels } from "../../sovnation/Finale";
 import { localNationName } from "../../sovnation/NationNames";
-import { renderPercent } from "../../Utils";
+import { renderPercent, translateText } from "../../Utils";
 import type { GameView } from "../../view/GameView";
+import { MERCENARY_GREY, MERCENARY_IRON } from "../../view/GreyArmy";
 import type { Chronicle, Country } from "../Chronicle";
 import type { Chronicler } from "../Chronicler";
 import { storyLang } from "../Words";
@@ -50,6 +51,10 @@ export function whoIsWho(game: GameView, chronicle: Chronicle) {
   const names = new Map<number, string>();
   for (const c of chronicle.countries) names.set(c.id, localNationName(c.name));
   for (const p of game.playerViews()) names.set(p.smallID(), p.displayName());
+  for (const p of game.armyViews()) {
+    if (!p.isMercenary()) continue;
+    names.set(p.smallID(), translateText("film.mercenaries"));
+  }
   return (id: number) => names.get(id) ?? "?";
 }
 
@@ -146,6 +151,16 @@ export class FilmShow {
         fill: tone(c.fill),
         edge: tone(c.edge),
         flag: isSeen ? await flagPixels(flagOf(game, c)) : null,
+      });
+    }
+    // Their land is no country's, but somebody is on it.
+    for (const p of game.armyViews()) {
+      if (!p.isMercenary()) continue;
+      actors.set(p.smallID(), {
+        name: nameOf(p.smallID()),
+        fill: tone(MERCENARY_GREY.toHex()),
+        edge: tone(MERCENARY_IRON.toHex()),
+        flag: null,
       });
     }
     const script = writeScript(chronicle, {

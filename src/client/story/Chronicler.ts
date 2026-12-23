@@ -20,10 +20,14 @@ import {
   type Counted,
   countedAs,
   type Country,
+  type DisasterMoment,
   type Hero,
+  type LandingMoment,
   type Moment,
   readChronicle,
+  type SecretMoment,
   type ShipKind,
+  type Way,
   writeChronicle,
 } from "./Chronicle";
 import { LandLog } from "./LandLog";
@@ -63,6 +67,9 @@ const MOST: Record<Moment["k"], number> = {
   bomb: 500,
   city: 500,
   ship: 700,
+  landing: 80,
+  disaster: 60,
+  secret: 60,
   wonder: 200,
   fall: 400,
   peace: 200,
@@ -84,6 +91,32 @@ const BOMB_KINDS: Partial<Record<string, BombMoment["kind"]>> = {
   [UnitType.HydrogenBomb]: "hydrogen",
   [UnitType.MIRVWarhead]: "mirv",
 };
+
+/** What the game tells a person that is worth a line of the paper. */
+const DISASTER_NEWS: Partial<Record<string, DisasterMoment["what"]>> = {
+  "events_display.harvest_ruined_drought": "drought",
+  "events_display.harvest_ruined_flood": "flood",
+  "events_display.harvest_ruined_forest_fire": "fire",
+  "events_display.harvest_ruined_locusts": "locusts",
+  "events_display.buildings_shaken": "quake",
+  "events_display.buildings_flooded": "tsunami",
+};
+const SECRET_NEWS: Partial<Record<string, SecretMoment["what"]>> = {
+  "events_display.cyberattack_on_you": "cyberattack",
+  "events_display.embargo_on_you": "embargo",
+  "events_display.embargo_on_you_oil": "embargo",
+  "events_display.bounty_on_you": "bounty",
+};
+/** Told to whoever lost the land, and to whoever got it back. */
+const RISING_LOST = "events_display.guerrilla_lost";
+const RISING_WON = "events_display.guerrilla_won";
+const LANDING_NEWS = "events_display.landing_incoming";
+/** A beach is taken within these many ticks and tiles of what was told. */
+const LANDS_WITHIN = 1800;
+const BEACH = 24;
+/** Tiles between a battle and the crossing that led there. */
+const CROSSED = 60;
+const AT_BRIDGE = 30;
 
 /** Tiles: a battle whose stone is this close was fought around here. */
 const AROUND = 45;
@@ -124,6 +157,10 @@ export class Chronicler {
   private readonly takenBy = new Map<number, number>();
   /** The moment of each named battle under way. */
   private readonly named = new Map<Battle, BattleMoment>();
+  /** The landings told to whoever they are against, until a beach is taken. */
+  private landings: Omit<LandingMoment, "k" | "place" | "far">[] = [];
+  /** The battles whose soldiers crossed the water on foot. */
+  private readonly ways = new WeakMap<Battle, Way>();
   private readonly kept = new Map<Moment["k"], number>();
   /** Whose each cell was that nobody has since this tick. */
   private readonly burnt = new Map<number, number>();
@@ -201,12 +238,15 @@ export class Chronicler {
       if (from > 0 && to === 0) this.burnt.set(cell, from);
       if (from > 0 && to > 0) {
         this.battles.took(tick, game.x(tile), game.y(tile), from, to);
+        if (this.landings.length > 0) this.beach(tick, tile, from, to);
       }
     }
     this.sunk(tick, updates);
     this.bombs(tick, updates);
     this.cities(tick, updates);
     this.wonders(tick, updates);
+    this.news(tick, updates);
+    this.crossings(updates);
     this.treaties(tick, updates);
     this.falls(tick, updates);
     if (tick % JUDGE_EVERY === 0) this.battles.judge(tick);
@@ -611,6 +651,119 @@ export class Chronicler {
     }
   }
 
+  /** What people are told of a landing, a disaster or a plot against them:
+   *  between nations it happens every minute, and nobody would read it. */
+  private news(tick: number, updates: GameUpdates): void {
+    this.landings = this.landings.filter((l) => tick - l.t < LANDS_WITHIN);
+    for (const u of updates[GameUpdateType.DisplayEvent] ?? []) {
+      const { message, playerID: on, focusPlayerID: by, focusTile } = u;
+      if (on === null) continue;
+      if (message === LANDING_NEWS) {
+        if (by === undefined || focusTile === undefined) continue;
+        if (!this.isPerson(on) && !this.isPerson(by)) continue;
+        const [x, y] = [this.game.x(focusTile), this.game.y(focusTile)];
+        this.landings.push({ t: tick, x, y, by, on });
+        continue;
+      }
+      if (message === RISING_LOST && by !== undefined) {
+        if (this.isPerson(on)) this.rising(tick, by, on);
+        continue;
+      }
+      if (message === RISING_WON && by !== undefined) {
+        // Both are told: once is enough.
+        if (this.isPerson(on) && !this.isPerson(by)) this.rising(tick, on, by);
+        continue;
+      }
+      const disaster = DISASTER_NEWS[message];
+      const secret = SECRET_NEWS[message];
+      if (disaster === undefined && secret === undefined) continue;
+      if (!this.isPerson(on)) continue;
+      const n = Math.floor(Number(u.params?.count));
+      if (disaster !== undefined) {
+        if (n >= 1) {
+          this.add({ k: "disaster", t: tick, what: disaster, on, lost: n });
+        }
+      } else if (secret !== undefined) {
+        const m: SecretMoment = { k: "secret", t: tick, what: secret, on };
+        if (n >= 1) m.n = n;
+        this.add(m);
+      }
+    }
+  }
+
+  private rising(tick: number, by: number, on: number): void {
+    this.add({ k: "secret", t: tick, what: "guerrilla", on, by });
+  }
+
+  /** The first land of a landing: it has a beach. */
+  private beach(tick: number, tile: number, from: number, to: number): void {
+    const { game } = this;
+    const i = this.landings.findIndex(
+      (l) =>
+        l.by === to &&
+        l.on === from &&
+        Math.hypot(l.x - game.x(tile), l.y - game.y(tile)) <= BEACH,
+    );
+    if (i < 0) return;
+    const [{ x, y, by, on }] = this.landings.splice(i, 1);
+    const { place, far } = this.places.nearest(x, y, false);
+    const isKnown = far <= NEAR_CITY;
+    this.add({
+      k: "landing",
+      t: tick,
+      x,
+      y,
+      place: isKnown ? place.key : null,
+      far: isKnown ? Math.round(far) : 0,
+      by,
+      on,
+    });
+  }
+
+  /** Attacks that walk over the ice or a dry river, into which battle. */
+  private crossings(updates: GameUpdates): void {
+    const news = updates[GameUpdateType.IceCrossing] ?? [];
+    if (news.length === 0) return;
+    const { game } = this;
+    const battles = this.battles.underWay();
+    for (const { owner, from, to, open } of news) {
+      if (!open) continue;
+      const [x, y] = [game.x(to), game.y(to)];
+      for (const b of battles) {
+        if (b.attacker !== owner && b.defender !== owner) continue;
+        if (Math.hypot(b.x - x, b.y - y) > CROSSED) continue;
+        if (this.ways.has(b)) continue;
+        const middle = game.ref(
+          (game.x(from) + x) >> 1,
+          (game.y(from) + y) >> 1,
+        );
+        this.ways.set(b, game.isDryRiver(middle) ? "river" : "ice");
+      }
+    }
+  }
+
+  /** Whether the two sides fight at the ends of a military bridge. */
+  private isAtBridge(b: Battle): boolean {
+    const { game } = this;
+    const sides = [b.attacker, b.defender];
+    return game.units(UnitType.MilitaryBridge).some((bridge) => {
+      const far = bridge.targetTile();
+      if (far === undefined || bridge.isUnderConstruction()) return false;
+      return (
+        sides.includes(bridge.owner().smallID()) &&
+        [bridge.tile(), far].some(
+          (end) =>
+            Math.hypot(b.x - game.x(end), b.y - game.y(end)) <= AT_BRIDGE,
+        )
+      );
+    });
+  }
+
+  private isPerson(id: number): boolean {
+    const p = this.game.playerBySmallID(id);
+    return p.isPlayer() && p.type() === PlayerType.Human;
+  }
+
   private treaties(tick: number, updates: GameUpdates): void {
     const me = this.me();
     for (const u of updates[GameUpdateType.Peace] ?? []) {
@@ -685,7 +838,10 @@ export class Chronicler {
   }
 
   private countOf(b: Battle) {
+    if (!b.sea && this.isAtBridge(b)) this.ways.set(b, "bridge");
+    const way = this.ways.get(b);
     return {
+      ...(way === undefined ? {} : { way }),
       end: b.last,
       x: Math.round(b.x),
       y: Math.round(b.y),

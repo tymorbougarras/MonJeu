@@ -10,6 +10,7 @@ import {
   Tick,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { ATOM_LEVELS } from "@sovnation/engine-lib/game/Balance";
 import { euclDistFN } from "@sovnation/engine-lib/game/GameMapImpl";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -1255,7 +1256,10 @@ export class NationNukeBehavior {
     let tileValue = targets
       .filter((unit) => dist(this.game, unit.tile()))
       .map((unit): number => {
-        const level = unit.level();
+        const level =
+          nukeType === UnitType.AtomBomb
+            ? Math.min(unit.level(), ATOM_LEVELS)
+            : unit.level();
         switch (unit.type()) {
           case UnitType.City:
             return 25_000 * level;

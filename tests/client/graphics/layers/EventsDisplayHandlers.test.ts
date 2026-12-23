@@ -36,6 +36,8 @@ vi.mock("../../../../src/client/Utils", () => ({
     return params ? `${text} ${JSON.stringify(params)}` : text;
   }),
   getMessageTypeClasses: vi.fn(() => ""),
+  hasOwnTranslation: () => false,
+  getCurrentLanguage: () => "en",
   severityColors: {},
 }));
 vi.mock("@sovnation/engine-lib/Format", () => ({
@@ -551,6 +553,108 @@ describe("EventsDisplay handlers", () => {
       ]);
     });
 
+    it("counts the planes and missiles shot down, by kind and by country", () => {
+      const say = (
+        key: string,
+        params: Record<string, string>,
+        focusPlayerID?: number,
+      ) =>
+        ed.onDisplayMessageEvent({
+          type: GameUpdateType.DisplayEvent,
+          message: `events_display.${key}`,
+          messageType: MessageType.UNIT_DESTROYED,
+          playerID: 1,
+          params,
+          focusPlayerID,
+        });
+      Object.assign(stranger, { isPlayer: () => true });
+      const by = stranger.smallID();
+      const lines = () => events().map((event) => event.description);
+      for (let i = 0; i < 4; i++) {
+        say("bomber_shot_down", { name: "Stranger" }, by);
+        say("missile_intercepted", { unit: "unit_type.boat" });
+      }
+      say("transport_plane_shot_down", { name: "Stranger" }, by);
+      say("missile_intercepted", { unit: "unit_type.atom_bomb" });
+      expect(lines().sort()).toEqual([
+        'events_display.bomber_shot_down {"name":"Stranger","count":4}',
+        'events_display.missile_intercepted {"unit":"Atom Bomb","count":1}',
+        'events_display.missile_intercepted {"unit":"Boat","count":4}',
+        'events_display.transport_plane_shot_down {"name":"Stranger","count":1}',
+      ]);
+      // Later, it is another battle.
+      game.ticks = () => 80;
+      say("bomber_shot_down", { name: "Stranger" }, by);
+      expect(lines()).toContain(
+        'events_display.bomber_shot_down {"name":"Stranger","count":1}',
+      );
+    });
+
+    it("names on one line all those the ice reaches at once", () => {
+      for (const [id, name] of [
+        [5, "Sweden"],
+        [6, "Finland"],
+        [7, "Estonia"],
+        [8, "Latvia"],
+      ] as const) {
+        byID[id] = {
+          smallID: () => id,
+          isPlayer: () => true,
+          displayName: () => name,
+        };
+      }
+      const joined = (focusPlayerID: number) =>
+        ed.onDisplayMessageEvent({
+          type: GameUpdateType.DisplayEvent,
+          message: "events_display.ice_front",
+          messageType: MessageType.WORLD_EVENT,
+          playerID: 1,
+          params: { name: "Real name", seconds: 30 },
+          focusPlayerID,
+          focusTile: focusPlayerID * 10,
+        });
+      joined(5);
+      joined(6);
+      joined(7);
+      expect(events()).toHaveLength(1);
+      expect(events()[0].description).toContain("Sweden");
+      expect(events()[0].description).toContain("Estonia");
+      expect(events()[0].description).not.toContain("Real name");
+      joined(8);
+      expect(events()).toHaveLength(1);
+      expect(events()[0].description).toContain("Finland");
+      expect(events()[0].description).toContain(
+        "events_display.other_players_count",
+      );
+      expect(events()[0]).toMatchObject({ focusID: 8, focusTile: 80 });
+    });
+
+    it("names the building lost, then counts those that follow", () => {
+      const moved = (what: "building_lost" | "building_taken") =>
+        ed.onDisplayMessageEvent({
+          type: GameUpdateType.DisplayEvent,
+          message: `events_display.${what}`,
+          messageType: MessageType.UNIT_DESTROYED,
+          playerID: 1,
+          params: { unit: "unit_type.boat", name: "Real name" },
+          focusPlayerID: stranger.smallID(),
+          focusTile: 7,
+        });
+      Object.assign(stranger, { isPlayer: () => true });
+      const lines = () => events().map((event) => event.description);
+      moved("building_lost");
+      expect(lines()).toEqual([
+        'events_display.building_lost {"name":"Stranger","unit":"Boat"}',
+      ]);
+      moved("building_lost");
+      moved("building_taken");
+      moved("building_lost");
+      expect(lines()).toEqual([
+        'events_display.buildings_lost {"name":"Stranger","count":3}',
+        'events_display.building_taken {"name":"Stranger","unit":"Boat"}',
+      ]);
+    });
+
     it("translates unit names in event parameters", () => {
       ed.onDisplayMessageEvent({
         type: GameUpdateType.DisplayEvent,
@@ -569,7 +673,7 @@ describe("EventsDisplay handlers", () => {
 
       expect(events().map((event) => event.description)).toEqual([
         'events_display.unit_destroyed {"unit":"Boat"}',
-        'events_display.missile_intercepted {"unit":"Atom Bomb"}',
+        'events_display.missile_intercepted {"unit":"Atom Bomb","count":1}',
       ]);
     });
   });

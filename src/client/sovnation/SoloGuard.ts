@@ -3,6 +3,7 @@ import type { EventBus } from "@sovnation/shared/EventBus";
 import { canBeSaved, takeGameSave } from "../GameSave";
 import { setLeaveSave, setLeaveWarning } from "../LeaveWarning";
 import { type LocalSavedGames, localSavedGames } from "../LocalSavedGames";
+import { KeepPlayingEvent } from "../story/StoryEvents";
 import { PauseGameIntentEvent } from "../Transport";
 import type { GameView } from "../view/GameView";
 
@@ -29,7 +30,8 @@ const AUTOSAVE_MIN_TICKS = 100;
  * - it pauses while its tab is hidden, and goes on when the player is back.
  *
  * The automatic save goes away with the game: once the player is out, or
- * someone has won, there is nothing left to resume.
+ * someone has won, there is nothing left to resume. Whoever wins and plays on
+ * has a game to lose again: it is kept as before, from there.
  */
 export class SoloGuard {
   private readonly savable: boolean;
@@ -37,6 +39,8 @@ export class SoloGuard {
   // Paused by the hidden tab, so its return resumes the game.
   private pausedByTab = false;
   private over = false;
+  /** Won, and the winner chose to go on. */
+  private playsOn = false;
   private saving: Promise<void> | null = null;
   /** This browser didn't keep the last save. */
   private saveFailed = false;
@@ -64,10 +68,12 @@ export class SoloGuard {
 
   start(): void {
     document.addEventListener("visibilitychange", this.onVisibility);
+    this.eventBus.on(KeepPlayingEvent, this.onPlaysOn);
   }
 
   stop(): void {
     document.removeEventListener("visibilitychange", this.onVisibility);
+    this.eventBus.off(KeepPlayingEvent, this.onPlaysOn);
     setLeaveWarning(false);
     setLeaveSave(null);
   }
@@ -84,7 +90,8 @@ export class SoloGuard {
     }
     const me = this.game.myPlayer();
     if (me === null || !me.hasSpawned() || this.game.inSpawnPhase()) return;
-    if (!this.over && (this.game.gameOver() || !me.isAlive())) {
+    const won = this.game.gameOver() && !this.playsOn;
+    if (!this.over && (won || !me.isAlive())) {
       this.over = true;
       setLeaveWarning(false);
       setLeaveSave(null);
@@ -133,6 +140,14 @@ export class SoloGuard {
       this.saving = null;
     }
   }
+
+  private readonly onPlaysOn = (): void => {
+    if (!this.game.myPlayer()?.isAlive()) return;
+    this.playsOn = true;
+    this.over = false;
+    this.savedTick = this.game.ticks();
+    this.savedAt = this.now();
+  };
 
   private readonly onVisibility = (): void => {
     if (document.hidden) {

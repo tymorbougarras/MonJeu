@@ -119,9 +119,7 @@ describe("in-game menu opens the shared settings modal", () => {
 
     expect(settings.activeTab).toBe("graphics");
     expect(settings.querySelector("graphics-preset-selector")).not.toBeNull();
-    expect(
-      settings.querySelector("#performance-overlay-toggle"),
-    ).not.toBeNull();
+    expect(settings.querySelector("#show-stats-toggle")).not.toBeNull();
   });
 
   it("reopens the menu when the settings modal closes", async () => {

@@ -92,6 +92,8 @@ export interface CosmeticPreviewConfig {
 const PREVIEW_TICK_MS = 100;
 
 const DEFAULT_FILL: readonly [number, number, number] = [0.2, 0.6, 0.95];
+/** Nothing written over it. */
+const NO_NAMES = new Float32Array(0);
 const DEFAULT_BORDER: readonly [number, number, number] = [0.1, 0.35, 0.7];
 /** In-game local rail color over a non-bright territory (theme focusedBorderColor). */
 const LOCAL_RAIL_COLOR: readonly [number, number, number] = [0.9, 0.9, 0.9];
@@ -149,7 +151,6 @@ export class CosmeticPreviewRenderer {
   private explosionParams?: NukeExplosionRenderParams;
   private isDisposed = false;
   private initialized = false;
-  private frameTick = 0;
   private lastUnitTick = -1;
 
   private unitMap = new Map<number, UnitState>();
@@ -532,7 +533,7 @@ export class CosmeticPreviewRenderer {
         this.structureMap.set(u.id, u);
       }
       this.structurePass.updateStructures(this.structureMap);
-      this.structurePass.draw(camMat, this.camera.zoom);
+      this.structurePass.draw(camMat, this.camera.zoom, NO_NAMES);
     }
 
     this.unitMap.clear();
@@ -545,8 +546,6 @@ export class CosmeticPreviewRenderer {
       // missiles lastPos→pos between ticks, and the flicker hash re-rolls per
       // tick instead of every frame.
       this.lastUnitTick = tick;
-      this.frameTick++;
-      this.unitPass.setFrameTick(this.frameTick);
       this.unitPass.updateUnits(this.unitMap, tick);
     }
     if (snapshot.units.length > 0) {
@@ -573,7 +572,8 @@ export class CosmeticPreviewRenderer {
     );
     pass.setLocalPlayer(PREVIEW_OWNER_ID);
     pass.setLocalRailColor(...LOCAL_RAIL_COLOR);
-    pass.uploadRailroadState(getPreviewRailLoop().railroadState);
+    const { railroadState, rails } = getPreviewRailLoop();
+    pass.uploadRailroadState(railroadState, rails);
     return pass;
   }
 

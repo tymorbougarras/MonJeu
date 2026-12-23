@@ -3,7 +3,7 @@ import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { calculateBoundingBox, inscribed } from "@sovnation/engine-lib/Util";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { setup } from "../../util/Setup";
 
 // The annexation checks (surroundedBySamePlayer / classifyCluster) run on a
@@ -105,6 +105,60 @@ describe("annexation only takes territory that is actually enclosed", () => {
 
     expect(defender.numTilesOwned()).toBe(0);
     expect(attacker.numTilesOwned()).toBe(attackerTilesBefore + pocketSize);
+  });
+
+  test("both sides hear of a big piece that falls, not of crumbs nor of a whole country", () => {
+    const said = vi.spyOn(game, "displayMessage");
+    /** Walls in a square of `size` and takes it: what was said of it. */
+    const swallow = (at: number, size: number) => {
+      const cluster: TileRef[] = [];
+      const [lo, hi] = [at, at + size - 1];
+      for (let x = lo - 2; x <= hi + 2; x++) {
+        for (let y = lo - 2; y <= hi + 2; y++) {
+          const inside = x >= lo && x <= hi && y >= lo && y <= hi;
+          (inside ? defender : attacker).conquer(game.ref(x, y));
+        }
+      }
+      for (let x = lo; x <= hi; x++) {
+        for (let y = lo; y <= hi; y++) {
+          const tile = game.ref(x, y);
+          if (game.map().isBorder(tile)) cluster.push(tile);
+        }
+      }
+      said.mockClear();
+      clusterRemoverFor(game, defender)(cluster);
+      expect(game.ownerID(game.ref(lo, lo))).toBe(attacker.smallID());
+      return said.mock.calls
+        .filter(([key]) => key.startsWith("events_display.pocket"))
+        .map(([key, , to, , params, , focus, tile]) => {
+          expect(game.x(tile!)).toBeGreaterThanOrEqual(lo);
+          expect(game.x(tile!)).toBeLessThanOrEqual(hi);
+          return [key, to, params, focus];
+        });
+    };
+    // The rest of the country, elsewhere.
+    for (let x = 0; x < 30; x++) {
+      for (let y = 0; y < 40; y++) defender.conquer(game.ref(x, y));
+    }
+    expect(swallow(60, 20)).toEqual([
+      [
+        "events_display.pocket_lost",
+        "defender_id",
+        { name: "attacker", share: 25 },
+        "attacker_id",
+      ],
+      [
+        "events_display.pocket_taken",
+        "attacker_id",
+        { name: "defender", share: 25 },
+        "defender_id",
+      ],
+    ]);
+    expect(swallow(100, 10)).toEqual([]);
+    for (let x = 0; x < 30; x++) {
+      for (let y = 0; y < 40; y++) attacker.conquer(game.ref(x, y));
+    }
+    expect(swallow(130, 20)).toEqual([]);
   });
 
   test("a doughnut empire where the inner hole has more border tiles than the outer perimeter is not annexed", () => {

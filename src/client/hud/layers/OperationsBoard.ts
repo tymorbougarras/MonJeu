@@ -17,6 +17,7 @@ import {
   armOrder,
   DEFAULT_FLEET_ORDER,
   DEFAULT_STRIKE_OPTIONS,
+  ENOUGH_BOMBS,
   FleetKind,
   FleetOrder,
   StrikeOptions,
@@ -64,6 +65,7 @@ import {
   salvoPrice,
   shareOfTroops,
   statusRefusal,
+  watchAssault,
 } from "../Strikes";
 import { ghostLeave } from "./lib/ghostLeave";
 
@@ -145,7 +147,6 @@ export class OperationsBoard extends LitElement implements Controller {
     foldForOthers(this.eventBus, "operations", () => {
       // An order being aimed is not a panel: it stays.
       if (this.uiState.operationsOpen !== true) return;
-      ghostLeave(this.querySelector(".ops-board"));
       this.uiState.operationsOpen = false;
       this.changed();
     });
@@ -166,6 +167,7 @@ export class OperationsBoard extends LitElement implements Controller {
       if (this.shown) this.rev++;
       return;
     }
+    watchAssault(this.game, me);
     const armed = armedOrder(ui);
     if (ui.operationsOpen !== true && armed === null) {
       // Folded: only a landing under way is worth a line.
@@ -244,7 +246,6 @@ export class OperationsBoard extends LitElement implements Controller {
 
   /** Folds the board and puts down any armed order. */
   private close() {
-    ghostLeave(this.querySelector(".ops-board, .ops-aim"));
     if (this.uiState.operationsOpen === true) playCue("ui/close");
     armOrder(this.uiState, null);
     this.uiState.operationsOpen = false;
@@ -307,6 +308,18 @@ export class OperationsBoard extends LitElement implements Controller {
       ...change,
     };
     this.requestUpdate();
+  }
+
+  /** The board, or the strip of an order in hand, leaves the way its
+   * direction does, whatever put it away: a pick, Escape, the click on the
+   * map, another panel. */
+  willUpdate() {
+    if (!this.uiState) return;
+    const open = this.uiState.operationsOpen === true;
+    if (!open) ghostLeave(this.querySelector(".ops-board"));
+    if (open || armedOrder(this.uiState) === null) {
+      ghostLeave(this.querySelector(".ops-aim"));
+    }
   }
 
   updated() {
@@ -671,8 +684,15 @@ export class OperationsBoard extends LitElement implements Controller {
       });
     } else if (order === "saturation" && this.uiState.bombPrice) {
       const bomb = this.uiState.bombPrice;
-      const count = bombsReady(me, this.options().bombs, bomb);
-      price = renderNumber(bulkCost(bomb, Math.max(1, count)));
+      const { bombs } = this.options();
+      const count = bombsReady(me, bombs, bomb);
+      // How many it takes is known once a spot is aimed at.
+      price =
+        bombs === ENOUGH_BOMBS
+          ? translateText("strikes.price_per_bomb", {
+              gold: renderNumber(bomb.cost),
+            })
+          : renderNumber(bulkCost(bomb, Math.max(1, count)));
     }
     if (price === null) return nothing;
     return html`<span class="ops-aim-meta"
@@ -731,11 +751,16 @@ export class OperationsBoard extends LitElement implements Controller {
       }
       case "saturation": {
         const most = bombsReady(me, MAX_BOMBS, this.uiState.bombPrice ?? null);
-        const wanted = Math.min(
-          this.options().bombs,
-          Math.max(MIN_BOMBS, most),
-        );
+        const { bombs } = this.options();
+        const enough = bombs === ENOUGH_BOMBS;
+        const wanted = Math.min(bombs, Math.max(MIN_BOMBS, most));
         return html`<div class="ops-choice">
+          ${this.chip(
+            translateText("strikes.enough"),
+            enough,
+            () => this.setOptions({ bombs: ENOUGH_BOMBS }),
+            { title: translateText("strikes.enough_title") },
+          )}
           ${[2, 3, 4, 6, 8].map((n) =>
             this.chip(
               `${n}`,

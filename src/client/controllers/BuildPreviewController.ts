@@ -46,8 +46,13 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { GunZones } from "../GunZones";
 import { ownLandInBlast } from "../hud/Blast";
-import { isBulkBuyable } from "../hud/BuildCategories";
-import { buildRefusal, showRefusal } from "../hud/Refusal";
+import {
+  BuildBarChangedEvent,
+  isBulkBuyable,
+  unitTypeIcon,
+} from "../hud/BuildCategories";
+import { stageName, stageOf } from "../hud/BuildingGrowth";
+import { buildRefusal, refusalText, showRefusal } from "../hud/Refusal";
 import { airBases, freeHangars } from "../hud/Strikes";
 import {
   ConfirmGhostStructureEvent,
@@ -70,15 +75,17 @@ import type {
   RangeWarning,
   RegionMask,
 } from "../render/types";
+import { playCue } from "../sound/CuePlayer";
 import { TransformHandler } from "../TransformHandler";
 import {
   BuildUnitIntentEvent,
+  SendInfluenceIntentEvent,
   SendUpgradeStructureIntentEvent,
 } from "../Transport";
 import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
-import { GameView, type PlayerView } from "../view";
+import { GameView, type PlayerView, type UnitView } from "../view";
 import { AIM_WARNING_EVENT } from "./AimWarning";
 import {
   bridgeableWater,
@@ -86,6 +93,7 @@ import {
   bridgePreview,
   mayBridgeTo,
 } from "./BridgePreview";
+import { type PlacingSign, PlacingMark, type PlacingWord } from "./PlacingMark";
 
 /** True for nuke types (AtomBomb, HydrogenBomb) and EMP missiles: ghost is preserved after placement so user can place multiple or keep selection (Enter/key confirm). */
 export function shouldPreserveGhostAfterBuild(unitType: UnitType): boolean {
@@ -108,6 +116,18 @@ function requiresMissileSilo(unitType: UnitType | null | undefined): boolean {
 // draws the red X marker essentially at the destination while leaving the
 // visible line unchanged (1.0 would mean "no marker").
 const T_BLOCKED_DST = 0.9999;
+/** The reason of a refusal is looked for again after this (explain). */
+const EXPLAIN_MS = 200;
+/** How long the next one leaves the spot to the works, and what is moving. */
+const ASIDE_MS = 1500;
+const ASIDE_PX = 14;
+/** What falls on a target: its circle or its cross shows where already. */
+const BOMB_TYPES: ReadonlySet<string> = new Set([
+  UnitType.AtomBomb,
+  UnitType.HydrogenBomb,
+  UnitType.MIRV,
+  UnitType.EmpMissile,
+]);
 const TOUCH_CONFIRM_DISTANCE_PX = 32;
 /** Ticks between two looks at where a bridge can go. */
 const BRIDGE_WATER_TICKS = 20;
@@ -215,6 +235,7 @@ function isGhostDataEqual(
     prev.radiusTileY !== next.radiusTileY ||
     prev.canBuild !== next.canBuild ||
     prev.canUpgrade !== next.canUpgrade ||
+    prev.becomes !== next.becomes ||
     prev.cost !== next.cost ||
     prev.multiplier !== next.multiplier ||
     prev.showCost !== next.showCost ||
@@ -287,10 +308,13 @@ function samThreatens(
   teammateIds: ReadonlySet<number>,
   allyIds: ReadonlySet<number>,
   betrayedIds: ReadonlySet<number>,
+  now: number,
 ): boolean {
   if (!s.isActive()) return false;
   const owner = s.owner();
   if (owner === myPlayer) return false;
+  // Nor does a country at peace with me (SAMLauncherExecution).
+  if (myPlayer.peaceUntil(owner) > now) return false;
   return samThreatensNukePreview(
     owner.smallID(),
     teammateIds,
@@ -299,20 +323,38 @@ function samThreatens(
   );
 }
 
+/** Whether a launcher that is off now stays so until a bomb gets by: the arc
+ *  is longer than the way on the ground, and one tick is enough to fire. */
+function offForThatLong(
+  game: GameView,
+  sam: UnitView,
+  from: TileRef,
+  to: TileRef,
+): boolean {
+  const off = sam.secondsOff() * 10;
+  if (off === 0) return false;
+  const way = Math.sqrt(game.euclideanDistSquared(from, to)) * 1.4;
+  return off > way / game.config().nukeSpeed(UnitType.AtomBomb) + 20;
+}
+
 function collectThreateningSams(
   game: GameView,
   myPlayer: NonNullable<ReturnType<GameView["myPlayer"]>>,
   teammateIds: ReadonlySet<number>,
   allyIds: ReadonlySet<number>,
   betrayedIds: ReadonlySet<number>,
+  from: TileRef,
+  to: TileRef,
 ): SAMInfo[] {
   const sams: SAMInfo[] = [];
+  const now = game.ticks();
   const samUnits = game.units(UnitType.SAMLauncher);
   for (let i = 0; i < samUnits.length; i++) {
     const s = samUnits[i];
-    if (!samThreatens(s, myPlayer, teammateIds, allyIds, betrayedIds)) {
+    if (!samThreatens(s, myPlayer, teammateIds, allyIds, betrayedIds, now)) {
       continue;
     }
+    if (offForThatLong(game, s, from, to)) continue;
     sams.push({
       x: game.x(s.tile()),
       y: game.y(s.tile()),
@@ -345,6 +387,8 @@ export class BuildPreviewController implements Controller {
   private readonly teammateIds: Set<number> = new Set();
   private readonly allyIds: Set<number> = new Set();
   private readonly mousePos = { x: 0, y: 0 };
+  /** The pointer is on a panel: nothing in hand shows behind it. */
+  private overHud = false;
   private lastGhostQueryAt: number = 0;
   private lastQueriedTileRef: TileRef | undefined = undefined;
   private isQueryInFlight: boolean = false;
@@ -374,6 +418,11 @@ export class BuildPreviewController implements Controller {
   // continuous instead of stepping tile-to-tile. cursorLoop re-emits each
   // frame with the current cursor world position.
   private lastGhostData: GhostPreviewData | null = null;
+  /** What surrounds the thing in hand on the screen, and signs each click. */
+  private mark: PlacingMark | null = null;
+  private explainedAt = -Infinity;
+  /** Where a click just counted, while the next one leaves the spot alone. */
+  private aside: { x: number; y: number; until: number } | null = null;
 
   /** SovNation: the coast a battery being placed would defend. */
   private ghostGuns: {
@@ -420,7 +469,18 @@ export class BuildPreviewController implements Controller {
   ) {}
 
   init() {
+    this.mark = new PlacingMark(this.transformHandler);
     this.eventBus.on(MouseMoveEvent, (e) => this.moveGhost(e));
+    // Put down with Escape or a right click, it goes at once: it stayed until
+    // the next tick, and for as long as a pause lasts.
+    this.eventBus.on(BuildBarChangedEvent, () => {
+      if (!this.syncGhostState()) this.renderGhost();
+    });
+    this.eventBus.on(SendInfluenceIntentEvent, ({ intent }) => {
+      if (intent.type === "influence" && intent.tile !== null) {
+        this.signSpot("placed", intent.tile);
+      }
+    });
     this.eventBus.on(ToggleStructureEvent, (e) => {
       // A single type is the one under the pointer; the EMP missile's button
       // sends every building there is.
@@ -439,6 +499,7 @@ export class BuildPreviewController implements Controller {
     );
     this.eventBus.on(TouchGhostPlacementSelectEvent, () => {
       this.touchPlacementMode = true;
+      this.overHud = false;
       this.syncGhostState();
       this.renderGhost();
     });
@@ -461,6 +522,8 @@ export class BuildPreviewController implements Controller {
         );
         return;
       }
+      // Nothing shows behind a panel, so a key places nothing there either.
+      if (this.overHud) return;
       this.requestConfirmStructure(
         new MouseUpEvent(this.mousePos.x, this.mousePos.y),
         e.endsPlacement,
@@ -632,6 +695,16 @@ export class BuildPreviewController implements Controller {
       this.resetRenderedWarningState();
       return;
     }
+    if (this.overHud) {
+      this.hideDrawn();
+      if (this.prevTrajRef !== null) {
+        this.prevTrajRef = null;
+        this.view.updateNukeTrajectory(null);
+      }
+      this.resetRangeWarningCache();
+      this.resetRenderedWarningState();
+      return;
+    }
 
     const cursorTileRef = this.resolveCursorTileRef(w);
     this.syncRangeWarning(cursorTileRef);
@@ -660,6 +733,10 @@ export class BuildPreviewController implements Controller {
       this.renderedGhostBuffer = null;
       return;
     }
+    if (this.isAside(ghost)) {
+      this.hideDrawn();
+      return;
+    }
     if (!posChanged && ghost === this.prevGhostDataRef) return;
     let buf = this.renderedGhostBuffer;
     if (ghost !== this.prevGhostDataRef || buf === null) {
@@ -674,7 +751,42 @@ export class BuildPreviewController implements Controller {
     buf.radiusTileX = follows ? w.x - 0.5 : ghost.radiusTileX;
     buf.radiusTileY = follows ? w.y - 0.5 : ghost.radiusTileY;
     this.view.updateGhostPreview(buf);
+    this.mark?.aim({
+      x: buf.tileX + 0.5,
+      y: buf.tileY + 0.5,
+      ok: buf.canBuild || buf.canUpgrade,
+      // A bomb has its circle and its cross on the map.
+      bare: BOMB_TYPES.has(buf.ghostType),
+      held: buf.snapToPlacement === true,
+    });
     this.prevGhostDataRef = ghost;
+  }
+
+  /**
+   * The next one steps aside from the spot that was just clicked, with its
+   * price: the works that begin there are what there is to see. It comes back
+   * with the pointer, or by itself where one more click would count.
+   */
+  private isAside(ghost: GhostPreviewData): boolean {
+    const { aside } = this;
+    if (aside === null) return false;
+    const moved =
+      Math.hypot(this.mousePos.x - aside.x, this.mousePos.y - aside.y) >
+      ASIDE_PX;
+    const rested = performance.now() >= aside.until;
+    if (moved || (rested && (ghost.canBuild || ghost.canUpgrade))) {
+      this.aside = null;
+      return false;
+    }
+    return true;
+  }
+
+  /** Off the map until the next frame that draws it. */
+  private hideDrawn(): void {
+    if (this.prevGhostDataRef === null) return;
+    this.prevGhostDataRef = null;
+    this.view.updateGhostPreview(null);
+    this.mark?.aim(null);
   }
 
   private updateTrajectoryFrame(
@@ -735,6 +847,7 @@ export class BuildPreviewController implements Controller {
     const mySmallId = myPlayer.smallID();
     for (const ev of blocked) {
       if (ev.playerID === mySmallId) {
+        playCue("ui/refuse");
         this.view.triggerBlockedFlash(
           this.game.x(ev.tile),
           this.game.y(ev.tile),
@@ -942,7 +1055,10 @@ export class BuildPreviewController implements Controller {
       noMarkAllySmallIds: this.noMarkAllySmallIds,
       threshold,
     });
-    if (alliances !== "none") return alliances;
+    if (alliances !== "none") {
+      this.warnOwnLand({ tiles: 0, buildings: 0 });
+      return alliances;
+    }
     const own = ownLandInBlast(this.game, tileRef, magnitude.outer);
     this.warnOwnLand(own);
     return own.tiles > 0 ? "ownLand" : "none";
@@ -1165,8 +1281,10 @@ export class BuildPreviewController implements Controller {
       this.resetRangeWarningCache();
       this.resetRenderedWarningState();
       this.view.updateGhostPreview(null);
+      this.mark?.aim(null);
     } else {
       this.lastGhostData = data;
+      this.explain(data, tileRef);
     }
     this.showGhostGuns(data);
     // The trajectory target is tracked separately from the ghost tile:
@@ -1207,6 +1325,8 @@ export class BuildPreviewController implements Controller {
       this.teammateIds,
       this.allyIds,
       betrayedIds,
+      bestSilo.tile(),
+      tileRef,
     );
     return {
       srcX: this.game.x(bestSilo.tile()),
@@ -1339,7 +1459,7 @@ export class BuildPreviewController implements Controller {
 
   // With snapping on, a new structure's preview sits on the tile it will
   // actually be built on (the sim moves it off nearby buildings) instead of
-  // under the cursor.
+  // under the cursor. Always over water or fire, where it moves the furthest.
   private resolveGhostPlacement(
     u: BuildableUnit,
     tileRef: TileRef,
@@ -1350,10 +1470,11 @@ export class BuildPreviewController implements Controller {
     if (target !== null)
       return { placementTile: target, snapToPlacement: true };
     const placementTile =
-      this.userSettings?.snapBuildPreview?.() &&
       u.canUpgrade === false &&
+      u.canBuild !== false &&
       Structures.has(u.type) &&
-      u.canBuild !== false
+      (this.userSettings?.snapBuildPreview?.() ||
+        this.game.closedGround(tileRef) !== null)
         ? u.canBuild
         : tileRef;
     return { placementTile, snapToPlacement: placementTile !== tileRef };
@@ -1440,6 +1561,16 @@ export class BuildPreviewController implements Controller {
     return best;
   }
 
+  /** The name the building it would enlarge takes then, when that is new. */
+  private nameOnce(u: BuildableUnit, steps: number): string | undefined {
+    if (u.canUpgrade === false) return undefined;
+    const level = this.game.unit(u.canUpgrade)?.level();
+    if (level === undefined) return undefined;
+    return stageOf(level + steps) > stageOf(level)
+      ? stageName(u.type, level + steps)
+      : undefined;
+  }
+
   private buildGhostPreviewData(
     tileRef: TileRef | undefined,
     rangeWarning: RangeWarning,
@@ -1479,6 +1610,7 @@ export class BuildPreviewController implements Controller {
       radiusTileY,
       canBuild: u.canBuild !== false,
       canUpgrade: u.canUpgrade !== false,
+      becomes: this.nameOnce(u, multiplier),
       cost,
       multiplier,
       showCost: this.userSettings.cursorCostLabel(),
@@ -1542,7 +1674,10 @@ export class BuildPreviewController implements Controller {
       tile = this.game.ref(position.x, position.y);
     }
     if (this.game.isImpassable && this.game.isImpassable(tile)) {
-      if (this.game.myPlayer()?.isAlive()) showRefusal({ key: "impassable" });
+      if (this.game.myPlayer()?.isAlive()) {
+        this.signSpot("refused", tile);
+        showRefusal({ key: "impassable" });
+      }
       if (endsPlacement) this.removeGhostStructure();
       return;
     }
@@ -1584,6 +1719,59 @@ export class BuildPreviewController implements Controller {
     this.processPendingConfirmations();
   }
 
+  /** Says beside the pointer why the spot won't do, or whom it would cost. */
+  private explain(data: GhostPreviewData, tile: TileRef | undefined): void {
+    const { mark } = this;
+    if (mark === null) return;
+    const fine = data.canBuild || data.canUpgrade;
+    const word = fine ? this.betrayal(data, tile) : null;
+    if (fine || word !== null) {
+      mark.say(word);
+      return;
+    }
+    // Looking for the reason costs a little: a few times a second will do.
+    const now = performance.now();
+    if (now - this.explainedAt < EXPLAIN_MS) return;
+    this.explainedAt = now;
+    const me = this.game.myPlayer();
+    const unit = this.effectiveBuildableUnit();
+    if (!me?.isAlive() || unit === null || tile === undefined) {
+      mark.say(null);
+      return;
+    }
+    const text = refusalText(
+      buildRefusal(this.game, me, unit, tile, data.multiplier),
+    );
+    mark.say({ text, kind: "bad" });
+  }
+
+  /** The alliance the bomb aimed at `tile` would break, in words. */
+  private betrayal(
+    data: GhostPreviewData,
+    tile: TileRef | undefined,
+  ): PlacingWord | null {
+    const traitor =
+      data.rangeWarning === "traitor" ||
+      (data.ghostType === UnitType.MIRV && this.isLoyalAllyTile(tile));
+    if (!traitor && data.rangeWarning !== "breaksAlliance") return null;
+    return {
+      text: translateText(
+        traitor ? "refusal.bomb_makes_traitor" : "refusal.bomb_breaks_alliance",
+      ),
+      kind: "warn",
+    };
+  }
+
+  /** Answers a click there where it was made (PlacingMark). */
+  private signSpot(kind: PlacingSign, tile: TileRef, type?: UnitType): void {
+    this.mark?.sign(
+      kind,
+      this.game.x(tile) + 0.5,
+      this.game.y(tile) + 0.5,
+      type === undefined ? undefined : unitTypeIcon(type),
+    );
+  }
+
   /** Says why the click placed nothing (hud/Refusal.ts). */
   private refuse(
     type: PlayerBuildableUnitType,
@@ -1594,6 +1782,7 @@ export class BuildPreviewController implements Controller {
     if (me === null || !me.isAlive() || unit === null || unit.type !== type) {
       return;
     }
+    this.signSpot("refused", tile);
     showRefusal(buildRefusal(this.game, me, unit, tile));
   }
 
@@ -1791,6 +1980,17 @@ export class BuildPreviewController implements Controller {
     );
   }
 
+  /** After a click that counted: put down, or one more in hand (isAside). */
+  private goOn(unitType: UnitType, endsPlacement: boolean): void {
+    if (endsPlacement || !this.keepsTool(unitType)) {
+      this.removeGhostStructure();
+    } else if (!BOMB_TYPES.has(unitType) && !this.touchPlacementMode) {
+      const { x, y } = this.mousePos;
+      this.aside = { x, y, until: performance.now() + ASIDE_MS };
+      this.hideDrawn();
+    }
+  }
+
   private createStructure(
     targetTile: TileRef,
     preventStacking = this.uiState.preventStacking,
@@ -1801,6 +2001,8 @@ export class BuildPreviewController implements Controller {
     const unit = this.effectiveBuildableUnit(preventStacking, validatedUnit);
     if (!unit || (unit.canBuild === false && unit.canUpgrade === false)) return;
     if (unit.canUpgrade !== false) {
+      const enlarged = this.game.unit(unit.canUpgrade)?.tile();
+      this.signSpot("placed", enlarged ?? targetTile, unit.type);
       this.eventBus.emit(
         new SendUpgradeStructureIntentEvent(
           unit.canUpgrade,
@@ -1808,9 +2010,7 @@ export class BuildPreviewController implements Controller {
           this.orderAmount(unit, preventStacking),
         ),
       );
-      if (endsPlacement || !this.keepsTool(unit.type)) {
-        this.removeGhostStructure();
-      }
+      this.goOn(unit.type, endsPlacement);
     } else if (unit.canBuild !== false) {
       const unitType = unit.type;
       const resolvedAllowBetrayal =
@@ -1837,6 +2037,8 @@ export class BuildPreviewController implements Controller {
         unitType === UnitType.AtomBomb || unitType === UnitType.HydrogenBomb
           ? this.uiState.rocketDirectionUp
           : undefined;
+      const { placementTile } = this.resolveGhostPlacement(unit, targetTile);
+      this.signSpot("placed", placementTile, unitType);
       this.eventBus.emit(
         new BuildUnitIntentEvent(
           unitType,
@@ -1848,9 +2050,7 @@ export class BuildPreviewController implements Controller {
           resolvedAllowBetrayal,
         ),
       );
-      if (endsPlacement || !this.keepsTool(unitType)) {
-        this.removeGhostStructure();
-      }
+      this.goOn(unitType, endsPlacement);
     } else {
       this.removeGhostStructure();
     }
@@ -1912,6 +2112,7 @@ export class BuildPreviewController implements Controller {
 
     if (blocked) {
       this.view.triggerBlockedFlash(this.game.x(tile), this.game.y(tile));
+      showRefusal({ key: "ally_too_new" });
     }
     return blocked;
   }
@@ -1919,6 +2120,7 @@ export class BuildPreviewController implements Controller {
   private moveGhost(e: MouseMoveEvent): void {
     this.touchPlacementMode = false;
     this.touchPreviewTile = null;
+    this.overHud = e.overHud;
     this.mousePos.x = e.x;
     this.mousePos.y = e.y;
     this.syncGhostState();
@@ -1940,6 +2142,7 @@ export class BuildPreviewController implements Controller {
 
   private handleTouchPlacement(e: TouchGhostPlacementEvent): void {
     this.touchPlacementMode = true;
+    this.overHud = false;
     if (this.syncGhostState()) return;
     if (this.touchPreviewTile !== null && this.isNearTouchPreview(e.x, e.y)) {
       const preview = this.touchPreviewScreenPosition();
@@ -1960,6 +2163,7 @@ export class BuildPreviewController implements Controller {
 
   private moveTouchPreview(x: number, y: number, dragged = false): void {
     this.touchPlacementMode = true;
+    this.overHud = false;
     this.touchPreviewDragged = dragged;
     if (this.syncGhostState()) return;
     if (!this.ghostUnit) {
@@ -2097,8 +2301,10 @@ export class BuildPreviewController implements Controller {
     this.ghostUnit = null;
     this.lastGhostData = null;
     this.renderedGhostBuffer = null;
+    this.aside = null;
     this.resetCursorCaches();
     this.view.updateGhostPreview(null);
+    this.mark?.aim(null);
     this.showGhostGuns(null);
     this.clearNukeTrajectory();
     this.updateBridgePreview();

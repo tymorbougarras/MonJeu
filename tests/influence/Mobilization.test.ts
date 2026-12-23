@@ -1,9 +1,11 @@
 import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
+  CYBER_WAVE_TICKS,
   INFLUENCE_TICKS,
   LEVY_HOME_TICKS,
   LEVY_POUR_TICKS,
   LEVY_SHARE,
+  townLevels,
 } from "@sovnation/engine-lib/game/InfluenceRules";
 import type { TrainExecution } from "@sovnation/engine/execution/TrainExecution";
 import type { Attack, Player } from "@sovnation/engine/game/Game";
@@ -169,4 +171,38 @@ test("its trains bring nothing home either, even from abroad", () => {
   expect(earns()).toBeGreaterThan(0);
   w.order(me, "mobilization");
   expect(earns()).toBe(0);
+});
+
+test("a cyberattack stops no levy: its towns are dark, not empty", () => {
+  // The same order, asked in the dark.
+  const lit = w.aim(me, "mobilization");
+  w.order(them, "cyberattack", { on: me });
+  w.run(CYBER_WAVE_TICKS + 5);
+  expect(me.units(UnitType.City).every((c) => c.isUnderConstruction())).toBe(
+    true,
+  );
+  const dark = w.aim(me, "mobilization");
+  expect(dark.block).toBe(null);
+  expect(dark.price).toBe(lit.price);
+  expect(dark.size / lit.size).toBeCloseTo(1, 1);
+  w.order(me, "mobilization");
+  w.run(LEVY_POUR_TICKS + 10);
+  expect(me.levied()! / dark.size).toBeGreaterThan(0.95);
+});
+
+test("the dark falling on a levy that is leaving doesn't cut it short", () => {
+  const { size } = w.aim(me, "mobilization");
+  w.order(me, "mobilization");
+  w.run(10);
+  w.order(them, "cyberattack", { on: me });
+  w.run(LEVY_POUR_TICKS + 10);
+  expect(me.levied()! / size).toBeGreaterThan(0.95);
+});
+
+test("a town just captured sends nobody", () => {
+  const city = them.buildUnit(UnitType.City, at(100, 60), {});
+  me.captureUnit(city);
+  expect(city.isUnderConstruction()).toBe(true);
+  const own = me.units(UnitType.City).length - 1;
+  expect(townLevels(me)).toBe(own);
 });

@@ -1,6 +1,7 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
+import { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { describe, expect, test, vi } from "vitest";
 import {
@@ -120,6 +121,7 @@ describe("BuildPreviewController nuke range warning", () => {
       forEachTileInCircle: () => {},
       x: () => 0,
       y: () => 0,
+      closedGround: () => null,
       isValidCoord: () => false,
     };
     const controller = new BuildPreviewController(
@@ -167,6 +169,7 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
       isLand: () => true,
       owner: () => null,
       isImpassable: () => false,
+      closedGround: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < width && y < height,
       ref: (x: number, y: number) => {
@@ -183,9 +186,11 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
       }),
       x: (t: number) => t % width,
       y: (t: number) => Math.floor(t / width),
+      unit: () => undefined,
     };
     const transformHandler = {
       screenToWorldCoordinates: () => ({ x: worldX, y: worldY }),
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
     };
     const userSettings = {
       nukeAllianceSafetyDuration: () => 0,
@@ -237,12 +242,26 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
     expect(data.snapToPlacement).toBe(false);
   });
 
+  test("over flooded land the preview always shows where it will stand", () => {
+    const { controller } = makeController(3, 4);
+    const c = controller as any;
+    c.game.closedGround = (t: number) => (t === 43 ? ClosedBy.Flood : null);
+    const buildable = c.ghostUnit.buildableUnit;
+    Object.assign(buildable, { type: UnitType.City, canBuild: 0, cost: 1n });
+    const data = c.buildGhostPreviewData(43, "none");
+    expect([data.tileX, data.tileY]).toEqual([0, 0]);
+    expect(data.snapToPlacement).toBe(true);
+    // Nowhere to build: under the cursor, with the reason.
+    buildable.canBuild = false;
+    expect(c.buildGhostPreviewData(43, "none").snapToPlacement).toBe(false);
+  });
+
   test.each([false, true])(
     "rail preview follows effective build mode (held: %s)",
     (held) => {
       const { controller } = makeController(3, 4);
       const c = controller as any;
-      c.game.unit = () => ({ tile: () => 21 });
+      c.game.unit = () => ({ tile: () => 21, level: () => 1 });
       c.uiState.preventStacking = held;
       const rails = {
         ghostRailPaths: [[1, 2, 3]],
@@ -261,6 +280,27 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
       expect(c.ghostUnit.buildableUnit.canUpgrade).toBe(7);
     },
   );
+
+  test("tells the new name of the building it enlarges, at a new stage only", () => {
+    const { controller } = makeController(3, 4);
+    const c = controller as any;
+    let level = 1;
+    c.game.unit = () => ({ tile: () => 21, level: () => level });
+    const becomes = (canUpgrade: number | false) => {
+      Object.assign(c.ghostUnit.buildableUnit, {
+        type: UnitType.City,
+        canUpgrade,
+        cost: 1n,
+      });
+      return c.buildGhostPreviewData(43, "none").becomes;
+    };
+    expect(becomes(7)).toBeUndefined();
+    level = 2;
+    expect(becomes(7)).toBe("building_stage.city.2");
+    expect(becomes(false)).toBeUndefined();
+    level = 5;
+    expect(becomes(7)).toBe("building_stage.city.3");
+  });
 
   test("a click on land nobody can cross says so", () => {
     const { controller, emitted } = makeController(3, 4);
@@ -625,10 +665,12 @@ describe("BuildPreviewController idle diffing optimization", () => {
       },
       allies: () => [],
       isOnSameTeam: () => false,
+      peaceUntil: (_other: unknown) => 0,
     };
 
     const game = {
       owner: () => null,
+      closedGround: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < 20 && y < 20,
       ref: (x: number, y: number) => y * 20 + x,
@@ -636,6 +678,7 @@ describe("BuildPreviewController idle diffing optimization", () => {
       y: (t: number) => Math.floor(t / 20),
       height: () => 20,
       isImpassable: (_tile: number) => false,
+      ticks: () => 100,
       myPlayer: () => mockMyPlayer,
       players: () => mockPlayers,
       units: (type: UnitType) => {
@@ -651,10 +694,15 @@ describe("BuildPreviewController idle diffing optimization", () => {
         nukeAllianceBreakThreshold: () => 100,
         trainStationMaxRange: () => 10,
         defensePostRange: () => 10,
+        nukeSpeed: () => 10,
       }),
+      euclideanDistSquared: (a: number, b: number) =>
+        ((a % 20) - (b % 20)) ** 2 +
+        (Math.floor(a / 20) - Math.floor(b / 20)) ** 2,
     };
 
     const transformHandler = {
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
       screenToWorldCoordinates: () => ({
         x: Math.floor(currentX),
         y: Math.floor(currentY),
@@ -751,7 +799,8 @@ describe("BuildPreviewController idle diffing optimization", () => {
   });
 
   test("updateNukeTrajectoryPreview performs O(N) search and preserves reference when inputs match", () => {
-    const { controller, mockSilos, mockSams } = createTestFixture();
+    const { mockMyPlayer, controller, mockSilos, mockSams } =
+      createTestFixture();
 
     // Setup candidate silos:
     // Silo 0: active, at tile 0 (x=0, y=0). Distance to target tile 100 (x=0, y=5) is 5.
@@ -807,7 +856,9 @@ describe("BuildPreviewController idle diffing optimization", () => {
       owner: () => ({ smallID: () => 99 }),
       tile: () => 50,
       level: () => 1,
+      secondsOff: () => off,
     });
+    let off = 0;
     (controller as any).updateNukeTrajectoryPreview(101);
     const traj4 = (controller as any).nukeTrajectoryStatic;
     expect(traj4).not.toBe(traj3);
@@ -817,6 +868,19 @@ describe("BuildPreviewController idle diffing optimization", () => {
     (controller as any).updateNukeTrajectoryPreview(101);
     const traj5 = (controller as any).nukeTrajectoryStatic;
     expect(traj5).toBe(traj4);
+
+    // A country at peace with me lets my bombs fly over, until it ends.
+    mockMyPlayer.peaceUntil = () => 200;
+    (controller as any).updateNukeTrajectoryPreview(101);
+    expect((controller as any).nukeTrajectoryStatic.sams).toHaveLength(0);
+    mockMyPlayer.peaceUntil = () => 100;
+    // Off until the bomb is through, it stops nothing; back before, it does.
+    off = 30;
+    (controller as any).updateNukeTrajectoryPreview(101);
+    expect((controller as any).nukeTrajectoryStatic.sams).toEqual([]);
+    off = 1;
+    (controller as any).updateNukeTrajectoryPreview(101);
+    expect((controller as any).nukeTrajectoryStatic.sams).toHaveLength(1);
   });
 
   test.each([UnitType.AtomBomb, UnitType.HydrogenBomb, UnitType.MIRV])(
@@ -958,6 +1022,7 @@ describe("BuildPreviewController idle diffing optimization", () => {
       owner: () => ({ smallID: () => 42 }),
       tile: () => 25,
       level: () => 1,
+      secondsOff: () => 0,
     });
     (controller as any).updateNukeTrajectoryPreview(100);
 
@@ -1121,10 +1186,12 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
       units: () => [],
       allies: () => [],
       isOnSameTeam: () => false,
+      peaceUntil: (_other: unknown) => 0,
     };
 
     const game = {
       owner: () => null,
+      closedGround: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < 20 && y < 20,
       ref: (x: number, y: number) => y * 20 + x,
@@ -1132,6 +1199,7 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
       y: (t: number) => Math.floor(t / 20),
       height: () => 20,
       isImpassable: (_tile: number) => false,
+      ticks: () => 100,
       myPlayer: () => mockMyPlayer,
       players: () => [],
       units: () => [],
@@ -1143,10 +1211,15 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
         nukeAllianceBreakThreshold: () => 100,
         trainStationMaxRange: () => 10,
         defensePostRange: () => 10,
+        nukeSpeed: () => 10,
       }),
+      euclideanDistSquared: (a: number, b: number) =>
+        ((a % 20) - (b % 20)) ** 2 +
+        (Math.floor(a / 20) - Math.floor(b / 20)) ** 2,
     };
 
     const transformHandler = {
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
       screenToWorldCoordinates: () => ({
         x: Math.floor(currentX),
         y: Math.floor(currentY),
@@ -1368,6 +1441,66 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
     stepFrame();
     expect(updateGhostPreview).toHaveBeenCalledTimes(2);
   });
+
+  describe("the next one, after a click that counted", () => {
+    const drawn = (canBuild: boolean) => ({
+      ghostType: UnitType.City,
+      tileX: 5,
+      tileY: 5,
+      radiusTileX: 5,
+      radiusTileY: 5,
+      canBuild,
+      canUpgrade: false,
+      upgradeTargetTile: null,
+      rangeWarning: "none",
+    });
+    function placed(canBuildAfter: boolean, type = UnitType.City) {
+      vi.useFakeTimers();
+      const f = createFixture(5, 5);
+      const c = f.controller as any;
+      c.uiState.buildCategory = "economy";
+      c.lastGhostData = drawn(true);
+      f.stepFrame();
+      c.goOn(type, false);
+      c.lastGhostData = drawn(canBuildAfter);
+      f.stepFrame();
+      return { ...f, c };
+    }
+    const last = (f: { updateGhostPreview: ReturnType<typeof vi.fn> }) =>
+      f.updateGhostPreview.mock.lastCall?.[0];
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test("leaves the spot to the works, and its price with it", () => {
+      const f = placed(false);
+      expect(last(f)).toBeNull();
+      vi.advanceTimersByTime(5_000);
+      f.stepFrame();
+      expect(last(f)).toBeNull();
+      expect(f.updateGhostPreview).toHaveBeenCalledTimes(2);
+    });
+
+    test("comes back as soon as the pointer goes on", () => {
+      const f = placed(false);
+      f.c.mousePos = { x: f.c.mousePos.x + 40, y: f.c.mousePos.y };
+      f.stepFrame();
+      expect(last(f)).not.toBeNull();
+    });
+
+    test("comes back by itself where one more click would count", () => {
+      const f = placed(true);
+      expect(last(f)).toBeNull();
+      vi.advanceTimersByTime(1_600);
+      f.stepFrame();
+      expect(last(f)).not.toBeNull();
+    });
+
+    test("a bomb's circle stays on its target", () => {
+      const f = placed(true, UnitType.AtomBomb);
+      expect(last(f)).not.toBeNull();
+    });
+  });
 });
 
 describe("BuildPreviewController Single-Flight Coalescing Guard with Tile-Change Triggering", () => {
@@ -1400,12 +1533,14 @@ describe("BuildPreviewController Single-Flight Coalescing Guard with Tile-Change
 
     const game = {
       owner: () => null,
+      closedGround: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < width && y < height,
       ref: (x: number, y: number) => y * width + x,
       x: (t: number) => t % width,
       y: (t: number) => Math.floor(t / width),
       isImpassable: (_tile: number) => false,
+      ticks: () => 100,
       myPlayer: () => mockMyPlayer,
       players: () => [mockMyPlayer],
       units: () => [],
@@ -1421,6 +1556,7 @@ describe("BuildPreviewController Single-Flight Coalescing Guard with Tile-Change
     };
 
     const transformHandler = {
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
       screenToWorldCoordinates: (x: number, y: number) => {
         if (Number.isFinite(x) && Number.isFinite(y)) {
           if (x < 0 || y < 0) return { x: -1, y: -1 };
@@ -1564,6 +1700,28 @@ describe("BuildPreviewController Single-Flight Coalescing Guard with Tile-Change
     } finally {
       globalThis.requestAnimationFrame = origRaf;
     }
+  });
+
+  test("shows nothing behind a panel, and a key places nothing there", async () => {
+    const fixture = createCoalescingFixture();
+    const drawn = () => {
+      fixture.controller["cursorLoop"]();
+      return fixture.view.updateGhostPreview.mock.lastCall?.[0];
+    };
+    fixture.setMousePos(1, 1);
+    fixture.eventBus.emit(new MouseMoveEvent(10, 10));
+    await fixture.resolveNextQuery(true);
+    expect(drawn()).toMatchObject({ ghostType: UnitType.City });
+
+    fixture.eventBus.emit(new MouseMoveEvent(12, 12, true));
+    expect(drawn()).toBeNull();
+    fixture.eventBus.emit(new ConfirmGhostStructureEvent());
+    expect(fixture.emitted).toHaveLength(0);
+
+    fixture.eventBus.emit(new MouseMoveEvent(14, 14));
+    expect(drawn()).toMatchObject({ ghostType: UnitType.City });
+    fixture.eventBus.emit(new ConfirmGhostStructureEvent());
+    expect(fixture.emitted).toHaveLength(1);
   });
 
   test("switching ghost structure mid-flight drops stale response and continues tracking new ghost", async () => {
@@ -1879,6 +2037,7 @@ describe("BuildPreviewController touch preview", () => {
         players: () => [player],
         units: () => [],
         unit: () => null,
+        closedGround: () => null,
         isValidCoord: () => true,
         isImpassable: () => false,
         ref: (x: number, y: number) => x * 100 + y,
@@ -2799,6 +2958,7 @@ describe("BuildPreviewController touch preview", () => {
     const controller = new BuildPreviewController(
       {
         myPlayer: () => ({ buildables, isAlive: () => true, units: () => [] }),
+        closedGround: () => null,
         isValidCoord: () => true,
         ref: (x: number, y: number) => x * 100 + y,
         x: (ref: number) => Math.floor(ref / 100),
@@ -3036,6 +3196,7 @@ describe("BuildPreviewController synchronous rangeWarning, allowBetrayal, and Nu
       ownerID: () => 0,
       isLand: () => true,
       ticks: () => currentTick,
+      closedGround: () => null,
       isValidCoord: (x: number, y: number) =>
         x >= 0 && y >= 0 && x < width && y < width,
       ref: (x: number, y: number) => y * width + x,
@@ -3075,6 +3236,7 @@ describe("BuildPreviewController synchronous rangeWarning, allowBetrayal, and Nu
     };
 
     const transformHandler = {
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
       screenToWorldCoordinates: () => ({
         x: Math.floor(worldX),
         y: Math.floor(worldY),
@@ -3519,6 +3681,7 @@ describe("BuildPreviewController synchronous rangeWarning, allowBetrayal, and Nu
 
     // Coordinate-aware transformHandler (10px per tile)
     c.transformHandler = {
+      worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
       screenToWorldCoordinates: (sx: number, sy: number) => ({
         x: Math.floor(sx / 10),
         y: Math.floor(sy / 10),

@@ -1,6 +1,6 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { renderNumber } from "@sovnation/engine-lib/Format";
-import { DEFENSE_POST_LOSS_MULT } from "@sovnation/engine-lib/game/Balance";
+import { ATOM_LEVELS, POST_WEIGHT } from "@sovnation/engine-lib/game/Balance";
 import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { EMP_OFF_TICKS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
 import {
@@ -13,7 +13,7 @@ import {
 import { BOMBER_RANGE } from "@sovnation/engine-lib/game/StrikeRules";
 import { renderDuration, translateText } from "../Utils";
 import type { GameView, PlayerView } from "../view";
-import { siloWait, truceSecondsLeft } from "./Refusal";
+import { samRefusal, siloWait, truceSecondsLeft } from "./Refusal";
 
 /**
  * SovNation: what one more of a unit brings, in a line with its number
@@ -39,15 +39,18 @@ export function buildFact(
     case UnitType.City:
       return say({ troops: roundNumber(config.cityTroopIncrease() / 10) });
     case UnitType.Farm:
-      return say({ percent: nextFarmPercent(game, me) });
+      return say({ percent: farmPercent(game, me) });
     case UnitType.DefensePost:
       return say({
-        times: DEFENSE_POST_LOSS_MULT.toLocaleString(
-          document.documentElement.lang || "en",
-        ),
+        times: POST_WEIGHT,
         range: config.defensePostRange(),
       });
     case UnitType.SAMLauncher:
+      if (me !== null && samRefusal(game, me) !== null) {
+        return translateText("build_fact.sam_launcher_full", {
+          count: me.units(type).length,
+        });
+      }
       return say({ range: config.samRange(1) });
     case UnitType.Bomber:
       return say({ range: BOMBER_RANGE });
@@ -64,7 +67,10 @@ export function buildFact(
       }
       // The MIRV's own blast is not what it is bought for.
       if (type === UnitType.MIRV) return say();
-      return say({ radius: config.nukeMagnitudes(type).outer });
+      return say({
+        radius: config.nukeMagnitudes(type).outer,
+        levels: ATOM_LEVELS,
+      });
     }
     case UnitType.EmpMissile: {
       const truce = truceSecondsLeft(game);
@@ -85,15 +91,19 @@ export function roundNumber(n: number): string {
   return renderNumber(n).replace(/\.0+(?=\D|$)/, "");
 }
 
-/** Points of recruitment speed the next farm level adds. */
-function nextFarmPercent(game: GameView, me: PlayerView | null): number {
+/** Points of recruitment speed the next farm levels add. */
+export function farmPercent(
+  game: GameView,
+  me: PlayerView | null,
+  more = 1,
+): number {
   const config = game.config();
   const levels = (me?.units(UnitType.Farm) ?? []).reduce(
     (sum, farm) => sum + (farm.isUnderConstruction() ? 0 : farm.level()),
     0,
   );
   const gain =
-    config.farmRegenBonus(levels + 1) - config.farmRegenBonus(levels);
+    config.farmRegenBonus(levels + more) - config.farmRegenBonus(levels);
   return Math.max(1, Math.round(gain * 100));
 }
 

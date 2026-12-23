@@ -1,6 +1,6 @@
 /**
  * What UnitPass sends to the graphics card for each unit: which picture, which
- * state, and where it was a tick ago so that the shader glides it along.
+ * state, and how it glides from where it shows (Glide.ts).
  *
  * The pass is exercised through its prototype with stubbed GL calls: the real
  * updateUnits runs, only the buffer uploads are swallowed.
@@ -9,7 +9,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   outOfService,
-  tickProgress,
   UnitPass,
 } from "../../../../src/client/render/gl/passes/UnitPass";
 import {
@@ -18,9 +17,17 @@ import {
 } from "../../../../src/client/render/gl/passes/WakePass";
 import { createRenderSettings } from "../../../../src/client/render/gl/RenderSettings";
 import { Courses } from "../../../../src/client/render/gl/units/Courses";
+import {
+  Flights,
+  type Flying,
+} from "../../../../src/client/render/gl/units/Flights";
+import { Fades } from "../../../../src/client/render/gl/units/Glide";
+import { Rails } from "../../../../src/client/render/gl/units/Rails";
+import { Scope } from "../../../../src/client/render/gl/units/Scope";
+import { TickClock } from "../../../../src/client/render/gl/units/TickClock";
 import { UNIT_LOOKS } from "../../../../src/client/render/gl/units/UnitLooks";
 import { displayDpr } from "../../../../src/client/render/gl/utils/Dpr";
-import type { UnitState } from "../../../../src/client/render/types";
+import { TrainType, type UnitState } from "../../../../src/client/render/types";
 
 const W = 100;
 const HULL = 6000;
@@ -65,6 +72,10 @@ interface Sent {
   y: number;
   lastX: number;
   lastY: number;
+  /** How much of it shows as the tick comes, and at its end. */
+  there: [number, number];
+  /** What tells it from the others. */
+  own: number;
 }
 
 /** What a tick with these units sends, ground units then missiles. */
@@ -73,22 +84,47 @@ function send(units: UnitState[], friends: number[] = []): Sent[] {
 }
 
 /**
- * The same, with the wakes, after `ticks` ticks at `zoom` pixels a tile: each
- * unit keeps the step it makes, and ends where it is said to be.
+ * The same, with the wakes, after `ticks` ticks at `zoom` pixels a tile, or as
+ * it says for each tick: each unit keeps the step it makes, and ends where it
+ * is said to be.
  */
 function play(
   units: UnitState[],
   friends: number[] = [],
   ticks = 1,
-  zoom = 6,
+  zoom: number | ((tick: number) => number) = 6,
 ): { sent: Sent[]; wakes: Wake[] } {
   const wakes = vi.fn<(w: readonly Wake[]) => void>();
   const ground = buffer();
   const missile = buffer();
+  const planes: Sent[] = [];
   const pass = Object.create(UnitPass.prototype) as UnitPass;
   const inner = {
     gl: { ARRAY_BUFFER: 0, bindBuffer: vi.fn(), bufferSubData: vi.fn() },
     courses: new Courses(W),
+    rails: new Rails(W),
+    trainsNow: [],
+    trains: { begin: vi.fn(), add: vi.fn(), end: vi.fn() },
+    flights: new Flights(W, {
+      runways: () => [],
+      courseOf: () => undefined,
+      deck: 20,
+    }),
+    planesNow: [],
+    partly: new Map(),
+    wasPartly: new Map(),
+    near: true,
+    trainsTo: 0,
+    planned: null,
+    scope: new Scope(),
+    view: null,
+    mapW: W,
+    // Seen from near, they are another pass's.
+    planes: {
+      begin: () => (planes.length = 0),
+      add: ({ type }: Flying) => planes.push({ type } as Sent),
+      end: vi.fn(),
+    },
     typeToAtlasCol: new Map(COLUMNS.map((t, i) => [t, i])),
     groundBuf: ground,
     missileBuf: missile,
@@ -101,11 +137,15 @@ function play(
       warshipVeterancyHealthBonus: () => 0,
     },
     lastGameTick: -1,
-    lastUnitsUpdateMs: 0,
-    tickIntervalMs: 100,
+    // Each tick drawn to its end before the next.
+    clock: {
+      tick: () => ({
+        ...{ from: 0, place: [0, 0, 1, 0], speed: [0, 0, 0, 1], part: 1 },
+      }),
+    },
+    fades: new Fades(),
     groundCount: 0,
     missileCount: 0,
-    zoom: zoom * displayDpr(),
     settings: createRenderSettings(),
     wakePower: new WakePower(),
     wakes: { set: wakes },
@@ -113,6 +153,7 @@ function play(
   };
   Object.assign(pass, inner);
   for (let t = 0; t < ticks; t++) {
+    pass.setZoom((typeof zoom === "number" ? zoom : zoom(t)) * displayDpr());
     const back = (u: UnitState) => (ticks - 1 - t) * (u.pos - u.lastPos);
     pass.updateUnits(
       new Map(
@@ -130,17 +171,23 @@ function play(
   };
   const read = (b: typeof ground, n: number) =>
     Array.from({ length: n }, (_, i) => ({
-      type: COLUMNS[b.uint8[i * 24 + 12]],
-      flags: b.uint8[i * 24 + 13],
-      x: b.float32[i * 6],
-      y: b.float32[i * 6 + 1],
-      lastX: b.float32[i * 6 + 4],
-      lastY: b.float32[i * 6 + 5],
+      type: COLUMNS[b.uint8[i * 64 + 60]],
+      flags: b.uint8[i * 64 + 61],
+      x: b.float32[i * 16],
+      y: b.float32[i * 16 + 1],
+      lastX: b.float32[i * 16 + 4],
+      lastY: b.float32[i * 16 + 5],
+      there: [b.float32[i * 16 + 13], b.float32[i * 16 + 14]] as [
+        number,
+        number,
+      ],
+      own: b.uint8[i * 64 + 62],
     }));
   return {
     sent: [
       ...read(ground, counts.groundCount),
       ...read(missile, counts.missileCount),
+      ...planes,
     ],
     wakes: [...wakes.mock.lastCall![0]],
   };
@@ -151,16 +198,18 @@ afterEach(() => vi.restoreAllMocks());
 describe("UnitPass", () => {
   it("sends where a unit is and where it was", () => {
     const [ship] = send([unit("Warship")]);
-    expect(ship).toMatchObject({ type: "Warship", flags: 0, y: 20, lastX: 9 });
+    const there = { lastX: 9, lastY: 20, y: 20, there: [1, 1] };
+    expect(ship).toMatchObject({ type: "Warship", flags: 0, ...there });
     // Heavy, it is still gathering way.
     expect(ship.x).toBeGreaterThan(9);
     expect(ship.x).toBeLessThan(9.5);
-    // What flies straight goes from tile to tile.
-    expect(send([unit("Atom Bomb")])[0]).toMatchObject({ x: 10, lastX: 9 });
+    // What homes in on something is off at once.
+    const [shell] = send([unit("Shell")]);
+    expect(shell).toMatchObject({ x: 10, lastX: 9 });
   });
 
   it("doesn't glide a unit that jumped across the map", () => {
-    const [sent] = send([unit("Fighter Jet", { lastPos: at(95, 60) })]);
+    const [sent] = send([unit("Warship", { lastPos: at(95, 60) })]);
     expect([sent.lastX, sent.lastY]).toEqual([10, 20]);
   });
 
@@ -215,7 +264,7 @@ describe("UnitPass", () => {
     const side = [1, 2].map((id) =>
       unit("Warship", { ...hurt, veterancy: 0, id }),
     );
-    const [one, other] = send(side).map((s) => s.flags >> 6);
+    const [one, other] = send(side).map((s) => s.own);
     expect(one).not.toBe(other);
     expect(sent({ ...hurt, retreating: true }) & 15).toBe(
       sent({ retreating: true }) & 15,
@@ -228,6 +277,39 @@ describe("UnitPass", () => {
   });
 });
 
+describe("planes and trains", () => {
+  const all = [
+    unit("Cargo Plane"),
+    unit("Train", { trainType: TrainType.Engine }),
+    unit("Train", { trainType: TrainType.Carriage }),
+  ];
+  const seen = (zoom: number | ((tick: number) => number), ticks = 3) =>
+    play(all, [], ticks, zoom).sent.map((s) => [s.type, s.x]);
+
+  it("go from tile to tile like the rest when seen from afar", () => {
+    const far = seen(0.8);
+    expect(far.map(([type]) => type)).toEqual([
+      ...["TrainEngine", "TrainCarriage", "Cargo Plane"],
+    ]);
+    for (const [, x] of far) {
+      expect(x).toBeGreaterThan(8);
+      expect(x).toBeLessThanOrEqual(10);
+    }
+    expect(seen(6)).toContainEqual(["Cargo Plane", undefined]);
+  });
+
+  it("are there once, whichever way they were seen before", () => {
+    for (const zoom of [
+      (t: number) => (t < 2 ? 0.8 : 6),
+      (t: number) => (t < 2 ? 6 : 0.8),
+    ]) {
+      const types = seen(zoom).map(([type]) => type);
+      expect(types.filter((t) => t === "Cargo Plane")).toHaveLength(1);
+      expect(types).toHaveLength(3);
+    }
+  });
+});
+
 describe("wakes", () => {
   const wakes = (u: UnitState, zoom = 6) => play([u], [], 10, zoom).wakes;
 
@@ -236,14 +318,15 @@ describe("wakes", () => {
     expect(play([unit("Warship")]).wakes).toEqual([]);
     const [first] = play([unit("Warship")], [], 5).wakes;
     const [later] = wakes(unit("Warship"));
-    expect(later.y).toBeCloseTo(20);
-    expect(later.lastY).toBeCloseTo(20);
-    expect(later.x).toBeGreaterThan(later.lastX);
+    const { course, path } = later;
+    expect(course.y).toBeCloseTo(20);
+    expect(course.x).toBeGreaterThan(course.lastX);
     // Along the way it came, the latest first.
-    expect(later.path.length).toBeGreaterThan(0);
-    expect(later.path[0]).toBeLessThanOrEqual(later.x);
-    expect(later.power).toBeGreaterThan(first.power);
-    expect(later.power).toBeLessThanOrEqual(1);
+    expect(path.length).toBeGreaterThan(0);
+    expect(path[0]).toBeLessThanOrEqual(course.x);
+    expect(later.to).toBeGreaterThan(first.to);
+    expect(first.to).toBeGreaterThan(first.from);
+    expect(later.to).toBeLessThanOrEqual(1);
     expect(wakes(unit("Warship", { lastPos: at(10, 20) }))).toEqual([]);
     expect(wakes(unit("Bomber"))).toEqual([]);
   });
@@ -260,10 +343,37 @@ describe("wakes", () => {
   });
 });
 
-describe("tickProgress", () => {
-  it("goes from the last tile to the next, and waits there", () => {
-    expect(tickProgress(1000, 1000, 100)).toBe(0);
-    expect(tickProgress(1050, 1000, 100)).toBeCloseTo(0.5);
-    expect(tickProgress(1900, 1000, 100)).toBe(1);
+describe("the time of the game", () => {
+  it("runs evenly though its ticks don't, and stops with it", () => {
+    vi.useFakeTimers();
+    const clock = new TickClock(100);
+    const pass = Object.assign(Object.create(UnitPass.prototype), {
+      lastGameTick: -1,
+      clock,
+    }) as Pick<UnitPass, "gameTime"> & { lastGameTick: number };
+    const seen: number[] = [];
+    const show = (ms: number) => {
+      for (let t = 0; t < ms; t += 10) {
+        vi.advanceTimersByTime(10);
+        seen.push(pass.gameTime());
+      }
+    };
+    [100, 60, 140, 100, 70, 150, 90, 50, 130, 110].forEach((ms, tick) => {
+      pass.lastGameTick = tick;
+      clock.tick(performance.now());
+      show(ms);
+    });
+    const steps = seen.slice(20).map((t, i) => t - seen[i + 19]);
+    // A tenth of a tick each.
+    expect(Math.min(...steps)).toBeGreaterThan(0.05);
+    expect(Math.max(...steps)).toBeLessThan(0.16);
+    // Never far from the tick that it is.
+    expect(Math.abs(seen[seen.length - 1] - 10)).toBeLessThan(0.6);
+    // Paused: it comes to rest.
+    show(5000);
+    const rests = seen[seen.length - 1];
+    show(100);
+    expect(seen[seen.length - 1] - rests).toBeLessThan(0.001);
+    vi.useRealTimers();
   });
 });

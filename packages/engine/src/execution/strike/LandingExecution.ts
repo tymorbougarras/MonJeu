@@ -9,7 +9,11 @@ import {
   CARRIER_AIRLIFT_TROOPS,
   isCarrierInService,
 } from "@sovnation/engine-lib/game/Airlift";
-import { CARRIER_AIR_ZONE } from "@sovnation/engine-lib/game/Balance";
+import {
+  BOAT_WAIT,
+  CARRIER_AIR_ZONE,
+} from "@sovnation/engine-lib/game/Balance";
+import { mostBoats } from "@sovnation/engine-lib/game/Islets";
 import {
   LANDING_BOATS,
   LANDING_CARRIER_DISTANCE,
@@ -29,10 +33,13 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { armyField } from "../../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../../game/Game";
 import { isGrounded } from "../../game/influence/Embargo";
 import {
   bestShoreDeploymentSource,
+  boatsLeftFor,
+  launchShore,
   targetTransportTile,
 } from "../../game/TransportShipUtils";
 import { WaterPathFinder } from "../../pathfinding/PathFinder";
@@ -45,7 +52,10 @@ import type {
 import { AirliftExecution } from "../air/AirliftExecution";
 import { CARRIER_TICKS_PER_TILE } from "../air/AirRules";
 import { MoveWarshipExecution } from "../MoveWarshipExecution";
-import { TransportShipExecution } from "../TransportShipExecution";
+import {
+  BOARD_RADIUS,
+  TransportShipExecution,
+} from "../TransportShipExecution";
 import { strikeTarget } from "./Strike";
 import {
   NO_SUPPORT,
@@ -70,9 +80,7 @@ export function landingBeaches(
   coast: TileRef,
 ): TileRef[] {
   const target = mg.owner(coast);
-  const free =
-    mg.config().boatMaxNumber() - attacker.unitCount(UnitType.TransportShip);
-  const wanted = Math.min(LANDING_BOATS, free);
+  const wanted = Math.min(LANDING_BOATS, boatsLeftFor(mg, attacker, coast));
   if (wanted <= 0) return [];
   const reach = LANDING_SPACING * 2;
   const x0 = mg.x(coast);
@@ -128,6 +136,10 @@ export class LandingExecution implements Execution {
   private station: TileRef | null = null;
   /** Where each boat lands. */
   private beaches: TileRef[] = [];
+  /** Our shore the boats leave from, once the soldiers walk to it. */
+  private source: TileRef | null = null;
+  /** The tick by which they are all there. */
+  private musteredAt = 0;
   /** Ticks the boats take to get there. */
   private crossing = 0;
   private departAt = 0;
@@ -163,7 +175,7 @@ export class LandingExecution implements Execution {
       );
   }
 
-  init(mg: Game, _ticks: number): void {
+  init(mg: Game, ticks: number): void {
     this.mg = mg;
     const attacker = this.attacker;
     if (strikeTarget(mg, attacker, this.dst) === null) {
@@ -178,20 +190,36 @@ export class LandingExecution implements Execution {
     }
     const coast = targetTransportTile(mg, attacker, this.dst);
     if (coast === null) return this.refuse("events_display.landing_no_coast");
-    if (this.freeBoats() < 1) {
+    if (boatsLeftFor(mg, attacker, coast) < 1) {
       return this.refuse("events_display.no_boats_available", {
-        max: mg.config().boatMaxNumber(),
+        max: mostBoats(mg, coast, mg.config().boatMaxNumber()),
       });
     }
     const found = this.findCarrier(coast);
     if (found === null) {
       return this.refuse("events_display.landing_no_carrier");
     }
-    const source = bestShoreDeploymentSource(mg, attacker, coast);
+    const nearest = bestShoreDeploymentSource(mg, attacker, coast);
+    // From the land the soldiers stand on, not from the last beach taken.
+    const source =
+      nearest === null
+        ? null
+        : launchShore(mg, attacker, coast, nearest, this.troops, true);
     const route =
       source === null ? null : new WaterPathFinder(mg).findPath(source, coast);
-    if (route === null) return this.refuse("events_display.landing_no_coast");
+    if (source === null || route === null) {
+      return this.refuse("events_display.landing_no_coast");
+    }
     this.dst = coast;
+    // The soldiers walk to our coast while the carrier makes for theirs.
+    const field = armyField(mg);
+    if (field !== null) {
+      this.source = source;
+      this.musteredAt = ticks + BOAT_WAIT;
+      if (field.orderMuster(attacker, source, this.troops) < 1) {
+        return this.refuse("events_display.boat_no_troops_free");
+      }
+    }
     this.crossing = route.length;
     this.beaches = landingBeaches(mg, attacker, coast);
     this.carrier = found.carrier;
@@ -239,13 +267,6 @@ export class LandingExecution implements Execution {
       params,
     );
     this.active = false;
-  }
-
-  private freeBoats(): number {
-    return (
-      this.mg.config().boatMaxNumber() -
-      this.attacker.unitCount(UnitType.TransportShip)
-    );
   }
 
   /** The nearest free carrier in service on that sea, and where it goes. */
@@ -333,7 +354,11 @@ export class LandingExecution implements Execution {
       CARRIER_TICKS_PER_TILE;
     if (left > Math.max(this.crossing, LANDING_NOTICE_TICKS)) return;
     this.phase = "notice";
-    const wait = Math.max(left, LANDING_NOTICE_TICKS, this.crossing);
+    const wait = Math.max(
+      left,
+      LANDING_NOTICE_TICKS,
+      Math.max(0, this.musteredAt - ticks) + this.crossing,
+    );
     this.landAt = ticks + Math.ceil(wait);
     this.departAt = this.landAt - this.crossing;
     this.supportFire = SupportFire.plan(
@@ -362,9 +387,15 @@ export class LandingExecution implements Execution {
   }
 
   private launchBoats(ticks: number): void {
-    const boats = this.beaches.slice(0, Math.max(0, this.freeBoats()));
+    const free = boatsLeftFor(this.mg, this.attacker, this.beaches[0]);
+    const boats = this.beaches.slice(0, Math.max(0, free));
+    const field = armyField(this.mg);
+    const there =
+      field === null || this.source === null
+        ? this.attacker.troops()
+        : field.restNear(this.attacker, this.source, BOARD_RADIUS);
     const each = Math.floor(
-      Math.min(this.troops, this.attacker.troops()) / Math.max(1, boats.length),
+      Math.min(this.troops, there) / Math.max(1, boats.length),
     );
     if (each < 1) {
       this.end("events_display.boat_no_troops_free");
@@ -377,7 +408,7 @@ export class LandingExecution implements Execution {
           beach,
           each,
           false,
-          null,
+          this.source,
           true,
         ),
       );
@@ -480,7 +511,8 @@ export class LandingExecution implements Execution {
       this.end("events_display.landing_no_more_planes");
       return;
     }
-    if (ticks < this.reinforceAt) return;
+    // No oil under an embargo: they wait for it with the carrier.
+    if (ticks < this.reinforceAt || isGrounded(this.mg, this.attacker)) return;
     this.mg.addExecution(
       new AirliftExecution(
         this.attacker,
@@ -499,6 +531,9 @@ export class LandingExecution implements Execution {
 
   private end(message: string | null): void {
     this.active = false;
+    if (this.source !== null) {
+      armyField(this.mg)?.dismiss(this.attacker, this.source);
+    }
     if (this.isShown()) this.attacker.setLanding(null);
     if (message === null || this.peaceSigned()) return;
     this.mg.displayMessage(
@@ -576,6 +611,9 @@ export class LandingExecution implements Execution {
       silenced: this.silenced,
       reinforceAt: this.reinforceAt,
       reinforcements: this.reinforcements,
+      ...(this.source !== null
+        ? { source: this.source, musteredAt: this.musteredAt }
+        : {}),
     });
   }
 
@@ -598,6 +636,8 @@ export class LandingExecution implements Execution {
     this.silenced = s.silenced;
     this.reinforceAt = s.reinforceAt;
     this.reinforcements = s.reinforcements;
+    this.source = s.source ?? null;
+    this.musteredAt = s.musteredAt ?? 0;
     if (this.active && this.carrier !== null) this.publish();
   }
 }
@@ -622,6 +662,8 @@ const LandingStateSchema = z.object({
   silenced: z.boolean(),
   reinforceAt: zInt(),
   reinforcements: zInt(),
+  source: zTile().optional(),
+  musteredAt: zInt().optional(),
 });
 type LandingState = z.infer<typeof LandingStateSchema>;
 

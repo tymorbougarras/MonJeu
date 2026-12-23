@@ -245,6 +245,71 @@ describe("WinModal tick win handling", () => {
     expect(stats.seconds).toBe(600);
   });
 
+  it("gives me one rank, in the figures and in the ranking, whatever goes on behind the last scene", async () => {
+    vi.mocked(finalePlays).mockReturnValueOnce(true);
+    let ends = () => {};
+    vi.mocked(playFinale).mockReturnValueOnce(
+      new Promise<void>((resolve) => (ends = resolve)),
+    );
+    const player = (id: string, land: { tiles: number }) => ({
+      id: () => id,
+      clientID: () => null,
+      isAlive: () => true,
+      isPlayer: () => true,
+      hasSpawned: () => true,
+      numTilesOwned: () => land.tiles,
+      team: () => null,
+      isAlliedWith: () => false,
+      displayName: () => id,
+      cosmetics: {},
+      territoryColor: () => colord("#c81428"),
+      borderColor: () => colord("#ffffff"),
+    });
+    const behind = { tiles: 90 };
+    const me = player("Me", { tiles: 100 });
+    const winner = {
+      ...player("Winner", { tiles: 400 }),
+      clientID: () => "winner-client",
+    };
+    // Two are tied with me, one is right behind.
+    const players = [
+      winner,
+      player("A", { tiles: 200 }),
+      player("B", { tiles: 150 }),
+      player("C", { tiles: 100 }),
+      player("D", { tiles: 100 }),
+      me,
+      player("E", behind),
+    ];
+    const base = makeGame({
+      winner: ["player", "winner-client"],
+      winnerPlayer: winner,
+    });
+    setup({
+      ...base,
+      myPlayer: () => me,
+      playerViews: () => players,
+      config: () => ({
+        gameConfig: () => ({ gameType: "Singleplayer" }),
+        isReplay: () => false,
+        overtimeConfig: () => ({ enabled: false }),
+        hasExtendedSpawnImmunity: () => false,
+        spawnImmunityDuration: () => 0,
+      }),
+    } as unknown as GameView);
+    modal!.tick();
+    behind.tiles = 120;
+    ends();
+    await vi.waitFor(() => expect(modal!.isVisible).toBe(true));
+    const { stats, outcome } = modal as unknown as {
+      stats: { rank: number };
+      outcome: { rows: { rank: number; mine: boolean }[] };
+    };
+    expect(stats.rank).toBe(4);
+    expect(outcome.rows.map((r) => r.rank)).toEqual([1, 2, 3, 4]);
+    expect(outcome.rows[3].mine).toBe(true);
+  });
+
   it("emits a winnerless result when the match is cancelled", async () => {
     const events = setup(makeGame({ winner: undefined }));
     modal!.tick();

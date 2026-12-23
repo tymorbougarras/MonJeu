@@ -30,7 +30,7 @@ describe("NamePass verified badge hover", () => {
       fontSize: 32,
     });
 
-    const cameraMatrix = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    const cameraMatrix = new Float32Array([0.001, 0, 0, 0, 0.001, 0, 0, 0, 1]);
     pass.setMouseWorldPos(145, 182);
     expect(pass.hitTestNamePlate(1, cameraMatrix)).toBe(42);
     slot.static.verified = false;
@@ -135,7 +135,7 @@ describe("NamePass hover test cost", () => {
     return pass;
   }
 
-  const cameraMatrix = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  const cameraMatrix = new Float32Array([0.001, 0, 0, 0, 0.001, 0, 0, 0, 1]);
 
   it("works out the glide only for plates near the cursor", () => {
     const exp = vi.spyOn(Math, "exp");
@@ -156,6 +156,23 @@ describe("NamePass hover test cost", () => {
     } finally {
       exp.mockRestore();
     }
+  });
+
+  it("finds a plate no further than it is drawn, close to the map", () => {
+    const pass = passWith([plate(1, 100, 200)]);
+    pass.setMouseWorldPos(130, 200);
+    expect(pass.hitTestNamePlate(1, cameraMatrix)).toBe(1);
+    // Ten times closer it has stopped growing: 4 tiles tall instead of 25.
+    const close = new Float32Array([0.01, 0, 0, 0, 0.01, 0, 0, 0, 1]);
+    expect(pass.hitTestNamePlate(1, close)).toBe(0);
+    pass.setMouseWorldPos(103, 200);
+    expect(pass.hitTestNamePlate(1, close)).toBe(1);
+  });
+
+  it("passes over a name that keeps quiet", () => {
+    const pass = passWith([{ ...plate(1, 100, 200), quiet: true }]);
+    pass.setMouseWorldPos(100, 200);
+    expect(pass.hitTestNamePlate(1, cameraMatrix)).toBe(0);
   });
 
   it("still finds a plate partway through its glide and growth", () => {
@@ -180,6 +197,7 @@ describe("NamePass draw hover-owner forwarding", () => {
     try {
       const slot: any = {
         alive: true,
+        quiet: false,
         startTime: 0,
         nameHalfWidth: 50,
         target: true,

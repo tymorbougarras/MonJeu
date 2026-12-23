@@ -1,11 +1,14 @@
 import {
   PlayerInfo,
   PlayerType,
+  Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
+import { readFileSync } from "fs";
+import { vi } from "vitest";
 import { setup } from "../../util/Setup";
 import { expectSnapshotRoundTrip } from "../../util/Snapshot";
 import { executeTicks } from "../../util/utils";
@@ -82,6 +85,56 @@ describe("PlayerExecution", () => {
     expect(city.level()).toBe(1);
     expect(city.owner()).toBe(otherPlayer);
     expect(city.isActive()).toBe(true);
+  });
+
+  test("both sides are told of a building that changes hands", () => {
+    const told = vi.spyOn(game, "displayMessage");
+    const heard = () =>
+      told.mock.calls.map(([message, , to, , params, , about, at]) => [
+        message,
+        to,
+        params?.unit,
+        about,
+        at,
+      ]);
+    const [mine, post] = [game.ref(50, 50), game.ref(52, 50)];
+    player.conquer(mine);
+    player.conquer(post);
+    player.buildUnit(UnitType.SAMLauncher, mine, {});
+    player.buildUnit(UnitType.DefensePost, post, {});
+    executeTicks(game, 3);
+    expect(told).not.toHaveBeenCalled();
+
+    otherPlayer.conquer(mine);
+    executeTicks(game, 2);
+    const sam = "unit_type.sam_launcher";
+    expect(heard()).toEqual([
+      ["events_display.building_lost", "player_id", sam, "other_id", mine],
+      ["events_display.building_taken", "other_id", sam, "player_id", mine],
+    ]);
+
+    // Nobody takes a defense post: it falls.
+    told.mockClear();
+    otherPlayer.conquer(post);
+    executeTicks(game, 2);
+    expect(heard()).toEqual([
+      [
+        "events_display.building_lost",
+        "player_id",
+        "unit_type.defense_post",
+        "other_id",
+        post,
+      ],
+    ]);
+  });
+
+  test("every building has a name to be told by", () => {
+    const names = JSON.parse(
+      readFileSync("resources/lang/en.json", "utf8"),
+    ).unit_type;
+    for (const type of Structures.types) {
+      expect(names).toHaveProperty(type.toLowerCase().replace(/ /g, "_"));
+    }
   });
 
   test("a structure goes with its land however long after it was built", () => {

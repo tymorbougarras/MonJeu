@@ -5,6 +5,7 @@ import {
   Tick,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { ATOM_LEVELS } from "@sovnation/engine-lib/game/Balance";
 import { Game, Player, Unit } from "../../game/Game";
 import { UniversalPathFinding } from "../../pathfinding/PathFinder";
 import { MirvExecution } from "../MIRVExecution";
@@ -272,9 +273,7 @@ export function isTrajectoryInterceptableBySam(
 
     for (const sam of nearbySams) {
       const owner = sam.unit.owner();
-      if (owner === player || player.isFriendly(owner)) {
-        continue;
-      }
+      if (letsBombsBy(game, owner, player)) continue;
       if (isSamOffUntil(sam.unit, landsAt)) continue;
       // Skip SAMs we're intentionally overwhelming
       if (excludedSamIds?.has(sam.unit.id())) {
@@ -357,7 +356,8 @@ export function planSamSalvo(
       (sum, sam) => sum + sam.level(),
       0,
     );
-    const bombsNeeded = totalInterceptions + 1;
+    const bombsNeeded =
+      totalInterceptions + Math.ceil(targetSam.level() / ATOM_LEVELS);
     // Add extra bombs: 1 for every 5 to account for enemy building more SAMs
     // while our bombs are in flight
     const extraBombs = Math.floor(bombsNeeded / 5);
@@ -530,6 +530,18 @@ export function planSamSalvo(
 }
 
 /**
+ * Whether the launchers of `owner` leave the bombs of `player` alone (see
+ * SAMLauncherExecution): its own, a friend's, a country's at peace with it.
+ */
+function letsBombsBy(game: Game, owner: Player, player: Player): boolean {
+  return (
+    owner === player ||
+    player.isFriendly(owner) ||
+    game.wars().atPeace(owner, player)
+  );
+}
+
+/**
  * Find all SAMs hostile to player whose range covers a given tile.
  */
 export function findEnemySamsCoveringTile(
@@ -546,9 +558,7 @@ export function findEnemySamsCoveringTile(
   const result: Unit[] = [];
   for (const sam of nearbySams) {
     const owner = sam.unit.owner();
-    if (owner === player || player.isFriendly(owner)) {
-      continue;
-    }
+    if (letsBombsBy(game, owner, player)) continue;
     const range = game.config().samRange(sam.unit.level());
     if (sam.distSquared <= range * range) {
       result.push(sam.unit);

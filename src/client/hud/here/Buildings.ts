@@ -1,13 +1,12 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { Structures, UnitType } from "@sovnation/engine-api/game/GameTypes";
-import { renderTroops } from "@sovnation/engine-lib/Format";
+import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import {
   AIRLIFT_RANGE,
   airliftCapacity,
 } from "@sovnation/engine-lib/game/Airlift";
 import {
-  DEFENSE_POST_LOSS_MULT,
-  DEFENSE_POST_SLOW_MULT,
+  POST_WEIGHT,
   TROOPS_PER_LAND,
 } from "@sovnation/engine-lib/game/Balance";
 import {
@@ -30,8 +29,11 @@ import { WORLD_EVENTS } from "@sovnation/engine-lib/game/WorldEvents";
 import type { OfIconName } from "../../components/OfIcon";
 import { renderDecimal, renderPercent } from "../../Utils";
 import type { GameView, PlayerView, UnitView } from "../../view";
-import { BUILD_CATEGORIES, unitTypeName } from "../BuildCategories";
+import { BRIDGE_HALF, bridgeAt } from "../BridgeAt";
+import { BUILD_CATEGORIES } from "../BuildCategories";
 import { roundNumber } from "../BuildFacts";
+import { canGrow, growthGain, nextStage, stageName } from "../BuildingGrowth";
+import { growthPrice } from "../GrowthPrice";
 import { beingBuilt, iceAround } from "../Refusal";
 import { harvestLine } from "./Harvest";
 import {
@@ -66,7 +68,8 @@ function buildingUnder(look: Look): UnitView | null {
   const drawn = id === null ? undefined : game.unit(id);
   if (drawn?.isActive()) return drawn;
   // A bridge has no token: it is what it is drawn as, from bank to bank.
-  const bridge = bridgeUnder(look);
+  const wide = Math.max(BRIDGE_HALF, 8 / Math.max(scale, 1e-3));
+  const bridge = bridgeAt(game, x, y, wide);
   if (bridge !== null) return bridge;
   // Its own tile counts even before its picture is there; where nothing tells
   // what is drawn, whatever stands a few pixels away.
@@ -89,43 +92,59 @@ function buildingUnder(look: Look): UnitView | null {
   return best;
 }
 
-/** How far from the line between its banks one is on a bridge (tiles). */
-const BRIDGE_HALF = 2.5;
-
-function bridgeUnder({ game, x, y, scale }: Look): UnitView | null {
-  const reach = Math.max(BRIDGE_HALF, 8 / Math.max(scale, 1e-3));
-  for (const unit of game.units(UnitType.MilitaryBridge)) {
-    const far = unit.targetTile();
-    if (!unit.isActive() || far === undefined) continue;
-    const ax = game.x(unit.tile()) + 0.5;
-    const ay = game.y(unit.tile()) + 0.5;
-    const dx = game.x(far) + 0.5 - ax;
-    const dy = game.y(far) + 0.5 - ay;
-    const long = dx * dx + dy * dy;
-    const t =
-      long === 0
-        ? 0
-        : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / long));
-    if (Math.hypot(ax + dx * t - x, ay + dy * t - y) <= reach) return unit;
-  }
-  return null;
-}
-
 /** The card of a building. */
 export function buildingSheet(unit: UnitView, look: Look): Sheet {
   const { game } = look;
   const type = unit.type();
   const stopped = stopLine(game, unit);
   const { now, more } = tell(unit, look);
+  const grows = growthLines(unit, look);
   return {
     key: `b${unit.id()}`,
     icon: ICONS.get(type) ?? "build",
-    title: unitTypeName(type),
+    title: stageName(type, unit.level()),
     kind: hasLevels(type) ? say("level", { n: unit.level() }) : undefined,
     owner: unit.owner(),
     where: whereIs(game, unit.tile()),
-    lines: stopped === null ? now : [stopped, ...now],
-    more,
+    lines: [...(stopped === null ? [] : [stopped]), ...now, ...grows.now],
+    more: [...grows.more, ...more],
+  };
+}
+
+/** What it costs me to make it larger; then what that brings, and the name it
+ *  is on its way to. */
+function growthLines(
+  unit: UnitView,
+  { game, me }: Look,
+): { now: Line[]; more: Line[] } {
+  const none = { now: [], more: [] };
+  if (me === null || unit.owner() !== me || !canGrow(unit)) return none;
+  const price = growthPrice(me, unit);
+  if (price === null) return none;
+  const next = nextStage(unit.type(), unit.level());
+  const pays = me.gold() >= price;
+  return {
+    now: [
+      line(
+        "upgrade",
+        "building.grow",
+        { price: renderNumber(price) },
+        { tone: pays ? "gold" : "quiet" },
+      ),
+    ],
+    more: [
+      line("plus", "building.grow_gives", {
+        gain: growthGain(game, me, unit, 1),
+      }),
+      ...(next === null
+        ? []
+        : [
+            line("upgrade", "building.grow_next", {
+              name: next.name,
+              n: next.steps,
+            }),
+          ]),
+    ],
   };
 }
 
@@ -145,6 +164,9 @@ function stopLine(game: GameView, unit: UnitView): Line | null {
   }
   const off = unit.secondsOff();
   if (off <= 0) return null;
+  if (unit.owner().isMercenary()) {
+    return line("warning", "building.unmanned", {}, { tone: "bad" });
+  }
   // Without power (an EMP missile, a cyberattack), or struck, or just taken.
   return line(
     unit.isDisabled() ? "bolt" : "warning",
@@ -276,18 +298,13 @@ function tell(unit: UnitView, look: Look): { now: Line[]; more: Line[] } {
       return {
         now: works
           ? [
-              line("shield", "post.losses", {
-                times: renderDecimal(DEFENSE_POST_LOSS_MULT, 1),
+              line("shield", "post.holds", {
+                times: renderDecimal(POST_WEIGHT, 0),
                 range: config.defensePostRange(),
               }),
             ]
           : [],
-        more: [
-          line("hourglass", "post.slow", {
-            times: renderDecimal(DEFENSE_POST_SLOW_MULT, 1),
-          }),
-          line("warship", "post.no_ships"),
-        ],
+        more: [line("warship", "post.no_ships")],
       };
     case UnitType.SAMLauncher:
       return {
@@ -327,7 +344,7 @@ function tell(unit: UnitView, look: Look): { now: Line[]; more: Line[] } {
       };
     case UnitType.MilitaryBridge:
       return {
-        now: works ? [line("swap", "bridge.joins")] : [],
+        now: works ? [crossing(game, unit)] : [],
         more: [
           line("team", "bridge.both"),
           line("warship", "bridge.ships_pass"),
@@ -336,6 +353,30 @@ function tell(unit: UnitView, look: Look): { now: Line[]; more: Line[] } {
     default:
       return { now: [], more: [] };
   }
+}
+
+/** Who gets over a bridge now: nobody while the two banks are friends or at
+ *  peace, nor when a fire or a sandstorm closes one of them. */
+function crossing(game: GameView, bridge: UnitView): Line {
+  const ends = [bridge.tile(), bridge.targetTile() ?? bridge.tile()];
+  const [a, b] = ends.map((t) => game.owner(t));
+  if (a !== b && a.isPlayer() && b.isPlayer()) {
+    const [one, other] = [a as PlayerView, b as PlayerView];
+    if (one.isFriendly(other)) return line("alliance", "bridge.friends");
+    const left = Math.ceil((one.peaceUntil(other) - game.ticks()) / 10);
+    if (left > 0) return line("peace", "bridge.barred", {}, { left });
+  }
+  for (const end of ends) {
+    if (game.closedGround(end) === null) continue;
+    const event = game.seasonEventAt(end);
+    const left =
+      event === null ? null : Math.ceil((event.until - game.ticks()) / 10);
+    return line("lock", "bridge.shut", {}, { tone: "warn", left });
+  }
+  return line(
+    "swap",
+    ends.some((t) => game.isKeptDry(t)) ? "bridge.dry" : "bridge.joins",
+  );
 }
 
 /** Missiles ready to go, and when the next one is. */

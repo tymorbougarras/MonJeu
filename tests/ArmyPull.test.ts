@@ -1,8 +1,13 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   type ArmyPullUpdate,
   GameUpdateType,
+  WALKER_FIELDS,
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { ArmyHold } from "@sovnation/engine-api/Schemas";
 import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
@@ -12,15 +17,18 @@ import {
   ArmyField,
   armyField,
   CELL,
+  FIELD_STEP,
   FieldOrder,
   OrderKind,
 } from "@sovnation/engine/game/ArmyField";
 import {
   chargeShare,
   GUARD_KEEP,
+  POOL_LEAST,
   PullPhase,
 } from "@sovnation/engine/game/ArmyPull";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { crowdForecast } from "@sovnation/engine/game/GroundForecast";
 import { snapshotGame } from "@sovnation/engine/snapshot/GameSnapshot";
 import { setup } from "./util/Setup";
 import { diffSnapshots, roundTrip } from "./util/Snapshot";
@@ -194,7 +202,7 @@ describe("key G: absorption", () => {
     expect(held()).toBeNull();
     expect(near(100, 90, 1)).toBeLessThan(share * 0.5);
     // 7 cells: there in a couple of seconds.
-    run(25);
+    run(40);
     const f = field.field(me);
     expect(f.orders.some((o) => o.kind === OrderKind.Pull)).toBe(false);
     expect(near(100, 90, 3)).toBeGreaterThan(share * 0.95);
@@ -203,6 +211,38 @@ describe("key G: absorption", () => {
     game.addExecution(new BorderGarrisonExecution(me, me.troops()));
     run(1000);
     expect(near(100, 90, 1)).toBeLessThan(share * 0.05);
+  });
+
+  test("held over a country, the gauge says whom they would face", () => {
+    const gauge = () =>
+      game
+        .executeNextTick()
+        [GameUpdateType.ArmyPull].find((u) => u.owner === me.smallID())!.held!;
+    order(70, 70, "grab");
+    run(40);
+    expect(gauge()).toMatchObject({ strike: -1, facing: -1 });
+    order(140, 70, "aim");
+    run(1);
+    const first = gauge();
+    const { front } = held()!.pull!;
+    const there = crowdForecast(game, me, enemy, front, first.troops)!;
+    expect(first.strike).toBe(enemy.smallID());
+    expect(first.facing / there.theirs).toBeCloseTo(1, 1);
+    expect(first.odds / there.ratio).toBeCloseTo(1, 1);
+    // A fort goes up: seen within half a second.
+    enemy.buildUnit(UnitType.DefensePost, game.ref(124, 70), {});
+    run(FIELD_STEP - 1);
+    expect(gauge().odds).toBeLessThan(first.odds * 0.7);
+    // Pointed elsewhere, it says so at once.
+    order(140, 24, "aim");
+    run(1);
+    expect(gauge().facing).not.toBe(first.facing);
+    // The border they were to cross is gone.
+    for (const t of [...enemy.tiles()]) {
+      if (game.x(t) < 130) enemy.relinquish(t);
+    }
+    run(FIELD_STEP - 1);
+    expect(gauge()).toMatchObject({ strike: enemy.smallID(), facing: -1 });
   });
 
   test("let go over a country, exactly those troops attack it", () => {
@@ -227,9 +267,10 @@ describe("key G: absorption", () => {
     expect(peak).toBeLessThanOrEqual(share * 1.01);
     expect(me.troops()).toBeLessThan(before - share * 0.85);
     // Nobody else follows them.
-    expect(
-      field.field(me).orders.some((o) => o.kind === OrderKind.Reinforce),
-    ).toBe(false);
+    expect(field.field(me).columns).toHaveLength(1);
+    expect(field.field(me).columns[0].total()).toBeLessThanOrEqual(
+      share * 1.01,
+    );
   });
 
   test("let go over free land, they take it", () => {
@@ -252,7 +293,7 @@ describe("key G: absorption", () => {
     order(140, 70, "drop");
     run(60);
     expect(attacking()).toBe(0);
-    expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);
+    expect(Math.abs(field.field(me).total() - me.troops())).toBeLessThan(1);
   });
 
   test("Esc: they go back to the borders", () => {
@@ -295,10 +336,10 @@ describe("key G: absorption", () => {
     run(60);
     rect(enemy, 90, 50, 120, 90);
     run(FIELD_STEPS);
-    expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);
+    expect(Math.abs(field.field(me).total() - me.troops())).toBeLessThan(1);
     order(100, 70, "drop");
     run(250);
-    expect(field.field(me).total()).toBeCloseTo(me.troops(), 0);
+    expect(Math.abs(field.field(me).total() - me.troops())).toBeLessThan(1);
     expect(field.field(me).orders.some((o) => o.kind === OrderKind.Pull)).toBe(
       false,
     );
@@ -337,6 +378,9 @@ describe("key G: absorption", () => {
   });
 
   test("the client is told every tick, and once when it is over", () => {
+    // Enough of them to darken the ground.
+    me.addTroops(100 * me.numTilesOwned());
+    run(10);
     order(70, 70, "grab");
     const seen: ArmyPullUpdate[] = [];
     const tick = () => {
@@ -349,21 +393,7 @@ describe("key G: absorption", () => {
     expect(last.owner).toBe(me.smallID());
     expect(last.held!.phase).toBe(0);
     expect(last.held!.troops / last.held!.total).toBeGreaterThan(0.15);
-    expect(last.flow.length % 4).toBe(0);
-    expect(last.flow.length).toBeGreaterThan(0);
-    expect(last.cells.length).toBeGreaterThan(0);
-    // Which ones left their place, and how dark those who stay are there.
-    const called = seen.flatMap((u) => u.called.filter((_, i) => i % 2 === 1));
-    const sum = called.reduce((x, y) => x + y, 0);
-    expect(sum / last.held!.troops).toBeCloseTo(1, 1);
-    const left = new Map<number, number>();
-    for (let i = 0; i < last.left.length; i += 2) {
-      left.set(last.left[i], last.left[i + 1]);
-    }
-    for (const c of held()!.carried.keys()) expect(left.has(c)).toBe(true);
-    const shade = new Map<number, number>();
-    for (const u of seen) u.cells.forEach((c, i) => shade.set(c, u.values[i]));
-    expect(left.get(cellAt(70, 70))).toBeLessThan(shade.get(cellAt(70, 70))!);
+    expect(last.walking).toBe(true);
     // Over the enemy: who it would attack, and what stands there.
     order(140, 70, "aim");
     tick();
@@ -380,7 +410,50 @@ describe("key G: absorption", () => {
     expect(landed[1]).toBeGreaterThan(0);
     expect(seen.filter((u) => u.done)).toHaveLength(1);
     expect(seen[seen.length - 1].done).toBe(true);
-    expect(seen[seen.length - 1].flow).toHaveLength(0);
+    expect(seen[seen.length - 1].walking).toBe(false);
+  });
+
+  test("few troops on a vast land still make a crowd, dark under the cursor", () => {
+    order(70, 70, "grab");
+    let dark = 0;
+    for (let i = 0; i < 50; i++) {
+      const u = game.executeNextTick()[GameUpdateType.ArmyField];
+      for (const { owners, cells, values, walkers } of u ?? []) {
+        cells.forEach((c, k) => {
+          if (owners[k] === me.smallID() && c === cellAt(70, 70)) {
+            dark = values[k];
+          }
+        });
+        // Those who are there are no walkers any more.
+        for (let k = 0; k < walkers.length; k += WALKER_FIELDS) {
+          expect(walkers[k + 6]).toBeGreaterThan(0);
+        }
+      }
+    }
+    // As many of them a tile as the least there is, not three times the few
+    // of the whole country.
+    expect(me.troops() / me.numTilesOwned()).toBeLessThan(POOL_LEAST / 100);
+    expect(near(70, 70, 1)).toBeGreaterThan(carried(held()) * 0.6);
+    expect(dark).toBeGreaterThan(60);
+  });
+
+  test("told: those who are there, and those on their way, are all of them", () => {
+    order(70, 70, "grab");
+    for (let i = 0; i < 60; i++) {
+      const u = game.executeNextTick();
+      const told = u[GameUpdateType.ArmyPull]?.[0]?.held;
+      const f = u[GameUpdateType.ArmyField]?.[0];
+      if (told === undefined || told === null || f === undefined) continue;
+      let walk = 0;
+      for (let k = 0; k < f.walkers.length; k += WALKER_FIELDS) {
+        walk += f.walkers[k + 5];
+      }
+      const all = carried(held());
+      expect(Math.abs(told.troops - all)).toBeLessThan(2);
+      // Drawn walking: those not in the crowd yet, all of them, no one else.
+      expect(Math.abs(told.here + walk - all)).toBeLessThan(all * 0.01 + 20);
+    }
+    expect(near(70, 70, 1)).toBeGreaterThan(0);
   });
 
   test("the arrived troops make a pool that grows with them", () => {

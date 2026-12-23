@@ -8,6 +8,7 @@ import {
   Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import {
   airliftCapacity,
@@ -17,9 +18,12 @@ import {
 import {
   CARRIER_AIR_ZONE,
   ENDGAME_UNITS,
-  MAX_BOATS,
   SUBMARINE_RELOAD_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
+import {
+  boatsLeft,
+  boatsLeftForMainland,
+} from "@sovnation/engine-lib/game/Islets";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import {
   ASSAULT_PLANES,
@@ -42,7 +46,12 @@ import {
   shelterLeft,
 } from "@sovnation/engine-lib/game/StrikeRules";
 import {
+  computeNukeControlPoints,
+  computeTrajectoryThresholds,
+} from "../render/gl/utils/NukeTrajectory";
+import {
   DEFAULT_STRIKE_OPTIONS,
+  ENOUGH_BOMBS,
   StrikeKind,
   StrikeOptions,
   UIState,
@@ -53,10 +62,13 @@ import { breaksAlliance, ownLandInBlast } from "./Blast";
 import {
   airliftFar,
   continentRefusal,
+  noFuel,
   peaceRefusal,
   planAirlift,
   Refusal,
   siloWait,
+  skyOpen,
+  skyRefusal,
   truceRefusal,
 } from "./Refusal";
 
@@ -245,11 +257,94 @@ export function bombsReady(
   );
 }
 
-function freeBoats(game: GameView, me: PlayerView): number {
-  const most = game.config().isUnitDisabled(UnitType.TransportShip)
-    ? 0
-    : MAX_BOATS;
-  return most - me.units(UnitType.TransportShip).length;
+/** Bombs of a saturation, and how many the launchers on their way can shoot down. */
+export interface BombCount {
+  sent: number;
+  stopped: number;
+}
+
+/**
+ * What a saturation of `tile` sends now: as many bombs as asked, or as it
+ * takes. A launcher shoots down one bomb per level, then reloads. Everybody's
+ * count but mine and my friends': they all fire at what comes within reach,
+ * over the spot or on the way there.
+ */
+export function bombsAt(
+  game: GameView,
+  me: PlayerView,
+  ui: UIState,
+  tile: TileRef,
+): BombCount {
+  // As SaturationExecution takes them: the nearest silos first.
+  const silos = loadedSilos(me)
+    .map((s) => ({
+      tile: s.tile(),
+      bombs: s.level() - s.missileTimerQueue().length,
+    }))
+    .filter((s) => s.bombs > 0)
+    .sort(
+      (a, b) =>
+        game.manhattanDist(a.tile, tile) - game.manhattanDist(b.tile, tile),
+    );
+  const x = game.x(tile);
+  const y = game.y(tile);
+  const waiting = game.units(UnitType.SAMLauncher).filter((sam) => {
+    const owner = sam.owner();
+    if (sam.isUnderConstruction() || owner === me) return false;
+    return !me.isFriendly(owner) && me.peaceUntil(owner) <= game.ticks();
+  });
+  const reach = (sam: UnitView, from: TileRef): boolean => {
+    const r = game.config().samRange(sam.level());
+    if (game.euclideanDistSquared(sam.tile(), tile) <= r * r) return true;
+    const x0 = game.x(from);
+    const y0 = game.y(from);
+    const curve = computeNukeControlPoints(x0, y0, x, y, game.height(), true);
+    const it = { x: game.x(sam.tile()), y: game.y(sam.tile()), r };
+    const flight = computeTrajectoryThresholds(curve, x0, y0, x, y, [it]);
+    return flight.tSamIntercept < 1;
+  };
+
+  const { bombs } = ui.strikeOptions ?? DEFAULT_STRIKE_OPTIONS;
+  const enough = bombs === ENOUGH_BOMBS;
+  const most = bombsReady(me, enough ? MAX_BOMBS : bombs, ui.bombPrice ?? null);
+  let sent = 0;
+  let stopped = 0;
+  for (const silo of silos) {
+    if (sent >= most) break;
+    // This silo's bombs meet launchers that the others' did not.
+    for (let i = waiting.length - 1; i >= 0; i--) {
+      if (!reach(waiting[i], silo.tile)) continue;
+      stopped += waiting[i].level();
+      waiting.splice(i, 1);
+    }
+    sent = Math.min(most, sent + silo.bombs);
+    if (enough && sent > stopped) {
+      sent = Math.min(sent, Math.max(MIN_BOMBS, stopped + 1));
+      if (sent >= MIN_BOMBS) break;
+    }
+  }
+  return { sent, stopped };
+}
+
+/** The boats left for a landing: at `beach`, or before it is chosen. */
+function freeBoats(game: GameView, me: PlayerView, beach?: TileRef): number {
+  if (game.config().isUnitDisabled(UnitType.TransportShip)) return 0;
+  return beach === undefined
+    ? boatsLeftForMainland(game, me)
+    : boatsLeft(game, me, beach);
+}
+
+/** By game, when my airborne assault under way drops its soldiers. */
+const assaults = new WeakMap<GameView, number>();
+
+/** Remembers the assault the engine says has left: there is one at a time. */
+export function watchAssault(game: GameView, me: PlayerView): void {
+  const told = game.updatesSinceLastTick()?.[GameUpdateType.DisplayEvent];
+  for (const { message, playerID, params } of told ?? []) {
+    if (message !== "events_display.assault_away") continue;
+    if (playerID !== me.smallID()) continue;
+    assaults.set(game, game.ticks() + 10 * Number(params?.seconds ?? 0));
+  }
 }
 
 const ready = (
@@ -292,6 +387,8 @@ export function orderStatus(
     case "bombers": {
       const wing = built(me.units(UnitType.Bomber));
       if (wing.length === 0) return missing(game, me, UnitType.Bomber);
+      const dry = noFuel(game, me);
+      if (dry !== null) return wait("no_fuel", { seconds: dry });
       const home = wing.filter((b) => b.targetTile() === undefined);
       const loaded = home.filter((b) => {
         const base = bomberBase(game, b);
@@ -347,6 +444,8 @@ export function orderStatus(
       }
       const now = me.landing();
       if (now !== null && now.phase !== "hold") return wait("under_way");
+      const dry = noFuel(game, me);
+      if (dry !== null) return wait("no_fuel", { seconds: dry });
       const carriers = carriersInService(me);
       if (carriers.length === 0) return wait("repair");
       if (freeBoats(game, me) < 1) return wait("boats");
@@ -361,11 +460,14 @@ export function orderStatus(
           ? wait("repair")
           : missing(game, me, UnitType.Airport);
       }
+      const dry = noFuel(game, me);
+      if (dry !== null) return wait("no_fuel", { seconds: dry });
       if (me.troops() < ONE_TROOP) return wait("no_troops");
       const room = bases.map((b) => airliftCapacity(b)).sort((a, b) => b - a);
       if (order === "airlift") {
         return ready("airlift", { troops: renderTroops(room[0]) });
       }
+      if ((assaults.get(game) ?? 0) > game.ticks()) return wait("under_way");
       const planes = room.slice(0, ASSAULT_PLANES);
       return ready("assault", {
         count: planes.length,
@@ -434,6 +536,24 @@ export function targetRefusal(
   return null;
 }
 
+/** The bombers that would leave for `tile`, or why none does. */
+function wingFor(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): UnitView[] | Refusal {
+  const loaded = readyBombers(game, me.units(UnitType.Bomber), tile, (b) =>
+    bomberBase(game, b),
+  );
+  if (loaded.length === 0) {
+    return { key: "bombers_far", params: { range: BOMBER_RANGE } };
+  }
+  return (
+    skyRefusal(game, tile, loaded) ??
+    loaded.filter((b) => skyOpen(game, b.tile()))
+  );
+}
+
 /** The ice of a frozen sea, opened by a salvo or by bombers. */
 function aimAtIce(
   game: GameView,
@@ -448,16 +568,13 @@ function aimAtIce(
   }
   const detail = { key: "ice_detail" };
   if (kind === "bombers") {
-    const wing = readyBombers(game, me.units(UnitType.Bomber), tile, (b) =>
-      bomberBase(game, b),
-    );
-    return wing.length === 0
-      ? { refusal: { key: "bombers_far", params: { range: BOMBER_RANGE } } }
-      : {
-          refusal: null,
-          title: { key: "ice_bombers", params: { count: wing.length } },
-          detail,
-        };
+    const wing = wingFor(game, me, tile);
+    if ("key" in wing) return { refusal: wing };
+    return {
+      refusal: null,
+      title: { key: "ice_bombers", params: { count: wing.length } },
+      detail,
+    };
   }
   const subs = readySubmarines(game, me.units(UnitType.Submarine), tile);
   if (subs.length === 0) {
@@ -495,7 +612,6 @@ export function aimStrike(
   const bad = targetRefusal(game, me, tile);
   if (bad !== null) return { refusal: bad };
   const name = (game.owner(tile) as PlayerView).displayName();
-  const options = ui.strikeOptions ?? DEFAULT_STRIKE_OPTIONS;
   switch (kind) {
     case "salvo": {
       if (!isCoastal(game, tile))
@@ -526,10 +642,8 @@ export function aimStrike(
     case "bombers": {
       const sea = continentRefusal(game, me, tile);
       if (sea !== null) return { refusal: sea };
-      const wing = readyBombers(game, me.units(UnitType.Bomber), tile, (b) =>
-        bomberBase(game, b),
-      );
-      if (wing.length === 0) return no("bombers_far", { range: BOMBER_RANGE });
+      const wing = wingFor(game, me, tile);
+      if ("key" in wing) return { refusal: wing };
       const last = wing[wing.length - 1];
       const d = Math.sqrt(game.euclideanDistSquared(last.tile(), tile));
       return {
@@ -546,7 +660,7 @@ export function aimStrike(
       if (breaksAlliance(game, me, UnitType.AtomBomb, tile)) {
         return no("ally_in_blast");
       }
-      const count = bombsReady(me, options.bombs, bomb);
+      const { sent: count, stopped } = bombsAt(game, me, ui, tile);
       const { outer } = game.config().nukeMagnitudes(UnitType.AtomBomb);
       const own = ownLandInBlast(game, tile, outer);
       return {
@@ -556,19 +670,27 @@ export function aimStrike(
           bomb === null
             ? null
             : {
-                key: "gold",
-                params: { gold: renderNumber(bulkCost(bomb, count)) },
+                key: "saturation_detail",
+                params: {
+                  gold: renderNumber(bulkCost(bomb, count)),
+                  stopped: Math.min(stopped, count),
+                  through: Math.max(0, count - stopped),
+                },
               },
         warning:
-          own.tiles === 0
-            ? null
-            : {
+          own.tiles > 0
+            ? {
                 key: "own_land",
                 params: {
                   tiles: renderNumber(own.tiles),
                   buildings: own.buildings,
                 },
-              },
+              }
+            : stopped < count
+              ? null
+              : stopped < MAX_BOMBS
+                ? { key: "saturation_short", params: { need: stopped + 1 } }
+                : { key: "saturation_hopeless", params: { stopped } },
       };
     }
     case "landing": {
@@ -582,7 +704,7 @@ export function aimStrike(
           key: "landing_detail",
           params: {
             troops: renderTroops(troops),
-            count: Math.min(LANDING_BOATS, freeBoats(game, me)),
+            count: Math.min(LANDING_BOATS, freeBoats(game, me, tile)),
           },
         },
         warning: supportWarning(game, me, tile, ui),
@@ -591,8 +713,18 @@ export function aimStrike(
     case "assault": {
       const sea = continentRefusal(game, me, tile);
       if (sea !== null) return { refusal: sea };
-      const bases = assaultBases(game, airBases(me), tile);
-      if (bases.length === 0) return { refusal: airliftFar(game, me, tile) };
+      const near = airBases(me);
+      const sky = skyRefusal(game, tile, assaultBases(game, near, tile));
+      const bases = assaultBases(
+        game,
+        near.filter((b) => skyOpen(game, b.tile())),
+        tile,
+      );
+      if (bases.length === 0) {
+        return { refusal: sky ?? airliftFar(game, me, tile) };
+      }
+      // Its nearest bases may be shut and others open: they go.
+      if (!skyOpen(game, tile)) return { refusal: sky! };
       const room = bases.reduce((sum, b) => sum + airliftCapacity(b), 0);
       const troops = Math.min(room, shareOfTroops(me, ui));
       if (troops < ONE_TROOP) return no("no_troops");
@@ -655,11 +787,7 @@ function supportWarning(
     options.salvo &&
     (!isCoastal(game, tile) ||
       readySubmarines(game, me.units(UnitType.Submarine), tile).length === 0);
-  const bombers =
-    options.bombers &&
-    readyBombers(game, me.units(UnitType.Bomber), tile, (b) =>
-      bomberBase(game, b),
-    ).length === 0;
+  const bombers = options.bombers && "key" in wingFor(game, me, tile);
   if (salvo && bombers) return { key: "no_support" };
   if (salvo) return { key: "no_salvo" };
   return bombers ? { key: "no_bombers" } : null;
@@ -679,7 +807,7 @@ function hitWarning(
     if (!u.isActive()) continue;
     if (game.euclideanDistSquared(u.tile(), tile) > spread * spread) continue;
     if (coastOnly && !isCoastal(game, u.tile())) continue;
-    wait = Math.min(wait, shelterLeft(u.conversionEnd(), game.ticks()));
+    wait = Math.min(wait, shelterLeft(u.struckEnd(), game.ticks()));
     if (wait === 0) return null;
   }
   return wait === Infinity

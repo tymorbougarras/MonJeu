@@ -6,7 +6,11 @@ import type { ColumnPicker } from "../src/client/hud/layers/ColumnPicker";
 import { GameLeftSidebar } from "../src/client/hud/layers/GameLeftSidebar";
 import type { PlayerStats } from "../src/client/hud/layers/PlayerStats";
 import type { TeamStats } from "../src/client/hud/layers/TeamStats";
-import { AlternateViewEvent, InputHandler } from "../src/client/InputHandler";
+import {
+  AlternateViewEvent,
+  InputHandler,
+  SHORT_PRESS_MS,
+} from "../src/client/InputHandler";
 import { UserSettings } from "../src/client/UserSettings";
 import {
   getTranslatedPlayerTeamLabel,
@@ -502,14 +506,16 @@ describe("GameLeftSidebar", () => {
         '[data-sidebar-button="view"]',
       ) as HTMLElement;
 
-    const space = (type: "keydown" | "keyup") =>
-      document.body.dispatchEvent(
-        new KeyboardEvent(type, { key: " ", code: "Space", bubbles: true }),
-      );
-    space("keydown");
+    const space = (type: "keydown" | "keyup", at: number) => {
+      const of = { key: " ", code: "Space", bubbles: true };
+      const e = new KeyboardEvent(type, of);
+      Object.defineProperty(e, "timeStamp", { value: at });
+      document.body.dispatchEvent(e);
+    };
+    space("keydown", 0);
     await sidebar.updateComplete;
     expect(button().getAttribute("aria-pressed")).toBe("true");
-    space("keyup");
+    space("keyup", SHORT_PRESS_MS);
     await sidebar.updateComplete;
     expect(button().getAttribute("aria-pressed")).toBe("false");
 

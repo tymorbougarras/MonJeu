@@ -54,6 +54,7 @@ import {
   packMotionPlans,
 } from "@sovnation/engine-lib/game/MotionPlans";
 import type { Season } from "@sovnation/engine-lib/game/Seasons";
+import { shutFront, type Tiles } from "@sovnation/engine-lib/game/ShutFront";
 import {
   assignTeams,
   resolveTeamsList,
@@ -588,7 +589,7 @@ export class GameImpl implements Game {
     this.detachAlliance(alliance);
   }
 
-  rejectAllianceRequest(request: AllianceRequestImpl) {
+  rejectAllianceRequest(request: AllianceRequestImpl, unanswered = false) {
     this.allianceRequests = this.allianceRequests.filter(
       (ar) => ar !== request,
     );
@@ -599,6 +600,7 @@ export class GameImpl implements Game {
       type: GameUpdateType.AllianceRequestReply,
       request: request.toUpdate(),
       accepted: false,
+      ...(unanswered ? { unanswered } : {}),
     });
   }
 
@@ -651,9 +653,14 @@ export class GameImpl implements Game {
         this.recordTileUpdate(tile);
       }
     }
-    // The view never got the motion plans of moves already under way, so
-    // those units report each step instead, as unplanned units do.
+    // The view never got the motion plans of moves already under way. Those
+    // that can be told again are; the other units report each step instead,
+    // as unplanned units do.
     this.planDrivenUnitIds.clear();
+    for (const exec of this.execs) {
+      const plan = exec.motionPlanAt?.(this._ticks) ?? null;
+      if (plan !== null) this.recordMotionPlan(plan);
+    }
     for (const unit of this._unitMap.values()) {
       this.addUpdate(unit.toUpdate());
     }
@@ -1813,8 +1820,14 @@ export class GameImpl implements Game {
   frontsAcross(ref: TileRef): readonly TileRef[] {
     return this._map.frontsAcross(ref);
   }
-  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
-    this._map.setCrossings(links);
+  setCrossings(
+    links: ReadonlyMap<TileRef, readonly TileRef[]>,
+    causeways?: readonly ReadonlySet<TileRef>[],
+  ): void {
+    this._map.setCrossings(links, causeways);
+  }
+  isCauseway(ref: TileRef): boolean {
+    return this._map.isCauseway(ref);
   }
   setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void {
     this._map.setFootWays(ways, changed);
@@ -2027,6 +2040,19 @@ export class GameImpl implements Game {
     }
     if (this.wetSeason === null && events.length === 0) return null;
     return closedGroundAt(this._map, tile, this.wetSeason, events, this._ticks);
+  }
+  shutFront(
+    front: Tiles,
+    target: number,
+    about: TileRef | null = null,
+  ): TileRef | null {
+    return shutFront(
+      this._map,
+      (tile) => this.closedGround(tile) !== null,
+      front,
+      target,
+      about,
+    );
   }
   closeWater(closed: ClosedWater): void {
     this._waterManager.closeWater(closed, this._ticks);

@@ -6,7 +6,7 @@ import { customElement, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { nationOfFlag, playerNameOfNation } from "../../sovnation/NationNames";
 import { SendSpawnIntentEvent } from "../../Transport";
-import { textDirection, translateText } from "../../Utils";
+import { showToast, textDirection, translateText } from "../../Utils";
 import { GameView } from "../../view";
 import {
   START_PLACES,
@@ -16,6 +16,7 @@ import {
   homeStart,
   nationSpots,
 } from "../StartPlaces";
+import { ghostLeave } from "./lib/ghostLeave";
 
 /**
  * SovNation: the first screen of a solo or private game. "Where to start?" in one
@@ -30,6 +31,8 @@ export class StartCard extends LitElement implements Controller {
   @state() private open = false;
   /** A start was sent; the game answers a few ticks later. */
   @state() private sent = false;
+  /** The place just picked: it stays lit until the game answers. */
+  @state() private picked: string | null = null;
   /** The flag of the country the player plays as, if any. */
   private country: string | undefined;
 
@@ -44,21 +47,34 @@ export class StartCard extends LitElement implements Controller {
       this.country = countryOfFlag(this.game.myPlayer()?.cosmetics?.flag);
     }
     if (open === this.open) return;
+    // Placed: the card goes with the start it gave.
+    if (!open) ghostLeave(this.querySelector(".sov-start"));
     this.open = open;
     this.classList.toggle("hidden", !open);
   }
 
-  private start(tile: TileRef | null) {
-    if (tile === null || this.sent) return;
+  private start(tile: TileRef | null, place: string) {
+    if (this.sent) return;
+    if (tile === null) {
+      showToast(translateText("start_card.no_room"), "red", 2600);
+      return;
+    }
     this.sent = true;
+    this.picked = place;
     this.eventBus.emit(new SendSpawnIntentEvent(tile));
     // Refused (someone took the ground meanwhile): the buttons come back.
-    setTimeout(() => (this.sent = false), 1500);
+    setTimeout(() => {
+      this.sent = false;
+      this.picked = null;
+    }, 1500);
   }
 
   private startAt(id: StartPlaceId) {
     const place = START_PLACES.find((p) => p.id === id)!;
-    this.start(bestStart(this.game, place.around, nationSpots(this.country)));
+    this.start(
+      bestStart(this.game, place.around, nationSpots(this.country)),
+      id,
+    );
   }
 
   render() {
@@ -80,9 +96,9 @@ export class StartCard extends LitElement implements Controller {
   private renderHome(home: { coordinates: number[] }) {
     const [x, y] = home.coordinates;
     return html`<button
-      class="sov-guide-btn is-main sov-start-home"
+      class="sov-guide-btn is-main sov-start-home ${this.picked === "home" ? "is-picked" : ""}"
       ?disabled=${this.sent}
-      @click=${() => this.start(homeStart(this.game, { x, y }))}
+      @click=${() => this.start(homeStart(this.game, { x, y }), "home")}
     >
       ${translateText("start_card.home", {
         country: playerNameOfNation(this.country) ?? "",
@@ -95,7 +111,7 @@ export class StartCard extends LitElement implements Controller {
       ${START_PLACES.map(
         ({ id }) =>
           html`<button
-            class="sov-start-place"
+            class="sov-start-place ${this.picked === id ? "is-picked" : ""}"
             data-place=${id}
             ?disabled=${this.sent}
             @click=${() => this.startAt(id)}

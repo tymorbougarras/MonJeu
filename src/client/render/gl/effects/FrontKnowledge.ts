@@ -3,14 +3,11 @@
  * tile, who attacks whom, and how many troops really stand somewhere.
  */
 
+import { soldiersOf } from "@sovnation/engine-lib/game/ArmyShade";
 import type { PlayerState } from "../../types";
 import type { ArmyTintState } from "../passes/ArmyTint";
 import type { FrontSense } from "./FrontLines";
 import { greatArmy } from "./warHeat";
-
-/** The darkest a cell gets is this many times its country's average
- *  (ArmyField.DARKEST_DENSITY). */
-const DARKEST = 2;
 
 export class FrontKnowledge implements FrontSense {
   players: ReadonlyMap<number, PlayerState> = new Map();
@@ -80,8 +77,7 @@ export class FrontKnowledge implements FrontSense {
     if (p === undefined || p.tilesOwned === 0) return 0;
     const spread = p.troops / p.tilesOwned;
     if (this.armies === null) return spread;
-    const dark = this.armies.darknessAround(owner, x, y) / 255;
-    return dark * DARKEST * spread;
+    return soldiersOf(this.armies.places.darknessAround(owner, x, y));
   }
 
   attack(a: number, b: number): number {

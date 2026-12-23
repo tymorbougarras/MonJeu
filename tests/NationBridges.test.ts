@@ -6,6 +6,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { BRIDGE_BUILD_TICKS } from "@sovnation/engine-lib/game/BridgeRules";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
@@ -14,11 +15,19 @@ import { NationAttackBehavior } from "@sovnation/engine/execution/nation/NationA
 import { NationBridges } from "@sovnation/engine/execution/nation/NationBridges";
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationEmp } from "@sovnation/engine/execution/nation/NationEmp";
+import { isFrontOpen } from "@sovnation/engine/execution/nation/NationSeasons";
 import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
+import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
-import { armyField } from "@sovnation/engine/game/ArmyField";
+import {
+  armyField,
+  LOCAL_RADIUS,
+  returnTroopsAt,
+  takeTroopsNear,
+} from "@sovnation/engine/game/ArmyField";
 import { Attack, Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { rageAt } from "./util/Events";
 import { riverGame } from "./util/RiverMap";
 import { UseRealAttackLogic } from "./util/TestConfig";
 import { executeTicks } from "./util/utils";
@@ -172,6 +181,36 @@ describe.each(LEVELS)("a nation of level %s", (difficulty) => {
     expect(throwTo(foe)).toBe(difficulty !== Difficulty.Easy);
   });
 
+  test("has soldiers waiting where a bridge is thrown to it, unless it is careless", async () => {
+    await start(difficulty);
+    const field = armyField(game)!;
+    const throwAt = () => {
+      game.addExecution(
+        new ConstructionExecution(foe, UnitType.MilitaryBridge, at(EAST)),
+      );
+      executeTicks(game, 2);
+      const [bridge] = foe.units(UnitType.MilitaryBridge);
+      const far = bridge.targetTile()!;
+      expect(game.owner(far)).toBe(nation);
+      return far;
+    };
+    const far = throwAt();
+    // Its army is away: the bank lies open.
+    const all = takeTroopsNear(game, nation, far, Infinity, 40);
+    returnTroopsAt(game, nation, at(5, 90), all, true);
+    const there = () =>
+      field.restNear(nation, far, LOCAL_RADIUS) / nation.troops();
+    // It looks a few times while the bridge is being built.
+    for (let i = 0; i < 3; i++) {
+      mind().defend();
+      executeTicks(game, 30);
+    }
+    const after = there();
+    // The army drifts back to its borders by itself: that takes longer.
+    if (difficulty === Difficulty.Easy) expect(after).toBeLessThan(0.15);
+    else expect(after).toBeGreaterThan(0.15);
+  });
+
   test("closes with an EMP missile the bridge it is attacked over", async () => {
     await start(difficulty);
     const emp = new NationEmp(new PseudoRandom(1), game, nation, null);
@@ -213,6 +252,22 @@ describe.each(LEVELS)("a nation of level %s", (difficulty) => {
   });
 });
 
+test("throws one over a flood, none toward a bank in the sand", async () => {
+  await start(Difficulty.Hard);
+  const storm = rageAt(game, WorldEventKind.Sandstorm, at(EAST), 90);
+  expect(throwTo(foe)).toBe(false);
+  storm.endAt = game.ticks();
+  rageAt(game, WorldEventKind.Flood, at(AT), 90);
+  expect(game.closedGround(at(EAST))).not.toBe(null);
+  expect(throwTo(foe)).toBe(true);
+  executeTicks(game, BRIDGE_BUILD_TICKS + 5);
+  // The way it keeps dry is a front like another.
+  const [near, far] = [mine()[0].tile(), mine()[0].targetTile()!];
+  expect(isFrontOpen(game, near, far)).toBe(true);
+  const y = (game.y(near) + 48) % 96;
+  expect(isFrontOpen(game, at(AT - 1, y), at(EAST, y))).toBe(false);
+});
+
 test("the harder ones cross where the fewest troops wait", async () => {
   await start(Difficulty.Impossible);
   const field = armyField(game)!;
@@ -237,4 +292,23 @@ test("an EMP missile of theirs really closes a bridge", async () => {
   expect(emp.closeBridge(bridge)).toBe(true);
   for (let i = 0; i < 300 && !bridge.isDisabled(); i++) game.executeNextTick();
   expect(bridge.isDisabled()).toBe(true);
+});
+
+test("the front of a post is over the bridge too, not only along the land", async () => {
+  await start(Difficulty.Hard);
+  const front = () =>
+    (
+      new NationStructureBehavior(
+        new PseudoRandom(1),
+        game,
+        nation,
+      ) as unknown as {
+        borderTilesFacing(players: ReadonlySet<Player>): TileRef[];
+      }
+    ).borderTilesFacing(new Set([foe]));
+  expect(front()).toEqual([]);
+  build(nation, at(EAST));
+  const bank = front();
+  expect(bank.length).toBeGreaterThan(0);
+  for (const t of bank) expect(game.owner(t)).toBe(nation);
 });

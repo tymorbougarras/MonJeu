@@ -329,12 +329,42 @@ export class CellLandmasses {
 
   /** The number of the landmass of `cell`, undefined where it holds none. */
   get(cell: number): number | undefined {
-    const gx = (cell % this.across) - this.x0;
-    const gy = Math.floor(cell / this.across) - this.y0;
-    if (gx < 0 || gy < 0 || gx >= this.w || gy >= this.h) return undefined;
-    const number = this.numbers[gy * this.w + gx];
-    return number === 0 ? undefined : number - 1;
+    const number = this.at(cell % this.across, Math.floor(cell / this.across));
+    return number < 0 ? undefined : number;
   }
+
+  /** That of the cell at (x, y), -1 where it holds none. */
+  at(x: number, y: number): number {
+    const gx = x - this.x0;
+    const gy = y - this.y0;
+    if (gx < 0 || gy < 0 || gx >= this.w || gy >= this.h) return -1;
+    return this.numbers[gy * this.w + gx] - 1;
+  }
+}
+
+/**
+ * Walks on from the `n` cells of the queue, in turn, over every cell of `held`
+ * that has no steps yet. Returns how many the queue has then.
+ */
+function spread(
+  held: Uint8Array,
+  steps: Uint16Array,
+  w: number,
+  n: number,
+): number {
+  const q = queue;
+  const around = aroundCell(w);
+  for (let k = 0; k < n; k++) {
+    const i = q[k];
+    const d = steps[i] + 1;
+    for (let side = 0; side < 8; side++) {
+      const j = i + around[side];
+      if (held[j] === 0 || steps[j] !== 0) continue;
+      steps[j] = d;
+      q[n++] = j;
+    }
+  }
+  return n;
 }
 
 /**
@@ -370,40 +400,40 @@ export class CellDistances {
     return this.steps[gy * this.w + gx] - 1;
   }
 
-  /** Every distance to `goals`, over the cells held now. */
+  /**
+   * Every distance to `goals`, over the cells held now. Those of `shun` are
+   * only walked through by who has no other way: the steps count the way round.
+   */
   static from(
     land: HeldCells,
     goals: readonly number[],
     across: number,
+    shun: readonly number[] = [],
   ): CellDistances {
     const out = new CellDistances(across);
     out.fit(land);
-    const { steps, w } = out;
+    const { steps, x0, y0, w } = out;
     const { held } = land;
     // Each cell enters the queue once.
     growQueue(held.length);
-    const q = queue;
     let n = 0;
     for (const g of goals) {
       const x = g % across;
       const y = Math.floor(g / across);
       if (!land.has(x, y)) continue;
-      const i = (y - out.y0) * w + (x - out.x0);
+      const i = (y - y0) * w + (x - x0);
       if (steps[i] !== 0) continue;
       steps[i] = 1;
-      q[n++] = i;
+      queue[n++] = i;
     }
-    const around = aroundCell(w);
-    for (let k = 0; k < n; k++) {
-      const i = q[k];
-      const d = steps[i] + 1;
-      for (let side = 0; side < 8; side++) {
-        const j = i + around[side];
-        if (held[j] === 0 || steps[j] !== 0) continue;
-        steps[j] = d;
-        q[n++] = j;
+    if (shun.length > 0) {
+      const open = held.slice();
+      for (const c of shun) {
+        open[(Math.floor(c / across) - y0) * w + (c % across) - x0] = 0;
       }
+      n = spread(open, steps, w, n);
     }
+    spread(held, steps, w, n);
     return out;
   }
 

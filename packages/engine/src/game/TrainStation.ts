@@ -31,8 +31,11 @@ class TradeStationStopHandler implements TrainStopHandler {
   ): void {
     const stationOwner = station.unit.owner();
     const trainOwner = trainExecution.owner();
-    // SovNation: no power, or everybody called up: nobody buys anything.
-    if (station.unit.isDisabled() || stationOwner.levied() !== null) return;
+    // SovNation: no power, or everybody called up: nobody buys anything. A
+    // port that is closed from the sea still has its trains.
+    const { unit } = station;
+    if (unit.isDisabled() && unit.heldBy() === null) return;
+    if (stationOwner.levied() !== null) return;
     const gold = mg
       .config()
       .trainGold(

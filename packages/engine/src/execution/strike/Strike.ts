@@ -1,5 +1,10 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { Structures, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  MessageType,
+  PlayerType,
+  Structures,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   addHit,
   BOMB_RADIUS,
@@ -15,7 +20,7 @@ import {
   STRIKE_MAX_SHARE,
   type StrikeHits,
 } from "@sovnation/engine-lib/game/StrikeRules";
-import { armyField, takeTroopsNear } from "../../game/ArmyField";
+import { armyField } from "../../game/ArmyField";
 import type { Game, Player, Unit } from "../../game/Game";
 import { isWalledCoast } from "../CoastalBatteryExecution";
 
@@ -38,6 +43,43 @@ export function noToll(): StrikeToll {
  *  the bombs of a wing, and several may fall on the same building. */
 export function tollParams(toll: StrikeToll) {
   return { hits: hitsToText(toll.hits), lost: toll.troops };
+}
+
+/** Tells both sides, when a person leads them, what bombs of `by` did to
+ *  `victim`. EventsDisplay makes one line of a wing's, or of a salvo's. */
+export function reportBombs(
+  mg: Game,
+  by: Player,
+  victim: Player,
+  toll: StrikeToll,
+  tile: TileRef,
+): void {
+  if (by === victim) return;
+  const params = tollParams(toll);
+  if (by.type() === PlayerType.Human) {
+    mg.displayMessage(
+      "events_display.bomb_report",
+      MessageType.CAPTURED_ENEMY_UNIT,
+      by.id(),
+      undefined,
+      { ...params, name: victim.displayName() },
+      undefined,
+      victim.id(),
+      tile,
+    );
+  }
+  if (victim.type() === PlayerType.Human) {
+    mg.displayMessage(
+      "events_display.bomb_suffered",
+      MessageType.UNIT_DESTROYED,
+      victim.id(),
+      undefined,
+      { ...params, name: by.displayName() },
+      undefined,
+      by.id(),
+      tile,
+    );
+  }
 }
 
 /** The country `attacker` may strike at `tile`, or null. */
@@ -84,7 +126,7 @@ export function iceTargets(mg: Game, tile: TileRef, count: number): TileRef[] {
 
 /** Hit lately and back in service: left alone for a while. */
 export function isSheltered(mg: Game, building: Unit): boolean {
-  return shelterLeft(building.conversionEnd(), mg.ticks()) > 0;
+  return shelterLeft(building.struckEnd(), mg.ticks()) > 0;
 }
 
 /**
@@ -152,7 +194,8 @@ function isLastCity(owner: Player, building: Unit): boolean {
   );
 }
 
-/** Kills part of the troops standing around `tile`; returns how many. */
+/** Kills part of the soldiers around `tile`, whatever they do there; returns
+ *  how many. */
 function killTroops(
   mg: Game,
   victim: Player,
@@ -163,15 +206,11 @@ function killTroops(
   const field = armyField(mg);
   const here =
     field !== null
-      ? field.restNear(victim, tile, 1)
+      ? field.standingNear(victim, field.cellOf(tile), 1)
       : (victim.troops() / Math.max(1, victim.numTilesOwned())) * 400;
-  return takeTroopsNear(
-    mg,
-    victim,
-    tile,
-    Math.min(here * share, victim.troops() * cap),
-    1,
-  );
+  const dead = Math.min(here * share, victim.troops() * cap);
+  if (field === null) return victim.removeTroops(dead);
+  return Math.floor(field.strikeNear(victim, tile, dead));
 }
 
 /** A cruise missile falls on `tile`, aimed at `building` if it had one. */

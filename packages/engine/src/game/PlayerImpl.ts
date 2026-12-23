@@ -28,6 +28,7 @@ import {
   TerraNullius,
   Tick,
   UnitType,
+  TROOP_CARRIERS,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
   AllianceView,
@@ -39,7 +40,10 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
-import { PEACE_OFFER_TICKS } from "@sovnation/engine-lib/game/Balance";
+import {
+  PEACE_OFFER_TICKS,
+  samLimit,
+} from "@sovnation/engine-lib/game/Balance";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { ALL_SHORES, ShoresKept } from "@sovnation/engine-lib/game/Continents";
 import { EMP_PRICE_TICKS } from "@sovnation/engine-lib/game/EmpRules";
@@ -55,6 +59,7 @@ import {
   spawnImmunityBlocksAttack,
 } from "@sovnation/engine-lib/game/SpawnImmunity";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
+import { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   snapshotType,
@@ -88,6 +93,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { armyField } from "./ArmyField";
 import { AttackImpl } from "./AttackImpl";
 import { bridgeAim } from "./Bridges";
 import { contactsOf } from "./Contacts";
@@ -524,8 +530,19 @@ export class PlayerImpl implements Player {
   }
 
   /** Every piece of its land has a border, so its borders say it all. */
+  boatsWaiting(): readonly TileRef[] {
+    return armyField(this.mg)?.boatsWaiting(this) ?? [];
+  }
+
   setLanding(landing: LandingStatus | null): void {
     this.landing = landing;
+  }
+
+  troopsSent(): number {
+    let n = 0;
+    for (const attack of this._outgoingAttacks) n += attack.troops();
+    for (const unit of this.units(...TROOP_CARRIERS)) n += unit.troops();
+    return n;
   }
 
   setFleet(status: FleetMissionStatus[] | null): void {
@@ -1679,6 +1696,12 @@ export class PlayerImpl implements Player {
     return unit;
   }
 
+  samsLeft(): number {
+    if (this.mg.config().isLawless(this)) return Infinity;
+    const limit = samLimit(this.numTilesOwned(), this.mg.numLandTiles());
+    return Math.max(0, limit - this.units(UnitType.SAMLauncher).length);
+  }
+
   private findExistingUnitToUpgrade(
     type: UnitType,
     targetTile: TileRef,
@@ -1900,13 +1923,21 @@ export class PlayerImpl implements Player {
         return this.landBasedUnitSpawn(targetTile);
       case UnitType.Army:
         return this.mg.owner(targetTile) === this ? targetTile : false;
-      case UnitType.MissileSilo:
       case UnitType.DefensePost:
+        // A handful of men dig in anywhere.
+        return this.landBasedStructureSpawn(targetTile, validTiles);
       case UnitType.SAMLauncher:
+        if (this.samsLeft() === 0) return false;
+        return this.driestOf(
+          validTiles ?? this.validStructureSpawnTiles(targetTile),
+        );
+      case UnitType.MissileSilo:
       case UnitType.City:
       case UnitType.Factory:
       case UnitType.Airport:
-        return this.landBasedStructureSpawn(targetTile, validTiles);
+        return this.driestOf(
+          validTiles ?? this.validStructureSpawnTiles(targetTile),
+        );
       case UnitType.OilWell:
       case UnitType.GoldMine:
       case UnitType.UraniumMine:
@@ -1918,8 +1949,7 @@ export class PlayerImpl implements Player {
       case UnitType.LumberCamp:
         return this.resourceSpawn(unitType, targetTile, validTiles);
       case UnitType.Farm:
-        return this.landBasedStructureSpawn(
-          targetTile,
+        return this.driestOf(
           (validTiles ?? this.validStructureSpawnTiles(targetTile)).filter(
             (t) =>
               this.mg.config().isLawless(this) ||
@@ -2018,7 +2048,7 @@ export class PlayerImpl implements Player {
     if (full.size === RESOURCES[type].regions.length) return false;
     for (const t of validTiles ?? this.validStructureSpawnTiles(tile)) {
       const r = resourceRegionAt(this.mg, type, t, regions);
-      if (r >= 0 && !full.has(r)) return t;
+      if (r >= 0 && !full.has(r) && this.isSafeGround(t)) return t;
     }
     return false;
   }
@@ -2055,6 +2085,20 @@ export class PlayerImpl implements Player {
 
   landBasedUnitSpawn(tile: TileRef): TileRef | false {
     return this.mg.isLand(tile) && !this.mg.isImpassable(tile) ? tile : false;
+  }
+
+  /** The first of these neither under water nor on fire: nobody lays the
+   *  foundations of a city there. */
+  private driestOf(tiles: readonly TileRef[]): TileRef | false {
+    return tiles.find((t) => this.isSafeGround(t)) ?? false;
+  }
+
+  private isSafeGround(tile: TileRef): boolean {
+    const closed = this.mg.closedGround(tile);
+    return (
+      (closed !== ClosedBy.Flood && closed !== ClosedBy.Fire) ||
+      this.mg.config().isLawless(this)
+    );
   }
 
   landBasedStructureSpawn(
@@ -2211,6 +2255,10 @@ export class PlayerImpl implements Player {
 
   lastTileChange(): Tick {
     return this._lastTileChange;
+  }
+
+  stirLand(): void {
+    this._lastTileChange = this.mg.ticks();
   }
 
   isDisconnected(): boolean {

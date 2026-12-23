@@ -48,6 +48,8 @@ export interface PeaceRecord {
 
 /** What a sweep found finished, for Peace.ts to tell. */
 export interface SweepResult {
+  /** Real wars that nobody fights any more: land was taken, or they lasted. */
+  wars: { a: number; b: number }[];
   offers: PeaceOffer[];
   peaces: { a: number; b: number }[];
 }
@@ -246,6 +248,8 @@ export class WarLedger {
   sweep(game: Game, offerTicks: Tick): SweepResult | null {
     const now = game.ticks();
     if (now % SWEEP_TICKS !== 0) return null;
+    let result: SweepResult | null = null;
+    const due = () => (result ??= { wars: [], offers: [], peaces: [] });
     for (const [key, war] of this.wars) {
       const low = game.playerBySmallID(Math.floor(key / ID_SPAN));
       const high = game.playerBySmallID(key % ID_SPAN);
@@ -263,9 +267,12 @@ export class WarLedger {
       } else if (now - war.last > WAR_IDLE_TICKS) {
         this.wars.delete(key);
         this.version_++;
+        const taken = war.takenByLow + war.takenByHigh;
+        if (taken > 0 || war.last - war.since > WAR_IDLE_TICKS) {
+          due().wars.push({ a: low.smallID(), b: high.smallID() });
+        }
       }
     }
-    let result: SweepResult | null = null;
     for (const [key, at] of this.offers) {
       const from = Math.floor(key / ID_SPAN);
       const to = key % ID_SPAN;
@@ -273,13 +280,13 @@ export class WarLedger {
       this.offers.delete(key);
       this.refusals.set(key, now);
       this.version_++;
-      (result ??= { offers: [], peaces: [] }).offers.push({ from, to, at });
+      due().offers.push({ from, to, at });
     }
     for (const key of this.atPeaceKeys) {
       if (this.pacts.get(key)!.until > now) continue;
       this.atPeaceKeys.delete(key);
       this.version_++;
-      (result ??= { offers: [], peaces: [] }).peaces.push({
+      due().peaces.push({
         a: Math.floor(key / ID_SPAN),
         b: key % ID_SPAN,
       });

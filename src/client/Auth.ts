@@ -19,8 +19,8 @@ import {
 } from "./DesktopShell";
 import { gamePortal, type GamePortalName } from "./GamePortal";
 import { showInGameAlert } from "./InGameModal";
-import type { SteamTicketResult } from "./SteamSDK";
 import { isSoloOnlyBuild } from "./sovnation/SoloOnly";
+import type { SteamTicketResult } from "./SteamSDK";
 import { steamSDK } from "./SteamSDK";
 import { generateCryptoRandomUUID, translateText } from "./Utils";
 

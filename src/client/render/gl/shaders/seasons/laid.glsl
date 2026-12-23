@@ -2,13 +2,14 @@
 // of two by two tiles, what lies there and since when.
 
 uniform sampler2D uLaid;  // RG8
-uniform float uNow;       // seconds of the game, 0..256
+uniform float uSecond;    // seconds of the game, 0..256
 
 const int FLOOD = 1;
 const int DRY = 2;
 const int FIRE = 3;
 const int GOING = 8;
 const int SETTLED = 16;
+const int KEPT = 32;
 
 float hash(ivec2 p) {
   uvec2 q = uvec2(p + 65536);
@@ -29,10 +30,16 @@ int kindAt(ivec2 cell, out float age, out bool going) {
   vec2 v = floor(texelFetch(uLaid, clamp(cell, ivec2(0), textureSize(uLaid, 0) - 1), 0).rg * 255.0 + 0.5);
   int byte_ = int(v.x);
   going = (byte_ & GOING) != 0;
-  age = (byte_ & SETTLED) != 0 ? 999.0 : mod(uNow - v.y, 256.0);
+  age = (byte_ & SETTLED) != 0 ? 999.0 : mod(uSecond - v.y, 256.0);
   // Laid in the second to come, for a moment.
   if (age > 250.0 && age < 256.0) age = 0.0;
   return byte_ & 7;
+}
+
+// 1 where a military bridge keeps its way out of the flood.
+float keptAt(ivec2 cell) {
+  int byte_ = int(texelFetch(uLaid, clamp(cell, ivec2(0), textureSize(uLaid, 0) - 1), 0).r * 255.0 + 0.5);
+  return (byte_ & 7) == FLOOD && (byte_ & KEPT) != 0 ? 1.0 : 0.0;
 }
 
 // How much there is to burn on that cell: 0 bare grass, 1 thick wood.
@@ -98,4 +105,28 @@ float smoothAt(vec2 at, int kind) {
   vec2 f = fract(p);
   return mix(mix(amountAt(i, kind), amountAt(i + ivec2(1, 0), kind), f.x),
              mix(amountAt(i + ivec2(0, 1), kind), amountAt(i + ivec2(1, 1), kind), f.x), f.y);
+}
+
+// How much of the ground there a bridge keeps dry, smooth from cell to cell.
+float wayAt(vec2 at) {
+  vec2 p = at * 0.5 - 0.5;
+  ivec2 i = ivec2(floor(p));
+  vec2 f = fract(p);
+  return mix(mix(keptAt(i), keptAt(i + ivec2(1, 0)), f.x),
+             mix(keptAt(i + ivec2(0, 1)), keptAt(i + ivec2(1, 1)), f.x), f.y);
+}
+
+float waterAt(vec2 at, vec2 to) {
+  return smoothAt(to, FLOOD) + (cloud(at / 3.3) - 0.5) * 0.6 - 0.45;
+}
+
+// How deep a flood stands on a piece of land, as it is drawn: dry at 0.
+float overLand(vec2 at) {
+  // The water finds its own way: no edge of it runs straight, whatever the
+  // cells. Three cells at the most (Soil.ts, STRAYS).
+  vec2 to = at + (vec2(cloud(at / 7.0 + 11.0), cloud(at / 7.0 + 71.0)) - 0.5) * 9.0;
+  // The way over a military bridge stays dry: no water strays over it, and it
+  // has no straight edge either.
+  vec2 bent = at + (vec2(cloud(at / 4.0 + 31.0), cloud(at / 4.0 + 57.0)) - 0.5) * 6.0;
+  return waterAt(at, to) - 1.3 * max(wayAt(at), wayAt(bent));
 }

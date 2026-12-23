@@ -186,10 +186,14 @@ def _():
 
 @icon("factory")
 def _():
-    hall = poly((1.5, 46), (1.5, 27.4), (12.4, 19.4), (12.4, 27.4), (23.4, 19.4), (23.4, 27.4), (31.6, 27.4), (33, 16), (42, 16), (44.8, 34), (46.5, 46), r=1.2)
-    hall -= join(*(rr(x, 33, 6.4, 6.6, 1.2) for x in (7, 17.8, 28.6)))
-    smoke = join(circ(38, 7.6, 5.8), circ(29, 6.4, 4.7), rr(17.4, 5.2, 21, 5.4, 2.7))
-    return join(hall, smoke)
+    """A station: the front of an engine under the vault of its hall."""
+    vault = path("M1.5 46.5 V24.5 C1.5 9.5 11 1.5 24 1.5 C37 1.5 46.5 9.5 46.5 24.5 V46.5 Z")
+    vault -= path("M6.6 47 V24.5 C6.6 12.6 13.6 6.6 24 6.6 C34.4 6.6 41.4 12.6 41.4 24.5 V47 Z")
+    train = join(rr(13, 13.6, 22, 24.8, 5.4), rr(10.4, 32, 27.2, 6.4, 1.8))
+    train -= rr(17, 18, 14, 7, 1.6)
+    train -= circ(24, 30.4, 2.7)
+    rails = both(poly((14.6, 40.8), (20, 40.8), (17.4, 46.5), (10.6, 46.5), r=0.8))
+    return join(vault, train, rails)
 
 
 @icon("port")
@@ -384,6 +388,52 @@ def _():
         for a in (math.radians(k * 45) for k in range(8))
     ]
     return join(rim, hub, *spokes) - circ(24, 24, 1.9)
+
+
+@icon("strait")
+def _():
+    # Two shores and the chain that bars the water between them.
+    shore = path("M1.2 3 H9.6 C12.4 7.6 9.4 11 10.8 15 C11.6 17.4 13.6 19 13.6 24 C13.6 29 11.6 30.4 10.6 33.4 C9.4 37.4 12.4 40.6 9.8 45 H1.2 Z", r=1.2)
+    links = join(
+        move(rr(0, 0, 17, 14.4, 7.2) - rr(5, 4.6, 7, 5.2, 2.6), 15.5, 16.8),
+        both(line("M7 24 H16.6", 5)),
+    )
+    shores = both(shore) - rr(5, 18.4, 38, 11.2, 3)
+    return join(shores, links)
+
+
+@icon("war-support")
+def _():
+    # A warship and a soldier, side by side in the same war.
+    hull = poly((1.2, 22.4), (26, 22.4), (42, 18), (36.6, 33), (6.4, 33), r=1.1)
+    house = poly((5.6, 20), (5.6, 14.6), (9.6, 14.6), (11, 6.8), (21, 6.8), (22.4, 14.6), (24.6, 20), r=0.9)
+    house -= rr(12.8, 9.8, 6.2, 2.8, 0.8)
+    gun = line("M29.4 15.4 L38.4 9.6", 4)
+    ship = join(hull, house, gun)
+    head = join(helmet(33, 33.4, 23), path("M26.2 31.8 H39.8 V35 C39.8 39.8 37 42.4 33 42.4 C29 42.4 26.2 39.8 26.2 35 Z", r=0.8))
+    chest = path("M19.4 48 C19.8 44.2 24 42 28 41.2 H38 C42 42 46.4 44.2 46.8 48 Z", r=0.8)
+    return over(ship, over(chest, head, 1.8), 2.4)
+
+
+@icon("hunt")
+def _():
+    # A warship in the sights: whoever sails there is looked for.
+    ring = circ(24, 24, 21.6) - circ(24, 24, 16.6)
+    marks = join(rr(21.7, 0.6, 4.6, 10, 1.2), rr(21.7, 37.4, 4.6, 10, 1.2), rr(0.6, 21.7, 10, 4.6, 1.2), rr(37.4, 21.7, 10, 4.6, 1.2))
+    hull = poly((12.6, 25.6), (35.4, 25.6), (31.6, 32.4), (16, 32.4), r=1)
+    house = poly((18, 25.4), (18, 21.4), (21.4, 21.4), (22.2, 15.4), (26.4, 15.4), (27.2, 21.4), (30.4, 25.4), r=0.8)
+    return over(join(ring, marks), join(hull, house), 1.6)
+
+
+@icon("sink")
+def _():
+    # A warship that goes down by the bow, already half under the water.
+    hull = poly((4, 20), (31, 20), (44, 15.6), (38.6, 31), (9, 31), r=1.1)
+    house = poly((10, 20.6), (10, 14.6), (15, 14.6), (16.2, 6.4), (25.6, 6.4), (27, 14.6), (29.4, 20.6), r=0.9)
+    ship = move(turn(join(hull, house), 30), 0, -1)
+    sea = path("M0 33 C4 28.6 8 28.6 12 33 C16 37.4 20 37.4 24 33 C28 28.6 32 28.6 36 33 C40 37.4 44 37.4 48 33 V60 H0 Z")
+    wave = path("M0 36.6 C4 32.2 8 32.2 12 36.6 C16 41 20 41 24 36.6 C28 32.2 32 32.2 36 36.6 C40 41 44 41 48 36.6 V42.4 C44 46.8 40 46.8 36 42.4 C32 38 28 38 24 42.4 C20 46.8 16 46.8 12 42.4 C8 38 4 38 0 42.4 Z")
+    return join(ship - sea, wave)
 
 
 # ---- nuclear --------------------------------------------------------------------

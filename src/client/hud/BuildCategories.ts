@@ -149,12 +149,22 @@ export function influenceIcon(kind: InfluenceKind): OfIconName {
   return `inf-${kind}`;
 }
 
+/** The icon of a `type` the build bar sells. */
+export function unitTypeIcon(type: UnitType): OfIconName | undefined {
+  return BUILD_CATEGORIES.flatMap((c) => c.items).find((i) => i.type === type)
+    ?.icon;
+}
+
 /** What the player calls a `type` the build bar sells. */
 export function unitTypeName(type: UnitType): string {
-  const item = BUILD_CATEGORIES.flatMap((c) => c.items).find(
-    (i) => i.type === type,
-  );
-  return item === undefined ? type : translateText(`unit_type.${item.key}`);
+  const key = unitTypeKey(type);
+  return key === null ? type : translateText(`unit_type.${key}`);
+}
+
+/** The name of a `type` in the texts ("sam_launcher"). */
+export function unitTypeKey(type: UnitType): string | null {
+  const items = BUILD_CATEGORIES.flatMap((c) => c.items);
+  return items.find((i) => i.type === type)?.key ?? null;
 }
 
 /** Unit types each fleet-order kind moves. */

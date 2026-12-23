@@ -56,6 +56,7 @@ import { isDesktopShell } from "./DesktopShell";
 import { FramePacer } from "./FramePacer";
 import { GameHealth } from "./GameHealth";
 import { GameMetrics } from "./GameMetrics";
+import { gameStats } from "./GameStats";
 import { GraphicsMonitor } from "./GraphicsMonitor";
 import { invasionTile, withFront } from "./hud/FrontTile";
 import { createRenderer, GameRenderer } from "./hud/GameRenderer";
@@ -75,6 +76,7 @@ import {
   placeOrder,
   refusalAction,
 } from "./hud/MapOrders";
+import { clickedLand, isIslet, reachedOnFoot } from "./hud/Overseas";
 import {
   attackRefusal,
   boatsOutRefusal,
@@ -95,8 +97,10 @@ import {
   InputHandler,
   MouseMoveEvent,
   MouseUpEvent,
+  SeaClickEvent,
   SpreadArmyEvent,
   TickMetricsEvent,
+  RefreshGraphicsEvent,
   ToggleRenderDebugGuiEvent,
 } from "./InputHandler";
 import { rememberLobbyPublicGameType } from "./LobbyPublicGameType";
@@ -155,6 +159,7 @@ import {
   SendAllianceExtensionIntentEvent,
   SendAllianceRequestIntentEvent,
   SendAirliftIntentEvent,
+  SendFleetIntentEvent,
   SendStrikeIntentEvent,
   SendArmyIntentEvent,
   SendAttackIntentEvent,
@@ -174,7 +179,7 @@ import {
   UserSettings,
 } from "./UserSettings";
 import { type ClickAt, isDouble } from "./utilities/DoubleClick";
-import { createCanvas, formatKeyForDisplay } from "./Utils";
+import { createCanvas, formatKeyForDisplay, showToast } from "./Utils";
 import { GameView, PlayerView } from "./view";
 import { WebGLFrameBuilder } from "./WebGLFrameBuilder";
 import { WorkerClient } from "./WorkerClient";
@@ -896,18 +901,28 @@ function mountWebGLFrameLoop(
   };
   eventBus.on(SendAirliftIntentEvent, (e) => showOrderTarget(e.tile));
   eventBus.on(SendStrikeIntentEvent, (e) => showOrderTarget(e.intent.tile));
+  eventBus.on(SendFleetIntentEvent, ({ intent }) => {
+    if (intent.type === "fleet_order") showOrderTarget(intent.tile);
+    if (intent.type !== "sink_ship") return;
+    const prey = gameView.unit(intent.unitID);
+    if (prey !== undefined) showOrderTarget(prey.tile());
+  });
 
   // Self-driving RAF: syncCamera reads the latest camera state from
   // TransformHandler, pushes it to WebGL, and synchronously invokes the
   // renderer's captured frame callback (which draws). One RAF = one
   // synchronized camera-update + WebGL render.
   let rafId: number | null = null;
-  const pacer = new FramePacer();
+  const settings = new UserSettings();
+  const pacer = new FramePacer(() => settings.unlockedFps());
   const driveFrame = (nowMs: number): void => {
     const due = pacer.due(nowMs);
+    gameStats.screen(nowMs);
     if (due) {
+      const from = performance.now();
       onFrame(nowMs);
       syncCamera();
+      gameStats.drawn(nowMs, performance.now() - from);
     }
     rafId = requestAnimationFrame(driveFrame);
     if (due) afterFrame();
@@ -1179,6 +1194,13 @@ async function createClientGame(
       { signal: graphicsListenerAbort.signal },
     );
 
+    // A map that shows wrong is drawn again from nothing.
+    eventBus.on(RefreshGraphicsEvent, () => {
+      if (view.refresh()) {
+        showToast(translateText("sovnation.hud.map_redrawn"), "green");
+      }
+    });
+
     // Loaded on demand so lil-gui and the debug GUI stay out of the main bundle.
     // Two folders: "Effect Editor" and "Render Settings".
     let debugGui: { open(): void; destroy(): void } | null = null;
@@ -1241,6 +1263,11 @@ async function createClientGame(
           })
         : null;
     pcTest?.start();
+    gameStats.play({
+      quality: () => mapQuality.current,
+      unlocked: () => userSettings.unlockedFps(),
+      gpuMs: () => view.gpu?.clock.read() ?? null,
+    });
     const tickSteps = new TickSteps();
     const { builder: webglBuilder, stopFrameLoop } = mountWebGLFrameLoop(
       view,
@@ -1263,7 +1290,11 @@ async function createClientGame(
           transformHandler.leaveGlobe();
         }
       },
-      () => tickSteps.next(),
+      () => {
+        const from = performance.now();
+        tickSteps.next();
+        gameStats.worked(from, performance.now() - from);
+      },
     );
 
     // Releases all WebGL/DOM resources this game created. Without it, stopping
@@ -1277,6 +1308,7 @@ async function createClientGame(
       graphicsMonitor.stop();
       mapQuality.stop();
       pcTest?.stop();
+      gameStats.play(null);
       gameRenderer.dispose();
       stopFrameLoop();
       view.dispose();
@@ -1477,7 +1509,6 @@ export class ClientGameRunner {
     // A resume waiting for a top-up's Plutonium never opens the Store now.
     setGameInProgress(true);
 
-    this.soundManager.playBackgroundMusic();
     console.log("starting client game");
 
     this.isActive = true;
@@ -1499,6 +1530,7 @@ export class ClientGameRunner {
     }, 20000);
 
     this.onBus(MouseUpEvent, (e) => this.inputEvent(e));
+    this.onBus(SeaClickEvent, (e) => this.seaClick(e.tile));
     this.onBus(MouseMoveEvent, (e) => this.onMouseMove(e));
     this.onBus(AutoUpgradeEvent, (e) => this.autoUpgradeEvent(e));
     this.onBus(DoBoatAttackEvent, (e) => this.doBoatAttackUnderCursor(e));
@@ -1531,6 +1563,8 @@ export class ClientGameRunner {
     }
 
     this.renderer.initialize();
+    // After it: a saved game opens paused, and its music waits.
+    this.soundManager.playBackgroundMusic();
     this.input.initialize();
     this.crowdControl?.start();
     this.worker.start((gu: GameUpdateViewData | ErrorUpdate) => {
@@ -1548,6 +1582,7 @@ export class ClientGameRunner {
         this.stop();
         return;
       }
+      const from = performance.now();
       this.transport.turnComplete();
       gu.updates[GameUpdateType.Hash].forEach((hu: HashUpdate) => {
         this.eventBus.emit(new SendHashEvent(hu.tick, hu.hash));
@@ -1582,6 +1617,8 @@ export class ClientGameRunner {
 
       // Reset tick delay for next measurement
       this.currentTickDelay = undefined;
+      gameStats.tick(from);
+      gameStats.worked(from, performance.now() - from);
     });
 
     const onconnect = () => {
@@ -1883,10 +1920,33 @@ export class ClientGameRunner {
         return;
       }
     }
-    this.myPlayer
-      .actions(tile, [UnitType.TransportShip])
+    this.goFor(tile);
+  }
+
+  /**
+   * SovNation: a click on the water right beside a small island means the
+   * island: it is a few pixels wide, and nothing answered beside it.
+   */
+  private seaClick(tile: TileRef): void {
+    if (!this.isActive || this.gameView.inSpawnPhase()) return;
+    if (this.clientID) {
+      this.myPlayer ??= this.gameView.playerByClientID(this.clientID);
+    }
+    const me = this.myPlayer;
+    if (me === null) return;
+    const scale = this.renderer.transformHandler.scale;
+    const land = clickedLand(this.gameView, me.smallID(), tile, scale);
+    if (land !== tile) this.goFor(land);
+  }
+
+  /** Sends my soldiers to the land at `tile`: on foot, or else by boat. */
+  private goFor(tile: TileRef): void {
+    const me = this.myPlayer;
+    if (me === null) return;
+    me.actions(tile, [UnitType.TransportShip])
       .then((actions) => {
-        if (actions.canAttack) {
+        const boat = this.canAutoBoat(actions.buildableUnits, tile);
+        if (actions.canAttack && !this.wantsBoat(tile, boat)) {
           const owner = this.gameView.owner(tile);
           withFront(
             this.gameView,
@@ -1903,7 +1963,7 @@ export class ClientGameRunner {
                 ),
               ),
           );
-        } else if (this.canAutoBoat(actions.buildableUnits, tile)) {
+        } else if (boat) {
           this.sendBoatAttackIntent(tile);
         } else {
           this.refuseAttack(
@@ -1915,6 +1975,21 @@ export class ClientGameRunner {
       .catch((error) => {
         console.warn("Failed to check boat attack actions:", error);
       });
+  }
+
+  /**
+   * Whether the land clicked is overseas although its owner borders us: an
+   * attack would open on that border, not here. A boat goes, or we say why
+   * none can to a small island; a big country is attacked where we touch it.
+   */
+  private wantsBoat(tile: TileRef, boat: boolean): boolean {
+    const me = this.myPlayer;
+    return (
+      me !== null &&
+      this.gameView.hasOwner(tile) &&
+      !reachedOnFoot(this.gameView, me.smallID(), tile) &&
+      (boat || isIslet(this.gameView, tile))
+    );
   }
 
   /** Choosing a start: why nobody settles at `tile`. */
@@ -2083,7 +2158,7 @@ export class ClientGameRunner {
         } else {
           this.refuseAttack(
             tile,
-            boatsOutRefusal(this.myPlayer!) ?? {
+            boatsOutRefusal(this.gameView, this.myPlayer!, tile) ?? {
               key: "no_boat",
             },
           );
@@ -2442,7 +2517,7 @@ export class ClientGameRunner {
         ? { key: "click_far_wheel" }
         : { key: "click_far", params: { key } };
     }
-    return boatsOutRefusal(me) ?? undefined;
+    return boatsOutRefusal(this.gameView, me, tile) ?? undefined;
   }
 
   private orderContext(me: PlayerView): OrderContext {

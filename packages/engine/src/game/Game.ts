@@ -50,12 +50,14 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import type { Tiles } from "@sovnation/engine-lib/game/ShutFront";
 import type { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import type { Bridgehead } from "../execution/Bridgehead";
 import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
+import type { Column } from "./ArmyColumns";
 import type { ConquestLedger } from "./ConquestLedger";
 import type { FleetMission } from "./Fleet";
 import type { InfluenceBook } from "./influence/InfluenceBook";
@@ -204,6 +206,12 @@ export interface Execution {
   init(mg: Game, ticks: number): void;
   tick(ticks: number): void;
   /**
+   * The motion plan of what it moves, told again to a view that never got it
+   * (a restored game), before the move of tick `ticks`. Without one, those
+   * units report each step.
+   */
+  motionPlanAt?(ticks: number): MotionPlanRecord | null;
+  /**
    * Serializes this execution for a game snapshot (see
    * packages/engine/src/snapshot/README.md). Every class registers an
    * ExecutionSnapshotType in snapshot/ExecutionRegistry.ts.
@@ -219,9 +227,17 @@ export interface Attack {
   executeRetreat(): void;
   target(): Player | TerraNullius;
   attacker(): Player;
+  /** Its soldiers, those on the way there and those who fight. */
   troops(): number;
+  /** Those who fight. */
+  atFront(): number;
+  /** Where they stand (null: a game without an army field). */
+  column(): Column | null;
   setTroops(troops: number): void;
+  /** That share (0..1) of its soldiers dies, wherever they are. */
+  lose(share: number): void;
   isActive(): boolean;
+  /** It is over; whoever it still had is lost. */
   delete(): void;
   // The tile the attack originated from, mostly used for boat attacks.
   sourceTile(): TileRef | null;
@@ -239,7 +255,8 @@ export interface Attack {
 
 export interface AllianceRequest {
   accept(): void;
-  reject(): void;
+  /** `unanswered`: nobody turned it down, its time ran out. */
+  reject(unanswered?: boolean): void;
   requestor(): Player;
   recipient(): Player;
   createdAt(): Tick;
@@ -280,6 +297,13 @@ export interface EngineUnitInfo extends UnitInfo {
   // extraUnits shifts the cost curve as if the player already had that many
   // additional units/levels — used to price the later steps of a bulk upgrade.
   cost: (game: Game, player: Player, extraUnits?: number) => Gold;
+}
+
+/** SovNation: a submarine that lies off a building of the enemy's coast. */
+export interface Siege {
+  building: Unit;
+  /** The tick it came within reach. */
+  since: Tick;
 }
 
 export interface Unit extends UnitLike {
@@ -363,10 +387,18 @@ export interface Unit extends UnitLike {
   knockOut(ticks: number): void;
   /** Tick at which the conversion ends (0 if never captured). */
   conversionEnd(): number;
+  /** Tick at which its last stop by a strike ends or ended (0 if it never was
+   *  struck, or was captured since). */
+  struckEnd(): number;
 
   // SovNation: EMP missiles (engine-lib/game/EmpRules.ts)
-  /** Switches it off for at least `ticks` more; 0 switches it back on. */
-  disable(ticks: number): void;
+  /**
+   * Switches it off for at least `ticks` more; 0 switches it back on. `by`:
+   * whose submarines hold it (execution/utils/Siege.ts).
+   */
+  disable(ticks: number, by?: Player | null): void;
+  /** Whose submarines hold it out of service now, or null. */
+  heldBy(): Player | null;
   /** Tick at which an EMP missile's effect ends (0 if never hit). */
   disabledEnd(): number;
   /** Tick it last launched one, -Infinity if it never did. */
@@ -382,6 +414,9 @@ export interface Unit extends UnitLike {
    *  null: it is free and guards the coast. */
   missionId(): number | null;
   setMissionId(id: number | null): void;
+  /** Submarines: the gun or the port it lies off, and since when. */
+  siege(): Siege | null;
+  setSiege(siege: Siege | null): void;
   /** What a merchant still carries, in thousandths, and the passages where it
    *  has paid on this voyage (a bit each, engine-lib/game/Passages.ts). */
   cargoLeft(): number;
@@ -494,7 +529,11 @@ export interface Player extends PlayerLike {
   /** SovNation: its landing under way, for its owner's screen. */
   setLanding(landing: LandingStatus | null): void;
   readonly landing: LandingStatus | null;
+  /** SovNation: where its boats that wait for their soldiers will land. */
+  boatsWaiting(): readonly TileRef[];
   lastTileChange(): Tick;
+  /** Has its land looked at again: an attack may find it walled in. */
+  stirLand(): void;
   /** Counter bumped on every ownership change of one of this player's tiles (also when its border set can change). */
   tileChangeVersion(): number;
   /** Whether its structures may have lost their land since this was asked. */
@@ -589,6 +628,8 @@ export interface Player extends PlayerLike {
   findUnitToUpgrade(type: UnitType, targetTile: TileRef): Unit | false;
   canUpgradeUnit(unit: Unit): boolean;
   upgradeUnit(unit: Unit): void;
+  /** How many more SAM launchers it may own, by its size (samLimit). */
+  samsLeft(): number;
   captureUnit(unit: Unit): void;
 
   // Relations & Diplomacy
@@ -923,6 +964,13 @@ export interface Game extends GameLike {
   /** SovNation: what keeps attacks on foot off that land now, a flood, a
    *  sandstorm or a fire (ClosedGround.ts); null almost everywhere. */
   closedGround(tile: TileRef): ClosedBy | null;
+  /** SovNation: what closes all of `front`, tiles of one country, to attacks
+   *  on `target` (its small id), or null (engine-lib's ShutFront). */
+  shutFront(
+    front: Tiles,
+    target: number,
+    about?: TileRef | null,
+  ): TileRef | null;
   /** SovNation: closes water to ships besides the winter's ice (WaterManager). */
   closeWater(closed: ClosedWater): void;
   /**

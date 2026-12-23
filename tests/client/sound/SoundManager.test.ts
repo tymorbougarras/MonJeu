@@ -21,6 +21,7 @@ vi.mock("howler", () => {
       return this;
     });
     play = vi.fn(() => nextPlayId++);
+    pause = vi.fn();
     stop = vi.fn((id?: number) => this._fire("stop", id ?? -1));
     // Howler's volume() reports the live value during a fade and the target
     // once it lands; model the landed state so a crossfade reads a real level.
@@ -77,6 +78,7 @@ import {
 } from "../../../src/client/sound/AudioMixer";
 import { SoundManager } from "../../../src/client/sound/SoundManager";
 import {
+  GameStillEvent,
   PlaySoundEffectEvent,
   SetMusicMoodEvent,
 } from "../../../src/client/sound/Sounds";
@@ -478,6 +480,285 @@ describe("peace and war", () => {
     vi.advanceTimersByTime(60_000);
     for (const howl of musicHowls()) expect(howl.load).not.toHaveBeenCalled();
     expect(isWar(currentMusic())).toBe(true);
+  });
+});
+
+describe("a paused game", () => {
+  /** Paused by the player: asked for, and a tick later it is so. */
+  const pause = () => {
+    eventBus.emit(new GameStillEvent(true, false));
+    eventBus.emit(new GameStillEvent(true, true));
+  };
+  const goOn = () => {
+    const music = currentMusic();
+    eventBus.emit(new GameStillEvent(false, false));
+    eventBus.emit(new GameStillEvent(false, true));
+    // A stream starts a moment after it is told to.
+    const [id] = music.play.mock.calls.at(-1) ?? [];
+    if (id !== undefined) music._fire("play", id);
+  };
+  const cue = (name: "state/victory" | "build/city" | "ui/tap") =>
+    eventBus.emit(new PlaySoundEffectEvent(name));
+  const howlOf = (name: string) =>
+    howlInstances.find((h) => h.src.includes(name));
+
+  it("fades the piece out, then takes it up again where it was", () => {
+    soundManager.playBackgroundMusic();
+    const music = currentMusic();
+    const id = music.play.mock.results[0].value;
+    music.playing.mockReturnValue(true);
+    pause();
+    expect(music.fade).toHaveBeenLastCalledWith(1, 0, 400);
+    expect(music.pause).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(400);
+    expect(music.pause).toHaveBeenCalledTimes(1);
+
+    music.playing.mockReturnValue(false);
+    vi.advanceTimersByTime(600_000);
+    expect(music.play).toHaveBeenCalledTimes(1);
+    goOn();
+    // The same playback, not another one from the start.
+    expect(currentMusic()).toBe(music);
+    expect(music.play).toHaveBeenCalledTimes(2);
+    expect(music.play).toHaveBeenLastCalledWith(id);
+    expect(music.fade).toHaveBeenLastCalledWith(0, 1, 800);
+    expect(music.stop).not.toHaveBeenCalled();
+  });
+
+  it("stays silent when the game stops again before it has started", () => {
+    soundManager.playBackgroundMusic();
+    const music = currentMusic();
+    pause();
+    vi.advanceTimersByTime(1_000);
+    eventBus.emit(new GameStillEvent(false, false));
+    pause();
+    const fades = music.fade.mock.calls.length;
+    music._fire("play", music.play.mock.results[0].value);
+    expect(music.fade).toHaveBeenCalledTimes(fades);
+    vi.advanceTimersByTime(400);
+    expect(music.pause).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes on from its level when the pause was only a blink", () => {
+    soundManager.playBackgroundMusic();
+    const music = currentMusic();
+    music.playing.mockReturnValue(true);
+    pause();
+    music.volumes.push(0.4);
+    goOn();
+    expect(music.fade).toHaveBeenLastCalledWith(0.4, 1, 800);
+    vi.advanceTimersByTime(5_000);
+    expect(music.pause).not.toHaveBeenCalled();
+    expect(music.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the silence between two pieces", () => {
+    soundManager.playBackgroundMusic();
+    currentMusic()._fire("end", -1);
+    vi.advanceTimersByTime(30_000);
+    pause();
+    vi.advanceTimersByTime(600_000);
+    expect(currentMusic().play).not.toHaveBeenCalled();
+    goOn();
+    vi.advanceTimersByTime(9_000);
+    expect(currentMusic().play).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    expect(currentMusic().play).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the music of the end, and the silence kept for it", () => {
+    soundManager.playBackgroundMusic();
+    cue("state/victory");
+    const victory = howlOf("state/victory.");
+    const id = victory.play.mock.results[0].value;
+    vi.advanceTimersByTime(5_000);
+    pause();
+    expect(victory.fade).toHaveBeenLastCalledWith(
+      expect.any(Number),
+      0,
+      expect.any(Number),
+      id,
+    );
+    vi.advanceTimersByTime(60_000);
+    expect(victory.pause).toHaveBeenCalledWith(id);
+    expect(currentMusic().play).not.toHaveBeenCalled();
+    goOn();
+    expect(victory.play).toHaveBeenLastCalledWith(id);
+    vi.advanceTimersByTime(20_000);
+    expect(currentMusic().play).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    expect(currentMusic().play).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays nothing when the volume moves, and has it afterwards", () => {
+    soundManager.playBackgroundMusic();
+    const music = currentMusic();
+    pause();
+    vi.advanceTimersByTime(1_000);
+    settings.setAudioVolume("music", 0);
+    settings.setAudioVolume("music", 0.5);
+    expect(music.volumes[music.volumes.length - 1]).toBe(0);
+    expect(music.play).toHaveBeenCalledTimes(1);
+    goOn();
+    expect(music.fade).toHaveBeenLastCalledWith(0, 0.25, 800);
+  });
+
+  it("is heard while its volume is set, and two seconds after", () => {
+    soundManager.playBackgroundMusic();
+    const music = currentMusic();
+    const id = music.play.mock.results[0].value;
+    pause();
+    vi.advanceTimersByTime(10_000);
+    settings.setAudioVolume("music", 0.6);
+    mixer.taste("music");
+    expect(music.play).toHaveBeenLastCalledWith(id);
+    music.playing.mockReturnValue(true);
+    music._fire("play", id);
+    vi.advanceTimersByTime(1_500);
+    settings.setAudioVolume("music", 0.5);
+    mixer.taste("music");
+    expect(music.volumes[music.volumes.length - 1]).toBeCloseTo(0.25);
+    expect(music.play).toHaveBeenCalledTimes(2);
+    music.pause.mockClear();
+    vi.advanceTimersByTime(1_900);
+    expect(music.pause).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(500);
+    expect(music.fade).toHaveBeenLastCalledWith(0.25, 0, 400);
+    expect(music.pause).toHaveBeenCalledTimes(1);
+
+    // And the game goes on with it as if nothing had happened.
+    music.playing.mockReturnValue(false);
+    goOn();
+    expect(music.fade).toHaveBeenLastCalledWith(0, 0.25, 800);
+  });
+
+  it("goes on without a break when the settings close on it", () => {
+    soundManager.playBackgroundMusic();
+    const music = currentMusic();
+    pause();
+    vi.advanceTimersByTime(1_000);
+    mixer.taste("master");
+    music.playing.mockReturnValue(true);
+    music.pause.mockClear();
+    goOn();
+    vi.advanceTimersByTime(10_000);
+    expect(music.pause).not.toHaveBeenCalled();
+    expect(music.play).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the slider a piece where there was silence", () => {
+    // A saved game, paused since it opened.
+    pause();
+    soundManager.playBackgroundMusic();
+    mixer.taste("music");
+    const music = currentMusic();
+    expect(music.play).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(3_000);
+    expect(music.pause).toHaveBeenCalled();
+    goOn();
+    expect(currentMusic()).toBe(music);
+    expect(music.play).toHaveBeenCalledTimes(2);
+
+    music._fire("end", -1);
+    vi.advanceTimersByTime(5_000);
+    pause();
+    mixer.taste("music");
+    expect(currentMusic()).not.toBe(music);
+    expect(currentMusic().play).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the end of the game to its own music after that", () => {
+    soundManager.playBackgroundMusic();
+    cue("state/victory");
+    vi.advanceTimersByTime(5_000);
+    pause();
+    mixer.taste("music");
+    const tasted = currentMusic();
+    expect(tasted.play).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(3_000);
+    goOn();
+    vi.advanceTimersByTime(19_000);
+    expect(tasted.play).toHaveBeenCalledTimes(1);
+    expect(currentMusic().play).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(3_000);
+    expect(currentMusic().play).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't wait for the end of a silence when the slider moves", () => {
+    soundManager.playBackgroundMusic();
+    mixer.taste("music");
+    expect(currentMusic().play).toHaveBeenCalledTimes(1);
+    currentMusic()._fire("end", -1);
+    vi.advanceTimersByTime(5_000);
+    mixer.taste("music");
+    expect(currentMusic().play).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(60_000);
+    expect(currentMusic().play).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts the music turned on meanwhile once the game goes on", () => {
+    settings.setAudioVolume("music", 0);
+    soundManager.playBackgroundMusic();
+    pause();
+    settings.setAudioVolume("music", 1);
+    expect(currentMusic().play).not.toHaveBeenCalled();
+    goOn();
+    expect(currentMusic().play).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the player in a game that opens paused", () => {
+    pause();
+    soundManager.playBackgroundMusic();
+    vi.advanceTimersByTime(60_000);
+    expect(currentMusic().load).not.toHaveBeenCalled();
+    goOn();
+    expect(currentMusic().load).toHaveBeenCalled();
+    expect(currentMusic().play).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't bring back a piece that war was driving away", () => {
+    soundManager.playBackgroundMusic();
+    const before = currentMusic();
+    eventBus.emit(new SetMusicMoodEvent("war"));
+    vi.advanceTimersByTime(2_000);
+    pause();
+    vi.advanceTimersByTime(60_000);
+    expect(before.unload).not.toHaveBeenCalled();
+    goOn();
+    expect(before.play).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(3_000);
+    expect(before.unload).toHaveBeenCalled();
+    vi.advanceTimersByTime(1_500);
+    expect(currentMusic().play).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the menus, and drops what the last ticks still bring", async () => {
+    const play = vi.spyOn(mixer, "play");
+    eventBus.emit(new GameStillEvent(true, false));
+    cue("build/city");
+    expect(play).not.toHaveBeenCalled();
+    cue("ui/tap");
+    expect(play).toHaveBeenCalledTimes(1);
+    eventBus.emit(new GameStillEvent(true, true));
+    cue("build/city");
+    expect(play).toHaveBeenCalledTimes(1);
+    // The test panel lets a paused game live a moment.
+    await Promise.resolve();
+    cue("build/city");
+    expect(play).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts nothing again when it is left", () => {
+    soundManager.playBackgroundMusic();
+    cue("state/victory");
+    const victory = howlOf("state/victory.");
+    pause();
+    vi.advanceTimersByTime(1_000);
+    soundManager.dispose();
+    expect(victory.play).toHaveBeenCalledTimes(1);
+    for (const music of musicHowls()) {
+      expect(music.play.mock.calls.length).toBeLessThan(2);
+    }
   });
 });
 

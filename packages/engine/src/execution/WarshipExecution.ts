@@ -1351,6 +1351,7 @@ export class WarshipExecution implements Execution {
     let isNearPort = false;
     if (!this.isFullyHealed()) {
       for (const port of owner.units(UnitType.Port)) {
+        if (port.isUnderConstruction()) continue;
         const distSquared = this.mg.euclideanDistSquared(
           warshipTile,
           port.tile(),
@@ -1491,11 +1492,11 @@ export class WarshipExecution implements Execution {
         !this.guarded.includes(port.tile())
       );
     });
-    // Not a port under an enemy battery's guns: it would be sunk there.
+    // Not one that is closed, nor under an enemy battery's guns.
     const nearest = findMinimumBy(
       reachable,
       (port) => this.mg.euclideanDistSquared(warshipTile, port.tile()),
-      (port) => !this.isShelled(port),
+      (port) => !this.isClosed(port),
     );
 
     return nearest?.tile();
@@ -1994,12 +1995,12 @@ export class WarshipExecution implements Execution {
   }
 
   /**
-   * In a port that enemy guns have come to reach, it leaves for another, or
-   * for the open sea. False when it may stay.
+   * In a port that is closed, or that enemy guns have come to reach, it leaves
+   * for another, or for the open sea. False when it may stay.
    */
   private leaveShelledPort(): boolean {
     const port = this.currentRetreatPort();
-    if (port === undefined || !this.isShelled(port)) return false;
+    if (port === undefined || !this.isClosed(port)) return false;
     this.guarded = [];
     const other = this.portPastNoGuns(() => this.findNearestPort());
     if (other !== undefined) {
@@ -2243,11 +2244,11 @@ export class WarshipExecution implements Execution {
       currentRetreatPort !== undefined &&
       ports.some((port) => port.tile() === currentRetreatPort);
 
-    // Gone, or come within reach of enemy guns: another one.
+    // Gone, closed, or come within reach of enemy guns: another one.
     if (
       !currentPortExists ||
       (this.mg.ticks() % THINK_INTERVAL === 0 &&
-        this.isShelled(ports.find((p) => p.tile() === currentRetreatPort)!))
+        this.isClosed(ports.find((p) => p.tile() === currentRetreatPort)!))
     ) {
       const newPort = this.portPastNoGuns(() =>
         this.findNearestAvailablePortTile(),
@@ -2374,8 +2375,8 @@ export class WarshipExecution implements Execution {
       }
 
       const distance = this.mg.euclideanDistSquared(warshipTile, portTile);
-      // Not a port under an enemy battery's guns.
-      if (distance < bestDistance && !this.isShelled(port)) {
+      // Not one that is closed, nor under an enemy battery's guns.
+      if (distance < bestDistance && !this.isClosed(port)) {
         bestDistance = distance;
         bestTile = portTile;
       }
@@ -2386,12 +2387,11 @@ export class WarshipExecution implements Execution {
       : undefined;
   }
 
-  private isShelled(port: Unit): boolean {
-    return underCoastalGuns(
-      this.mg,
-      this.warship.owner(),
-      port.tile(),
-      GUNS_MARGIN,
+  /** No place to mend: out of service, or within reach of enemy guns. */
+  private isClosed(port: Unit): boolean {
+    return (
+      port.isUnderConstruction() ||
+      underCoastalGuns(this.mg, this.warship.owner(), port.tile(), GUNS_MARGIN)
     );
   }
 

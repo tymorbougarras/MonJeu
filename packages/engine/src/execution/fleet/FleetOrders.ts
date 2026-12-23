@@ -1,4 +1,8 @@
-import type { FleetCount, FleetOrder } from "@sovnation/engine-api/game/Fleets";
+import type {
+  FleetCount,
+  FleetOrder,
+  FleetRefusal,
+} from "@sovnation/engine-api/game/Fleets";
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   MessageType,
@@ -10,8 +14,15 @@ import { passageAt, passageTiles } from "@sovnation/engine-lib/game/Passages";
 import {
   BARGE_WAIT_RANGE,
   LANDING_FLEET_DISTANCE,
+  SIEGE_TICKS,
 } from "@sovnation/engine-lib/game/SeaRules";
-import { fleetIndex, FleetMission, shipsWanted } from "../../game/Fleet";
+import {
+  fleetIndex,
+  FleetMission,
+  type Raid,
+  shipsOf,
+  shipsWanted,
+} from "../../game/Fleet";
 import type { Game, Player, Unit } from "../../game/Game";
 import { isGrounded } from "../../game/influence/Embargo";
 import {
@@ -31,6 +42,7 @@ import {
   sendCrew,
 } from "./Crew";
 import { FleetExecution } from "./FleetExecution";
+import { sendSubmarines } from "./Raids";
 import {
   gunsCovering,
   isOpenWater,
@@ -55,18 +67,11 @@ const ROUNDABOUT = 1.25;
  *  guns of a beach (ticks). */
 const FLEET_PACE = 2;
 const SILENCING_TICKS = 80;
+/** Those that waited for a submarine to do it have that long left to sail. */
+const LAST_LEG_TICKS = 40;
 /** Beaches looked at, this far apart (tiles), when the one clicked isn't. */
 const BEACHES_TRIED = 400;
 const BEACH_STEP = 4;
-
-export type FleetRefusal =
-  | "no_ships"
-  | "no_way"
-  | "not_at_war"
-  | "no_beach"
-  | "no_carrier"
-  | "no_passage"
-  | "no_sea";
 
 export interface FleetRequest {
   order: FleetOrder;
@@ -78,7 +83,7 @@ export interface FleetRequest {
   prey?: Unit;
 }
 
-interface Aim {
+export interface Aim {
   tile: TileRef;
   place: TileRef;
   target: Player | null;
@@ -96,25 +101,32 @@ export function orderFleet(
   if (request.ships.every((n) => n <= 0)) return "no_ships";
   const aim = aimAt(mg, owner, request);
   if (typeof aim === "string") return aim;
-  const counts: FleetCount = [...request.ships];
-  if (request.order === "land" && !landsAtHome(mg, owner, aim.tile)) {
+  const ships = crewFor(mg, owner, request, aim);
+  if (typeof ships === "string") return ships;
+  return assign(mg, owner, request.order, aim, ships, {
+    share: request.share ?? 0,
+    prey: request.prey?.id() ?? null,
+  });
+}
+
+/** The ships that such an order takes, there. Why not, when there are none. */
+export function crewFor(
+  mg: Game,
+  owner: Player,
+  { order, ships }: Pick<FleetRequest, "order" | "ships">,
+  aim: Aim,
+): Unit[] | FleetRefusal {
+  const counts: FleetCount = [...ships];
+  if (order === "land" && !landsAtHome(mg, owner, aim.tile)) {
     // Across an ocean, boats only land by a carrier: one leads them.
     counts[2] = Math.max(1, counts[2]);
     if (pickShips(mg, owner, [0, 0, 1], aim.place).length === 0) {
       return "no_carrier";
     }
   }
-  const ships = pickShips(mg, owner, counts, aim.place);
-  if (ships.length === 0) {
-    const has = owner.units(UnitType.Warship, UnitType.Submarine).length > 0;
-    return has || owner.units(UnitType.AircraftCarrier).length > 0
-      ? "no_way"
-      : "no_ships";
-  }
-  return assign(mg, owner, request.order, aim, ships, {
-    share: request.share ?? 0,
-    prey: request.prey?.id() ?? null,
-  });
+  const taken = pickShips(mg, owner, counts, aim.place);
+  if (taken.length > 0) return taken;
+  return shipsOf(owner).length > 0 ? "no_way" : "no_ships";
 }
 
 /** Sends these very ships to `tile`: chosen one by one, by a person. */
@@ -129,10 +141,13 @@ export function sendShips(
   assign(mg, owner, "send", aim, ships, { share: 0, prey: null }, true);
 }
 
-function aimAt(
+/** Where that order goes, and against whom. */
+export function aimAt(
   mg: Game,
   owner: Player,
-  { order, tile, prey }: FleetRequest,
+  { order, tile, prey, ships }: FleetRequest,
+  /** Asked from outside a tick: leaves no trace. */
+  peek = false,
 ): Aim | FleetRefusal {
   const none = { target: null, passage: null };
   const at = mg.owner(tile);
@@ -155,7 +170,7 @@ function aimAt(
       const mission = { tile, place: tile } as FleetMission;
       const sea = homeSea(mg, owner);
       const place =
-        supportPlace(mg, mission, owner, foe, sea) ??
+        supportPlace(mg, mission, owner, foe, sea, peek) ??
         openWaterNear(mg, tile, sea, SEA_REACH);
       return place === null
         ? "no_sea"
@@ -175,11 +190,13 @@ function aimAt(
         from === null ? null : new WaterPathFinder(mg).findPath(from, beach);
       if (way === null) return "no_beach";
       // The ships lie on the way of the boats, between them and the beach.
-      const offshore = way.reverse().find(
-        (t) =>
-          mg.euclideanDistSquared(t, beach) >= AHEAD_OF_BOATS ** 2 &&
-          isOpenWater(mg, t, sea),
-      );
+      const offshore = way
+        .reverse()
+        .find(
+          (t) =>
+            mg.euclideanDistSquared(t, beach) >= AHEAD_OF_BOATS ** 2 &&
+            isOpenWater(mg, t, sea),
+        );
       const guns = gunsCovering(mg, foe, beach);
       const place = landingPlace(mg, beach, guns, sea, offshore ?? beach);
       if (place === null) return "no_beach";
@@ -241,9 +258,7 @@ function assign(
   extra: { share: number; prey: number | null },
   byHand = false,
 ): FleetMission {
-  const same = owner.fleetMissions.find(
-    (m) => m.order === order && isSameAim(mg, m, aim, extra.prey),
-  );
+  const same = missionLike(mg, owner, order, aim, extra.prey);
   const mission: FleetMission = same ?? {
     id: nextId(owner),
     order,
@@ -256,7 +271,7 @@ function assign(
     stage: "sailing",
     stageAt: mg.ticks(),
     share: extra.share,
-    departs: mg.ticks() + boatsLead(mg, aim, ships),
+    departs: mg.ticks(),
     beaches: [],
     prey: extra.prey,
     passage: aim.passage,
@@ -281,22 +296,68 @@ function assign(
   const chosen = new Set(ships.map((s) => s.id()));
   mission.told = mission.told.filter((id) => !chosen.has(id));
   dropEmpty(mg, owner);
+  raid(mg, owner, mission);
+  if (mission.beaches.length === 0) {
+    mission.departs = mg.ticks() + boatsLead(mg, aim, ships, mission.raids);
+    // Its soldiers may have to walk to another coast.
+    delete mission.muster;
+  }
   // Beside others already there, they leave those where they are.
   sendCrew(mg, owner, mission, true, byHand, aim.place);
   command(mg, owner);
-  if (isGrounded(mg, owner)) refuse(mg, owner, "grounded_fleet");
+  // Submarines sail without oil. The order stands, for when there is some.
+  if (
+    ships.some((s) => s.type() !== UnitType.Submarine) &&
+    isGrounded(mg, owner)
+  ) {
+    refuse(mg, owner, "events_display.grounded_fleet");
+  }
   return mission;
 }
 
-/** How long the ships of a landing leave before the boats, so that they have
- *  had time to fire when those get there (ticks). */
-function boatsLead(mg: Game, aim: Aim, ships: readonly Unit[]): number {
-  if (aim.crossing === undefined) return 0;
-  const far = Math.min(
-    ...ships.map((s) => mg.euclideanDistSquared(s.tile(), aim.place)),
+/** Its submarines each know what they are after before the others sail. */
+function raid(mg: Game, owner: Player, mission: FleetMission): void {
+  const { order, target } = mission;
+  if (target === null || (order !== "support" && order !== "land")) return;
+  sendSubmarines(mg, owner, mission, target, crewOf(owner, mission));
+}
+
+/** The mission that such an order would only add ships to. */
+export function missionLike(
+  mg: Game,
+  owner: Player,
+  order: FleetOrder,
+  aim: Aim,
+  prey: number | null,
+): FleetMission | undefined {
+  return owner.fleetMissions.find(
+    (m) => m.order === order && isSameAim(mg, m, aim, prey),
   );
-  const sailing = (Math.sqrt(far) * ROUNDABOUT) / FLEET_PACE;
-  const waiting = sailing + SILENCING_TICKS;
+}
+
+/** How long the ships of a landing leave before the boats, so that the guns are
+ *  silent when those get there (ticks). */
+function boatsLead(
+  mg: Game,
+  aim: Aim,
+  ships: readonly Unit[],
+  raids: readonly Raid[] = [],
+): number {
+  if (aim.crossing === undefined) return 0;
+  const sail = (d2: number) => (Math.sqrt(d2) * ROUNDABOUT) / FLEET_PACE;
+  const sailing = sail(
+    Math.min(...ships.map((s) => mg.euclideanDistSquared(s.tile(), aim.place))),
+  );
+  let waiting = sailing + SILENCING_TICKS;
+  for (const { ship, building, post } of raids) {
+    if (mg.unit(building)?.type() !== UnitType.CoastalBattery) continue;
+    const sub = mg.unit(ship);
+    if (sub === undefined) continue;
+    // The ships hold off until it is done, then have a way to go.
+    const silent =
+      sail(mg.euclideanDistSquared(sub.tile(), post)) + SIEGE_TICKS;
+    waiting = Math.max(waiting, silent + LAST_LEG_TICKS);
+  }
   return Math.max(0, Math.round(waiting - (aim.crossing - BARGE_WAIT_RANGE)));
 }
 
@@ -351,6 +412,7 @@ export function changeMission(
   manMissions(mg, owner);
   dropEmpty(mg, owner);
   if (!owner.fleetMissions.includes(mission)) return;
+  raid(mg, owner, mission);
   sendCrew(mg, owner, mission, true);
   command(mg, owner);
 }
@@ -365,13 +427,13 @@ function command(mg: Game, owner: Player): void {
 }
 
 const REFUSED: Record<FleetRefusal, string> = {
-  no_ships: "fleet_no_ships",
-  no_way: "ships_no_way",
-  not_at_war: "fleet_not_at_war",
-  no_beach: "landing_no_coast",
-  no_carrier: "needs_carrier",
-  no_passage: "fleet_no_passage",
-  no_sea: "ships_no_way",
+  no_ships: "events_display.fleet_no_ships",
+  no_way: "events_display.ships_no_way",
+  not_at_war: "events_display.fleet_not_at_war",
+  no_beach: "events_display.landing_no_coast",
+  no_carrier: "events_display.needs_carrier",
+  no_passage: "events_display.fleet_no_passage",
+  no_sea: "events_display.ships_no_way",
 };
 
 export function tellRefusal(
@@ -386,7 +448,7 @@ export function tellRefusal(
 function refuse(mg: Game, owner: Player, why: string, tile?: TileRef): void {
   if (owner.type() !== PlayerType.Human) return;
   mg.displayMessage(
-    `events_display.${why}`,
+    why,
     MessageType.ATTACK_FAILED,
     owner.id(),
     undefined,

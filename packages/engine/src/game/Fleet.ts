@@ -17,6 +17,13 @@ import {
 import { z } from "zod";
 import type { Player, Unit } from "./Game";
 
+/** What a submarine of a mission is to hold, by their ids, and where from. */
+export interface Raid {
+  ship: number;
+  building: number;
+  post: TileRef;
+}
+
 /**
  * SovNation: one of a country's missions at sea, kept by Player.fleetMissions
  * and run by FleetExecution. Each of its ships knows its number
@@ -45,6 +52,9 @@ export interface FleetMission {
   share: number;
   /** A landing: the tick its boats leave, to come up behind the ships. */
   departs: number;
+  /** A landing: our coast its soldiers walk to, and the tick by which they are
+   *  all there. */
+  muster?: { from: TileRef; by: number };
   /** A landing: where its boats go, once they have left. */
   beaches: TileRef[];
   /** The enemy ship it is to sink, or null. */
@@ -53,6 +63,14 @@ export interface FleetMission {
   passage: number | null;
   /** Gold it brought in. */
   gold: number;
+  /** The guns and ports its submarines are on (execution/fleet/Raids.ts). */
+  raids?: Raid[];
+  /**
+   * Its ships lie at `place`, out of reach of guns that a submarine is about
+   * to silence, and go on to `goal` then, or at the tick `until`: null as
+   * long as they have not come there.
+   */
+  holdsOff?: { goal: TileRef; until: number | null };
 }
 
 /** Its place in a FleetCount. */
@@ -82,6 +100,7 @@ export function leaveMission(ship: Unit): void {
   const i = fleetIndex(ship.type());
   mission.wanted[i] = Math.max(0, mission.wanted[i] - 1);
   mission.told = mission.told.filter((id) => id !== ship.id());
+  mission.raids = mission.raids?.filter((r) => r.ship !== ship.id());
 }
 
 export function shipsWanted(mission: FleetMission): number {
@@ -105,4 +124,9 @@ export const FleetMissionSchema = z.object({
   prey: zInt().nullable(),
   passage: zInt().nullable(),
   gold: zInt(),
+  raids: z
+    .array(z.object({ ship: zInt(), building: zInt(), post: zTile() }))
+    .optional(),
+  holdsOff: z.object({ goal: zTile(), until: zInt().nullable() }).optional(),
+  muster: z.object({ from: zTile(), by: zInt() }).optional(),
 });

@@ -44,6 +44,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { LiveWorldEvents } from "../src/client/view/LiveWorldEvents";
 import { SeaIce } from "../src/client/view/SeaIce";
 import { seasonEventAt } from "../src/client/view/SeasonEvents";
+import { rageAt } from "./util/Events";
 import { executeTicks } from "./util/utils";
 import {
   AMAZON_RAINS,
@@ -331,15 +332,20 @@ describe("the monsoons", () => {
   test("are told to whom they drown, as they come and as they go", () => {
     share(GANGES, 6, () => me);
     share(MISSISSIPPI, 6, () => them);
-    /** Around the first day of that month. */
-    const told = (month: number) => {
+    /** Around the first day of that month, or `early` ticks before. */
+    const told = (month: number, early = 0) => {
       const config = game.config() as CalendarConfig;
       config.shift +=
-        (month - 1) * 1_000 - 3 - yearTickAt(game.ticks(), config.shift);
+        (month - 1) * 1_000 -
+        early -
+        3 -
+        yearTickAt(game.ticks(), config.shift);
       // Of any year but the first.
       config.shift += 2 * YEAR_TICKS;
       return heard(6).filter((w) => w.includes("monsoon"));
     };
+    // Half a minute ahead: time to finish an attack or to throw a bridge.
+    expect(told(6, 300)).toEqual(["me_id:events_display.monsoon_soon_asia"]);
     expect(told(6)).toEqual(["me_id:events_display.monsoon"]);
     expect(told(8)).toEqual([]);
     expect(told(10)).toEqual(["me_id:events_display.monsoon_ends"]);
@@ -550,12 +556,73 @@ describe("sand and fire", () => {
     expect(game.closedGround(land)).toBe(by);
     const theirs = them.numTilesOwned();
     attack(20_000);
-    expect(heard(5)).toContain(`me_id:events_display.attack_closed_${word}`);
+    const troops = me.troops();
+    const said = heard(5);
+    expect(
+      said.filter((m) => m === `me_id:events_display.attack_closed_${word}`),
+    ).toHaveLength(1);
     expect(them.numTilesOwned()).toBe(theirs);
+    // Nobody set out, and there is no war for it.
+    expect(me.troops()).toBeGreaterThanOrEqual(troops);
+    expect(game.wars().atWar(me, them)).toBe(false);
+    expect(me.canTrade(them)).toBe(true);
+    // Nor does anybody come out of it.
+    them.setTroops(40_000);
+    game.addExecution(
+      new AttackExecution(20_000, them, me.id(), null, true, null),
+    );
+    expect(heard(5)).toContain(`them_id:events_display.attack_closed_${word}`);
     finish(e);
     expect(game.closedGround(land)).toBe(null);
     attack(20_000);
     executeTicks(game, 10);
+    expect(them.numTilesOwned()).toBeLessThan(theirs);
+  });
+});
+
+test("no city is founded under water nor in the flames, a post is", () => {
+  me.addGold(100_000_000n);
+  // Wide enough for the first dry land to be too far.
+  const land = tileNear(game, 8, 25, (t) => game.isLand(t));
+  const x0 = game.x(land);
+  const y0 = game.y(land);
+  for (let y = y0 - 25; y <= y0 + 25; y++) {
+    for (let x = x0 - 25; x <= x0 + 25; x++) {
+      if (game.isLand(game.ref(x, y))) me.conquer(game.ref(x, y));
+    }
+  }
+  const city = (t: TileRef) => me.canBuild(UnitType.City, t);
+  expect(city(land)).toBe(land);
+  const edge = game.ref(x0 + 20, y0);
+  rageAt(game, WorldEventKind.ForestFire, land, 18);
+  expect(game.closedGround(land)).toBe(ClosedBy.Fire);
+  expect(city(land)).toBe(false);
+  expect(me.canBuild(UnitType.DefensePost, land)).toBe(land);
+  // Near its edge the works move to the first sound land.
+  const near = game.ref(x0 + 15, y0);
+  const moved = city(near);
+  expect(moved).not.toBe(false);
+  expect(moved).not.toBe(near);
+  expect(game.closedGround(moved as TileRef)).toBe(null);
+  expect(city(edge)).toBe(edge);
+});
+
+describe("troops set down in a sandstorm", () => {
+  test("fight on: they came by the sea or the sky", () => {
+    const land = tileNear(game, 8, 25, (t) => game.isLand(t));
+    for (let dy = -9; dy <= 9; dy++) {
+      for (let dx = -9; dx <= 9; dx++) {
+        them.conquer(game.ref(game.x(land) + dx, game.y(land) + dy));
+      }
+    }
+    rage(WorldEventKind.Sandstorm, land);
+    me.conquer(land);
+    me.setTroops(40_000);
+    const theirs = them.numTilesOwned();
+    game.addExecution(
+      new AttackExecution(20_000, me, them.id(), land, false, null),
+    );
+    executeTicks(game, 60);
     expect(them.numTilesOwned()).toBeLessThan(theirs);
   });
 });
@@ -666,6 +733,44 @@ describe("the harvest", () => {
     expect(me.gold()).toBe(mine);
   });
 
+  test("waits for a farm that is off that day", async () => {
+    const { unit, day } = farm(me, 2, 47);
+    for (const stop of [() => unit.disable(300), () => unit.knockOut(300)]) {
+      wait(day, 5);
+      stop();
+      expect(gained(me, 200)).toBe(0);
+      // A save remembers it.
+      const again = await resumed(game);
+      const farmer = again.player("me_id");
+      const had = farmer.gold();
+      executeTicks(again, 200);
+      expect(Number(farmer.gold() - had)).toBe(HARVEST_GOLD);
+      expect(gained(me, 200)).toBe(HARVEST_GOLD);
+      expect(gained(me, 200)).toBe(0);
+    }
+  });
+
+  test("that waits is lost with the farm", () => {
+    const { unit, day } = farm(me, 2, 47);
+    wait(day, 5);
+    unit.disable(300);
+    executeTicks(game, 20);
+    them.captureUnit(unit);
+    const mine = me.gold();
+    expect(gained(them, 600)).toBe(0);
+    expect(me.gold()).toBe(mine);
+  });
+
+  test("waits for the men who are under arms", () => {
+    const { day } = farm(me, 2, 47);
+    wait(day, 5);
+    let levied: number | null = 1_000;
+    me.levied = () => levied;
+    expect(gained(me, 50)).toBe(0);
+    levied = null;
+    expect(gained(me, 5)).toBe(HARVEST_GOLD);
+  });
+
   test("is lost to a drought while it grows, for that year only", async () => {
     const { unit, day } = farm(me, 2, 47);
     wait(day, 1_000);
@@ -689,6 +794,17 @@ describe("the harvest", () => {
     expect(gained(me, 10)).toBe(HARVEST_GOLD);
   });
 
+  test("is eaten by locusts too", () => {
+    const { unit, day } = farm(me, 2, 47);
+    wait(day, 1_000);
+    events.force(WorldEventKind.Locusts, game.ticks(), unit.tile());
+    expect(heard(WORLD_EVENT_WARNING_TICKS + 5)).toContain(
+      "me_id:events_display.harvest_ruined_locusts",
+    );
+    wait(day, 5);
+    expect(gained(me, 10)).toBe(0);
+  });
+
   test("is safe once it is in", () => {
     const { unit, day } = farm(me, 2, 47);
     wait(day, 5);
@@ -704,6 +820,44 @@ describe("the harvest", () => {
     wait(7_500, 3);
     const words = heard(8).filter((w) => w.includes("harvest"));
     expect(words).toEqual(["me_id:events_display.harvest"]);
+  });
+});
+
+describe("the fields and the woods", () => {
+  function site(p: Player, type: UnitType, lon: number, lat: number) {
+    const at = tileNear(game, lon, lat, (t) => game.isLand(t));
+    p.conquer(at);
+    return p.buildUnit(type as UnitType.GrainFields, at, {});
+  }
+
+  test("bring nothing while a drought lasts, and their owner is told", () => {
+    const wheat = site(me, UnitType.GrainFields, 2, 47);
+    const wood = site(me, UnitType.LumberCamp, 2.5, 47);
+    const far = site(me, UnitType.GrainFields, 40, 50);
+    executeTicks(game, 60);
+    events.force(WorldEventKind.Drought, game.ticks(), wheat.tile());
+    const words = heard(WORLD_EVENT_WARNING_TICKS + 5);
+    expect(words).toEqual(["me_id:events_display.sites_stopped_drought"]);
+    expect(wheat.isUnderConstruction()).toBe(true);
+    expect(wood.isUnderConstruction()).toBe(false);
+    expect(far.isUnderConstruction()).toBe(false);
+    const drought = worldEvents(game).find(
+      (e) => e.kind === WorldEventKind.Drought,
+    )!;
+    executeTicks(game, drought.endAt - game.ticks() - 2);
+    expect(wheat.isUnderConstruction()).toBe(true);
+    executeTicks(game, 4);
+    expect(wheat.isUnderConstruction()).toBe(false);
+  });
+
+  test("stop in a fire, the sawmills too", () => {
+    const wood = site(me, UnitType.LumberCamp, 2.5, 47);
+    executeTicks(game, 60);
+    events.force(WorldEventKind.ForestFire, game.ticks(), wood.tile());
+    expect(heard(WORLD_EVENT_WARNING_TICKS + 5)).toEqual([
+      "me_id:events_display.sites_stopped_forest_fire",
+    ]);
+    expect(wood.isUnderConstruction()).toBe(true);
   });
 });
 

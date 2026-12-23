@@ -3,13 +3,15 @@ import { html, LitElement } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { ReplaySpeedChangeEvent } from "../../InputHandler";
+import { drawerCue } from "../../sound/DeskSounds";
 import {
   defaultReplaySpeedMultiplier,
   ReplaySpeedMultiplier,
 } from "../../utilities/ReplaySpeedMultiplier";
-import { translateText } from "../../Utils";
+import { renderDecimal, translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import { ghostLeave } from "./lib/ghostLeave";
 
 export class ShowReplayPanelEvent {
   constructor(
@@ -54,6 +56,12 @@ export class ReplayPanel extends LitElement implements Controller {
   init() {
     if (this.eventBus) {
       this.eventBus.on(ShowReplayPanelEvent, (event: ShowReplayPanelEvent) => {
+        if (this.visible && !event.visible) {
+          ghostLeave(this.querySelector(".sov-speed"));
+        }
+        if (event.visible !== this.visible) {
+          drawerCue(event.visible ? "open" : "close");
+        }
         this.visible = event.visible;
         this.isSingleplayer = event.isSingleplayer;
         if (event.visible) this.eventBus.emit(new PanelOpenedEvent("speed"));
@@ -93,18 +101,23 @@ export class ReplayPanel extends LitElement implements Controller {
 
     return html`
       <div
-        class="p-2 hud-panel rounded-l-lg"
+        class="hud-panel sov-speed"
+        role="group"
+        aria-labelledby="sov-speed-title"
         @contextmenu=${(e: Event) => e.preventDefault()}
       >
-        <label class="block mb-2 text-white" translate="no">
+        <span id="sov-speed-title" class="da-lab" translate="no">
           ${
             this.game?.config()?.isReplay()
               ? translateText("replay_panel.replay_speed")
               : translateText("replay_panel.game_speed")
           }
-        </label>
-        <div class="grid grid-cols-4 gap-2">
-          ${this.renderSpeedButton(ReplaySpeedMultiplier.slow, "×0.5")}
+        </span>
+        <div class="sov-speed-steps">
+          ${this.renderSpeedButton(
+            ReplaySpeedMultiplier.slow,
+            `×${renderDecimal(0.5, 1)}`,
+          )}
           ${this.renderSpeedButton(ReplaySpeedMultiplier.normal, "×1")}
           ${this.renderSpeedButton(ReplaySpeedMultiplier.fast, "×2")}
           ${this.renderSpeedButton(
@@ -117,12 +130,11 @@ export class ReplayPanel extends LitElement implements Controller {
   }
 
   private renderSpeedButton(value: ReplaySpeedMultiplier, label: string) {
-    const backgroundColor =
-      this._replaySpeedMultiplier === value ? "bg-malibu-blue" : "";
-
     return html`
       <button
-        class="py-0.5 px-1 text-sm text-white rounded-sm border transition border-gray-500 ${backgroundColor} hover:border-gray-200"
+        type="button"
+        class="sov-speed-btn"
+        aria-pressed=${this._replaySpeedMultiplier === value}
         @click=${() => this.onReplaySpeedChange(value)}
       >
         ${label}

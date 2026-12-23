@@ -59,6 +59,8 @@ test("the density around a tile counts every cell near it", () => {
   field.borderCells(me);
   let marched = 0;
   for (let turn = 0; turn < 40; turn++) {
+    // What it finds is kept until the next tick.
+    vi.spyOn(game, "ticks").mockReturnValue(turn);
     scatter(random);
     const f = field.field(me);
     const to = game.ref(random.nextInt(24, SIZE), random.nextInt(0, SIZE));
@@ -74,7 +76,7 @@ test("the density around a tile counts every cell near it", () => {
       for (const o of f.orders) mass += o.carried.get(c) ?? 0;
     }
     const militia = (me.troops() / me.numTilesOwned()) * MILITIA_SHARE;
-    expect(field.densityNow(me, tile)).toBeCloseTo(
+    expect(field.localDensity(me, tile)).toBeCloseTo(
       Math.max(militia, land > 0 ? mass / land : 0),
       6,
     );

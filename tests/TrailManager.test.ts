@@ -77,7 +77,7 @@ describe("TrailManager", () => {
     }
   });
 
-  it("stamps nuke trails up to lastPos with the nuke bit set", () => {
+  it("stamps nuke trails up to its tail with the nuke bit set", () => {
     const tm = new TrailManager(W, H);
     const units = new Map<number, UnitState>();
     const u = makeUnit(2, 5, UT_ATOM_BOMB, ref(8, 20), ref(4, 20));
@@ -86,8 +86,12 @@ describe("TrailManager", () => {
     u.lastPos = ref(10, 20);
     u.pos = ref(14, 20);
     tm.update(units, [2]);
+    u.lastPos = u.pos;
+    u.pos = ref(18, 20);
+    tm.update(units, [2]);
 
-    // Head = lastPos, so the stamp reaches x=10, not pos (x=14).
+    // Drawn a little behind the game: the stamp stops where it was two ticks
+    // ago, x=10, neither at lastPos (x=14) nor at pos (x=18).
     for (let x = 4; x <= 10; x++) {
       expect(tm.getTrailState()[ref(x, 20)]).toBe(5 | NUKE_TRAIL_BIT);
     }

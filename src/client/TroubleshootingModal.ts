@@ -1,13 +1,14 @@
-import { html } from "lit";
-import { customElement, property } from "lit/decorators.js";
-import { BaseModal } from "./components/BaseModal";
+import { html, nothing } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
+import "./components/baseComponents/Button";
+import { BaseModal, renderLoadingSpinner } from "./components/BaseModal";
 import "./components/OfIcon";
 import { modalHeader } from "./components/ui/ModalHeader";
 import {
   collectGraphicsDiagnostics,
   GraphicsDiagnostics,
 } from "./utilities/Diagnostic";
-import { translateText } from "./Utils";
+import { copyToClipboard, showToast, translateText } from "./Utils";
 
 @customElement("troubleshooting-modal")
 export class TroubleshootingModal extends BaseModal {
@@ -19,6 +20,8 @@ export class TroubleshootingModal extends BaseModal {
   diagnostics?: GraphicsDiagnostics;
 
   @property({ type: Boolean }) loading = true;
+
+  @state() private copied = false;
 
   private initialized: boolean = false;
 
@@ -32,24 +35,23 @@ export class TroubleshootingModal extends BaseModal {
   protected renderHeaderSlot() {
     return modalHeader({
       titleContent: html` <div
-        class="w-full flex flex-col sm:flex-row justify-between gap-2"
+        class="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2"
       >
-        <span
-          class="text-white text-xl sm:text-2xl md:text-3xl font-bold uppercase tracking-widest break-words hyphens-auto"
-        >
-          <a
-            class="hover:text-blue-200 text-blue-400 cursor-pointer"
-            @click=${this.close}
-            >${translateText("main.help")}</a
-          >
-          / ${translateText("troubleshooting.title")}
+        <span class="sn-modal-title break-words hyphens-auto">
+          <button type="button" class="sn-crumb" @click=${() => this.close()}>
+            ${translateText("main.help")}</button
+          ><span class="sn-crumb-cut" aria-hidden="true">/</span
+          >${translateText("troubleshooting.title")}
         </span>
-        <o-button
-          variant="primary"
-          size="sm"
-          translationKey="common.copy"
+        <button
+          type="button"
+          class="da-btn is-sm is-pri self-start ${this.copied ? "is-done" : ""}"
+          ?disabled=${this.loading}
           @click=${this.copyDiagnostics}
-        ></o-button>
+        >
+          <of-icon name=${this.copied ? "check" : "share"} size="14"></of-icon>
+          ${translateText(this.copied ? "common.copied" : "common.copy")}
+        </button>
       </div>`,
       onBack: () => this.close(),
       ariaLabel: translateText("common.back"),
@@ -57,7 +59,7 @@ export class TroubleshootingModal extends BaseModal {
   }
 
   protected renderBody() {
-    if (this.loading) return html``;
+    if (this.loading) return renderLoadingSpinner();
     return html`
       <div class="px-1">
         ${this.section(
@@ -147,16 +149,10 @@ export class TroubleshootingModal extends BaseModal {
 
   private infoTip(text: string, warning?: boolean): unknown {
     return html`
-      <div
-        class="mt-2 ${
-          warning ? "bg-orange-500/10" : "bg-white/10"
-        } flex gap-2 text-white py-1 px-3 rounded-sm  border-1 ${
-          warning ? "border-orange-400" : "border-white/40"
-        }"
-      >
-        <of-icon name="info" size="13"></of-icon>
+      <p class="sn-why mt-2 ${warning ? "is-warn" : ""}">
+        <of-icon name=${warning ? "warning" : "info"} size="14"></of-icon>
         ${text}
-      </div>
+      </p>
     `;
   }
 
@@ -170,11 +166,7 @@ export class TroubleshootingModal extends BaseModal {
   private section(title: string, content: unknown) {
     return html`
       <div class="px-4 py-3">
-        <h4
-          class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400"
-        >
-          ${title}
-        </h4>
+        ${title === "" ? nothing : html`<h4 class="da-lab mb-2">${title}</h4>`}
         <div class="space-y-1">${content}</div>
       </div>
     `;
@@ -182,9 +174,9 @@ export class TroubleshootingModal extends BaseModal {
 
   private row(label: string, value: unknown) {
     return html`
-      <div class="flex justify-between gap-4 text-sm">
-        <span class="text-slate-400">${label}</span>
-        <span class="text-right text-white max-w-100">${value}</span>
+      <div class="sn-fact">
+        <span>${label}</span>
+        <b>${value}</b>
       </div>
     `;
   }
@@ -193,16 +185,16 @@ export class TroubleshootingModal extends BaseModal {
     if (!this.diagnostics) return;
     const formatted =
       "```json\n" + JSON.stringify(this.diagnostics, null, 2) + "\n```";
-    await navigator.clipboard.writeText(formatted);
-    window.dispatchEvent(
-      new CustomEvent("show-message", {
-        detail: {
-          message: html`${translateText("troubleshooting.copied_to_clipboard")}`,
-          type: "info",
-          duration: 3000,
-        },
-      }),
-    );
+    try {
+      await copyToClipboard(
+        formatted,
+        () => (this.copied = true),
+        () => (this.copied = false),
+      );
+      showToast(translateText("troubleshooting.copied_to_clipboard"), "green");
+    } catch {
+      showToast(translateText("common.failed_copy"), "red");
+    }
   }
 
   private describeRenderer(rendering: any): string {

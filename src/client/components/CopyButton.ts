@@ -2,8 +2,22 @@ import { LitElement, html, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ClientEnv } from "src/client/ClientEnv";
 import { gamePortal } from "../GamePortal";
+import { DoneMark } from "../sovnation/DoneMark";
 import { UserSettings } from "../UserSettings";
 import { copyToClipboard, showToast, translateText } from "../Utils";
+import "./OfIcon";
+
+const COPY_ICON = html`<svg
+  viewBox="0 0 24 24"
+  height="16px"
+  width="16px"
+  fill="currentColor"
+  aria-hidden="true"
+>
+  <path
+    d="M16 1H4c-1.1 0-2 .9-2 2v12h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"
+  />
+</svg>`;
 
 @customElement("copy-button")
 export class CopyButton extends LitElement {
@@ -25,6 +39,7 @@ export class CopyButton extends LitElement {
   @property({ type: Boolean }) compact = false;
 
   @state() private lobbyIdVisible = true;
+  private readonly done = new DoneMark(this);
 
   private userSettings: UserSettings = new UserSettings();
   private maskLabel = html`&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;`;
@@ -93,6 +108,7 @@ export class CopyButton extends LitElement {
 
     try {
       await copyToClipboard(text);
+      this.done.show();
       showToast(translateText("common.copied"), "green");
     } catch {
       showToast(translateText("common.failed_copy"), "red");
@@ -118,7 +134,7 @@ export class CopyButton extends LitElement {
       return html`
         <button
           @click=${this.handleCopy}
-          class="text-xs text-white/60 font-mono bg-white/5 px-2 py-0.5 rounded border border-white/5 hover:bg-white/10 hover:text-white transition-colors ${disabledClass}"
+          class="sn-copy-id font-mono ${this.done.on ? "is-done" : ""} ${disabledClass}"
           title="${translateText("common.click_to_copy")}"
           aria-label="${translateText("common.click_to_copy")}"
           ?disabled=${!canCopy}
@@ -131,13 +147,13 @@ export class CopyButton extends LitElement {
 
     return html`
       <div
-        class="flex items-center gap-0.5 bg-white/5 rounded-lg px-2 py-1 border border-white/10 max-w-[220px] flex-nowrap"
+        class="sn-copy flex items-center gap-0.5 px-2 py-1 max-w-[220px] flex-nowrap ${this.done.on ? "is-done" : ""}"
       >
         ${
           this.showVisibilityToggle
             ? html`<button
                 @click=${this.toggleVisibility}
-                class="p-1.5 rounded-md hover:bg-white/10 text-white/60 hover:text-white transition-colors ${toggleClass}"
+                class="sn-copy-btn ${toggleClass}"
                 title="${translateText("user_setting.toggle_visibility")}"
                 ?disabled=${toggleDisabled}
                 type="button"
@@ -194,23 +210,13 @@ export class CopyButton extends LitElement {
           this.showCopyIcon
             ? html`<button
                 @click=${this.handleCopy}
-                class="p-1.5 rounded-md hover:bg-white/10 text-white/60 hover:text-white transition-colors ${disabledClass}"
+                class="sn-copy-btn ${disabledClass}"
                 title="${translateText("common.click_to_copy")}"
                 aria-label="${translateText("common.click_to_copy")}"
                 ?disabled=${!canCopy}
                 type="button"
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  height="16px"
-                  width="16px"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M16 1H4c-1.1 0-2 .9-2 2v12h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"
-                  />
-                </svg>
+                ${this.done.on ? html`<of-icon name="check" size="16"></of-icon>` : COPY_ICON}
               </button>`
             : ""
         }

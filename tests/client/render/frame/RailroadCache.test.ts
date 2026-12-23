@@ -52,4 +52,83 @@ describe("RailroadCache", () => {
     expect(laid()).toBeGreaterThan(26);
     expect(laid()).toBeLessThan(52);
   });
+
+  describe("the lines of its tracks", () => {
+    /** From (5, 5) east, then south. */
+    const tiles = [
+      ...Array.from({ length: 21 }, (_, i) => 5 * W + 5 + i),
+      ...Array.from({ length: 20 }, (_, i) => (6 + i) * W + 25),
+    ];
+    const built = () => {
+      const cache = new RailroadCache(W, 40, true);
+      const id = 1;
+      cache.apply(
+        updates(GameUpdateType.RailroadConstructionEvent, { id, tiles }),
+      );
+      return cache;
+    };
+    const points = ({ xs, ys }: { xs: Float32Array; ys: Float32Array }) =>
+      Array.from(xs, (x, i) => [x, ys[i]]);
+    /** Cut in the middle of its bend by a new station. */
+    const cut = () => {
+      const cache = built();
+      const before = points(cache.rails.get(1)!.line);
+      const under = cache.railroadState.slice();
+      cache.apply(
+        updates(GameUpdateType.RailroadSnapEvent, {
+          ...{ originalId: 1, newId1: 2, newId2: 3 },
+          ...{ tiles1: tiles.slice(0, 19), tiles2: tiles.slice(19) },
+        }),
+      );
+      return { cache, before, under };
+    };
+
+    it("stay where they are when a station joins them", () => {
+      const { cache, before, under } = cut();
+      const [one, two] = [2, 3].map((id) => cache.rails.get(id)!);
+      expect([...points(one.line), ...points(two.line)]).toEqual(before);
+      expect(one.line.at[0]).toBe(0);
+      expect(two.line.at[0]).toBe(0);
+      expect(cache.railroadState).toEqual(under);
+    });
+
+    it("are those that trains take, either way", () => {
+      const { cache, before } = cut();
+      const two = tiles.slice(19);
+      const near = (x: number, y: number) =>
+        Math.min(...before.map(([bx, by]) => Math.hypot(bx - x, by - y)));
+      for (const path of [two, [...two].reverse()]) {
+        const way = cache.lineOf(path, [path.length]);
+        const [first, last] = [path[0], path[path.length - 1]];
+        const ends = [first === two[0], last === two[0]];
+        const p = points(way);
+        // Its end is on the line, not on the game's tile.
+        const cutEnd = ends[0] ? p[0] : p[p.length - 1];
+        expect(cutEnd).toEqual(before[19]);
+        for (const [x, y] of p) expect(near(x, y)).toBeLessThan(0.52);
+      }
+    });
+
+    it("end where they end: no train crosses the country between two", () => {
+      const cache = built();
+      // The station's own tile, four from the rails that it joined.
+      const station = 9 * W + 5;
+      const way = cache.lineOf([station, ...tiles], [1, 1 + tiles.length]);
+      expect(way.doors).toEqual([]);
+      expect(way.stands[0]).toBe(0);
+      expect(points(way)[0]).toEqual([5, 5]);
+
+      // The next railroad begins five tiles from the end of this one.
+      const next = Array.from({ length: 12 }, (_, i) => (25 + i) * W + 30);
+      const path = [...tiles, ...next];
+      const over = cache.lineOf(path, [tiles.length, path.length]);
+      expect(over.doors).toHaveLength(1);
+      const door = over.doors[0];
+      const p = points(over);
+      expect(p[door - 1]).toEqual([25, 25]);
+      expect(p[door]).toEqual([30, 25]);
+      expect(over.at[door]).toBe(over.at[door - 1]);
+      expect(over.stands[0]).toBe(over.at[door]);
+    });
+  });
 });

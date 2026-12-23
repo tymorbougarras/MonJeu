@@ -187,6 +187,9 @@ function createGlStub() {
     playEffects: () => bump("playEffects"),
     followUnits: () => bump("followUnits"),
     updatePlaces: () => bump("updatePlaces"),
+    spreadPins: () => bump("spreadPins"),
+    planTraffic: () => bump("planTraffic"),
+    leaveThreads: () => bump("leaveThreads"),
     updateUnits: (units: ReadonlyMap<number, unknown>) => {
       bump("updateUnits");
       unitsSeen += units.size;

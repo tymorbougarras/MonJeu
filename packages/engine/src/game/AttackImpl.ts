@@ -13,6 +13,8 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import type { Column } from "./ArmyColumns";
+import { armyField } from "./ArmyField";
 import { Attack, Player } from "./Game";
 import { GameImpl } from "./GameImpl";
 import { PlayerImpl } from "./PlayerImpl";
@@ -22,6 +24,8 @@ export class AttackImpl implements Attack {
   private _borderSize = 0;
   public _retreating = false;
   public _retreated = false;
+  /** Not stored: its soldiers, once found (see column()). */
+  private _column: Column | null = null;
 
   constructor(
     private _id: string,
@@ -48,11 +52,32 @@ export class AttackImpl implements Attack {
   attacker(): Player {
     return this._attacker;
   }
+  /** Its soldiers in the field: it has no others. */
+  column(): Column | null {
+    this._column ??=
+      armyField(this._mg)?.columns.of(this._attacker.smallID(), this._id) ??
+      null;
+    return this._column;
+  }
   troops(): number {
-    return this._troops;
+    return this.column()?.total() ?? this._troops;
+  }
+  atFront(): number {
+    return this.column()?.atFront() ?? this._troops;
   }
   setTroops(troops: number) {
     this._troops = Math.max(0, troops);
+    const column = this.column();
+    const now = column?.total() ?? 0;
+    if (column !== null && now > 0) column.scale(this._troops / now);
+  }
+
+  /** That share (0..1) of its soldiers dies, wherever they are. */
+  lose(share: number) {
+    const dead = this.troops() * share;
+    const column = this.column();
+    this.setTroops(this.troops() - dead);
+    if (column !== null) column.dead += dead;
   }
 
   isActive() {
@@ -75,6 +100,14 @@ export class AttackImpl implements Attack {
     )._outgoingAttacks.filter((a) => a !== this);
 
     this._isActive = false;
+    // Those it still had are gone with it (AttackExecution puts them back in
+    // the guard first when it ends by itself).
+    const column = this.column();
+    if (column !== null) {
+      this._troops = 0;
+      armyField(this._mg)!.columns.drop(column);
+      this._column = null;
+    }
   }
 
   orderRetreat() {
@@ -236,6 +269,7 @@ export class AttackImpl implements Attack {
     this._isActive = s.isActive;
     this._retreating = s.retreating;
     this._retreated = s.retreated;
+    this._column = null;
   }
 }
 

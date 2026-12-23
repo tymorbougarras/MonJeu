@@ -40,7 +40,7 @@ def shatter(rng, i):
     d = 3.4
     p = 1 - 0.08 * i
     cracks = [(snap(rng, p * (1.1 - 0.05 * k), 0.6), 0.02 + 1.1 * (k / 9) ** 1.2 + rng.uniform(0, 0.05), 0.6 - 0.03 * k, (-1) ** k * 0.09 * k) for k in range(9)]
-    slabs = [(bal(0.9, (thump(74 * p, 0.6, rng, 0.7, 0.4), 0, 1), (creak(rng, 0.7, 150, 0.7), 0.03, 0.3), (splash(rng, 0.8, 0.6), 0.06, 0.5)), t, g, pan) for t, g, pan in ((0.35, 0.6, -0.4), (0.8, 0.55, 0.45), (1.35, 0.42, -0.1))]
+    slabs = [(bal(0.9, (thump(74 * p, 0.6, rng, 0.7, 0.4), 0, 1), (lp(creak(rng, 0.7, 96, 0.7), 700), 0.03, 0.26), (splash(rng, 0.8, 0.6), 0.06, 0.5)), t, g, pan) for t, g, pan in ((0.35, 0.6, -0.4), (0.8, 0.55, 0.45), (1.35, 0.42, -0.1))]
     x = bal(d, *cracks, *slabs, (shards(rng, 2.6), 0.5, 0.32), (wide(lapping(rng, 2.6, 1.6), rng, 0.6), 0.7, 0.2))
     return reverb(wide(x, rng, 0.4), "field", 0.2)
 
@@ -57,7 +57,7 @@ def hole(rng, i):
 def step_(rng, i):
     """A warship shoulders its way: the bow rides up, the ice gives."""
     p = (1, 0.93, 1.06, 0.88)[i]
-    x = bal(1.0, (creak(rng, 0.3, 190 * p, 1.3), 0, 0.24), (snap(rng, 0.8 * p, 0.4), 0.16, 0.7), (thump(96 * p, 0.24, rng), 0.17, 0.4), (shards(rng, 0.6, 16), 0.24, 0.2), (splash(rng, 0.6, 0.2), 0.2, 0.2))
+    x = bal(1.0, (lp(creak(rng, 0.34, 110 * p, 1.2), 800), 0, 0.24), (snap(rng, 0.8 * p, 0.4), 0.16, 0.7), (thump(96 * p, 0.24, rng), 0.17, 0.4), (shards(rng, 0.6, 16), 0.24, 0.2), (splash(rng, 0.6, 0.2), 0.2, 0.2))
     return reverb(wide(x, rng, 0.35), "field", 0.16)
 
 
@@ -82,7 +82,7 @@ def opened(rng, i):
         j = int(t0 * SR)
         groans[j : j + len(g)] += g
     y = np.zeros((n_of(d), 2))
-    for part, g in ((wide(grind, rng, 0.5), 1.0), (wide(rasp, rng, 0.7), 0.5), (x[: n_of(d)], 0.55), (groans, 0.35), (shards(rng, d, 9), 0.28)):
+    for part, g in ((wide(grind, rng, 0.5), 1.0), (wide(rasp, rng, 0.7), 0.5), (lp(x[: n_of(d)], 2600), 0.24), (groans, 0.35), (shards(rng, d, 9), 0.3)):
         part = st(part)
         y += part / (np.std(part) + 1e-9) * g
     return loop(y, cross)

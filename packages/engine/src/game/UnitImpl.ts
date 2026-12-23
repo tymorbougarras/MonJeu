@@ -16,12 +16,18 @@ import {
   UnitUpdate,
   ShipHull,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { isMercenary } from "@sovnation/engine-api/game/Influences";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   CARRIER_BURST_DAMAGE,
   CARRIER_SINK_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
 import { SHORE_SHELL_MEMORY_TICKS } from "@sovnation/engine-lib/game/SeaRules";
-import { shelterLeft } from "@sovnation/engine-lib/game/StrikeRules";
+import {
+  captureConversionTicks,
+  shelterLeft,
+  struckEnd,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import {
   snapshotType,
@@ -40,22 +46,19 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
-import { AllUnitParams, EngineUnitInfo, Player, Unit } from "./Game";
+import {
+  AllUnitParams,
+  EngineUnitInfo,
+  Player,
+  type Siege,
+  Unit,
+} from "./Game";
 import { GameImpl } from "./GameImpl";
 import { PlayerImpl } from "./PlayerImpl";
 
-/** Ticks a captured structure takes to serve its new owner (30 s + 10 s
- * per level, at most 2.5 min). */
-export const CAPTURE_CONVERSION_BASE_TICKS = 300;
-export const CAPTURE_CONVERSION_TICKS_PER_LEVEL = 100;
-export const CAPTURE_CONVERSION_MAX_TICKS = 1500;
-
-export function captureConversionTicks(level: number): number {
-  return Math.min(
-    CAPTURE_CONVERSION_MAX_TICKS,
-    CAPTURE_CONVERSION_BASE_TICKS + CAPTURE_CONVERSION_TICKS_PER_LEVEL * level,
-  );
-}
+/** What mercenaries took serves nobody until a country has it again: longer
+ *  than any game. */
+const UNMANNED_TICKS = 100_000_000;
 
 /** The ships whose loss is told to their owner. */
 const SUNK_SHIP_NAMES: Partial<Record<UnitType, string>> = {
@@ -88,6 +91,8 @@ export class UnitImpl implements Unit {
   // strike: a bomb on a building that is only switched off is a first hit.
   private _disabledStart = 0;
   private _disabledEnd = 0;
+  /** Whose submarines hold it out of service, if that is what does. */
+  private _heldBy: Player | null = null;
   private _empFiredAt: number | null = null;
   private _orderedAt: number | null = null;
   private _empGuardReadyAt = 0;
@@ -98,6 +103,8 @@ export class UnitImpl implements Unit {
   private _shoreShells: { count: number; at: number } | null = null;
   /** Its owner's mission it is on, or null. */
   private _missionId: number | null = null;
+  /** Submarines only: the building it closes, or is about to. */
+  private _siege: Siege | null = null;
   /** A merchant's cargo and the passages it paid; null when it is whole. */
   private _cargo: { left: number; paid: number; trip: number } | null = null;
   /** Ships only: whose guarded waters it sailed in (small ids), and when last. */
@@ -269,11 +276,17 @@ export class UnitImpl implements Unit {
   private outage(): UnitUpdate["conversion"] {
     // Of two stops at once, the one that lasts longer.
     if (this.isDisabled() && this._disabledEnd >= this._conversionEnd) {
-      return { start: this._disabledStart, end: this._disabledEnd, emp: true };
+      const by = this._heldBy?.smallID();
+      return {
+        start: this._disabledStart,
+        end: this._disabledEnd,
+        emp: true,
+        ...(by === undefined ? {} : { by }),
+      };
     }
     // Told as long as it still shelters the building from strikes.
     return this.isConverting() ||
-      shelterLeft(this._conversionEnd, this.mg.ticks()) > 0
+      shelterLeft(this.struckEnd(), this.mg.ticks()) > 0
       ? { start: this._conversionStart, end: this._conversionEnd }
       : undefined;
   }
@@ -326,6 +339,7 @@ export class UnitImpl implements Unit {
   setOwner(newOwner: PlayerImpl): void {
     this.clearPendingDeletion();
     this._missionId = null;
+    this._siege = null;
     switch (this._type) {
       case UnitType.Warship:
       case UnitType.Port:
@@ -357,9 +371,13 @@ export class UnitImpl implements Unit {
         this._conversionStart = 0;
         this._conversionEnd = 0;
       } else {
+        // Hired soldiers sit on it, and nobody runs it once they are gone.
         this._conversionStart = this.mg.ticks();
         this._conversionEnd =
-          this.mg.ticks() + captureConversionTicks(this._level);
+          this.mg.ticks() +
+          (isMercenary(newOwner.id())
+            ? UNMANNED_TICKS
+            : captureConversionTicks(this._level));
       }
     }
     this._lastOwner = this._owner;
@@ -532,29 +550,28 @@ export class UnitImpl implements Unit {
     // too low-stakes to surface.
     const unit = SUNK_SHIP_NAMES[this._type];
     if (unit === undefined) return;
+    // Those aboard go down with it: how many matters more than the boat.
+    const drowned = this._type === UnitType.TransportShip && this._troops > 0;
 
-    const by = this._destroyer;
-    if (by === undefined) {
-      this.mg.displayMessage(
-        "events_display.unit_destroyed",
-        MessageType.UNIT_DESTROYED,
-        this.owner().id(),
-        undefined,
-        { unit },
-        this.id(),
-      );
-      return;
-    }
     // Who did it, and where: it is all its owner gets to know.
+    const by = this._destroyer;
     this.mg.displayMessage(
-      "events_display.unit_destroyed_by",
+      drowned
+        ? "events_display.boat_sunk_with"
+        : by === undefined
+          ? "events_display.unit_destroyed"
+          : "events_display.unit_destroyed_by",
       MessageType.UNIT_DESTROYED,
       this.owner().id(),
       undefined,
-      { unit, name: by.displayName() },
+      drowned
+        ? { troops: renderTroops(this._troops) }
+        : by === undefined
+          ? { unit }
+          : { unit, name: by.displayName() },
       this.id(),
-      by.id(),
-      this.tile(),
+      by?.id(),
+      by === undefined ? undefined : this.tile(),
     );
   }
 
@@ -695,7 +712,11 @@ export class UnitImpl implements Unit {
     return this._disabledEnd;
   }
 
-  disable(ticks: number): void {
+  heldBy(): Player | null {
+    return this.isDisabled() ? this._heldBy : null;
+  }
+
+  disable(ticks: number, by: Player | null = null): void {
     const now = this.mg.ticks();
     if (ticks <= 0) {
       if (!this.isDisabled()) return;
@@ -704,6 +725,7 @@ export class UnitImpl implements Unit {
       if (this._disabledEnd >= now + ticks) return;
       if (!this.isDisabled()) this._disabledStart = now;
       this._disabledEnd = now + ticks;
+      this._heldBy = by;
     }
     this.noteOutage();
   }
@@ -750,6 +772,14 @@ export class UnitImpl implements Unit {
 
   forgetShoreShells(): void {
     this._shoreShells = null;
+  }
+
+  siege(): Siege | null {
+    return this._siege;
+  }
+
+  setSiege(siege: Siege | null): void {
+    this._siege = siege;
   }
 
   missionId(): number | null {
@@ -809,6 +839,15 @@ export class UnitImpl implements Unit {
 
   conversionEnd(): number {
     return this._conversionEnd;
+  }
+
+  struckEnd(): number {
+    return struckEnd({
+      captured: this._lastOwner !== null,
+      start: this._conversionStart,
+      end: this._conversionEnd,
+      level: this._level,
+    });
   }
 
   /**
@@ -1173,6 +1212,15 @@ export class UnitImpl implements Unit {
       conversionEnd: this._conversionEnd,
       disabledStart: this._disabledStart,
       disabledEnd: this._disabledEnd,
+      ...(this._heldBy === null ? {} : { heldBy: w.player(this._heldBy) }),
+      ...(this._siege === null
+        ? {}
+        : {
+            siege: {
+              building: w.unit(this._siege.building),
+              since: this._siege.since,
+            },
+          }),
       empFiredAt: this._empFiredAt,
       ...(this._orderedAt === null ? {} : { orderedAt: this._orderedAt }),
       empGuardReadyAt: this._empGuardReadyAt,
@@ -1250,6 +1298,11 @@ export class UnitImpl implements Unit {
     this._conversionEnd = s.conversionEnd ?? 0;
     this._disabledStart = s.disabledStart ?? 0;
     this._disabledEnd = s.disabledEnd ?? 0;
+    this._heldBy = s.heldBy === undefined ? null : r.player(s.heldBy);
+    this._siege =
+      s.siege === undefined
+        ? null
+        : { building: r.unit(s.siege.building), since: s.siege.since };
     this._empFiredAt = s.empFiredAt ?? null;
     this._orderedAt = s.orderedAt ?? null;
     this._empGuardReadyAt = s.empGuardReadyAt ?? 0;
@@ -1323,6 +1376,8 @@ export const UnitSnapshot = snapshotType({
     // Absent in snapshots from before EMP missiles.
     disabledStart: zInt().optional(),
     disabledEnd: zInt().optional(),
+    heldBy: zPlayerRef().optional(),
+    siege: z.object({ building: zRef(), since: zInt() }).optional(),
     empFiredAt: zInt().nullable().optional(),
     // Absent for a ship nobody has sent anywhere yet.
     orderedAt: zInt().optional(),

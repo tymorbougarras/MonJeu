@@ -6,6 +6,7 @@ import {
   AlternateViewEvent,
   ConfirmGhostStructureEvent,
   InputHandler,
+  SHORT_PRESS_MS,
 } from "../../src/client/InputHandler";
 import type { UIState } from "../../src/client/UIState";
 import type { GameView } from "../../src/client/view";
@@ -22,6 +23,11 @@ describe("health warning keyboard activation over a build preview", () => {
   let confirm = vi.fn<(event: ConfirmGhostStructureEvent) => void>();
 
   beforeEach(async () => {
+    // Every key here is held long enough not to leave its view open.
+    let clock = 0;
+    vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(
+      () => (clock += SHORT_PRESS_MS),
+    );
     eventBus = new EventBus();
     confirm = vi.fn<(event: ConfirmGhostStructureEvent) => void>();
     eventBus.on(ConfirmGhostStructureEvent, confirm);

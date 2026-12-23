@@ -140,8 +140,6 @@ describe("events-display", () => {
         "events_display.atom_bomb_inbound": "{name} - atom bomb inbound",
         "events_display.atom_bomb_inbound_count":
           "{name} - {count, plural, other {# atom bombs}} inbound",
-        "events_display.attack_reinforcements_coming":
-          en.events_display.attack_reinforcements_coming,
         "events_display.bomb_report": en.events_display.bomb_report,
         "events_display.bomb_report_none": en.events_display.bomb_report_none,
         "events_display.betrayal_debuff_ends":
@@ -305,6 +303,27 @@ describe("events-display", () => {
     expect(tier("sent")).toBe("routine");
     expect(rowSaying("conquered").hasAttribute("data-quiet")).toBe(true);
     expect(rowSaying("asked").hasAttribute("data-quiet")).toBe(false);
+  });
+
+  it("keeps what an influence does to me in sight, and what I do with it small", async () => {
+    const told = (message: string) =>
+      feed().onDisplayMessageEvent({
+        type: GameUpdateType.DisplayEvent,
+        message: `events_display.${message}`,
+        messageType: MessageType.INFLUENCE,
+        playerID: ME,
+        focusPlayerID: ENEMY,
+        focusTile: 12,
+        params: { name: "Player2", seconds: 60, count: 3, gold: "10K" },
+      });
+    const suffered = ["guerrilla_on_you", "embargo_on_you"];
+    for (const m of [...suffered, "bounty_posted"]) told(m);
+    await advanceTo(1);
+    const row = (key: string) => rowSaying(`events_display.${key}`);
+    for (const m of suffered) expect(row(m).dataset.tier, m).toBe("important");
+    expect(row("bounty_posted").dataset.tier).toBe("routine");
+    // Fighters come for my land: the look of an attack, and where to see it.
+    expect(row("guerrilla_on_you").querySelector(".sov-see-it")).not.toBeNull();
   });
 
   it("shows the newest four routine events", async () => {
@@ -737,8 +756,27 @@ describe("events-display", () => {
   });
 
   describe("a row that goes", () => {
-    const end = (row: HTMLElement, type = "animationend") =>
-      row.dispatchEvent(new Event(type, { bubbles: true }));
+    const end = (
+      row: HTMLElement,
+      type = "animationend",
+      animationName = "da-row-out-atlas",
+    ) =>
+      row.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true }), { animationName }),
+      );
+
+    it("folds even when its own entrance is cut short by the fold", async () => {
+      attackRequest("first", 0);
+      await advanceTo(1);
+      await advanceTo(85);
+      const [row] = leaving();
+      end(row, "animationcancel", "da-atlas-toast");
+      await display.updateComplete;
+      expect(leaving()).toEqual([row]);
+      end(row);
+      await display.updateComplete;
+      expect(leaving()).toEqual([]);
+    });
 
     it("folds away in its place, inert, and goes when its animation ends", async () => {
       attackRequest("first", 0);
@@ -833,10 +871,12 @@ describe("events-display", () => {
         createdAt: 80,
       });
 
-      // Routine 0 expires on the tick routine 4 pushes it out of the four:
-      // it goes at once, as any row pushed out does.
+      // Routine 0 expires on the tick routine 4 pushes it out of the four.
       await advanceTo(80);
-      expect(leaving()).toEqual([]);
+      expect(leaving().map((r) => r.textContent?.trim())).toEqual([
+        "routine 0",
+      ]);
+      end(leaving()[0]);
 
       await advanceTo(81);
       expect(leaving().map((r) => r.textContent?.trim())).toEqual([
@@ -847,6 +887,30 @@ describe("events-display", () => {
         "routine 3",
         "routine 4",
       ]);
+    });
+
+    it("folds away when a fifth one pushes it out, once", async () => {
+      for (let i = 0; i < 4; i++) {
+        feed().addEvent({
+          description: `routine ${i}`,
+          type: MessageType.ALLIANCE_EXPIRED,
+          createdAt: i,
+        });
+      }
+      await advanceTo(4);
+      feed().addEvent({
+        description: "routine 4",
+        type: MessageType.ALLIANCE_EXPIRED,
+        createdAt: 5,
+      });
+      await advanceTo(5);
+      expect(leaving().map((r) => r.textContent?.trim())).toEqual([
+        "routine 0",
+      ]);
+      end(leaving()[0]);
+      await advanceTo(6);
+      expect(leaving()).toEqual([]);
+      expect(rows()).toHaveLength(4);
     });
 
     it("goes at once if it came and went between two draws", async () => {
@@ -1049,24 +1113,6 @@ describe("events-display", () => {
       expect(captured.textContent).not.toContain("RealName");
       expect(strong(captured)).toEqual(["Player2"]);
       expect(strong(rowSaying("without a key"))).toEqual([]);
-    });
-
-    it("keeps one line for my troops on the march, however many orders", async () => {
-      const order = (troops: string, coming: string) =>
-        feed().onDisplayMessageEvent({
-          type: GameUpdateType.DisplayEvent,
-          message: "events_display.attack_reinforcements_coming",
-          messageType: MessageType.ATTACK_REQUEST,
-          playerID: ME,
-          params: { troops, coming },
-        });
-      order("1K", "20K");
-      await advanceTo(1);
-      order("2K", "35K");
-      await advanceTo(2);
-      const lines = rows().filter((r) => r.textContent?.includes("35K"));
-      expect(lines).toHaveLength(1);
-      expect(rows().some((r) => r.textContent?.includes("20K"))).toBe(false);
     });
 
     it("keeps a right-to-left name from reordering the sentence", async () => {
@@ -2095,8 +2141,12 @@ describe("events-display", () => {
     // It gathers again and again: the same threat
     expect(massing(700)).toBe(1);
     expect(massing(1500)).toBe(1);
-    // Two quiet minutes later it is news again
-    expect(massing(2800)).toBeGreaterThanOrEqual(1);
+    // Two quiet minutes later it is news again, its attack already on the way
+    players.get(ME)!.incomingAttacks = () =>
+      [{ attackerID: ENEMY }] as unknown as ReturnType<
+        PlayerView["incomingAttacks"]
+      >;
+    massing(2800);
     expect(feed().events[feed().events.length - 1]).toMatchObject({
       createdAt: 2800,
     });

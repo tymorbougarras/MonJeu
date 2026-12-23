@@ -17,6 +17,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
+  type ArmyBoat,
   GameUpdateType,
   GameUpdateViewData,
   SpawnPhaseEndUpdate,
@@ -31,17 +32,24 @@ import { ClientID, GameID, type Winner } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
 import {
   bridgeLanes,
+  bridgeCauseway,
   crossingLinks,
 } from "@sovnation/engine-lib/game/BridgeRules";
+import { closedGroundAt } from "@sovnation/engine-lib/game/ClosedGround";
 import { unpackMotionPlans } from "@sovnation/engine-lib/game/MotionPlans";
 import {
   PackedUnitUpdateDecoder,
   UNIT_UPDATE_STRIDE,
   unpackUnitUpdates,
 } from "@sovnation/engine-lib/game/PackedUnitUpdates";
+import { rainsReach, type Season } from "@sovnation/engine-lib/game/Seasons";
 import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
 import { TerraNulliusImpl } from "@sovnation/engine-lib/game/TerraNulliusImpl";
 import { UnitGrid } from "@sovnation/engine-lib/game/UnitGrid";
+import {
+  type ClosedBy,
+  sparedByBridge,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import type { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
 import { PlayerCosmetics, WirePlayer } from "@sovnation/shared/WireSchemas";
 import { computeAllianceClusters } from "../render/frame/derive/AllianceClusters";
@@ -88,6 +96,8 @@ function readCosmeticVisibility(): CosmeticVisibility {
 
 export class GameView implements GameLike {
   private lastUpdate: GameUpdateViewData | null;
+  /** SovNation: the boats that wait for their soldiers, everyone's. */
+  boatsWaiting: readonly ArmyBoat[] = [];
   private startTick: Tick | null = null;
   private smallIDToID = new Map<number, PlayerID>();
   private _players = new Map<PlayerID, PlayerView>();
@@ -158,7 +168,9 @@ export class GameView implements GameLike {
   private _clustersDirty = true;
 
   private unitGrid: UnitGrid<UnitView>;
-  private readonly motion = new MotionPlanResolver();
+  private readonly motion = new MotionPlanResolver((path, stops) =>
+    this.railroadCache.lineOf(path, stops),
+  );
   /** How the resolver moves this view's units. */
   private readonly plannedUnits: PlannedUnits = {
     tileOf: (id) => {
@@ -220,7 +232,9 @@ export class GameView implements GameLike {
     const mapH = this._map.height();
     this.trailManager = new TrailManager(mapW, mapH);
     this.spiralTrails = new SpiralTrails(mapW);
-    this.railroadCache = new RailroadCache(mapW, mapH, true);
+    this.railroadCache = new RailroadCache(mapW, mapH, true, (tile) =>
+      this._map.isWater(tile as TileRef),
+    );
 
     // Long-lived FrameData. Most fields are mutable references to long-lived
     // buffers (tileState, trailState, etc.); changedTiles points at this
@@ -235,6 +249,8 @@ export class GameView implements GameLike {
       trailState: this.trailManager.getTrailState(),
       spiralRibbons: this.spiralTrails.getRibbons(),
       railroadState: this.railroadCache.railroadState,
+      rails: this.railroadCache.rails,
+      ways: this.motion.ways(),
       units: this._unitStates,
       players: this._playerStates,
       names: this._names,
@@ -315,6 +331,11 @@ export class GameView implements GameLike {
     // Nuke blast-radius tiles (for nukeable layer destruction).
     const packedNukes = gu.packedNukeImpacts;
     this.nukeImpactTiles = packedNukes ? Array.from(packedNukes) : [];
+
+    // What the army says of the boats about to leave holds until it says more.
+    for (const u of gu.updates?.[GameUpdateType.ArmyField] ?? []) {
+      this.boatsWaiting = u.boats;
+    }
 
     if (gu.packedMotionPlans) {
       this.motion.applyRecords(unpackMotionPlans(gu.packedMotionPlans));
@@ -553,19 +574,29 @@ export class GameView implements GameLike {
       open.push(unit);
       key += `${unit.id()},`;
     }
+    // A bank may have fallen into the water since.
+    if (key !== "") key += this._map.waterVersion();
     if (key === this.openBridges) return;
     this.openBridges = key;
+    const ends = open.flatMap((unit) => {
+      const far = unit.targetTile();
+      return far === undefined ? [] : [[unit.tile(), far] as const];
+    });
+    const causeways = ends.map(([near, far]) =>
+      bridgeCauseway(this._map, near, far),
+    );
     this._map.setCrossings(
       crossingLinks(
-        open.flatMap((unit) => {
-          const far = unit.targetTile();
-          return far === undefined
-            ? []
-            : bridgeLanes(this._map, unit.tile(), far);
-        }),
+        ends.flatMap(([near, far]) => bridgeLanes(this._map, near, far)),
       ),
+      causeways,
     );
+    this.causewayTiles = causeways.flatMap((dry) => [...dry]);
   }
+
+  /** The land that open bridges keep out of the floods, another array each
+   *  time it changes: for whoever draws the water. */
+  causewayTiles: readonly TileRef[] = [];
 
   // ── FrameData population ────────────────────────────────────────────────
 
@@ -1193,8 +1224,14 @@ export class GameView implements GameLike {
   frontsAcross(ref: TileRef): readonly TileRef[] {
     return this._map.frontsAcross(ref);
   }
-  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
-    this._map.setCrossings(links);
+  setCrossings(
+    links: ReadonlyMap<TileRef, readonly TileRef[]>,
+    causeways?: readonly ReadonlySet<TileRef>[],
+  ): void {
+    this._map.setCrossings(links, causeways);
+  }
+  isCauseway(ref: TileRef): boolean {
+    return this._map.isCauseway(ref);
   }
   /** SovNation: whether there is unbroken ice on the water at `tile`. */
   isSolidIce(tile: TileRef): boolean {
@@ -1219,6 +1256,32 @@ export class GameView implements GameLike {
       tile,
     );
   }
+  /** SovNation: what keeps attacks on foot off that land now, as the engine
+   *  says (ClosedGround.ts); null almost everywhere. */
+  closedGround(tile: TileRef): ClosedBy | null {
+    const now = this.ticks();
+    if (this.floodAt !== now) {
+      this.floodAt = now;
+      const season = this._config.seasonAt(now);
+      this.flood = season?.flood.some((rank) => rank > 0) ? season : null;
+    }
+    const events = this.worldEvents.all();
+    if (this.flood === null && events.length === 0) return null;
+    return closedGroundAt(this._map, tile, this.flood, events, now);
+  }
+  /** SovNation: whether the land there would be under water, were it not for
+   *  a military bridge. */
+  isKeptDry(tile: TileRef): boolean {
+    if (!this._map.isCauseway(tile)) return false;
+    this.closedGround(tile);
+    return (
+      (this.flood !== null && rainsReach(this._map, tile, this.flood)) ||
+      sparedByBridge(this._map, this.worldEvents.all(), tile, this.ticks())
+    );
+  }
+  private floodAt = -1;
+  /** The season, while it floods some banks. */
+  private flood: Season | null = null;
   setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void {
     this._map.setFootWays(ways, changed);
   }

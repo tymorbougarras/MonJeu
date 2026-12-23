@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { FramePacer } from "../../src/client/FramePacer";
+import {
+  fasterUnlocked,
+  FramePacer,
+  pacedFps,
+} from "../../src/client/FramePacer";
 
 /** Frames drawn in a second on a screen of this rate, and their gaps. */
-function second(hz: number) {
-  const pacer = new FramePacer();
+function second(hz: number, unlocked = false) {
+  const pacer = new FramePacer(() => unlocked);
   const drawn: number[] = [];
   for (let i = 0; i < hz; i++) {
     // Animation frame times come rounded to a tenth of a millisecond.
@@ -31,4 +35,26 @@ describe("FramePacer", () => {
     expect([...gaps]).toEqual([gap]);
     expect(count).toBe(Math.ceil(hz / gap));
   });
+
+  it.each([60, 120, 144, 240])("draws every frame at %i Hz unlocked", (hz) => {
+    expect(second(hz, true).count).toBe(hz);
+  });
+
+  it("follows the setting during the game", () => {
+    let unlocked = false;
+    const pacer = new FramePacer(() => unlocked);
+    expect(pacer.due(0)).toBe(true);
+    expect(pacer.due(8)).toBe(false);
+    unlocked = true;
+    expect(pacer.due(9)).toBe(true);
+  });
+
+  it.each([30, 60, 75, 100, 120, 144, 165, 240])(
+    "says how many frames it lets through at %i Hz",
+    (hz) => {
+      expect(Math.ceil(pacedFps(hz, false))).toBe(second(hz).count);
+      expect(pacedFps(hz, true)).toBe(hz);
+      expect(fasterUnlocked(hz)).toBe(second(hz).count < hz);
+    },
+  );
 });

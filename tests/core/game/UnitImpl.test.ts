@@ -38,6 +38,28 @@ describe("UnitImpl", () => {
       undefined,
       { unit },
       ship.id(),
+      // Nobody did it: nobody to look at, nowhere to go.
+      undefined,
+      undefined,
+    );
+  });
+
+  test("says how many soldiers go down with a boat", () => {
+    const boat = owner.buildUnit(UnitType.TransportShip, game.ref(8, 10), {
+      troops: 25_000,
+    });
+
+    boat.delete();
+
+    expect(game.displayMessage).toHaveBeenCalledWith(
+      "events_display.boat_sunk_with",
+      MessageType.UNIT_DESTROYED,
+      owner.id(),
+      undefined,
+      { troops: "2.50K" },
+      boat.id(),
+      undefined,
+      undefined,
     );
   });
 });

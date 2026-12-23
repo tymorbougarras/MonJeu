@@ -8,7 +8,12 @@
  */
 
 import { VICTORY } from "../../../sovnation/FinaleTimes";
-import { buildingsOf, moversOf, unitsOfType } from "../../frame/UnitStates";
+import {
+  buildingsOf,
+  moversOf,
+  unitsOfType,
+  worksAt,
+} from "../../frame/UnitStates";
 import type { BonusEvent, DeadUnitFx, UnitState } from "../../types";
 import {
   NUKE_MAGNITUDES,
@@ -38,7 +43,9 @@ import type { Shown } from "../influence/InfluenceBoard";
 import type { Ground } from "../influence/levy";
 import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
-import type { Course } from "../units/Courses";
+import type { Road } from "../units/Courses";
+import type { Touch } from "../units/Flights";
+import type { Smoke } from "../units/Rails";
 import { type Drawn, drawnSize, smoothHeading } from "../units/UnitLooks";
 import { Ending, type Wreck } from "../units/Wrecks";
 import { BEACON, dropBeacon, FLIES_ON, paradrop } from "./airborne";
@@ -82,7 +89,7 @@ import {
   bowSpray,
   captured,
   catapult,
-  contrail,
+  chimney,
   dives,
   foamBurst,
   gunBurst,
@@ -104,7 +111,6 @@ import {
   takeOff,
   touchDown,
   type Way,
-  TICK,
 } from "./movements";
 import {
   atomBomb,
@@ -148,6 +154,8 @@ const FALLS_IN: Readonly<Record<string, number>> = {
   [UT_TRANSPORT_PLANE]: 2,
 };
 const DIVES_IN = 1.8;
+/** Tiles a boat runs up on its beach at the most, from where it is seen. */
+const RUNS_UP = 6;
 /** Ticks a drop fills the sky for. */
 const DROP_TICKS = 50;
 /** A ship throws spray once every so many ticks. */
@@ -157,12 +165,6 @@ const SPRAY_EVERY: Readonly<Record<string, number>> = {
   [UT_SUBMARINE]: 2,
   [UT_TRANSPORT]: 1,
   [UT_TRADE_SHIP]: 3,
-};
-const PLANE_TRAIL_EVERY: Readonly<Record<string, number>> = {
-  [UT_FIGHTER_JET]: 1,
-  [UT_BOMBER]: 1,
-  [UT_TRANSPORT_PLANE]: 1,
-  [UT_CARGO_PLANE]: 3,
 };
 /** A fighter opens fire this far from its prey, tiles. */
 const DOGFIGHT = 16;
@@ -296,8 +298,14 @@ const SPLASH_REACH = 0.75;
 export type SeaWord = "prize" | "robbed";
 
 export interface EffectOutput {
-  /** Where and which way a unit is drawn, or was just before it was gone. */
-  courseOf(unitID: number): Course | undefined;
+  /** Where a unit is seen, or was as it went: see Road. */
+  roadOf(unitID: number): Road | undefined;
+  /** The chimney of a train's engine, if it burns something. */
+  smokeOf(engine: number): Smoke | undefined;
+  /** Seconds a tick lasts. */
+  tickSeconds(): number;
+  /** Where the wheels of planes touch the ground during this tick. */
+  touching(): readonly Touch[];
   /** 1 by day, 0 by night. */
   dayAt(x: number, y: number): number;
   /** Hired soldiers and tribes: no gold for the land they take. */
@@ -611,7 +619,7 @@ export class EffectsDirector {
     this.forts.clear();
     const forts = FORTS.flatMap((type) => [...unitsOfType(units, type)]);
     for (const u of forts) {
-      if (!u.isActive || u.underConstruction) continue;
+      if (!worksAt(u, this.gameTick)) continue;
       const x = (u.pos % this.mapW) + 0.5;
       const y = Math.floor(u.pos / this.mapW) + 0.5;
       const key = ((y / FORT_RANGE) | 0) * 8192 + ((x / FORT_RANGE) | 0);
@@ -669,9 +677,10 @@ export class EffectsDirector {
     smallCatch: boolean,
   ): void {
     const k = this.kitchen;
-    const course =
-      d.unitID === undefined ? undefined : this.out.courseOf(d.unitID);
-    const heading = course?.heading ?? d.heading ?? 0;
+    const road = d.unitID === undefined ? undefined : this.out.roadOf(d.unitID);
+    const heading = road?.heading ?? d.heading ?? 0;
+    // What did not get where it was going ends where one sees it.
+    if (!d.reachedTarget && road !== undefined) ({ x, y } = road);
     const type = d.unitType;
     if (reach !== undefined) {
       if (d.reachedTarget) {
@@ -695,7 +704,7 @@ export class EffectsDirector {
         return;
       case UT_CRUISE_MISSILE:
         if (d.reachedTarget)
-          strike(k, x, y, STRIKE_REACH, course?.heading ?? d.heading);
+          strike(k, x, y, STRIKE_REACH, road?.heading ?? d.heading);
         else shotDown(k, x, y, 3.5);
         return;
       case UT_EMP_MISSILE:
@@ -716,30 +725,52 @@ export class EffectsDirector {
         return;
       }
       case UT_TRAIN:
-        if (!d.reachedTarget) shotDown(k, x, y, 2.6);
+        // One inside a station blows up unseen.
+        if (!d.reachedTarget && road !== undefined) shotDown(k, x, y, 2.6);
         return;
     }
     const color = this.colorOf(d.ownerSmallID);
     if (d.fell === true) {
-      if (course === undefined) this.lost(d, x, y, heading);
-      else this.lost(d, course.x + 0.5, course.y + 0.5, heading);
+      this.lost(d, road?.x ?? x, road?.y ?? y, heading);
       return;
     }
     // It got where it was going.
     const drawn = drawnSize(type, this.zoom);
     if (type === UT_TRANSPORT) {
+      const beach = this.beachOf(d, road);
       beachLanding(k, x, y, heading, drawn, color);
       this.out.wreck({
-        type,
-        ending: Ending.Stays,
-        owner: d.ownerSmallID,
-        ...{ x, y, heading },
-        seconds: BEACHED,
+        ...{ type, owner: d.ownerSmallID, ending: Ending.Stays },
+        ...(beach === undefined || road === undefined ? { x, y } : road),
+        ...{ heading, beach, seconds: BEACHED },
       });
     } else if (type === UT_TRANSPORT_PLANE) this.drop(d, x, y, heading, color);
     else if (!this.close) return;
     else if (type === UT_TRADE_SHIP) foamBurst(k, x, y, drawn.length * 0.4);
-    else if (type === UT_CARGO_PLANE) touchDown(k, x, y, heading, drawn);
+  }
+
+  /** The boat one sees comes a little behind the game's: it runs up on the
+   *  beach it is on, from as fast as it goes. */
+  private beachOf(d: DeadUnitFx, road: Road | undefined): Wreck["beach"] {
+    if (road === undefined) return undefined;
+    const x = (d.pos % this.mapW) + 0.5;
+    const y = Math.floor(d.pos / this.mapW) + 0.5;
+    const left = Math.hypot(x - road.x, y - road.y);
+    if (left < 0.05 || left > RUNS_UP) return undefined;
+    const speed = Math.hypot(road.dx, road.dy) / this.out.tickSeconds();
+    // It slows down evenly.
+    const seconds = Math.min(0.8, (2 * left) / Math.max(speed, 1));
+    return { x, y, seconds };
+  }
+
+  /** Wheels on the runway: once the plane one sees is there. */
+  private landings(): void {
+    if (!this.close) return;
+    for (const { type, x, y, heading } of this.out.touching()) {
+      if (!this.sees(x, y)) continue;
+      const drawn = drawnSize(type, this.zoom);
+      touchDown(this.kitchen, x + 0.5, y + 0.5, heading, drawn);
+    }
   }
 
   /** Troops jump, and the plane that brought them flies on. */
@@ -753,6 +784,8 @@ export class EffectsDirector {
     this.drops = this.drops.filter((o) => this.ticks - o.tick < DROP_TICKS);
     const drawn = drawnSize(d.unitType, this.zoom);
     const { length: crowd } = this.drops;
+    // It goes on from where it is seen.
+    const seen = d.unitID === undefined ? undefined : this.out.roadOf(d.unitID);
     paradrop(this.kitchen, x, y, heading, drawn, color, crowd);
     // Several planes on one place share their ripples.
     if (this.drops.every((o) => Math.hypot(o.x - x, o.y - y) > BEACON / 2)) {
@@ -763,8 +796,8 @@ export class EffectsDirector {
       type: d.unitType,
       ending: Ending.Leaves,
       owner: d.ownerSmallID,
-      x,
-      y,
+      x: seen?.x ?? x,
+      y: seen?.y ?? y,
       heading,
       ...FLIES_ON,
     });
@@ -871,6 +904,7 @@ export class EffectsDirector {
     this.endRaid();
     this.influences.tick(this.kitchen, units, gameTick);
     this.playShows();
+    this.landings();
     const close = this.close;
     for (const u of buildingsOf(units)) {
       if (!u.isActive) continue;
@@ -933,9 +967,9 @@ export class EffectsDirector {
       this.movers.set(u.id, m);
     }
     m.tick = this.ticks;
-    const course = this.out.courseOf(u.id);
+    const road = this.out.roadOf(u.id);
     m.heading =
-      course?.heading ??
+      road?.heading ??
       smoothHeading(back ? undefined : m.heading, u.lastPos, u.pos, this.mapW);
     const { owner: wasOwner, up: wasUp } = m;
     m.owner = u.ownerID;
@@ -949,11 +983,10 @@ export class EffectsDirector {
       if (this.primed) this.leaves(u, moved ? lx : x, moved ? ly : y, close);
     }
     // From here on as the unit is drawn, so that its foam leaves its stern.
-    if (course !== undefined) {
-      x = course.x + 0.5;
-      y = course.y + 0.5;
-      lx = course.lastX + 0.5;
-      ly = course.lastY + 0.5;
+    if (road !== undefined) {
+      ({ x: lx, y: ly } = road);
+      x = lx + road.dx;
+      y = ly + road.dy;
     }
     if (!isNew && !back) {
       if (wasOwner !== u.ownerID) {
@@ -1055,12 +1088,18 @@ export class EffectsDirector {
       type === UT_CARGO_PLANE ||
       type === UT_TRANSPORT_PLANE
     ) {
+      // Down the runway or the deck one sees, not straight to where it goes.
       const from = this.launcherAt(u);
+      const c = this.out.roadOf(
+        from?.unitType === UT_AIRCRAFT_CARRIER ? from.id : u.id,
+      );
+      const at = c ?? { x, y };
+      const way = c?.heading ?? heading;
       if (from?.unitType === UT_AIRCRAFT_CARRIER) {
         const deck = drawnSize(UT_AIRCRAFT_CARRIER, this.zoom).length;
-        catapult(k, x, y, heading, deck);
+        catapult(k, at.x, at.y, way, deck);
       } else {
-        takeOff(k, x, y, heading, drawn);
+        takeOff(k, at.x, at.y, way, drawn);
       }
     }
   }
@@ -1110,8 +1149,10 @@ export class EffectsDirector {
     if (u.targetUnitId === null || (this.ticks + u.id) % 4 > 1) return;
     const prey = this.units.get(u.targetUnitId);
     if (prey === undefined) return;
-    const dx = (prey.pos % this.mapW) + 0.5 - x;
-    const dy = Math.floor(prey.pos / this.mapW) + 0.5 - y;
+    const seen = this.out.roadOf(prey.id);
+    const px = seen ? seen.x + seen.dx : (prey.pos % this.mapW) + 0.5;
+    const py = seen ? seen.y + seen.dy : Math.floor(prey.pos / this.mapW) + 0.5;
+    const [dx, dy] = [px - x, py - y];
     if (Math.hypot(dx, dy) > DOGFIGHT) return;
     gunBurst(this.kitchen, x, y, x + dx, y + dy);
   }
@@ -1126,8 +1167,10 @@ export class EffectsDirector {
   ): void {
     const type = u.unitType;
     const drawn = drawnSize(type, this.zoom);
-    if (type === UT_BOMBER) takeOff(this.kitchen, x, y, heading, drawn);
-    else if (type === UT_SUBMARINE) {
+    if (type === UT_BOMBER) {
+      // Its landing is told by its wheels (landings()).
+      if (up) takeOff(this.kitchen, x, y, heading, drawn);
+    } else if (type === UT_SUBMARINE) {
       if (up) {
         surfaces(this.kitchen, x, y, heading, drawn);
       } else {
@@ -1189,7 +1232,8 @@ export class EffectsDirector {
     const type = u.unitType;
     const { length, width } = drawnSize(type, this.zoom);
     // Units glide from their last tile to this one while the tick lasts.
-    const way: Way = { x: lx, y: ly, dx: x - lx, dy: y - ly, heading };
+    const takes = this.out.tickSeconds();
+    const way: Way = { x: lx, y: ly, dx: x - lx, dy: y - ly, heading, takes };
     if (type === UT_MIRV_WARHEAD || LAUNCHED_FROM_SILO.has(type)) {
       this.flame(type, way, length);
       return;
@@ -1217,7 +1261,13 @@ export class EffectsDirector {
     if (spell !== undefined) {
       if (this.cutsIce(u)) {
         const slow = type === UT_WARSHIP;
-        shouldersIce(k, way, length, width, slow ? WARSHIP_STEP : TICK);
+        shouldersIce(
+          k,
+          way,
+          length,
+          width,
+          way.takes * (slow ? WARSHIP_STEP : 1),
+        );
         return;
       }
       if ((this.ticks + u.id) % spell === 0) {
@@ -1226,25 +1276,10 @@ export class EffectsDirector {
       }
       return;
     }
-    if (type === UT_TRAIN) {
-      // Steam off the engine only.
-      if (u.trainType !== 0 || (this.ticks + u.id) % 2 !== 0) return;
-      if (k.random() > k.density) return;
-      k.particle({
-        x,
-        y: y - 0.4,
-        vz: 2,
-        vx: 0.5,
-        drag: 0.8,
-        life: 0.6 + k.random() * 0.5,
-        size: 0.8 + k.random() * 0.6,
-        ramp: Ramp.Smoke,
-      });
-      return;
+    if (type === UT_TRAIN && u.trainType === 0) {
+      const smoke = this.out.smokeOf(u.id);
+      if (smoke !== undefined) chimney(k, way, smoke.at, smoke.much);
     }
-    const every = PLANE_TRAIL_EVERY[type];
-    if (every === undefined || (this.ticks + u.id) % every !== 0) return;
-    contrail(k, way, length, width);
   }
 
   /** The fire behind a missile and the smoke it leaves, by its size. */

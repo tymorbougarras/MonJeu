@@ -1,4 +1,5 @@
 import type { TickStep } from "../../TickSteps";
+import type { KnownWays } from "../../view/MotionPlanResolver";
 import type {
   AttackRingInput,
   BonusEvent,
@@ -13,6 +14,7 @@ import type {
   UnitState,
   VictoryFx,
 } from "../types";
+import type { LaidRail } from "./RailroadCache";
 import type { SpiralRibbon } from "./SpiralTrails";
 
 /**
@@ -37,15 +39,30 @@ export interface FrameUploadTarget {
   updateSpiralRibbons(ribbons: readonly SpiralRibbon[]): void;
   uploadRailroadState(
     data: Uint8Array,
+    rails: ReadonlyMap<number, LaidRail>,
     dirtyRowMin?: number,
     dirtyRowMax?: number,
   ): void;
   applyRailroadDust(tileRefs: number[]): void;
-  updateUnits(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
+  /** Where trains and planes are to be: updateUnits() shows it. */
+  planTraffic(
+    units: ReadonlyMap<number, UnitState>,
+    gameTick: number,
+    ways?: KnownWays,
+  ): void;
+  updateUnits(
+    units: ReadonlyMap<number, UnitState>,
+    gameTick: number,
+    ways?: KnownWays,
+  ): void;
+  /** The white threads behind planes. */
+  leaveThreads(): void;
   /** What goes by where the units are: effects, lights, traces. */
   playEffects(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
   followUnits(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
   updateStructures(units: ReadonlyMap<number, UnitState>): void;
+  /** Who stands apart from whom, where buildings or their pins have moved. */
+  spreadPins(): void;
   updatePlaces(units: ReadonlyMap<number, UnitState>): void;
   applyDeadUnits(deadUnits: DeadUnitFx[]): void;
   applyConquestEvents(events: ConquestFx[]): void;
@@ -93,10 +110,21 @@ export function uploadSteps(
   ];
   return [
     ["land", () => uploadLand(view, frame)],
-    ["units", () => view.updateUnits(units, tick)],
+    ["traffic", () => view.planTraffic(units, tick, frame.ways)],
+    [
+      "units",
+      () => {
+        view.updateUnits(units, tick, frame.ways);
+        // What sinks or falls is a wreck from the same picture on.
+        const { deadUnits } = frame.events;
+        if (deadUnits.length > 0) view.applyDeadUnits(deadUnits);
+      },
+    ],
+    ["threads", () => view.leaveThreads()],
     ["effects", () => view.playEffects(units, tick)],
     ["followers", () => view.followUnits(units, tick)],
     ...(frame.structuresDirty ? built : []),
+    ["pins", () => view.spreadPins()],
     ["news and names", () => uploadRest(view, frame)],
   ];
 }
@@ -129,6 +157,7 @@ function uploadLand(view: FrameUploadTarget, frame: FrameData): void {
   if (frame.railroadDirty) {
     view.uploadRailroadState(
       frame.railroadState,
+      frame.rails,
       frame.railroadDirtyRowMin,
       frame.railroadDirtyRowMax,
     );
@@ -140,9 +169,6 @@ function uploadLand(view: FrameUploadTarget, frame: FrameData): void {
 
 function uploadRest(view: FrameUploadTarget, frame: FrameData): void {
   // --- Ephemeral effects ---
-  if (frame.events.deadUnits.length > 0) {
-    view.applyDeadUnits(frame.events.deadUnits);
-  }
   if (frame.events.conquestEvents.length > 0) {
     view.applyConquestEvents(frame.events.conquestEvents);
   }

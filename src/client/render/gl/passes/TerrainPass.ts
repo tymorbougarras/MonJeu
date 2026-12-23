@@ -30,6 +30,7 @@ import {
   shaderSrc,
   uniformsOf,
 } from "../utils/GlUtils";
+import { KeptPicture, type Sight } from "../utils/KeptPicture";
 import { type Seasons, setSeasons, withSeasons } from "../utils/Season";
 import { TILE_DEFINES } from "../utils/TileCodec";
 import { MapPaint } from "./MapPaint";
@@ -39,6 +40,12 @@ const NOISE = 64;
 const NOISE_CELLS = [8, 16, 8, 32];
 /** How far shores.frag.glsl looks round a tile. */
 const SHORE_LOOKS = 6;
+/** How many times a second the sea moves (`ft` in terrain.frag.glsl). */
+const STEPS = 6;
+/** The zooms where what is drawn of it changes (uZoom, uLively there). */
+const FULL_DETAIL = 2;
+const FLOES = 2.6;
+const HALF_TILES = 4;
 /** Side of TerrainPass.shoreSquares()'s squares, in tiles. */
 export const SHORE_SQUARE = 16;
 
@@ -64,6 +71,10 @@ export class TerrainPass {
   private vao: WebGLVertexArrayObject;
   private readonly uniforms: (name: string) => WebGLUniformLocation | null;
   private lively = true;
+  /** The map as the camera sees it, from one step of the sea to the next. */
+  private readonly kept: KeptPicture;
+  /** Changes with the ground itself. */
+  private version = 0;
   /** The holes and channels in the ice. */
   readonly brokenIce: BrokenIce;
   /** Tiles whose owners are to be read, when there are any. */
@@ -117,6 +128,7 @@ export class TerrainPass {
     });
 
     this.vao = createMapQuad(gl, mapW, mapH);
+    this.kept = new KeptPicture(gl, mapW, mapH, "TerrainPass.kept");
 
     this.paint = new MapPaint(gl, this.tex, mapW, mapH);
     this.paint.setColors(terrainColors);
@@ -272,6 +284,7 @@ export class TerrainPass {
       ),
     );
     this.paint.setColors(terrainColors);
+    this.version++;
   }
 
   /**
@@ -317,6 +330,7 @@ export class TerrainPass {
     }
     this.findShores(rects);
     this.paint.paint(rects);
+    this.version++;
   }
 
   /** The baked terrain texture (colour + kind/height tag in alpha). */
@@ -347,6 +361,32 @@ export class TerrainPass {
   /** Paints what is to be painted. Call before anything is drawn. */
   prepare(): void {
     this.paint.flush();
+  }
+
+  /**
+   * Has the terrain ready for drawKept(): it moves by steps, and is painted
+   * once for each. Whatever else changes on it shows at the next one.
+   */
+  keep(sight: Sight, zoom: number, seasons: Seasons, plain: boolean): void {
+    const now = performance.now();
+    const step = Math.floor(((now - this.startMs) / 1000) * STEPS);
+    const near = zoom < FLOES ? "far" : zoom < HALF_TILES ? "near" : "close";
+    const key = [
+      step,
+      zoom < FULL_DETAIL ? zoom : near,
+      plain,
+      this.version,
+      this.brokenIce.isOpening(now) ? now : 0,
+    ].join();
+    const fine = zoom < HALF_TILES ? 1 : 2;
+    this.kept.prepare(sight, fine, key, (camera) =>
+      this.draw(camera, zoom, seasons, plain),
+    );
+  }
+
+  /** Lays what keep() got ready; false when there is nothing, for draw(). */
+  drawKept(cameraMatrix: Float32Array): boolean {
+    return this.kept.draw(cameraMatrix);
   }
 
   /**
@@ -400,6 +440,7 @@ export class TerrainPass {
     gl.deleteProgram(this.program);
     gl.deleteTexture(this.tex);
     this.paint.dispose();
+    this.kept.dispose();
     this.brokenIce.dispose();
     gl.deleteTexture(this.noiseTex);
     gl.deleteTexture(this.noTiles);

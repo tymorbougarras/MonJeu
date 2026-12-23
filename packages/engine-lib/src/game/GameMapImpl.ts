@@ -294,9 +294,21 @@ export class GameMapImpl implements GameMap {
     for (const far of this.joinedTo(ref)) this.markApart(far);
   }
 
-  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
+  /** One set for each open bridge: few, and asked of flooded land only. */
+  private causeways: readonly ReadonlySet<TileRef>[] = [];
+
+  isCauseway(ref: TileRef): boolean {
+    for (const dry of this.causeways) if (dry.has(ref)) return true;
+    return false;
+  }
+
+  setCrossings(
+    links: ReadonlyMap<TileRef, readonly TileRef[]>,
+    causeways: readonly ReadonlySet<TileRef>[] = [],
+  ): void {
     const before = this.crossings_;
     this.crossings_ = links;
+    this.causeways = causeways;
     for (const bank of before.keys()) this.mark(bank);
     for (const bank of links.keys()) this.mark(bank);
     this.crossingVersion_++;

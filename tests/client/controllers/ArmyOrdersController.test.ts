@@ -44,6 +44,7 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
   const game = {
     myPlayer: () => me,
     owner: () => me,
+    isLand: () => true,
     inSpawnPhase: () => false,
     playerBySmallID: () => ({
       isPlayer: () => true,
@@ -61,20 +62,18 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
         type: GameUpdateType.ArmyPull,
         tick: 1,
         owner: 1,
-        cells: [],
-        values: [],
-        flow: [],
-        left: [],
-        called: [],
+        walking: false,
         held:
           held === null
             ? null
             : {
                 troops: 400,
+                here: 400,
                 total: 1000,
                 phase: 0,
                 strike: -1,
                 facing: -1,
+                odds: 0,
                 boat: false,
                 barred: false,
                 at: 7,
@@ -85,6 +84,7 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
         sent: null,
         landed: [],
         done: false,
+        army: null,
         ...more,
       },
     ];
@@ -156,12 +156,16 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
 
   test("over a country: whom, against how many, green or red", () => {
     bus.emit(new ArmyHoldEvent(true));
-    tell({ phase: 1, strike: 2, facing: 300 });
+    tell({ phase: 1, strike: 2, facing: 300, odds: 1.4 });
     expect(text(".sag-label")).toBe("army_orders.attack Spain");
     expect(text(".sag-odds")).toMatch(/^army_orders.facing /);
     expect(gauge()!.dataset.kind).toBe("good");
-    tell({ phase: 1, strike: 2, facing: 900 });
+    tell({ phase: 1, strike: 2, facing: 900, odds: 1 });
     expect(gauge()!.dataset.kind).toBe("bad");
+    // Its border was taken meanwhile: no figure at all, rather than none left.
+    tell({ phase: 1, strike: 2, facing: -1, odds: 0 });
+    expect(gauge()!.dataset.kind).toBe("bad");
+    expect(text(".sag-odds")).toBe("");
     tell({ phase: 1 });
     expect(text(".sag-label")).toBe("army_orders.move");
     expect(text(".sag-odds")).toBe("");
@@ -184,11 +188,19 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
     expect(sent).toEqual([]);
   });
 
+  test("it tells those who are there from those still on the way", () => {
+    bus.emit(new ArmyHoldEvent(true));
+    tell({ troops: 14_000_000, here: 3_400_000 }, { walking: true });
+    expect(text(".sag-come")).toBe("army_orders.come 340K 1.1M");
+    tell({ troops: 14_000_000, here: 13_900_000 });
+    expect(text(".sag-come")).toBe("");
+  });
+
   test("boots walk to the cursor, more of them the longer it is held", () => {
     bus.emit(new ArmyHoldEvent(true));
     expect(beds.get("order/march-few")).toBeGreaterThan(0.5);
     expect(beds.get("order/march-many")).toBe(0);
-    tell({ troops: 800 }, { flow: [1, 0, 0, 64] });
+    tell({ troops: 800 }, { walking: true });
     expect(beds.get("order/march-many")).toBeGreaterThan(
       beds.get("order/march-few")!,
     );
@@ -196,11 +208,11 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
 
   test("against a country: the drum at once, the clash when they get there", () => {
     bus.emit(new ArmyHoldEvent(true));
-    tell({}, { flow: [1, 0, 0, 64] });
+    tell({}, { walking: true });
     bus.emit(new ArmyHoldEvent(false));
     tell(null, { sent: { tile: 9, strike: 2, boat: false } });
     expect(cues).toEqual(["order/attack"]);
-    tell(null, { flow: [1, 0, 0, 64] });
+    tell(null, { walking: true });
     expect(cues).toHaveLength(1);
     tell(null, { landed: [9, 300] });
     expect(cues).toEqual(["order/attack", "order/clash"]);
@@ -217,7 +229,7 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
     ]) {
       cues.length = 0;
       bus.emit(new ArmyHoldEvent(true));
-      tell({}, { flow: [1, 0, 0, 64] });
+      tell({}, { walking: true });
       bus.emit(new ArmyHoldEvent(false));
       tell(null, { sent });
       tell(null, { landed: [9, 300], done: true });
@@ -228,7 +240,7 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
 
   test("called off, the boots stop and nothing strikes", () => {
     bus.emit(new ArmyHoldEvent(true));
-    tell({}, { flow: [1, 0, 0, 64] });
+    tell({}, { walking: true });
     bus.emit(new ArmyHoldEvent(false, true));
     expect(beds.get("order/march-few")).toBe(0);
     expect(beds.get("order/march-many")).toBe(0);
@@ -237,11 +249,11 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
 
   test("sent out of view, they march and strike in silence", () => {
     bus.emit(new ArmyHoldEvent(true));
-    tell({}, { flow: [1, 0, 0, 64] });
+    tell({}, { walking: true });
     bus.emit(new ArmyHoldEvent(false));
     inView = false;
     tell(null, { sent: { tile: 9, strike: 2, boat: false } });
-    tell(null, { flow: [1, 0, 0, 64] });
+    tell(null, { walking: true });
     expect(beds.get("order/march-many")).toBe(0);
     tell(null, { landed: [9, 300] });
     // The order itself is always answered.

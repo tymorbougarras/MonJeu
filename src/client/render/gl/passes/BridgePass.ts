@@ -19,7 +19,7 @@ import {
   planksDown,
   smoulders,
 } from "../effects/bridge";
-import { PLANKS, SINKS, SNAPS, WRECK } from "../effects/bridgeTimes";
+import { NEARBY, PLANKS, SINKS, SNAPS, WRECK } from "../effects/bridgeTimes";
 import { empLeft, empOver } from "../effects/emp";
 import type { FrontKnowledge } from "../effects/FrontKnowledge";
 import type { Kitchen } from "../effects/recipes";
@@ -53,8 +53,6 @@ const PICTURE = 2.4;
 const ROOM = 4;
 /** A pixel of the bar is at least this wide, screen pixels. */
 const BAR_PIXEL = 0.9;
-/** Land that changes hands so near a bridge has to do with it, tiles. */
-const NEARBY = 45;
 /** The army that may go over is looked for so far behind each bank, tiles. */
 const BEHIND = 7;
 /** Ticks what was hit burns, before someone comes to mend it. */
@@ -243,7 +241,7 @@ export class BridgePass {
       barred: (a, c) => known.barred(a, c, tick),
       army: (a) => {
         const dark = (x: number, y: number) =>
-          known.armies?.darknessAround(a, x, y) ?? 0;
+          known.armies?.places.darknessAround(a, x, y) ?? 0;
         return [
           dark(b.x - ux * BEHIND, b.y - uy * BEHIND),
           dark(b.x + b.dx + ux * BEHIND, b.y + b.dy + uy * BEHIND),

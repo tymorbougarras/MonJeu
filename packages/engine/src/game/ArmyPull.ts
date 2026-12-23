@@ -1,9 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { ArmyPullUpdate } from "@sovnation/engine-api/game/GameUpdates";
-import { fieldMarchCost } from "@sovnation/engine-lib/game/Climate";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { isSharedBorder } from "@sovnation/engine-lib/game/Front";
-import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
 import type { CellDistances } from "./ArmyCells";
 import {
   type ArmyField,
@@ -11,23 +9,24 @@ import {
   BORDER_SNAP,
   CELL,
   ENEMY_BORDER_WEIGHT,
+  FIELD_STEP,
   type FieldOrder,
   LAND_LINK_STEPS,
-  MILITIA_SHARE,
+  MARCH_CELLS,
   OrderKind,
   type PlayerField,
 } from "./ArmyField";
 import type { Game, Player } from "./Game";
-import { worldEvents } from "./WorldEventState";
 
 /**
  * SovNation key G, "absorption": while G is held, the troops flow to the
  * cursor from all over the country, those nearby first of all, a growing
  * share of the army (chargeShare). Once the
  * cursor moves away the share is set, and what was absorbed follows it. Let
- * go, it dashes to the spot: on own land it stays there (until H), over a
- * country or free land next to ours it attacks with exactly those troops,
- * beyond the sea it sails from the coast.
+ * go, it walks on to the spot: on own land it stays there (until H), over a
+ * country or free land next to ours it is a click: it sets off to attack at
+ * once, with exactly those troops; beyond the sea it sails from the coast.
+ * It walks as fast as everybody (MARCH_CELLS).
  *
  * An absorbed army is an order of its own kind (OrderKind.Pull) in the
  * player's field, stepped every tick (not every FIELD_STEP ticks): the
@@ -54,6 +53,9 @@ export interface PullState {
   front: TileRef;
   /** The spot is across an ocean, and takes a carrier to land on. */
   barred: boolean;
+  /** Let go over someone: its attack is on the way (AttackExecution takes
+   *  the crowd over as it starts). */
+  launched?: boolean;
   /** In a snapshot: its land changed since it last looked at its way. */
   stale?: boolean;
 }
@@ -75,21 +77,20 @@ const TICKS_PER_SECOND = 10;
  * guard; only the last tenth of the charge takes it too.
  */
 export const GUARD_KEEP = 0.1;
-/**
- * Cells a tick, per square root of the cells left to walk: the farther, the
- * faster, so the tail catches up and the whole lands as one, slowing down as
- * it arrives.
- */
-export const ABSORB_PACE = 0.14;
-export const DROP_PACE = 0.17;
 /** The absorbed army covers the ground this many times denser than average. */
 export const POOL_DENSITY = 3;
+/** And that dense at least (troops a tile): in a vast country too, G makes a
+ *  crowd one sees, and that weighs where it stands. */
+export const POOL_LEAST = 2_500;
 /** Cells from the cursor at which a quarter as many troops answer G. */
 const CALL_REACH = 6;
-/** How far, each tick, the troops under the cursor even out. */
-const POOL_RATE = 0.3;
-/** An attack opens once this share of the dropped troops is at the front. */
-export const STRIKE_GATHERED = 0.85;
+/** What of a cell steps into the next ones in a tick, walking pace: the
+ *  crowd's surplus pushes outwards no faster than people walk. */
+const pace = () => MARCH_CELLS / FIELD_STEP;
+/** The crowd has settled once less than this share of it still shifts. */
+const SETTLED = 0.01;
+/** Ticks for its attack to take the crowd over; else it stays there. */
+const LAUNCH_PATIENCE = 5;
 /** Cells on each side of the front the attackers gather on. */
 const STRIKE_HALF_WIDTH = 2;
 /** After this long (ticks) a drop ends with whoever has arrived. */
@@ -113,11 +114,13 @@ function heard(d: number): number {
 }
 
 /** Sum of a mass map. */
-function sum(m: ReadonlyMap<number, number>): number {
+export function sum(m: ReadonlyMap<number, number>): number {
   let s = 0;
   for (const v of m.values()) s += v;
   return s;
 }
+
+type Held = NonNullable<ArmyPullUpdate["held"]>;
 
 export class ArmyPull {
   constructor(
@@ -331,37 +334,22 @@ export class ArmyPull {
     return front < 0 ? null : { target, front };
   }
 
-  /**
-   * The troops facing the front `o` would attack: what defends the land on
-   * the other side, its militia at the least (-1: it attacks nobody, or free
-   * land).
-   */
-  facing(o: FieldOrder): number {
-    const s = o.pull?.strike ?? -1;
-    if (s <= 0) return -1;
-    const owner = this.mg.playerBySmallID(s);
-    if (!owner.isPlayer()) return -1;
-    const other = owner as Player;
-    const f = this.af.field(other);
-    const militia =
-      (MILITIA_SHARE * other.troops()) / Math.max(1, other.numTilesOwned());
-    let n = 0;
-    this.af.forCellsAround(this.af.cellOf(o.pull!.front), STRIKE_REACH, (c) => {
-      const land = f.land.get(c) ?? 0;
-      n += Math.max(f.rest.get(c) ?? 0, land * militia);
-    });
-    return n;
-  }
-
-  /** What the client's gauge shows of the army G holds. */
-  heldState(p: Player, o: FieldOrder): NonNullable<ArmyPullUpdate["held"]> {
+  /** What the client's gauge shows of the army G holds; whom it would face is
+   *  the forecast's (GroundForecast). */
+  heldState(
+    p: Player,
+    f: PlayerField,
+    o: FieldOrder,
+  ): Omit<Held, "facing" | "odds"> {
     const pull = o.pull!;
+    let here = 0;
+    for (const c of this.pool(f, o, p).keys()) here += o.carried.get(c) ?? 0;
     return {
       troops: Math.round(sum(o.carried)),
+      here: Math.round(here),
       total: Math.round(p.troops()),
       phase: pull.phase,
       strike: pull.strike,
-      facing: Math.round(this.facing(o)),
       boat: o.embark >= 0,
       barred: pull.barred,
       at: o.target,
@@ -373,7 +361,7 @@ export class ArmyPull {
   /** How wide (tiles) the troops of `o` pool under the cursor. */
   private poolRadius(o: FieldOrder, p: Player): number {
     const density = p.troops() / Math.max(1, p.numTilesOwned());
-    const tiles = sum(o.carried) / Math.max(1e-9, density * POOL_DENSITY);
+    const tiles = sum(o.carried) / Math.max(POOL_LEAST, density * POOL_DENSITY);
     return Math.sqrt(tiles / 3.14);
   }
 
@@ -438,10 +426,8 @@ export class ArmyPull {
       const q = o.prog.get(c) ?? 0;
       o.carried.set(c, had + n);
       if (q > 0) o.prog.set(c, (q * had) / (had + n));
-      called.set(c, (called.get(c) ?? 0) + n);
       need -= n;
     };
-    const called = this.calledOf(f.smallID);
     const each = need / weight;
     for (const x of near) {
       const n = x[1] * Math.min(1, each * heard(x[2]));
@@ -456,32 +442,16 @@ export class ArmyPull {
     }
   }
 
-  /** Troops G called since last asked, by the cell they stood in. */
-  private called = new Map<number, Map<number, number>>();
-
-  private calledOf(id: number): Map<number, number> {
-    let m = this.called.get(id);
-    if (m === undefined) this.called.set(id, (m = new Map()));
-    return m;
-  }
-
-  /** [cell, troops] each. */
-  takeCalled(id: number): number[] {
-    const out: number[] = [];
-    for (const [c, n] of this.called.get(id) ?? []) out.push(c, Math.round(n));
-    this.called.delete(id);
-    return out;
-  }
-
   /** The cells the arrived troops cover, and each one's share. */
   private pool(f: PlayerField, o: FieldOrder, p: Player): Map<number, number> {
     const af = this.af;
     const out = new Map<number, number>();
     if (o.spreadGoals) {
       const at = af.cellOf(o.pull!.front >= 0 ? o.pull!.front : o.target);
+      const goals = af.perils.safe(f, o.goals);
       let near = Infinity;
-      for (const c of o.goals) near = Math.min(near, af.cheb(c, at));
-      for (const c of o.goals) {
+      for (const c of goals) near = Math.min(near, af.cheb(c, at));
+      for (const c of goals) {
         const l = f.land.get(c) ?? 0;
         if (l > 0) out.set(c, l / (1 + af.cheb(c, at) - near));
       }
@@ -489,15 +459,16 @@ export class ArmyPull {
     }
     // A round pool under the cursor, as wide as its troops call for.
     const reach = this.poolRadius(o, p) / CELL + 0.8;
-    const c0 = o.goals[0];
+    const c0 = af.perils.behind(f, o.goals[0]);
     // The cursor inside its cell, so the pool glides with it.
     const map = this.mg.map();
-    const ax = (map.x(o.target) + 0.5) / CELL - 0.5;
-    const ay = (map.y(o.target) + 0.5) / CELL - 0.5;
+    const at = c0 === o.goals[0] ? o.target : af.cellCentre(c0);
+    const ax = (map.x(at) + 0.5) / CELL - 0.5;
+    const ay = (map.y(at) + 0.5) / CELL - 0.5;
     const r = Math.ceil(reach);
     af.forCellsAround(c0, r, (c) => {
       const l = f.land.get(c);
-      if (l === undefined) return;
+      if (l === undefined || af.perils.behind(f, c) !== c) return;
       const d = o.dist!.get(c);
       if (d === undefined || d > r + 1) return;
       const dx = af.cellX(c) - ax;
@@ -531,6 +502,9 @@ export class ArmyPull {
       look = pull.stale === true;
       delete pull.stale;
       af.setDistances(f, o, af.distances(f, o.goals));
+    } else if (!look && af.waysLost(f, o)) {
+      // Something happens on its way.
+      af.setDistances(f, o, af.distances(f, o.goals));
     }
     if (look) {
       // Its land changed under it: it looks at its way again.
@@ -544,89 +518,170 @@ export class ArmyPull {
       this.absorb(f, o);
     } else if (pull.phase === PullPhase.Drop) {
       pull.dropped++;
+      if (pull.strike >= 0) {
+        if (pull.launched !== true) {
+          pull.launched = true;
+          af.onLaunch?.(p, pull.strike, pull.front, sum(o.carried), o.id);
+        } else if (pull.dropped > LAUNCH_PATIENCE) {
+          af.stop(f, o);
+          return true;
+        }
+      }
     }
     const pool = this.pool(f, o, p);
-    const arrived = this.flow(f, o, pool);
+    const { arrived, shifting } = this.flow(f, o, pool);
     if (pull.phase !== PullPhase.Drop) return o.carried.size === 0;
-    return this.land(p, f, o, pool, arrived);
+    if (pull.strike >= 0) return false;
+    return this.land(p, f, o, pool, arrived, shifting);
   }
 
   /**
-   * Walks the absorbed troops on by one tick; those in the pool even out
-   * over it. Returns how many are in the pool.
+   * Walks the absorbed troops on by one tick. In the pool each cell takes in
+   * its share of those there and no more, the middle first; those behind stop
+   * where they are, or are pushed into a cell beside with room. Nobody ever
+   * goes further than the next cell without crossing it: the crowd one sees
+   * is where its soldiers are. Returns how many are in the pool, and how many
+   * of them still shift.
    */
   private flow(
     f: PlayerField,
     o: FieldOrder,
     pool: ReadonlyMap<number, number>,
-  ): number {
+  ): { arrived: number; shifting: number } {
     const af = this.af;
-    const map = this.mg.map();
-    const config = this.mg.config();
-    const events = worldEvents(this.mg);
-    const tick = this.mg.ticks();
     const dist = o.dist!;
-    const pace = o.pull!.phase === PullPhase.Absorb ? ABSORB_PACE : DROP_PACE;
     const aim = af.cellOf(o.pull!.front >= 0 ? o.pull!.front : o.target);
+    af.keepCosts();
+    // Those who have come share the ground among them, few or many: the crowd
+    // is round from the first on, and thickens as the others come in.
+    let all = 0;
+    let come = 0;
+    for (const [c, w] of pool) {
+      all += w;
+      come += o.carried.get(c) ?? 0;
+    }
+    const each = come / (all || 1);
     const carried = new Map<number, number>();
     const prog = new Map<number, number>();
     o.next.clear();
-    let arrived = 0;
-    for (const [c0, m] of o.carried) {
-      let c = c0;
-      let q = o.prog.get(c0) ?? 0;
-      const d0 = dist.get(c);
+    let shifting = 0;
+    const put = (c: number, m: number, q: number) => {
+      const had = carried.get(c) ?? 0;
+      const pq = prog.get(c) ?? 0;
+      carried.set(c, had + m);
+      if (q > 0 || pq > 0) prog.set(c, (pq * had + q * m) / (had + m));
+    };
+    // The nearest first: they make room for those behind them.
+    const groups: [cell: number, troops: number, d: number][] = [];
+    for (const [c, m] of o.carried) {
       if (!f.land.has(c)) {
         // Lost under them: they fall back at the next step of the field.
-        carried.set(c, (carried.get(c) ?? 0) + m);
+        put(c, m, 0);
         continue;
       }
-      if (d0 === undefined) {
+      const d = dist.get(c);
+      if (d === undefined) {
         // Cut off from the spot: they stop here.
         af.setRest(f, c, (f.rest.get(c) ?? 0) + m);
         continue;
       }
-      let left = pace * Math.sqrt(Math.max(1, d0));
-      let n = pool.has(c) ? -1 : this.towards(c, dist, aim);
-      while (n >= 0 && left > 0) {
-        const at = af.cellCentre(n);
-        let cost = fieldMarchCost(map, at, config.groundAt(map, at, tick));
-        if (events.length > 0) {
-          cost /= Math.max(0.1, worldEventArmySpeed(map, events, at, tick));
+      groups.push([c, m, d]);
+    }
+    groups.sort((a, b) => a[2] - b[2] || a[0] - b[0]);
+    for (const [from, troops] of groups) {
+      let c = from;
+      let m = troops;
+      let q = o.prog.get(c) ?? 0;
+      let left = pace();
+      const onward = () => af.perils.towards(f, c, this.towards(c, dist, aim));
+      let n = onward();
+      while (n >= 0) {
+        if (af.perils.waits(f, c, n)) break;
+        // Into the pool one always gets; inside, only where there is room.
+        const room = pool.has(c) ? this.room(pool, carried, each, n) : Infinity;
+        if (!(room > 0)) {
+          n = -1;
+          break;
         }
+        const cost = af.stepCost(c, n);
         const need = (1 - q) * cost;
         if (left < need) {
           q += left / cost;
           break;
         }
         left -= need;
+        if (m > room) {
+          // The next cell takes in some; the others stand behind them.
+          put(c, m - room, 0);
+          m = room;
+        }
         c = n;
         q = 0;
-        n = pool.has(c) ? -1 : this.towards(c, dist, aim);
+        n = onward();
       }
-      if (n < 0) {
-        q = 0;
-        arrived += m;
-      }
-      const had = carried.get(c) ?? 0;
-      const pq = prog.get(c) ?? 0;
-      carried.set(c, had + m);
-      if (q > 0 || pq > 0) prog.set(c, (pq * had + q * m) / (had + m));
-      if (n >= 0) o.next.set(c, n);
+      put(c, m, n >= 0 ? q : 0);
+      if (n < 0) continue;
+      // In the crowd they are there, though it still settles.
+      if (!pool.has(c)) o.next.set(c, n);
+      else shifting += Math.min(m, this.room(pool, carried, each, n));
     }
-    if (arrived > 0) {
-      let all = 0;
-      for (const w of pool.values()) all += w;
-      for (const [c, w] of pool) {
-        const have = carried.get(c) ?? 0;
-        const v = have + ((arrived * w) / all - have) * POOL_RATE;
-        if (v > 1e-9) carried.set(c, v);
-        else carried.delete(c);
-      }
-    }
+    shifting += this.push(pool, carried, each);
+    let arrived = 0;
+    for (const c of pool.keys()) arrived += carried.get(c) ?? 0;
     o.carried = carried;
     o.prog = prog;
-    return arrived;
+    return { arrived, shifting };
+  }
+
+  /** How many more cell `c` of the pool takes in: 0 once as good as full. */
+  private room(
+    pool: ReadonlyMap<number, number>,
+    carried: ReadonlyMap<number, number>,
+    each: number,
+    c: number,
+  ): number {
+    const w = pool.get(c) ?? 0;
+    const room = w * each - (carried.get(c) ?? 0);
+    return room > w * each * SETTLED ? room : 0;
+  }
+
+  /**
+   * Those too many in a cell of the pool step into the cells beside with
+   * fewer than their share, at walking pace. Returns how many did.
+   */
+  private push(
+    pool: ReadonlyMap<number, number>,
+    carried: Map<number, number>,
+    each: number,
+  ): number {
+    const af = this.af;
+    const moves: [from: number, to: number, troops: number][] = [];
+    for (const [c, w] of pool) {
+      const have = carried.get(c) ?? 0;
+      const over = have - w * each;
+      if (!(over > w * each * SETTLED)) continue;
+      const full = have / w;
+      const beside: [cell: number, pull: number][] = [];
+      let pulls = 0;
+      af.forCellsAround(c, 1, (n) => {
+        const wn = pool.get(n);
+        if (wn === undefined || n === c) return;
+        const pull = (full - (carried.get(n) ?? 0) / wn) * wn;
+        if (!(pull > 0)) return;
+        beside.push([n, pull]);
+        pulls += pull;
+      });
+      if (!(pulls > 0)) continue;
+      const go = Math.min(over, have * pace(), pulls / 2);
+      for (const [n, pull] of beside) moves.push([c, n, (go * pull) / pulls]);
+    }
+    let moved = 0;
+    for (const [from, to, m] of moves) {
+      carried.set(from, carried.get(from)! - m);
+      carried.set(to, (carried.get(to) ?? 0) + m);
+      moved += m;
+    }
+    return moved;
   }
 
   /**
@@ -649,33 +704,36 @@ export class ArmyPull {
     for (let y = -1; y <= 1; y++) {
       for (let x = -1; x <= 1; x++) {
         if (dist.at(cx + x, cy + y) !== d - 1) continue;
-        const e = (x - ix) * (x - ix) + (y - iy) * (y - iy);
+        const n = (cy + y) * af.cw + cx + x;
+        let e = (x - ix) * (x - ix) + (y - iy) * (y - iy);
+        if (af.perils.shuns(n)) e += SHUNNED;
         if (e < bestE) {
           bestE = e;
-          best = (cy + y) * af.cw + cx + x;
+          best = n;
         }
       }
     }
     return best;
   }
 
-  /** G let go: what happens as the troops get there. True once over. */
+  /**
+   * G let go on own land or over the sea: what happens as the troops get
+   * there. True once over.
+   */
   private land(
     p: Player,
     f: PlayerField,
     o: FieldOrder,
     pool: ReadonlyMap<number, number>,
     arrived: number,
+    shifting: number,
   ): boolean {
     const af = this.af;
     const pull = o.pull!;
     const mass = sum(o.carried);
     const late = pull.dropped >= DROP_PATIENCE;
-    const all = arrived >= mass - 1e-6;
-    const strike = pull.strike >= 0;
-    if (!late && !all && !(strike && arrived >= mass * STRIKE_GATHERED)) {
-      return false;
-    }
+    const all = arrived >= mass - 1e-6 && shifting <= mass * SETTLED;
+    if (!late && !all) return false;
     // Those in the pool are there. Own land: they stay until H.
     let there = 0;
     for (const c of pool.keys()) {
@@ -684,15 +742,14 @@ export class ArmyPull {
       o.carried.delete(c);
       o.prog.delete(c);
       af.setRest(f, c, (f.rest.get(c) ?? 0) + m);
-      if (!strike && o.embark < 0) af.addStay(f, c, m);
+      if (o.embark < 0) af.addStay(f, c, m);
       there += m;
     }
     if (there >= 1) {
       const l = this.landings.get(p.smallID()) ?? [];
-      l.push(strike ? pull.front : this.poolTile(o), Math.round(there));
+      l.push(this.poolTile(o), Math.round(there));
       this.landings.set(p.smallID(), l);
-      if (strike) af.onLaunch?.(p, pull.strike, pull.front, there);
-      else if (o.embark >= 0) {
+      if (o.embark >= 0) {
         af.onEmbark?.(p, o.embark, there, af.cellCentre(o.goals[0]));
       }
     }
@@ -713,48 +770,19 @@ export class ArmyPull {
     return af.cellCentre(best);
   }
 
-  /**
-   * Where the troops on the move head, for the companies the client draws:
-   * [cell, dx, dy, density] each, (dx, dy) as long as they walk fast
-   * (thousandths of a cell a tick), density 64 for the country's average.
-   */
-  flowOf(p: Player, f: PlayerField): number[] {
-    const af = this.af;
-    const out: number[] = [];
-    const average = p.troops() / Math.max(1, p.numTilesOwned());
+  /** Whether some of G's troops are on the way. */
+  walking(f: PlayerField): boolean {
     for (const o of f.orders) {
       if (o.pull === null) continue;
-      const aim = af.cellOf(o.pull.front >= 0 ? o.pull.front : o.target);
-      const pace = o.pull.phase === PullPhase.Absorb ? ABSORB_PACE : DROP_PACE;
-      for (const [c, n] of o.next) {
-        const land = f.land.get(c);
-        const m = o.carried.get(c) ?? 0;
-        if (land === undefined || !(m > 0)) continue;
-        let dx = af.cellX(aim) - af.cellX(c);
-        let dy = af.cellY(aim) - af.cellY(c);
-        const straight = Math.max(Math.abs(dx), Math.abs(dy));
-        // A detour (a gulf, a neighbour in the way): the next step.
-        if ((o.dist?.get(c) ?? 0) > straight + 1) {
-          dx = af.cellX(n) - af.cellX(c);
-          dy = af.cellY(n) - af.cellY(c);
-        }
-        // A step to a neighbour takes as long in a slant, so the longer
-        // side is what counts.
-        const v = 1000 * pace * Math.sqrt(Math.max(1, o.dist?.get(c) ?? 1));
-        const long = Math.max(1, Math.abs(dx), Math.abs(dy));
-        out.push(
-          c,
-          Math.round((dx * v) / long),
-          Math.round((dy * v) / long),
-          Math.min(255, Math.round((64 * m) / land / Math.max(1e-9, average))),
-        );
+      for (const c of o.next.keys()) {
+        if ((o.carried.get(c) ?? 0) > 0) return true;
       }
     }
-    return out;
+    return false;
   }
 }
 
+/** More than any step in the wrong direction. */
+const SHUNNED = 100;
 /** Water this wide (tiles) doesn't stop a walk: a stream, not a strait. */
 const FORD = 1;
-/** Cells around the front whose defenders count as facing it. */
-export const STRIKE_REACH = 4;

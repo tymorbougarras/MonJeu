@@ -5,6 +5,7 @@
  */
 
 import { Ground } from "./Plan";
+import { stageOf } from "./Stages";
 import type { Style } from "./Styles";
 
 export type Part =
@@ -43,11 +44,15 @@ const jetty: Part = { how: "pier", ship: "boats" };
 const moored: Part = { how: "moored", name: "boats" };
 const light: Part = { how: "ashore", name: "lighthouse" };
 const quay = stand("paving", "tar", ["gantry", "stacks"], ["stacks"]);
+const crates = stand("paving", "tar", ["stacks"]);
 const boxes = stand("paving", "tar", ["stacks2", "stacks"], ["stacks2"]);
 
 const tanks = stand("paving", "tar", ["tanks"]);
 const hall = stand("paving", "tar", ["hall"]);
-const cooling = stand("grass", "tar", ["cooling"]);
+
+const signals = stand("grass", "track", ["signalbox"]);
+const water = stand("soil", "track", ["railwater"]);
+const shed = stand("soil", "track", ["roundhouse"]);
 
 const bunker = stand("soil", "track", ["bunker"]);
 const launcher = stand("soil", "track", ["launcher"]);
@@ -75,6 +80,9 @@ const HUSBANDRY: Readonly<Record<string, Part>> = {
 export interface Work {
   /** The main picture at a level. */
   main(level: number, style: Style): string;
+  /** Pixels it stands south of its spot at a level, on the rails it is for;
+   *  none: it has nothing to do with them. */
+  onRails?(level: number): number;
   /** What it stands on. */
   floor: string;
   /** Parts at level 1, then what the further levels add, over and over. */
@@ -94,35 +102,62 @@ const work = (
   more,
 });
 
+/** Another picture at each stage it goes through as it is enlarged. */
+const staged =
+  (...names: readonly [string, string, string]): Work["main"] =>
+  (level) =>
+    names[stageOf(level) - 1];
+
+/** The farm of a region, the great farm, the estate (place_estates.py). */
+const farmhouse: Work["main"] = (level, { farms }) =>
+  farms.house + ["", "2", "3"][stageOf(level) - 1];
+
+/** A country station, a town's, the great one of a capital, built the way of
+ *  its region (place_rail.py): their tracks run right over its tile. */
+const RAIL_SIZES = ["halt", "station", "terminus"] as const;
+const RAIL_SITS = [4, 7, 11.5] as const;
+const railStation: Work = {
+  main: (level, { rail }) => `${rail}_${RAIL_SIZES[stageOf(level) - 1]}`,
+  onRails: (level) => RAIL_SITS[stageOf(level) - 1],
+  floor: "paving",
+  first: [signals, boxes],
+  more: [water, hall, shed, boxes, hall],
+};
+
 export const WORKS: Readonly<Record<string, Work>> = {
   Airport: work(
-    "terminal",
+    staged("terminal", "terminal2", "terminal3"),
     "paving",
     [RUNWAY, jets, hangars, radar],
     [hangars, RUNWAY, jets],
   ),
   Port: work(
-    "harbour",
+    staged("harbour", "harbour2", "harbour3"),
     "paving",
-    [freight, quay, light, moored],
-    [boxes, freight, jetty],
+    [freight, crates, moored],
+    [quay, freight, light, boxes, jetty],
   ),
-  Factory: work(
-    "factory",
-    "paving",
-    [tanks, hall],
-    [cooling, boxes, hall, tanks],
-  ),
+  Factory: railStation,
   "Missile Silo": work(
-    (level) => (level > 1 ? "silo2" : "silo"),
+    staged("silo", "base", "strategic"),
     "soil",
     [bunker, radar],
     [launcher, bunker, tower],
   ),
-  "SAM Launcher": work("sam", "soil", [launcher], [radar, launcher, pits]),
+  "SAM Launcher": work(
+    staged("sam", "sam2", "shield"),
+    "soil",
+    [launcher],
+    [radar, launcher, pits],
+  ),
   "Defense Post": work("fort", "soil", [pits, tower], [pits, bunker, tower]),
-  "Coastal Battery": work("battery", "soil", [bunker], [pits, tower]),
-  Farm: work((_level, style) => style.farms.house, "soil", [], []),
+  "Coastal Battery": work(
+    staged("battery", "fort2", "fortress"),
+    "soil",
+    [bunker],
+    [pits, tower],
+  ),
+  Farm: work(farmhouse, "soil", [], []),
   "Oil Well": work("oil", "soil", [pump, pump, flare], [pump]),
   "Gas Field": work("gas", "soil", [flare, tanks], [tanks]),
   "Gold Mine": work("goldmine", "soil", [digger, logs], [digger]),

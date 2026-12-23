@@ -4,8 +4,11 @@ import {
   migrateLegacyGraphicsSettings,
   parseGraphicsOverridesJson,
 } from "../GraphicsPresets";
+import { playCue } from "../sound/CuePlayer";
+import { DoneMark } from "../sovnation/DoneMark";
 import { UserSettings } from "../UserSettings";
-import { translateText } from "../Utils";
+import "./OfIcon";
+import { copyToClipboard, showToast, translateText } from "../Utils";
 
 /**
  * Save / copy / import for the whole graphics configuration.
@@ -25,9 +28,7 @@ export class GraphicsPresetTools extends LitElement {
   @state() private presetName = "";
   @state() private importText = "";
   @state() private importError = false;
-  @state() private copiedJson = false;
-
-  private copyResetTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly copied = new DoneMark(this);
 
   createRenderRoot() {
     return this;
@@ -38,11 +39,6 @@ export class GraphicsPresetTools extends LitElement {
     // Snapshot pre-preset custom settings before an import can overwrite them
     // wholesale. Idempotent, and a no-op once done.
     migrateLegacyGraphicsSettings(this.userSettings);
-  }
-
-  disconnectedCallback() {
-    clearTimeout(this.copyResetTimer);
-    super.disconnectedCallback();
   }
 
   private onPresetNameInput(event: Event) {
@@ -57,18 +53,20 @@ export class GraphicsPresetTools extends LitElement {
       [name]: this.userSettings.graphicsOverrides(),
     });
     this.presetName = "";
+    showToast(translateText("lobby_config.preset.saved"), "green");
   }
 
   private async onCopyJson() {
     const json = JSON.stringify(this.userSettings.graphicsOverrides(), null, 2);
     try {
-      await navigator.clipboard.writeText(json);
+      await copyToClipboard(json);
     } catch {
-      return; // clipboard unavailable (permissions / insecure context)
+      // Clipboard unavailable (permissions / insecure context).
+      showToast(translateText("common.failed_copy"), "red");
+      return;
     }
-    this.copiedJson = true;
-    clearTimeout(this.copyResetTimer);
-    this.copyResetTimer = setTimeout(() => (this.copiedJson = false), 1500);
+    this.copied.show();
+    playCue("ui/confirm");
   }
 
   private onImportTextInput(event: Event) {
@@ -95,6 +93,7 @@ export class GraphicsPresetTools extends LitElement {
       return;
     }
     this.importText = "";
+    showToast(translateText("lobby_config.preset.loaded"), "green");
   }
 
   render() {
@@ -116,11 +115,14 @@ export class GraphicsPresetTools extends LitElement {
             spellcheck="false"
             maxlength="40"
             @input=${this.onPresetNameInput}
-            class="flex-1 min-w-0 px-2 py-1.5 bg-black/40 border border-white/20 rounded-lg text-sm text-white"
+            @keydown=${(e: KeyboardEvent) =>
+              e.key === "Enter" && this.onSavePreset()}
+            class="flex-1 min-w-0 px-3 py-2 text-sm"
           />
           <button
             id="graphics-save-preset"
-            class="px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-sm text-white disabled:opacity-50"
+            type="button"
+            class="da-btn is-sm"
             ?disabled=${this.presetName.trim() === ""}
             @click=${this.onSavePreset}
           >
@@ -131,7 +133,9 @@ export class GraphicsPresetTools extends LitElement {
 
       <button
         id="graphics-copy-json"
-        class="flex flex-row items-center justify-between w-full p-4 bg-white/5 border border-white/10 rounded-xl hover:bg-white/10 transition-all gap-4 text-left"
+        type="button"
+        class="sn-row-btn flex flex-row items-center justify-between w-full p-4 gap-4 text-left"
+        data-sound="none"
         @click=${this.onCopyJson}
       >
         <div class="flex flex-col flex-1 min-w-0 mr-4">
@@ -142,9 +146,15 @@ export class GraphicsPresetTools extends LitElement {
             ${translateText("graphics_setting.copy_json_desc")}
           </div>
         </div>
-        <div class="text-white/50 text-sm shrink-0">
-          ${this.copiedJson ? translateText("common.copied") : ""}
-        </div>
+        ${
+          this.copied.on
+            ? html`<span class="sn-done shrink-0" role="status"
+                ><of-icon name="check" size="14"></of-icon>${translateText(
+                  "common.copied",
+                )}</span
+              >`
+            : nothing
+        }
       </button>
 
       <div
@@ -163,20 +173,25 @@ export class GraphicsPresetTools extends LitElement {
           .value=${this.importText}
           spellcheck="false"
           @input=${this.onImportTextInput}
-          class="w-full px-2 py-1.5 bg-black/40 border ${
-            this.importError ? "border-red-500" : "border-white/20"
-          } rounded-lg text-sm text-white font-mono"
+          aria-invalid=${this.importError}
+          class="w-full px-3 py-2 text-sm font-mono"
         ></textarea>
         ${
           this.importError
-            ? html`<div id="graphics-import-error" class="text-sm text-red-400">
+            ? html`<p
+                id="graphics-import-error"
+                class="sn-why is-bad"
+                role="alert"
+              >
+                <of-icon name="warning" size="14"></of-icon>
                 ${translateText("graphics_setting.import_json_invalid")}
-              </div>`
+              </p>`
             : nothing
         }
         <button
           id="graphics-import-apply"
-          class="self-start px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-sm text-white disabled:opacity-50"
+          type="button"
+          class="da-btn is-sm self-start"
           ?disabled=${this.importText.trim() === ""}
           @click=${this.onImportApply}
         >

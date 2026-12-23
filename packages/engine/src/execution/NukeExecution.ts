@@ -14,6 +14,12 @@ import {
   computeNukeBlastCounts,
   listNukeBreakAlliance,
 } from "@sovnation/engine-lib/execution/NukeAlliance";
+import { ATOM_LEVELS } from "@sovnation/engine-lib/game/Balance";
+import {
+  addHit,
+  Harm,
+  STRIKE_KNOCKOUT_TICKS,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -24,6 +30,7 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { armyField } from "../game/ArmyField";
 import { nukeHits } from "../game/CancelNukes";
 import { Execution, Game, isUnit, Player, Unit } from "../game/Game";
 import { UniversalPathFinding } from "../pathfinding/PathFinder";
@@ -41,8 +48,11 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { noToll, reportBombs, type StrikeToll } from "./strike/Strike";
 
 const SPRITE_RADIUS = 16;
+/** Tiles around a building that outlives the bomb that stay its country's. */
+const STANDING_BLOCK = 2;
 
 export class NukeExecution implements Execution {
   private active = true;
@@ -191,6 +201,11 @@ export class NukeExecution implements Execution {
       if (!attackedPlayer.isPlayer()) {
         continue;
       }
+      // SovNation: whoever the blast really hits is at war with us, not only
+      // the country aimed at (PlayerImpl.noteActOfWar).
+      if (!this.player.isFriendly(attackedPlayer)) {
+        this.mg.wars().hostile(this.player, attackedPlayer, this.mg.ticks());
+      }
 
       // Resolves exploit of alliance breaking in which a pending alliance request
       // was accepted in the middle of a missile attack.
@@ -205,6 +220,7 @@ export class NukeExecution implements Execution {
       const alliance = this.player.allianceWith(attackedPlayer);
       if (alliance !== null) {
         this.player.breakAlliance(alliance);
+        this.mg.wars().hostile(this.player, attackedPlayer, this.mg.ticks());
       }
       if (attackedPlayer !== this.player) {
         attackedPlayer.updateRelation(this.player, -100);
@@ -493,6 +509,19 @@ export class NukeExecution implements Execution {
     );
   }
 
+  /** The buildings within `outer` tiles that outlive this bomb. */
+  private standing(outer: number): Unit[] {
+    const { mg } = this;
+    // Nothing stands on water.
+    if (this.nukeType !== UnitType.AtomBomb || mg.config().waterNukes()) {
+      return [];
+    }
+    return mg
+      .nearbyUnits(this.dst, outer, Structures.types, undefined, true)
+      .map(({ unit }) => unit)
+      .filter((u) => u.level() > ATOM_LEVELS);
+  }
+
   private detonate() {
     if (this.nuke === null) {
       throw new Error("Not initialized");
@@ -506,9 +535,17 @@ export class NukeExecution implements Execution {
     // SovNation: the ice breaks over the whole blast, and ships go through.
     mg.breakIce(this.dst, magnitude.outer, this.nuke.type());
 
-    // Retrieve all impacted players and the number of tiles
-    const tilesPerPlayers = new Map<Player, number>();
+    // Every player hit, with the land it loses in each cell of its army.
+    const field = armyField(mg);
+    const hits = new Map<Player, Map<number, number>>();
+    const standing = this.standing(magnitude.outer);
     for (const tile of toDestroy) {
+      // What still stands keeps the ground it stands on.
+      if (
+        standing.some((u) => mg.manhattanDist(u.tile(), tile) <= STANDING_BLOCK)
+      ) {
+        continue;
+      }
       const owner = mg.owner(tile);
       // The test panel's invincibility: this land shrugs it off.
       if (
@@ -519,7 +556,10 @@ export class NukeExecution implements Execution {
       }
       if (owner.isPlayer()) {
         owner.relinquish(tile);
-        tilesPerPlayers.set(owner, (tilesPerPlayers.get(owner) ?? 0) + 1);
+        const lost = hits.get(owner) ?? new Map<number, number>();
+        const cell = field?.cellOf(tile) ?? 0;
+        lost.set(cell, (lost.get(cell) ?? 0) + 1);
+        hits.set(owner, lost);
       }
 
       // Queue land tiles for batched water conversion
@@ -532,52 +572,15 @@ export class NukeExecution implements Execution {
     }
 
     // Then compute the explosion effect on each player
-    for (const [player, numImpactedTiles] of tilesPerPlayers) {
-      const tilesBeforeNuke = player.numTilesOwned() + numImpactedTiles;
-      const transportShips = player.units(UnitType.TransportShip);
-      const transportShipTroops = new Map<Unit, number>();
-      for (const unit of transportShips) {
-        transportShipTroops.set(unit, unit.troops());
-      }
-      const outgoingAttacks = player.outgoingAttacks();
-      const maxTroops = config.maxTroops(player);
-      // nukeDeathFactor could compute the complete fallout in a single call instead
-      for (let i = 0; i < numImpactedTiles; i++) {
-        // Diminishing effect as each affected tile has been nuked
-        const numTilesLeft = tilesBeforeNuke - i;
-        player.removeTroops(
-          config.nukeDeathFactor(
-            this.nukeType,
-            player.troops(),
-            numTilesLeft,
-            maxTroops,
-          ),
-        );
-        for (const attack of outgoingAttacks) {
-          const attackTroops = attack.troops();
-          const deaths = config.nukeDeathFactor(
-            this.nukeType,
-            attackTroops,
-            numTilesLeft,
-            maxTroops,
-          );
-          attack.setTroops(attackTroops - deaths);
-        }
-        for (const unit of transportShips) {
-          const unitTroops = transportShipTroops.get(unit) ?? unit.troops();
-          const deaths = config.nukeDeathFactor(
-            this.nukeType,
-            unitTroops,
-            numTilesLeft,
-            maxTroops,
-          );
-          transportShipTroops.set(unit, Math.max(0, unitTroops - deaths));
-        }
-      }
-      for (const [unit, troops] of transportShipTroops) {
-        unit.setTroops(troops);
-      }
+    /** What it did to each, for the report. */
+    const tolls = new Map<Player, StrikeToll>();
+    for (const [player, lost] of hits) {
+      const toll = noToll();
+      tolls.set(player, toll);
+      toll.troops =
+        field?.bombed(player, lost) ?? this.thinOut(player, lost.get(0)!);
     }
+    field?.perils.blast(this.dst, magnitude.outer);
 
     const outer2 = magnitude.outer * magnitude.outer;
     const dst = this.dst;
@@ -598,7 +601,18 @@ export class NukeExecution implements Execution {
         // treatAFKFriendly matches warship targeting: a disconnected
         // teammate's or ally's units are still not kills.
         const friendly = this.player.isFriendly(unit.owner(), true);
-        unit.delete(true, friendly ? undefined : this.player);
+        const by = friendly ? undefined : this.player;
+        const toll = tolls.get(unit.owner());
+        const stands = standing.includes(unit);
+        if (toll && Structures.has(type)) {
+          addHit(toll.hits, unit.id(), stands ? Harm.Broken : Harm.Razed);
+        }
+        if (stands) {
+          for (let i = 0; i < ATOM_LEVELS; i++) unit.decreaseLevel(by);
+          unit.knockOut(STRIKE_KNOCKOUT_TICKS);
+        } else {
+          unit.delete(true, by);
+        }
       }
     }
 
@@ -615,7 +629,7 @@ export class NukeExecution implements Execution {
         this.nukeType === UnitType.AtomBomb
           ? "events_display.atom_bomb_detonated"
           : "events_display.hydrogen_bomb_detonated";
-      for (const [impactedPlayer] of tilesPerPlayers) {
+      for (const impactedPlayer of hits.keys()) {
         mg.displayMessage(
           messageKey,
           MessageType.NUKE_DETONATED,
@@ -627,12 +641,47 @@ export class NukeExecution implements Execution {
           this.dst,
         );
       }
+      for (const [victim, toll] of tolls) {
+        reportBombs(mg, this.player, victim, toll, this.dst);
+      }
     }
 
     // Record stats
     this.mg
       .stats()
       .bombLand(this.player, this.target(), this.nuke.type() as NukeType);
+  }
+
+  /**
+   * The dead in a game whose soldiers stand nowhere (without an ArmyField): a
+   * part of everyone the player has, for each tile it lost. Returns how many.
+   */
+  private thinOut(player: Player, numImpactedTiles: number): number {
+    const config = this.mg.config();
+    const tilesBeforeNuke = player.numTilesOwned() + numImpactedTiles;
+    const maxTroops = config.maxTroops(player);
+    const groups = [
+      ...player.outgoingAttacks(),
+      ...player.units(UnitType.TransportShip),
+    ];
+    const left = groups.map((group) => group.troops());
+    let dead = 0;
+    // nukeDeathFactor could compute the complete fallout in a single call instead
+    for (let i = 0; i < numImpactedTiles; i++) {
+      // Diminishing effect as each affected tile has been nuked
+      const numTilesLeft = tilesBeforeNuke - i;
+      const deaths = (troops: number) =>
+        config.nukeDeathFactor(this.nukeType, troops, numTilesLeft, maxTroops);
+      dead += player.removeTroops(deaths(player.troops()));
+      for (let j = 0; j < left.length; j++) {
+        left[j] = Math.max(0, left[j] - deaths(left[j]));
+      }
+    }
+    groups.forEach((group, j) => {
+      dead += group.troops() - left[j];
+      group.setTroops(left[j]);
+    });
+    return dead;
   }
 
   private redrawBuildings(range: number) {

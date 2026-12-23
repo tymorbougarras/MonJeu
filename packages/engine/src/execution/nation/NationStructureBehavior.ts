@@ -42,6 +42,7 @@ import {
   NationSavingsSchema,
   RUNAWAY_NUKE_FUND_SHARE,
   SAM_RATIO_BY_DIFFICULTY,
+  type SavingGoal,
 } from "./NationSavings";
 import {
   NationStructurePlacement,
@@ -50,6 +51,7 @@ import {
 } from "./NationStructurePlacement";
 import {
   hasHighStartingGold,
+  incomePerMinute,
   isSaveUpWithinReach,
   isWorthSavingFor,
   type NukeFund,
@@ -186,6 +188,9 @@ const SAM_UPGRADE_WHEN_COVERED_CHANCE: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 100,
 };
 
+/** Levels a nation gives its launchers on average: each one costs more than the last. */
+const SAM_LEVELS_EACH = 2;
+
 /** Spare gold beyond the save-up target from which Hard & Impossible also cover land without structures with SAMs */
 const SAM_LAND_COVER_SPARE_GOLD = 30_000_000n;
 
@@ -238,6 +243,45 @@ const MAX_UPGRADES_AT_ONCE: Record<Difficulty, number> = {
   [Difficulty.Hard]: MAX_UPGRADE_AMOUNT,
   [Difficulty.Impossible]: MAX_UPGRADE_AMOUNT,
 };
+
+/**
+ * SovNation: from this many cities on, conquered ones included, the richest
+ * nations give the city levels they buy to one town until it is a metropolis
+ * (the client's third stage), and save up for it. Before, all bought small
+ * cities side by side, some five in a game, and nobody but the player ever
+ * owned a great one. A level costs and houses the same wherever it goes.
+ */
+const CITIES_BEFORE_METROPOLIS = 2;
+/** City levels they own before those come first: the ports and farms of the start would wait. */
+const LEVELS_BEFORE_SAVING = 4;
+/** How many nations count as the richest: those that earned the most so far. */
+const RICHEST = 8;
+const METROPOLIS_LEVEL = 6;
+/** From this level (the client's second stage) a town is gone on with, before the capital. */
+const GREAT_TOWN_LEVEL = 3;
+/** They save up for its next level when this many minutes of income pay for it. */
+const METROPOLIS_REACH_MINUTES = 5;
+/** Odds of that, next to the ships and planes: these come after it, mostly. */
+const METROPOLIS_WEIGHT = 10;
+/**
+ * Around the town, where no enemy may stand: those raised by a border were soon
+ * taken. The second ring counts when a town is chosen, not once it is great.
+ */
+const INLAND_RINGS: readonly (readonly (readonly [number, number])[])[] = [
+  10, 20,
+].map((r) => {
+  const d = Math.round(r * 0.7);
+  return [
+    [r, 0],
+    [d, d],
+    [0, r],
+    [-d, d],
+    [-r, 0],
+    [-d, -d],
+    [0, -r],
+    [d, -d],
+  ];
+});
 
 /** Structures counted for that density; cheap defense posts would push nations into upgrading early */
 const DENSITY_STRUCTURE_TYPES: readonly UnitType[] = Structures.types.filter(
@@ -383,7 +427,11 @@ export class NationStructureBehavior implements NukeFund {
   }
 
   handleStructures(): boolean {
-    this.savings.update(this.leaderBombPrice(), this.nukesSoon());
+    this.savings.update(
+      this.leaderBombPrice(),
+      this.nukesSoon(),
+      this.metropolisGoal(),
+    );
 
     // Defense posts are handled outside the normal pacing/counter system:
     // they don't increment placementsCount or lastStructureTick, and they
@@ -592,7 +640,10 @@ export class NationStructureBehavior implements NukeFund {
     return frontTiles;
   }
 
-  /** Our border tiles adjacent to land owned by any of `players`. */
+  /**
+   * Our border tiles adjacent to land owned by any of `players`, on foot: over
+   * a bridge, the ice or a dry river too.
+   */
   private borderTilesFacing(players: ReadonlySet<Player>): TileRef[] {
     const game = this.game;
     const frontTiles: TileRef[] = [];
@@ -600,12 +651,9 @@ export class NationStructureBehavior implements NukeFund {
     const ids = new Set<number>();
     for (const p of players) ids.add(p.smallID());
     const { count, ours, theirs } = contactsOf(game, this.player);
-    const width = game.width();
     for (let i = 0; i < count; i++) {
+      // Beside it, or over a bridge, the ice, a dry river.
       const t = ours[i];
-      // Beside it, not over a bridge.
-      const away = Math.abs(theirs[i] - t);
-      if (away !== 1 && away !== width) continue;
       if (frontTiles[frontTiles.length - 1] === t) continue;
       if (ids.has(game.ownerID(theirs[i]))) frontTiles.push(t);
     }
@@ -826,6 +874,8 @@ export class NationStructureBehavior implements NukeFund {
     ).guardPorts();
     if (guarded !== null) return guarded;
 
+    if (this.buildMetropolis()) return true;
+
     // A resource site pays its price back in minutes: the gold waits for it,
     // and buys it before anything else (not on Easy: NationModernBehavior)
     const site =
@@ -966,7 +1016,14 @@ export class NationStructureBehavior implements NukeFund {
 
     const owned = this.player.unitsOwned(type);
     let targetCount: number;
-    if (type === UnitType.MissileSilo) {
+    if (type === UnitType.SAMLauncher) {
+      const { player } = this;
+      const allowed = player.units(type).length + player.samsLeft();
+      targetCount = Math.min(
+        Math.floor(cityCount * ratio),
+        allowed * SAM_LEVELS_EACH,
+      );
+    } else if (type === UnitType.MissileSilo) {
       // First missile silo uses a higher ratio so nations can start nuking earlier
       if (owned === 0) {
         ratio = FIRST_MISSILE_SILO_RATIO;
@@ -1003,6 +1060,21 @@ export class NationStructureBehavior implements NukeFund {
       return this.upgradeSam();
     }
 
+    if (type === UnitType.City) {
+      const town = this.townToRaise();
+      if (town !== null && this.needsSam(town)) {
+        if (this.shieldTown(town)) return true;
+      } else if (town !== null && this.levelRooms([town])[0] > 0) {
+        return this.raiseTown(town);
+      }
+    }
+    if (type === UnitType.SAMLauncher) {
+      const town = this.townToRaise() ?? this.metropolis();
+      if (town !== null && !this.isUnderSam(town) && this.shieldTown(town)) {
+        return true;
+      }
+    }
+
     // Check if we should upgrade instead of building new; Hard & Impossible get here with a SAM only while SAM cover is missing
     const structures = this.player.units(type);
     const upgradable = game.config().unitInfo(type).upgradable === true;
@@ -1020,7 +1092,11 @@ export class NationStructureBehavior implements NukeFund {
         return true;
       }
       if (this.levelRooms(structures).includes(0)) {
-        return this.buildCoveringSam();
+        if (this.player.samsLeft() > 0) return this.buildCoveringSam();
+        // All its launchers are up: the rest of the land grows without one
+        return this.upgradeStructure(
+          this.findBestStructureToUpgrade(structures),
+        );
       }
       // Density too high but couldn't upgrade (e.g. all under construction) — don't build new, wait for construction (most relevant for SAMs)
       if (structures.length > 0) {
@@ -1335,6 +1411,130 @@ export class NationStructureBehavior implements NukeFund {
     return this.mirvPlanMemo;
   }
 
+  /**
+   * The town a rich nation makes a metropolis of, as long as it has none: the
+   * capital, or the nearest to it that is well inside its land. Once great it
+   * stays the one, also while a strike has it switched off or few others are left.
+   */
+  private townToRaise(): Unit | null {
+    const { game, player } = this;
+    const towns = player.units(UnitType.City);
+    const isGreat = (town: Unit) => town.level() >= GREAT_TOWN_LEVEL;
+    if (
+      (towns.length < CITIES_BEFORE_METROPOLIS && !towns.some(isGreat)) ||
+      this.metropolis() !== null ||
+      !this.isAmongRichest()
+    ) {
+      return null;
+    }
+    const start = player.spawnTile() ?? towns[0].tile();
+    const ranked = towns
+      .filter((t) => isGreat(t) || !t.isUnderConstruction())
+      .map((town) => ({
+        town,
+        begun: isGreat(town) ? town.level() : 0,
+        far: game.euclideanDistSquared(start, town.tile()),
+      }))
+      .sort((a, b) => b.begun - a.begun || a.far - b.far);
+    const inland = ranked.find(({ town, begun }) =>
+      this.isInland(town.tile(), begun > 0 ? 1 : 2),
+    );
+    return inland?.town ?? null;
+  }
+
+  private metropolis(): Unit | null {
+    const towns = this.player.units(UnitType.City);
+    return towns.find((t) => t.level() >= METROPOLIS_LEVEL) ?? null;
+  }
+
+  private isAmongRichest(): boolean {
+    const earned = this.player.goldEarned();
+    let richer = 0;
+    for (const p of this.game.players()) {
+      if (p.type() === PlayerType.Nation && p.goldEarned() > earned) richer++;
+    }
+    return richer < RICHEST;
+  }
+
+  /** Whether no enemy stands on the first `rings` around `tile`. */
+  private isInland(tile: TileRef, rings: number): boolean {
+    const { game, player } = this;
+    const isSafe = ([dx, dy]: readonly [number, number]) => {
+      const x = game.x(tile) + dx;
+      const y = game.y(tile) + dy;
+      if (!game.isValidCoord(x, y)) return true;
+      const owner = game.owner(game.ref(x, y));
+      return !owner.isPlayer() || owner === player || player.isFriendly(owner);
+    };
+    return INLAND_RINGS.slice(0, rings).every((ring) => ring.every(isSafe));
+  }
+
+  /** Whether a bomb could take the town with all its levels: a SAM comes first. */
+  private needsSam(town: Unit): boolean {
+    return (
+      this.usesSams() && !this.isUnderSam(town) && this.enemyOwnsMissileSilo()
+    );
+  }
+
+  private isUnderSam(town: Unit): boolean {
+    const sams = this.player.units(UnitType.SAMLauncher);
+    return this.isCoveredBySam(town.tile(), sams);
+  }
+
+  private shieldTown(town: Unit): boolean {
+    const type = UnitType.SAMLauncher;
+    if (this.spendableGold(type) < this.cost(type)) return false;
+    const range = this.game.config().samRange(1);
+    const tile = this.placement.samTileNear([town.tile()], range);
+    if (tile === null) return false;
+    this.savings.spend(type);
+    this.game.addExecution(new ConstructionExecution(this.player, type, tile));
+    return true;
+  }
+
+  private raiseTown(town: Unit): boolean {
+    const type = UnitType.City;
+    const [room] = this.levelRooms([town]);
+    if (
+      room <= 0 ||
+      this.spendableGold(type) < this.cost(type) ||
+      !this.player.canUpgradeUnit(town)
+    ) {
+      return false;
+    }
+    this.savings.spend(type);
+    return this.upgradeStructure(town, room);
+  }
+
+  /** The town whose next level comes before the other structures. */
+  private townToSaveFor(): Unit | null {
+    const { game, player } = this;
+    return game.config().isUnitDisabled(UnitType.City) ||
+      player.unitsOwned(UnitType.City) < LEVELS_BEFORE_SAVING
+      ? null
+      : this.townToRaise();
+  }
+
+  /** What one of the few richest nations buys next on the way to a metropolis. */
+  private metropolisGoal(): SavingGoal | null {
+    const town = this.townToSaveFor();
+    if (town === null) return null;
+    const type = this.needsSam(town) ? UnitType.SAMLauncher : UnitType.City;
+    const price = this.cost(type);
+    const reach =
+      incomePerMinute(this.game, this.player) * METROPOLIS_REACH_MINUTES;
+    return Number(price) <= reach
+      ? { type, price, weight: METROPOLIS_WEIGHT }
+      : null;
+  }
+
+  /** Buys it once its gold is there, beside what is set aside for something else. */
+  private buildMetropolis(): boolean {
+    const town = this.townToSaveFor();
+    if (town === null) return false;
+    return this.needsSam(town) ? this.shieldTown(town) : this.raiseTown(town);
+  }
+
   /** Upgrades the best of the given structures; false if none can be upgraded. */
   private maybeUpgradeStructure(type: UnitType, structures: Unit[]): boolean {
     if (type === UnitType.SAMLauncher && this.isHardOrImpossible()) {
@@ -1391,6 +1591,7 @@ export class NationStructureBehavior implements NukeFund {
   private buildCoveringSam(): boolean {
     if (
       !this.usesSams() ||
+      this.player.samsLeft() === 0 ||
       this.spendableGold() < this.getPerceivedCost(UnitType.SAMLauncher)
     ) {
       return false;
@@ -1496,6 +1697,7 @@ export class NationStructureBehavior implements NukeFund {
     const { difficulty } = this.game.config().gameConfig();
     const chance = SAM_UPGRADE_WHEN_COVERED_CHANCE[difficulty];
     const sams = this.player.units(UnitType.SAMLauncher);
+    if (sams.length > 0 && this.player.samsLeft() === 0) return true;
     if (chance === 0 || sams.length === 0) {
       return false;
     }

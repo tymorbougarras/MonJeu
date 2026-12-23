@@ -1,35 +1,49 @@
 /**
  * FrontHoverController — SovNation: with the pointer near a border it can
- * attack, on either side of the line, the stretch a click would attack
- * lights up like a button. It is the very stretch the engine attacks
- * (engine-lib/game/Front), so the player sees where the blow will land,
- * wherever their troops stand: a surprise attack is always one click away.
- * A click on the player's own land near the line attacks that stretch too
+ * attack, on either side of the line, the border around lights up like a
+ * button, and a sentence beside the pointer tells what this very click would
+ * do: who goes, when they are there, against whom, and which way the line
+ * would move (GroundForecast.ts in the engine works it out).
+ * A click on the player's own land near the line attacks there too
  * (see frontTargetNear and ClientGameRunner.inputEvent).
  */
 
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
-import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
-import { renderTroops } from "@sovnation/engine-lib/Format";
+import { Cell, type ClickForecast } from "@sovnation/engine-api/game/GameTypes";
+import { ColumnState } from "@sovnation/engine-api/game/GameUpdates";
+import { FRONTS_MOST } from "@sovnation/engine-lib/game/Balance";
+import { verdictOf } from "@sovnation/engine-lib/game/Contact";
 import {
   FRONT_SEARCH_RADIUS,
   frontSegment,
 } from "@sovnation/engine-lib/game/Front";
+import { shutFront } from "@sovnation/engine-lib/game/ShutFront";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import { EventBus } from "@sovnation/shared/EventBus";
+import { html, render, type TemplateResult } from "lit";
 import { Controller } from "../Controller";
+import { mayClose } from "../hud/Refusal";
 import { ArmyHoldEvent, MouseMoveEvent } from "../InputHandler";
 import type { MapRenderer } from "../render/gl";
+import { attackLabelAt } from "../render/gl/passes/WorldTextPass";
 import type { RegionMask } from "../render/types";
 import { TransformHandler } from "../TransformHandler";
 import { armedOrder, UIState } from "../UIState";
 import { translateText } from "../Utils";
 import { GameView, PlayerView } from "../view";
+import {
+  type AttackingTroopsController,
+  roughly,
+} from "./AttackingTroopsController";
 
 /** How near the border the pointer has to be, in tiles, zoomed in. */
 export const FRONT_HOVER_RADIUS = 10;
 /** ...and in screen pixels zoomed out, so a far view still finds it. */
 const FRONT_HOVER_PX = 28;
+/** The engine is asked what a click would do no more often than that. */
+const ASK_MS = 250;
+/** No answer after that long: there will be none. */
+const LOST_MS = 3000;
 
 /** The hover reach in tiles at `scale` (screen pixels per tile). */
 export function frontHoverRadius(scale: number): number {
@@ -101,6 +115,19 @@ export function frontTargetNear(
   }
   return null;
 }
+/** Those of `front` from where an attack on `target` gets through: no flood,
+ *  fire nor sandstorm there. Of a flooded border, what bridges keep dry. */
+export function openPart(
+  game: GameView,
+  front: readonly TileRef[],
+  target: number,
+): readonly TileRef[] {
+  if (!mayClose(game)) return front;
+  const map = game as unknown as GameMap;
+  const isClosed = (tile: TileRef) => game.closedGround(tile) !== null;
+  return front.filter((t) => shutFront(map, isClosed, [t], target) === null);
+}
+
 /** Mask value the highlight pass draws as a front. */
 export const FRONT_MASK_VALUE = 4;
 
@@ -108,11 +135,18 @@ export class FrontHoverController implements Controller {
   private lastKey = "";
   private lastAt = 0;
   private pending: { x: number; y: number } | null = null;
-  /** "You X · Facing Y" beside the cursor while a front is lit. */
+  /** What a click would do, beside the cursor while a front is lit. */
   private odds: HTMLDivElement | null = null;
-  private oddsKey = "";
-  private oddsAt = 0;
-  private oddsSeq = 0;
+  /** Its size, and which of the SPOTS around the cursor it is at. */
+  private room = { w: 0, h: 0 };
+  private spot = 0;
+  /** Where it would be. */
+  private over: { target: number; tile: TileRef } | null = null;
+  /** Whether the engine is being asked, and when it last was. */
+  private asking = false;
+  private asked = -Infinity;
+  /** Until it may be asked again. */
+  private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private game: GameView,
@@ -120,14 +154,14 @@ export class FrontHoverController implements Controller {
     private transformHandler: TransformHandler,
     private view: MapRenderer,
     private uiState: UIState,
+    /** The figures beside the fronts, which the sentence leaves readable. */
+    private armies?: Pick<AttackingTroopsController, "shown">,
   ) {}
 
   init() {
     this.eventBus.on(MouseMoveEvent, (e) => {
       this.pending = { x: e.x, y: e.y };
-      if (this.odds !== null && this.oddsKey !== "") {
-        this.odds.style.transform = `translate(${Math.round(e.x + 18)}px, ${Math.round(e.y - 40)}px)`;
-      }
+      this.place();
       const now = performance.now();
       if (now - this.lastAt < 60) return;
       this.lastAt = now;
@@ -192,7 +226,11 @@ export class FrontHoverController implements Controller {
     const key = `${target}|${cell.x >> 2}|${cell.y >> 2}|${radius}`;
     if (!force && key === this.lastKey) return;
     const map = this.game as unknown as GameMap;
-    const segment = frontSegment(map, mine, target, tile, target === 0, radius);
+    const segment = openPart(
+      this.game,
+      frontSegment(map, mine, target, tile, target === 0, radius),
+      target,
+    );
     if (segment.length === 0) {
       this.clear();
       return;
@@ -201,61 +239,162 @@ export class FrontHoverController implements Controller {
     this.view.setFrontHover(
       frontMask(map, segment, target, mine, frontGlowDepth(scale)),
     );
-    this.showOdds(me, target, segment[Math.floor(segment.length / 2)], key);
+    if (this.over !== null && this.over.target !== target) this.hideOdds();
+    this.over = { target, tile };
+    this.ask();
   }
 
   /**
-   * The forces on each side of the lit front: mine an attack from there
-   * leaves with (only the troops on that front against a country; the
-   * share of the whole army against tribes and free land), theirs facing.
+   * What a click right there would do, as the engine works it out: one
+   * question at a time, ASK_MS apart at the least, and for the last place
+   * pointed at.
    */
-  private showOdds(me: PlayerView, target: number, at: TileRef, key: string) {
-    const p = this.pending;
-    if (p === null) return;
+  private ask() {
+    const { asking, asked } = this;
+    const now = performance.now();
+    if (this.timer !== null || (asking && now - asked < LOST_MS)) return;
+    if (now - asked < ASK_MS) {
+      this.timer = setTimeout(
+        () => {
+          this.timer = null;
+          this.ask();
+        },
+        ASK_MS - now + asked,
+      );
+      return;
+    }
+    const me = this.game.myPlayer();
+    const { over } = this;
+    if (over === null || me === null) return;
+    this.asking = true;
+    this.asked = now;
+    const troops = me.troops() * this.uiState.attackRatio;
+    const told = (forecast: ClickForecast | null) => {
+      // A later question took its place.
+      if (this.asked !== now) return;
+      this.asking = false;
+      if (this.over?.target === over.target) this.say(forecast);
+      if (this.over !== null && this.over.tile !== over.tile) this.ask();
+    };
+    this.game.worker
+      .clickForecast(me.id(), over.target, over.tile, troops)
+      .then(told, (error: unknown) => {
+        console.warn("No forecast for the click:", error);
+        told(null);
+      });
+  }
+
+  private say(forecast: ClickForecast | null) {
+    const lines = forecast === null ? [] : linesOf(forecast);
+    if (lines.length === 0) {
+      this.odds?.classList.remove("sfo-on");
+      return;
+    }
     if (this.odds === null) {
       this.odds = document.createElement("div");
       this.odds.className = "sov-front-odds";
       document.body.appendChild(this.odds);
     }
-    this.odds.style.transform = `translate(${Math.round(p.x + 18)}px, ${Math.round(p.y - 40)}px)`;
-    const now = performance.now();
-    if (key === this.oddsKey && now - this.oddsAt < 500) return;
-    this.oddsKey = key;
-    this.oddsAt = now;
-    const seq = ++this.oddsSeq;
-    const share = me.troops() * this.uiState.attackRatio;
-    const other = target === 0 ? null : this.game.playerBySmallID(target);
-    const country =
-      other !== null &&
-      other.isPlayer() &&
-      (other as PlayerView).type() !== PlayerType.Bot;
-    this.game.worker
-      .armyFront(me.id(), target, at)
-      .then((r) => {
-        if (seq !== this.oddsSeq || this.odds === null) return;
-        const mine = country ? Math.min(r.mine, share) : share;
-        const you = translateText("army_front.you", {
-          troops: renderTroops(mine),
-        });
-        const them =
-          target === 0
-            ? ""
-            : `<span class="sfo-them">${translateText("army_front.them", {
-                troops: renderTroops(r.theirs),
-              })}</span>`;
-        const weak = country && mine < r.theirs;
-        this.odds.innerHTML = `<span class="sfo-you${weak ? " sfo-weak" : ""}">${you}</span>${them ? '<span class="sfo-sep">·</span>' + them : ""}`;
-        this.odds.classList.add("sfo-on");
-      })
-      .catch(() => {});
+    render(lines, this.odds);
+    this.room = { w: this.odds.offsetWidth, h: this.odds.offsetHeight };
+    this.place();
+    this.odds.classList.add("sfo-on");
+  }
+
+  /** Beside the cursor, where it hides no figure of the map; it stays on its
+   *  side as long as it can. */
+  private place() {
+    if (this.odds === null || this.pending === null) return;
+    const { w, h } = this.room;
+    const { x, y } = this.pending;
+    const figures = (this.armies?.shown ?? []).map((label) => {
+      const at = this.transformHandler.worldToScreenCoordinates(
+        new Cell(label.x, label.y),
+      );
+      const { x: dx, y: dy, halfW, em } = attackLabelAt(label);
+      const [cx, cy] = [at.x + dx, at.y + dy];
+      return { x0: cx - halfW, x1: cx + halfW, y0: cy - em, y1: cy + 2 * em };
+    });
+    const boxes = SPOTS.map(([right, below]) => ({
+      left: Math.round(right ? x + ASIDE_PX : x - ASIDE_PX - w),
+      top: Math.round(below ? y + ASIDE_PX : y - ASIDE_PX / 4 - h),
+    }));
+    const inside = ({ left, top }: { left: number; top: number }) =>
+      left >= 8 &&
+      top >= 8 &&
+      left + w <= window.innerWidth - 8 &&
+      top + h <= window.innerHeight - 8;
+    const free = (i: number) => {
+      const { left, top } = boxes[i];
+      return (
+        inside(boxes[i]) &&
+        !figures.some(
+          (f) => left < f.x1 && left + w > f.x0 && top < f.y1 && top + h > f.y0,
+        )
+      );
+    };
+    if (!free(this.spot)) {
+      const all = [...boxes.keys()];
+      const next = all.find(free) ?? all.find((i) => inside(boxes[i]));
+      this.spot = next ?? 0;
+    }
+    const { left, top } = boxes[this.spot];
+    this.odds.style.transform = `translate(${left}px, ${top}px)`;
   }
 
   private hideOdds() {
-    this.oddsSeq++;
-    this.oddsKey = "";
+    this.over = null;
     this.odds?.classList.remove("sfo-on");
   }
 }
+
+/** Where the sentence goes from the cursor, the best first. */
+const SPOTS: readonly [right: boolean, below: boolean][] = [
+  [true, false],
+  [false, false],
+  [true, true],
+  [false, true],
+];
+/** ...and how far from it. */
+const ASIDE_PX = 18;
+
+/** The sentence of a click: who goes and when, then against whom. */
+function linesOf(f: ClickForecast): TemplateResult[] {
+  const line = (key: string, params: Record<string, string | number> = {}) =>
+    html`<div>${translateText(key, params)}</div>`;
+  if (f.full) {
+    const fronts = FRONTS_MOST;
+    return [line("events_display.attack_too_many_fronts", { fronts })];
+  }
+  if (f.sent < 1) return [line("events_display.attack_no_troops_here")];
+  const seconds = Math.round(f.seconds);
+  const lines = [
+    line(
+      `click_forecast.${f.joined < 1 ? "sent" : "joined"}${seconds > 0 ? "_in" : ""}`,
+      { troops: roughly(f.sent + f.joined), seconds },
+    ),
+  ];
+  if (f.battle === null) return lines;
+  const { theirs, post, ratio } = f.battle;
+  const way = WAYS[verdictOf(ratio)];
+  const against = translateText(
+    `click_forecast.${post ? "against_post" : "against"}`,
+    { troops: roughly(theirs) },
+  );
+  lines.push(
+    html`<div>
+      ${against}
+      <b data-way=${way}>${translateText(`click_forecast.${way}`)}</b>
+    </div>`,
+  );
+  return lines;
+}
+
+const WAYS: Readonly<Record<ColumnState, string>> = {
+  [ColumnState.Advances]: "advances",
+  [ColumnState.Holds]: "holds",
+  [ColumnState.FallsBack]: "falls_back",
+};
 
 /** How deep the glow reaches across the line, in tiles, zoomed in. */
 const FRONT_GLOW_DEPTH = 4;

@@ -1,3 +1,4 @@
+import type { FleetMissionStatus } from "@sovnation/engine-api/game/Fleets";
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import type {
   Diplomacy,
@@ -93,6 +94,8 @@ export interface PlayerState {
   continents?: number;
   /** The landing a person has under way, if any. */
   landing: LandingStatus | null;
+  /** SovNation: a person's missions at sea, if any. */
+  fleet?: FleetMissionStatus[] | null;
   /** A person's wars, peaces and offers of peace (null for others). */
   diplomacy: Diplomacy | null;
   /** What Influence does to it (null: nothing). */
@@ -132,6 +135,8 @@ export interface UnitState {
   /** SovNation: tick range an EMP missile switches a structure off, or null. */
   disabledStart?: number | null;
   disabledEnd?: number | null;
+  /** SovNation: small id of whoever's submarines hold it out of service. */
+  disabledBy?: number | null;
   targetUnitId: number | null;
   targetTile: number | null;
   troops: number;
@@ -410,6 +415,8 @@ export interface GhostPreviewData {
   radiusTileY: number;
   canBuild: boolean; // Valid placement?
   canUpgrade: boolean; // Upgrading existing structure?
+  /** The new name of the building enlarged; none when it keeps its own. */
+  becomes?: string;
   cost: number; // Gold cost
   multiplier?: number; // Upgrade multiplier (e.g., 5 for x5)
   /** Whether to render the cost label under the ghost (user setting). */

@@ -79,6 +79,9 @@ describe("DangerWatch", () => {
     ["salvo_incoming", "strike"],
     ["bombers_incoming", "strike"],
     ["assault_incoming", "airborne"],
+    ["airlift_incoming", "airborne"],
+    ["guerrilla_on_you", "attack"],
+    ["bridge_toward_you", "attack"],
     ["port_blockaded", "fleet"],
     ["enemy_carrier_near", "fleet"],
   ])("knows %s for a %s, and where", (message, kind) => {
@@ -123,6 +126,19 @@ describe("DangerWatch", () => {
     expect(world.kinds()).toEqual(["mirv", "landing"]);
   });
 
+  it("doesn't take fighters rising, or a bridge, for the army's attack", () => {
+    const world = new World();
+    for (const message of ["guerrilla_on_you", "bridge_toward_you"]) {
+      world.notice(`events_display.${message}`);
+      expect(world.kinds()).toEqual(["attack"]);
+      // The same again, at once: that one is known.
+      world.notice(`events_display.${message}`);
+      expect(world.kinds()).toEqual([]);
+    }
+    world.notice("events_display.mercenaries_on_you");
+    expect(world.kinds()).toEqual(["attack"]);
+  });
+
   it("ignores what is meant for others", () => {
     const world = new World();
     world.notice("events_display.landing_incoming", 2);
@@ -145,6 +161,17 @@ describe("DangerWatch", () => {
     const world = new World();
     world.incoming = [world.attackBy(3)];
     expect(world.threats()).toMatchObject([{ kind: "attack", from: 20030 }]);
+    world.now += 500;
+    expect(world.kinds()).toEqual([]);
+  });
+
+  it("announces an attack that began small once more have joined it", () => {
+    const world = new World();
+    world.incoming = [world.attackBy(3, 100)];
+    expect(world.kinds()).toEqual([]);
+    world.now += 5;
+    world.incoming = [world.attackBy(3, 600)];
+    expect(world.kinds()).toEqual(["attack"]);
     world.now += 500;
     expect(world.kinds()).toEqual([]);
   });

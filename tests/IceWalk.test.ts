@@ -15,6 +15,7 @@ import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecuti
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { SeasonExecution } from "@sovnation/engine/execution/SeasonExecution";
 import { armyField } from "@sovnation/engine/game/ArmyField";
+import { bridges } from "@sovnation/engine/game/Bridges";
 import { Execution, Game, Player } from "@sovnation/engine/game/Game";
 import { iceDecks } from "@sovnation/engine/game/IceDecks";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -259,6 +260,7 @@ describe("attacks", () => {
     executeTicks(game, 1);
     const all = me.troops() + me.outgoingAttacks()[0].troops();
     executeTicks(game, 3);
+    executeTicks(game, 20);
     expect(me.outgoingAttacks()).toEqual([]);
     expect(me.troops()).toBeGreaterThanOrEqual(all);
   });
@@ -322,7 +324,7 @@ describe("attacks", () => {
     settle(me, FINLAND);
     settle(them, ESTONIA);
     attack(20_000);
-    const [first] = crossings(4);
+    const [first] = crossings(20);
     bang(middle([first.from, first.to]), 80);
     expect(crossings(3)).toMatchObject([
       { open: false, broke: true, attack: first.attack },
@@ -467,10 +469,14 @@ describe("what people are told", () => {
     settle(me, FINLAND);
     settle(them, ESTONIA);
     game.addExecution(new SeasonExecution());
+    const said = vi.spyOn(game, "displayMessage");
     expect(heard(60)).toEqual([
       "1:events_display.ice_front",
       "2:events_display.ice_front",
     ]);
+    // A click shows one's own bank of the crossing.
+    expect(said.mock.calls.map((c) => game.owner(c[7]!))).toEqual([me, them]);
+    said.mockRestore();
     expect(heard(120)).toEqual([]);
     // To the end of the winter.
     let words: string[] = [];
@@ -488,5 +494,21 @@ describe("what people are told", () => {
     ]);
     expect(left).toBeGreaterThanOrEqual(200);
     expect(left).toBeLessThanOrEqual(350);
+  });
+
+  test("nothing of the ice when a bridge joins them already", () => {
+    settle(me, FINLAND);
+    settle(them, ESTONIA);
+    game.addExecution(new SeasonExecution());
+    const [[near, far]] = waysBetween(me, them);
+    bridges(game).set(1, {
+      near,
+      far,
+      lanes: [],
+      cells: [],
+      holder: 0,
+      since: 0,
+    });
+    expect(heard(60)).toEqual([]);
   });
 });

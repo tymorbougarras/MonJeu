@@ -44,6 +44,7 @@ import type {
   UnitState,
 } from "../render/types";
 import { STRUCTURE_TYPES, TRAIL_TYPES } from "../render/types";
+import { NO_WAYS } from "../view/MotionPlanResolver";
 import type {
   DeadUnitEvent,
   RailroadEvent,
@@ -107,7 +108,13 @@ export class ReplayFrameBuilder {
     const h = header.mapHeight;
     this.trails = new TrailManager(w, h);
     this.spirals = new SpiralTrails(w);
-    this.railroads = new RailroadCache(w, h);
+    this.railroads = new RailroadCache(
+      w,
+      h,
+      false,
+      // Bit 7 is land.
+      (tile) => (this.baseTerrain?.[tile] ?? 0x80) < 0x80,
+    );
 
     this.index(header, header.players);
 
@@ -119,6 +126,8 @@ export class ReplayFrameBuilder {
       trailState: this.trails.getTrailState(),
       spiralRibbons: this.spirals.getRibbons(),
       railroadState: this.railroads.railroadState,
+      rails: this.railroads.rails,
+      ways: NO_WAYS,
       units: new Map(),
       players: new Map(),
       names: this.names,

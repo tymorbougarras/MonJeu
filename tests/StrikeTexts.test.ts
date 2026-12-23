@@ -31,6 +31,7 @@ const RETURNS: Record<string, string> = {
   hitWarning: AIM,
   supportWarning: AIM,
   influenceRefusal: "refusal",
+  wingFor: "refusal",
 };
 
 /** Every value of an expression that is known as it stands. */

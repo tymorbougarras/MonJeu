@@ -220,9 +220,10 @@ export function sendCrew(
   });
 }
 
-/** The mission gathers elsewhere: every ship is told. */
+/** The mission gathers elsewhere: every ship is told, but the submarines that
+ *  hold a gun or a port (Raids.ts). */
 export function moveMission(mission: FleetMission, place: TileRef): void {
   if (place === mission.place) return;
   mission.place = place;
-  mission.told = [];
+  mission.told = (mission.raids ?? []).map((r) => r.ship);
 }

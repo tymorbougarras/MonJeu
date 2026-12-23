@@ -59,10 +59,14 @@ export type InfluenceBlock =
   | "running"
   /** It has just been through that: not again before a tick. */
   | "sheltered"
+  /** It is under as many things as one country may be, or has just been. */
+  | "crowded"
   /** As many as may be hired are fighting there. */
   | "too_many"
   /** Mercenaries: no border and no coast near there. */
   | "not_a_border"
+  /** Mercenaries, guerrilla: a flood, a fire or a sandstorm there. */
+  | "closed_ground"
   /** Guerrilla: nobody took land around there lately. */
   | "nothing_lost"
   /** Guerrilla: a peace holds with whoever took the land. */
@@ -105,6 +109,8 @@ export interface InfluenceAim {
    * take back, buildings switched off, tiles that empty the bounty.
    */
   size: number;
+  /** Mercenaries: gold they take each second they fight; else 0. */
+  perSecond: number;
 }
 
 /**

@@ -1,8 +1,10 @@
 import { NationMind } from "../Cheats";
 import { EditorCommand } from "../EditorCommands";
+import type { FleetAsk, FleetForecast } from "../game/Fleets";
 import { TileRef } from "../game/GameMap";
 import {
   BuildableUnit,
+  ClickForecast,
   Difficulty,
   GroundForecast,
   HumanDisconnects,
@@ -45,8 +47,12 @@ export type WorkerMessageType =
   | "attack_clustered_positions_result"
   | "transport_ship_spawn"
   | "transport_ship_spawn_result"
+  | "fleet_forecasts"
+  | "fleet_forecasts_result"
   | "army_front"
   | "army_front_result"
+  | "click_forecast"
+  | "click_forecast_result"
   | "ground_forecast"
   | "ground_forecast_result"
   | "influence_aims"
@@ -247,21 +253,35 @@ export interface TransportShipSpawnResultMessage extends BaseWorkerMessage {
   result: TileRef | false;
 }
 
-/** SovNation: the troops on each side of a front, near `tile`. */
+/** SovNation: the soldiers on each side of a front, near `tile`. */
 export interface ArmyFrontMessage extends BaseWorkerMessage {
   type: "army_front";
   playerID: PlayerID;
-  /** smallID of the player across the front (0: wilderness). */
+  /** smallID of the player across the front. */
   targetSmallID: number;
   tile: TileRef;
 }
 
 export interface ArmyFrontResultMessage extends BaseWorkerMessage {
   type: "army_front_result";
-  /** My troops an attack from there would leave with (before the share). */
   mine: number;
-  /** The other side's troops facing them (0 for the wilderness). */
   theirs: number;
+}
+
+/** SovNation: what a click at `tile` would do, sending `troops`. */
+export interface ClickForecastMessage extends BaseWorkerMessage {
+  type: "click_forecast";
+  playerID: PlayerID;
+  /** smallID of whom it attacks (0: free land). */
+  targetSmallID: number;
+  tile: TileRef;
+  troops: number;
+}
+
+export interface ClickForecastResultMessage extends BaseWorkerMessage {
+  type: "click_forecast_result";
+  /** Null where a click does nothing for now. */
+  forecast: ClickForecast | null;
 }
 
 /** SovNation: what an attack with `troops` would cost on `tile`. */
@@ -276,6 +296,19 @@ export interface GroundForecastResultMessage extends BaseWorkerMessage {
   type: "ground_forecast_result";
   /** Null where there is nothing to take: the sea, a wall of ice. */
   forecast: GroundForecast | null;
+}
+
+/** SovNation: what each of these orders to the fleet would do now. */
+export interface FleetForecastsMessage extends BaseWorkerMessage {
+  type: "fleet_forecasts";
+  playerID: PlayerID;
+  asks: FleetAsk[];
+}
+
+export interface FleetForecastsResultMessage extends BaseWorkerMessage {
+  type: "fleet_forecasts_result";
+  /** In the order they were asked. */
+  forecasts: FleetForecast[];
 }
 
 /** SovNation: what each of these Influence orders would do, and cost, now. */
@@ -389,7 +422,9 @@ export type MainThreadMessage =
   | PlayerBorderTilesMessage
   | AttackClusteredPositionsMessage
   | TransportShipSpawnMessage
+  | FleetForecastsMessage
   | ArmyFrontMessage
+  | ClickForecastMessage
   | GroundForecastMessage
   | InfluenceAimsMessage
   | SnapshotMessage
@@ -415,7 +450,9 @@ export type WorkerMessage =
   | PlayerBorderTilesResultMessage
   | AttackClusteredPositionsResultMessage
   | TransportShipSpawnResultMessage
+  | FleetForecastsResultMessage
   | ArmyFrontResultMessage
+  | ClickForecastResultMessage
   | GroundForecastResultMessage
   | InfluenceAimsResultMessage
   | SnapshotResultMessage

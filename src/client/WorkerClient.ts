@@ -1,11 +1,16 @@
 import type { NationMind } from "@sovnation/engine-api/Cheats";
 import type { EditorCommand } from "@sovnation/engine-api/EditorCommands";
+import type {
+  FleetAsk,
+  FleetForecast,
+} from "@sovnation/engine-api/game/Fleets";
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableUnit,
   Cell,
   HumanDisconnects,
   HumanStatsSnapshot,
+  ClickForecast,
   GroundForecast,
   PlayerActions,
   PlayerBorderTiles,
@@ -658,7 +663,7 @@ export class WorkerClient {
     });
   }
 
-  /** SovNation: the troops on each side of a front near `tile`. */
+  /** SovNation: the soldiers on each side of a front, near `tile`. */
   armyFront(
     playerID: PlayerID,
     targetSmallID: number,
@@ -681,6 +686,60 @@ export class WorkerClient {
         playerID,
         targetSmallID,
         tile,
+      });
+    });
+  }
+
+  /** SovNation: what a click at `tile` would do, sending `troops`. */
+  clickForecast(
+    playerID: PlayerID,
+    targetSmallID: number,
+    tile: TileRef,
+    troops: number,
+  ): Promise<ClickForecast | null> {
+    return new Promise((resolve, reject) => {
+      if (!this.isInitialized) {
+        reject(new Error("Worker not initialized"));
+        return;
+      }
+      const messageId = generateID();
+      this.messageHandlers.set(messageId, (message) => {
+        if (message.type === "click_forecast_result") {
+          resolve(message.forecast);
+        }
+      });
+      this.worker!.postMessage({
+        type: "click_forecast",
+        id: messageId,
+        playerID,
+        targetSmallID,
+        tile,
+        troops,
+      });
+    });
+  }
+
+  /** SovNation: what each of these orders to the fleet would do now. */
+  fleetForecasts(
+    playerID: PlayerID,
+    asks: FleetAsk[],
+  ): Promise<FleetForecast[]> {
+    return new Promise((resolve, reject) => {
+      if (!this.isInitialized) {
+        reject(new Error("Worker not initialized"));
+        return;
+      }
+      const messageId = generateID();
+      this.messageHandlers.set(messageId, (message) => {
+        if (message.type === "fleet_forecasts_result") {
+          resolve(message.forecasts);
+        }
+      });
+      this.worker!.postMessage({
+        type: "fleet_forecasts",
+        id: messageId,
+        playerID,
+        asks,
       });
     });
   }
