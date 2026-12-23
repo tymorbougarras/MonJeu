@@ -35,6 +35,11 @@ export class MouseUpEvent implements GameEvent {
   ) {}
 }
 
+/** SovNation: a click on the water at `tile` that no ship had a use for. */
+export class SeaClickEvent implements GameEvent {
+  constructor(public readonly tile: TileRef) {}
+}
+
 export class MouseOverEvent implements GameEvent {
   constructor(
     public readonly x: number,
