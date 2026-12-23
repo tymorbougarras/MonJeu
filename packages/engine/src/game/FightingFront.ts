@@ -20,7 +20,10 @@ export function fightingFront(
   mg: Game,
   a: Player,
   b: Player,
+  /** Asked from outside a tick: leaves no trace. */
+  peek = false,
 ): readonly TileRef[] {
+  if (peek) return [...samplesOf(a, b), ...samplesOf(b, a)];
   const tick = mg.ticks();
   let now = known.get(mg);
   if (now === undefined || now.tick !== tick) {

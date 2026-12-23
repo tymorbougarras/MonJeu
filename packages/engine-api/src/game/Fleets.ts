@@ -62,3 +62,52 @@ export interface FleetMissionStatus {
   /** Gold it brought in: tolls. */
   gold: number;
 }
+
+/** Why an order can't be given to the fleet. */
+export type FleetRefusal =
+  | "no_ships"
+  | "no_way"
+  | "not_at_war"
+  | "no_beach"
+  | "no_passage"
+  | "no_sea";
+
+/** An order somebody thinks of giving. */
+export interface FleetAsk {
+  order: FleetOrder;
+  tile: TileRef;
+  /** Warships, submarines and carriers for it. */
+  ships: FleetCount;
+  /** Id of the enemy ship it is to sink: the engine picks who goes. */
+  prey?: number;
+}
+
+/**
+ * What such an order would do, worked out by the rules that carry it out
+ * (engine's fleet/Forecast.ts). To be read, never to be acted on.
+ */
+export interface FleetForecast {
+  /** Null when it can be given; nothing else below is true otherwise. */
+  refusal: FleetRefusal | null;
+  /** Ships that sail at once... */
+  ships: FleetCount;
+  /** ...and those that finish mending first. */
+  mending: number;
+  /** Until the first of them are there (ticks). */
+  ticks: number;
+  /** Where they gather. */
+  place: TileRef;
+  /** For the army: what the fighting off which they lie costs whoever
+   *  attacks there, in percent of what it does without any ship. */
+  fire?: { percent: number; defending: boolean };
+  /** A landing: the guns to silence, and the boats that follow. */
+  guns?: number;
+  boats?: number;
+  /** A passage: which one (Passages.ts), the merchants in it now that would
+   *  pay, and what each leaves. */
+  passage?: number;
+  merchants?: number;
+  toll?: number;
+  /** A hunt: the enemy ships in its zone now, as far as anyone can see. */
+  enemies?: number;
+}

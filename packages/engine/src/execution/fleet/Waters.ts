@@ -142,8 +142,10 @@ export function supportPlace(
   owner: Player,
   foe: Player,
   sea: number | null,
+  /** Asked from outside a tick: leaves no trace. */
+  peek = false,
 ): TileRef | null {
-  const front = fightingFront(mg, owner, foe);
+  const front = fightingFront(mg, owner, foe, peek);
   if (front.length > 0) {
     const place = bestCover(mg, front, sea, mission.place);
     if (place !== null) return place;

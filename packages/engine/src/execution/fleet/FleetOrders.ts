@@ -1,4 +1,8 @@
-import type { FleetCount, FleetOrder } from "@sovnation/engine-api/game/Fleets";
+import type {
+  FleetCount,
+  FleetOrder,
+  FleetRefusal,
+} from "@sovnation/engine-api/game/Fleets";
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   MessageType,
@@ -6,7 +10,12 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { passageAt, passageTiles } from "@sovnation/engine-lib/game/Passages";
-import { fleetIndex, FleetMission, shipsWanted } from "../../game/Fleet";
+import {
+  fleetIndex,
+  FleetMission,
+  shipsOf,
+  shipsWanted,
+} from "../../game/Fleet";
 import type { Game, Player, Unit } from "../../game/Game";
 import { isGrounded } from "../../game/influence/Embargo";
 import { targetTransportTile } from "../../game/TransportShipUtils";
@@ -36,14 +45,6 @@ const SAME_PLACE = 30;
 /** How far from the place clicked the sea may be (tiles). */
 const SEA_REACH = 60;
 
-export type FleetRefusal =
-  | "no_ships"
-  | "no_way"
-  | "not_at_war"
-  | "no_beach"
-  | "no_passage"
-  | "no_sea";
-
 export interface FleetRequest {
   order: FleetOrder;
   tile: TileRef;
@@ -54,7 +55,7 @@ export interface FleetRequest {
   prey?: Unit;
 }
 
-interface Aim {
+export interface Aim {
   tile: TileRef;
   place: TileRef;
   target: Player | null;
@@ -71,16 +72,16 @@ export function orderFleet(
   const aim = aimAt(mg, owner, request);
   if (typeof aim === "string") return aim;
   const ships = pickShips(mg, owner, request.ships, aim.place);
-  if (ships.length === 0) {
-    const has = owner.units(UnitType.Warship, UnitType.Submarine).length > 0;
-    return has || owner.units(UnitType.AircraftCarrier).length > 0
-      ? "no_way"
-      : "no_ships";
-  }
+  if (ships.length === 0) return noneFound(owner);
   return assign(mg, owner, request.order, aim, ships, {
     share: request.share ?? 0,
     prey: request.prey?.id() ?? null,
   });
+}
+
+/** Why there is no ship for an order that asked for some. */
+export function noneFound(owner: Player): FleetRefusal {
+  return shipsOf(owner).length > 0 ? "no_way" : "no_ships";
 }
 
 /** Sends these very ships to `tile`: chosen one by one, by a person. */
@@ -95,10 +96,13 @@ export function sendShips(
   assign(mg, owner, "send", aim, ships, { share: 0, prey: null }, true);
 }
 
-function aimAt(
+/** Where that order goes, and against whom. */
+export function aimAt(
   mg: Game,
   owner: Player,
   { order, tile, prey }: FleetRequest,
+  /** Asked from outside a tick: leaves no trace. */
+  peek = false,
 ): Aim | FleetRefusal {
   const none = { target: null, passage: null };
   const at = mg.owner(tile);
@@ -121,7 +125,7 @@ function aimAt(
       const mission = { tile, place: tile } as FleetMission;
       const sea = homeSea(mg, owner);
       const place =
-        supportPlace(mg, mission, owner, foe, sea) ??
+        supportPlace(mg, mission, owner, foe, sea, peek) ??
         openWaterNear(mg, tile, sea, SEA_REACH);
       return place === null
         ? "no_sea"

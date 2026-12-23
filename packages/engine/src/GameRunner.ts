@@ -3,6 +3,10 @@ import {
   EditorCommand,
   EditorCommandSchema,
 } from "@sovnation/engine-api/EditorCommands";
+import type {
+  FleetAsk,
+  FleetForecast,
+} from "@sovnation/engine-api/game/Fleets";
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllPlayers,
@@ -57,6 +61,7 @@ import { nationMind } from "./execution/cheat/CheatMind";
 import { structureExecution } from "./execution/ConstructionExecution";
 import { DoomsdayClockExecution } from "./execution/DoomsdayClockExecution";
 import { Executor } from "./execution/ExecutionManager";
+import { forecastFleet } from "./execution/fleet/Forecast";
 import { peaceInfo } from "./execution/nation/NationPeace";
 import { nationStance } from "./execution/nation/NationStance";
 import { PlayerExecution } from "./execution/PlayerExecution";
@@ -792,6 +797,15 @@ export class GameRunner {
       return null;
     }
     return groundForecast(this.game, this.game.player(playerID), tile, troops);
+  }
+
+  /** SovNation: what each of these orders to the fleet would do now. */
+  public fleetForecasts(
+    playerID: PlayerID,
+    asks: readonly FleetAsk[],
+  ): FleetForecast[] {
+    const player = this.game.player(playerID);
+    return asks.map((ask) => forecastFleet(this.game, player, ask));
   }
 
   /** SovNation: what each Influence order would do, and cost, now. */

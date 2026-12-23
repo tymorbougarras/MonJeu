@@ -25,6 +25,7 @@ import {
   SnapshotResultMessage,
   TransportShipSpawnResultMessage,
   ArmyFrontResultMessage,
+  FleetForecastsResultMessage,
   GroundForecastResultMessage,
   InfluenceAimsResultMessage,
   WorkerMessage,
@@ -503,6 +504,23 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
         } as ArmyFrontResultMessage);
       } catch (error) {
         console.error("Failed to read the army front:", error);
+      }
+      break;
+    case "fleet_forecasts":
+      if (!gameRunner) {
+        throw new Error("Game runner not initialized");
+      }
+      try {
+        sendMessage({
+          type: "fleet_forecasts_result",
+          id: message.id,
+          forecasts: (await gameRunner).fleetForecasts(
+            message.playerID,
+            message.asks,
+          ),
+        } as FleetForecastsResultMessage);
+      } catch (error) {
+        console.error("Failed to forecast an order to the fleet:", error);
       }
       break;
     case "ground_forecast":
