@@ -2388,6 +2388,7 @@
     "your_friends": "Your Friends"
   },
   "front_figure": {
+    "coast": "{troops} on the coast",
     "coming": "{troops} on the way",
     "front": "{troops} at the front"
   },

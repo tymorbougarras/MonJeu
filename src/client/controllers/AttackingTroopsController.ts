@@ -4,10 +4,12 @@ import type { TileRef } from "@sovnation/engine-api/game/GameMap";
  * soldiers are there, and how many are still on their way ("1,2M at the
  * front", "3,2M on the way"), as the engine counts them. White: they advance;
  * grey: they hold; red: they fall back. A country that attacks me shows me
- * the same.
+ * the same. A boat of mine about to leave has one too: who is on the coast
+ * already, and who still walks there.
  */
 import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import {
+  type ArmyBoat,
   type ArmyColumn,
   ColumnState,
   GameUpdateType,
@@ -42,6 +44,19 @@ const EVERY = 4;
 /** Where a figure is: a tile, and the side of the front it stands on. */
 type Place = readonly [x: number, y: number, sideX: number, sideY: number];
 
+/** What a figure tells of: the soldiers sent to one front, or to one boat. */
+interface Sent {
+  readonly key: string;
+  readonly where: "front" | "coast";
+  readonly owner: number;
+  /** Whom they attack; 0: nobody, or the sea. */
+  readonly target: number;
+  readonly there: number;
+  readonly coming: number;
+  readonly state: ColumnState;
+  readonly at: TileRef;
+}
+
 /** A figure of the map; its label is what the renderer draws. */
 interface Figure {
   readonly label: AttackTroopLabel;
@@ -57,7 +72,7 @@ interface Figure {
 }
 
 export class AttackingTroopsController implements Controller {
-  private figures = new Map<number, Figure>();
+  private figures = new Map<string, Figure>();
   private alternateView = false;
   private shown = false;
 
@@ -81,20 +96,22 @@ export class AttackingTroopsController implements Controller {
 
   tick() {
     const steps = this.game.updatesSinceLastTick()?.[GameUpdateType.ArmyField];
-    for (const step of steps ?? []) this.read(step.columns);
+    for (const { columns, boats } of steps ?? []) {
+      this.read([...columns.map(ofColumn), ...boats.map(ofBoat)]);
+    }
   }
 
-  private read(columns: readonly ArmyColumn[]): void {
+  private read(sent: readonly Sent[]): void {
     const before = this.figures;
     this.figures = new Map();
     const me = this.game.myPlayer()?.smallID();
     if (me === undefined) return;
     const now = performance.now();
     const tick = this.game.ticks();
-    for (const c of columns) {
+    for (const c of sent) {
       if (!this.concerns(c, me)) continue;
-      const f = before.get(c.id) ?? this.figureOf(c, tick);
-      this.figures.set(c.id, f);
+      const f = before.get(c.key) ?? this.figureOf(c, tick);
+      this.figures.set(c.key, f);
       if (f.tile !== c.at) {
         const { label } = f;
         const to = this.placeOf(c);
@@ -112,15 +129,15 @@ export class AttackingTroopsController implements Controller {
       const { label } = f;
       [label.colorR, label.colorG, label.colorB] = COLORS[f.said];
       const lines = [];
-      if (c.front >= 1) lines.push(said("front", c.front));
-      if (c.coming > FEW * (c.front + c.coming)) {
+      if (c.there >= 1) lines.push(said(c.where, c.there));
+      if (c.coming > FEW * (c.there + c.coming)) {
         lines.push(said("coming", c.coming));
       }
       [label.text = "", label.small = ""] = lines;
     }
   }
 
-  private figureOf(c: ArmyColumn, tick: number): Figure {
+  private figureOf(c: Sent, tick: number): Figure {
     const at = this.placeOf(c);
     const [x, y, sideX, sideY] = at;
     const color = { colorR: 1, colorG: 1, colorB: 1 };
@@ -132,7 +149,7 @@ export class AttackingTroopsController implements Controller {
   }
 
   /** The middle of its front, and the side its own land is on. */
-  private placeOf(c: ArmyColumn): Place {
+  private placeOf(c: Sent): Place {
     const x = this.game.x(c.at);
     const y = this.game.y(c.at);
     let sx = 0;
@@ -151,8 +168,8 @@ export class AttackingTroopsController implements Controller {
   }
 
   /** Between countries, and I am one of them. Tribes only defend. */
-  private concerns(c: ArmyColumn, me: number): boolean {
-    if (c.target === 0) return false;
+  private concerns(c: Sent, me: number): boolean {
+    if (c.target === 0 && c.where === "front") return false;
     if (c.owner === me) return true;
     if (c.target !== me) return false;
     const by = this.game.playerBySmallID(c.owner);
@@ -181,7 +198,18 @@ export class AttackingTroopsController implements Controller {
   }
 }
 
-function said(what: "front" | "coming", troops: number): string {
+function ofColumn(c: ArmyColumn): Sent {
+  return { ...c, key: `front ${c.id}`, where: "front", there: c.front };
+}
+
+function ofBoat(b: ArmyBoat): Sent {
+  const { owner, at, there, coming } = b;
+  const key = `boat ${owner} ${at} ${b.to}`;
+  const state = ColumnState.Advances;
+  return { key, where: "coast", owner, target: 0, there, coming, state, at };
+}
+
+function said(what: "front" | "coast" | "coming", troops: number): string {
   return translateText(`front_figure.${what}`, { troops: roughly(troops) });
 }
 

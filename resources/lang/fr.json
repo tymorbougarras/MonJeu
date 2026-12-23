@@ -5123,6 +5123,7 @@
     "soon": "+{gold} d'or dans {time}"
   },
   "front_figure": {
+    "coast": "{troops} sur la côte",
     "coming": "{troops} en route",
     "front": "{troops} au front"
   },

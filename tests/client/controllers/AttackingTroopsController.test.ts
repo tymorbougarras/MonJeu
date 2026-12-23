@@ -1,4 +1,5 @@
 import {
+  type ArmyBoat,
   type ArmyColumn,
   ColumnState,
   GameUpdateType,
@@ -24,6 +25,7 @@ describe("the figure beside a front", () => {
   const BOT = 9;
   let tick = 0;
   let columns: ArmyColumn[] | null = null;
+  let boats: ArmyBoat[] = [];
   let labels: readonly AttackTroopLabel[] = [];
   let frame: (() => void) | null = null;
   let figures: AttackingTroopsController;
@@ -69,7 +71,9 @@ describe("the figure beside a front", () => {
       x: (t: number) => t,
       y: () => 0,
       updatesSinceLastTick: () =>
-        columns === null ? {} : { [GameUpdateType.ArmyField]: [{ columns }] },
+        columns === null
+          ? {}
+          : { [GameUpdateType.ArmyField]: [{ columns, boats }] },
     } as unknown as GameView;
     figures = new AttackingTroopsController(
       game,
@@ -90,6 +94,18 @@ describe("the figure beside a front", () => {
     ]);
     // Nobody there yet.
     expect(step(column({ front: 0 }))).toEqual([["3.2M coming", ""]]);
+    expect(step()).toEqual([]);
+  });
+
+  test("who waits for a boat on my coast, and who still walks there", () => {
+    const boat = { owner: ME, at: 5, to: 40, there: 0, coming: 900, left: 150 };
+    boats = [boat, { ...boat, owner: 2 }];
+    expect(step()).toEqual([["90 coming", ""]]);
+    boats = [{ ...boat, there: 600, coming: 300 }];
+    expect(step()).toEqual([["60 coast", "30 coming"]]);
+    // On my land, not over the sea.
+    expect(labels[0].sideX).toBe(-1);
+    boats = [];
     expect(step()).toEqual([]);
   });
 
@@ -121,6 +137,7 @@ describe("the figure beside a front", () => {
   });
 
   test("two figures are enough", () => {
+    expect(roughly(3)).toBe("1");
     expect([270, 9_900, 283_000, 5_140_000, 99_600_000].map(roughly)).toEqual([
       "27",
       "990",
