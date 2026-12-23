@@ -84,7 +84,10 @@ export class StormsPass {
     const vert = source(stormVertSrc);
     for (const look of new Set(Object.values(LOOKS))) {
       const program = createProgram(gl, vert, source(look.frag), "StormsPass");
-      this.programs.set(look, { program, at: uniformsOf(gl, program) });
+      const at = uniformsOf(gl, program);
+      gl.useProgram(program);
+      gl.uniform1i(at("uNoise"), 0);
+      this.programs.set(look, { program, at });
     }
     this.noise = createTexture2D(gl, {
       width: NOISE,
@@ -186,7 +189,6 @@ export class StormsPass {
       );
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.noise);
-      gl.uniform1i(at("uNoise"), 0);
       gl.bindVertexArray(this.vao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.bindVertexArray(null);

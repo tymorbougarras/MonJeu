@@ -61,6 +61,7 @@ export class Soil {
   readonly held = new Map<number, Uint16Array>();
   /** One more each time a square gets or loses a kind. */
   version = 0;
+  private settledAt = -1;
   /** What came or goes and has not settled yet, the oldest first; fires, that
    *  last longer, apart. */
   private readonly unsettled = new Set<number>();
@@ -68,7 +69,7 @@ export class Soil {
   /** For each square, the frosts of its land: a bit each. Made a few rows at
    *  a time once the first mud is near (chart). */
   private frosts: Uint8Array | null = null;
-  private charted = 0;
+  private rows = 0;
 
   constructor(
     private readonly climate: Climate,
@@ -84,7 +85,7 @@ export class Soil {
   between(from: ByHalf, to: ByHalf): number[] {
     if (to[0] <= from[0] && to[1] <= from[1]) return [];
     const { frosts } = this;
-    if (frosts === null || this.charted < this.climate.height) return [];
+    if (frosts === null || !this.charted) return [];
     const { across, down, climate } = this;
     const found: number[] = [];
     for (let row = 0; row < down; row++) {
@@ -112,14 +113,19 @@ export class Soil {
     return false;
   }
 
+  /** Whether the frosts of all the land are known. */
+  get charted(): boolean {
+    return this.rows >= this.climate.height;
+  }
+
   /** Goes on with the frosts of the land, `rows` more; whether that was the
    *  last of them. */
   chart(rows: number): boolean {
     const { climate, across, down } = this;
-    if (this.charted >= climate.height) return false;
+    if (this.charted) return false;
     const frosts = (this.frosts ??= new Uint8Array(across * down * 32));
-    const end = Math.min(climate.height, this.charted + rows);
-    for (let cy = this.charted; cy < end; cy++) {
+    const end = Math.min(climate.height, this.rows + rows);
+    for (let cy = this.rows; cy < end; cy++) {
       const row = Math.floor(cy / SQUARE) * across;
       for (let cx = 0; cx < climate.width; cx++) {
         const f = climate.frost[cy * climate.width + cx];
@@ -127,8 +133,8 @@ export class Soil {
         frosts[(row + Math.floor(cx / SQUARE)) * 32 + (f >> 3)] |= 1 << (f & 7);
       }
     }
-    this.charted = end;
-    return end >= climate.height;
+    this.rows = end;
+    return this.charted;
   }
 
   /** What lies on a cell now. */
@@ -200,16 +206,25 @@ export class Soil {
   }
 
   /** What has come stays, what has gone is forgotten: `most` cells at a time,
-   *  for half a continent may be under water. */
+   *  for half a continent may be under water. Ages are counted in whole
+   *  seconds: once all is done, there is nothing to do until the next. */
   settle(second: number, most = Infinity): void {
+    const now = Math.floor(second);
+    if (now === this.settledAt) return;
+    let all = true;
     for (const line of [this.unsettled, this.alight]) {
       let left = most;
       for (const cell of line) {
+        if (left-- <= 0) {
+          all = false;
+          break;
+        }
         // Those that follow came later still.
-        if (left-- <= 0 || !this.settles(cell, second)) break;
+        if (!this.settles(cell, second)) break;
         line.delete(cell);
       }
     }
+    if (all) this.settledAt = now;
   }
 
   /** Whether nothing about that cell will change by itself any more. */
