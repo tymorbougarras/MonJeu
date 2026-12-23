@@ -141,7 +141,7 @@ export class ListLobbyDialog extends LitElement {
         }}
       >
         <div
-          class="da-panel da-ask-card"
+          class="da-panel da-ask-card is-wide"
           role="dialog"
           aria-modal="true"
           aria-labelledby="list-lobby-title"

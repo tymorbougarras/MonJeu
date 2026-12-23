@@ -7,7 +7,8 @@ import "./baseComponents/Button";
 
 // The popover's width (24rem) in CSS pixels, and the gap it keeps from the
 // modal's edges.
-const POPOVER_WIDTH_PX = 384;
+// Wide enough for a whole name beside its buttons.
+const POPOVER_WIDTH_PX = 448;
 const EDGE_PX = 16;
 
 @customElement("lobby-preset-controls")
@@ -216,7 +217,7 @@ export class LobbyPresetControls extends LitElement {
           <div class="flex gap-2 items-center">
             <select
               data-test-preset-select
-              class="flex-1 min-w-0 px-3 py-2 text-sm font-semibold"
+              class="flex-1 min-w-0 px-3 py-2 text-sm font-semibold text-ellipsis"
               .value=${this.selectedName}
               @change=${this.handleSelectChange}
               ?disabled=${this.disabled || !hasPresets}
@@ -263,7 +264,7 @@ export class LobbyPresetControls extends LitElement {
           <label class="da-lab">
             ${translateText("lobby_config.preset.save_label")}
           </label>
-          <div class="flex gap-2 items-center">
+          <div class="flex flex-wrap gap-2 items-center">
             <input
               data-test-preset-name-input
               type="text"
@@ -272,7 +273,7 @@ export class LobbyPresetControls extends LitElement {
               .value=${this.nameInput}
               @input=${this.handleNameInput}
               @keydown=${this.handleKeyDown}
-              class="flex-1 min-w-0 px-3 py-2 text-sm font-semibold"
+              class="flex-1 min-w-44 px-3 py-2 text-sm font-semibold"
               ?disabled=${this.disabled}
             />
             <o-button
