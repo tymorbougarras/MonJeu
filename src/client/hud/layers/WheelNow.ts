@@ -368,6 +368,7 @@ export function nowOnCountry(p: WheelParams, other: PlayerView): WheelItem[] {
     ];
   }
   const atWar = peace?.war !== undefined && peace.war !== null;
+  const meets = p.spot?.fronts.has(other.smallID()) ?? false;
   return [
     ...shotLines(p, other),
     ...repelLine(p, other),
@@ -375,13 +376,15 @@ export function nowOnCountry(p: WheelParams, other: PlayerView): WheelItem[] {
     ...(atWar ? risingLine(p, other) : []),
     ...recallLines(p, other),
     ...bountyLine(p, other),
-    ...bridgeLine(p),
+    // A way across the water, where there is none on foot.
+    ...(meets ? [] : bridgeLine(p)),
     ...guardLines(p),
     ...(atWar
       ? me.hasEmbargo(other)
         ? []
         : [tradeLine(p, other, "start")]
       : trades),
+    ...(meets ? bridgeLine(p) : []),
     ...talkLines(p, other),
   ];
 }
