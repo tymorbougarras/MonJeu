@@ -3230,6 +3230,14 @@
     "contract": "Mercenaries against {name}",
     "contract_pay": "{gold} gold per second, {time} at most",
     "contract_stop": "Send away",
+    "cope": {
+      "bounty": "Guard your borders. The sum goes down as it is earned.",
+      "cyberattack": "Your soldiers still defend. Everything comes back on at the end.",
+      "embargo": "A single oil well is enough to send them out again. Submarines still sail.",
+      "guerrilla": "Send soldiers there before the end, or that land goes back to the country it was taken from.",
+      "mercenaries": "Beat it, or hold: it leaves as soon as nobody pays it.",
+      "mobilization": "At the end, the survivors go home and the gold comes back."
+    },
     "desc": {
       "bounty": "Put gold on a country's head. Everybody sees it, and whoever takes its land gets their share. The more you put, the more countries go for it. What nobody has claimed after 5 minutes comes back to you.",
       "cyberattack": "Everything that runs on electricity stops: silos, missile launchers, ports, airports, factories, farms and cities. Its soldiers still defend. Get your bombs or your attack ready first: it only lasts {seconds} seconds.",
@@ -3265,6 +3273,14 @@
     },
     "on_head": "{gold} gold on its head",
     "on_now": "{name}: {time} left",
+    "on_them": {
+      "bounty": "Take its land: you earn a share of the {gold} gold.",
+      "cyberattack": "Its buildings are off, missile defences included. Its soldiers still defend.",
+      "embargo": "Nobody trades with this country. Without an oil well, its warships and bombers stay at their base.",
+      "guerrilla": "Fighters are trying to take back land it has just won.",
+      "mercenaries": "An army without a flag attacks it.",
+      "mobilization": "Its cities lend it soldiers, but its land and its trains earn no gold."
+    },
     "price_on_head": "bounty",
     "put_bounty": "Bounty",
     "put_bounty_on": "Put a bounty on {name}",
@@ -3278,12 +3294,12 @@
       "truce": "After the truce"
     },
     "under": {
-      "bounty": "Whoever takes your land is paid. The bounty shrinks as they do.",
-      "cyberattack": "Your buildings are off. Your soldiers still defend.",
-      "embargo": "Nobody trades with you. Without an oil well, your warships and bombers stay home.",
-      "guerrilla": "Fighters rose on land you just took. Keep soldiers there or it goes back.",
-      "mercenaries": "An army without a flag attacks you. Beat it, or hold until nobody pays it.",
-      "mobilization": "More soldiers for a while, but your land and trains earn nothing."
+      "bounty": "There is {gold} gold on your head: any country that takes your land earns a share of it.",
+      "cyberattack": "Your buildings are off: cities, farms, factories, ports, airports, silos and missile defences.",
+      "embargo": "Nobody trades with you any more. Without an oil well, your warships and bombers stay at their base.",
+      "guerrilla": "Fighters rose on land you have just taken.",
+      "mercenaries": "An army without a flag attacks you. The land it takes belongs to nobody.",
+      "mobilization": "Your cities lend you soldiers, but your land and your trains earn no gold."
     },
     "unseen": "Nobody will know it was you."
   },
