@@ -307,7 +307,7 @@ export class ArmyPerils {
   }
 
   /** Those of `cells` where one can stay, else the nearest behind them. */
-  safe(f: PlayerField, cells: number[]): number[] {
+  safe(f: PlayerField, cells: readonly number[]): readonly number[] {
     const { out } = this.threat(f);
     if (out.size === 0) return cells;
     const safe = cells.filter((c) => !out.has(c));

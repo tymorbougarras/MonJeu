@@ -200,6 +200,28 @@ describe("army cells", () => {
     }
   });
 
+  test("what a cell and those around it have, at the edges of the map too", () => {
+    const random = new PseudoRandom(23);
+    const cells = new CellMap(ACROSS);
+    expect(cells.around(5)).toBe(0);
+    for (let i = 0; i < 300; i++) {
+      cells.set(random.nextInt(0, ACROSS * DOWN), random.nextInt(1, 100));
+    }
+    for (let c = 0; c < ACROSS * DOWN; c++) {
+      const cx = c % ACROSS;
+      const cy = Math.floor(c / ACROSS);
+      let sum = 0;
+      for (const [n, v] of cells) {
+        const far = Math.max(
+          Math.abs((n % ACROSS) - cx),
+          Math.abs(Math.floor(n / ACROSS) - cy),
+        );
+        if (far <= 1) sum += v;
+      }
+      expect(cells.around(c)).toBe(sum);
+    }
+  });
+
   test("a loop over them sees what it changes on its way", () => {
     const walk = (m: CellMap | Map<number, number>) => {
       const seen: number[] = [];

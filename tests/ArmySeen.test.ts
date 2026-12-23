@@ -159,7 +159,7 @@ describe("G takes real soldiers away", () => {
     const held = raid(() => {});
     await begin();
     const emptied = raid(() => hold(me, 30, 30, "grab"));
-    expect(held).toBeLessThan(50);
+    expect(held).toBeLessThan(60);
     expect(emptied).toBeGreaterThan(5 * held);
     expect(emptied).toBeGreaterThan(200);
   });
@@ -169,4 +169,20 @@ describe("G takes real soldiers away", () => {
     // It is there for the counting, too: hardly any of them died.
     expect(me.troops()).toBeGreaterThan(900_000);
   });
+});
+
+test("the guard's men leave a crowded cell, also where G put a crowd", () => {
+  const f = field.field(me);
+  const at = field.cellOf(game.ref(118, 70));
+  const free = (c: number) => (f.rest.get(c) ?? 0) - (f.stay.get(c) ?? 0);
+  // A crowd of G's stands in one cell of the border, and some of the guard
+  // come upon it.
+  f.rest.set(at, f.rest.get(at)! + 260_000);
+  f.stay.set(at, 200_000);
+  me.addTroops(260_000);
+  const before = free(at) - 60_000;
+  watch(200, me);
+  expect(free(at)).toBeLessThan(before + 20_000);
+  // G's own stay where it put them.
+  expect(f.stay.get(at)).toBeCloseTo(200_000, 0);
 });

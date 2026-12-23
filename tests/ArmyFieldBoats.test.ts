@@ -226,7 +226,11 @@ describe("living army boats", () => {
   test("once the army stands on the coast, the boat carries it", () => {
     game.addExecution(new ArmyExecution(me, src, 60_000));
     run(1);
-    for (let i = 0; i < 300 && field.field(me).orders.length > 0; i++) run(5);
+    const { orders } = field.field(me);
+    const walk = orders[orders.length - 1];
+    for (let i = 0; i < 300 && field.field(me).orders.includes(walk); i++) {
+      run(5);
+    }
     const onCoast = field.restNear(me, src, LOCAL_RADIUS);
     expect(onCoast).toBeGreaterThan(10_000);
     const sailing = transports(me).length;

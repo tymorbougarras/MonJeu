@@ -36,6 +36,10 @@ const FEW = 0.02;
 /** The figure slides to where the front is now (ms), or jumps this far. */
 const SLIDE_MS = 400;
 const JUMP_TILES = 200;
+/** It keeps its place on the front, which it follows that far at each step,
+ *  until the front's middle is this far from there (tiles). */
+const FOLLOWS = 8;
+const STRAYS = 45;
 /** Whose land it is, looked at that far around the front (tiles), says on
  *  which side of it the column stands. */
 const AROUND = 12;
@@ -113,13 +117,14 @@ export class AttackingTroopsController implements Controller {
       if (!this.concerns(c, me)) continue;
       const f = before.get(c.key) ?? this.figureOf(c, tick);
       this.figures.set(c.key, f);
-      if (f.tile !== c.at) {
+      const tile = this.stays(f, c);
+      if (f.tile !== tile) {
         const { label } = f;
-        const to = this.placeOf(c);
+        const to = this.placeOf(c, tile);
         const far = Math.hypot(to[0] - label.x, to[1] - label.y) > JUMP_TILES;
         f.from = far ? to : [label.x, label.y, label.sideX, label.sideY];
         f.to = to;
-        f.tile = c.at;
+        f.tile = tile;
         f.at = now;
       }
       if (c.state !== f.now) {
@@ -139,7 +144,7 @@ export class AttackingTroopsController implements Controller {
   }
 
   private figureOf(c: Sent, tick: number): Figure {
-    const at = this.placeOf(c);
+    const at = this.placeOf(c, c.at);
     const [x, y, sideX, sideY] = at;
     const color = { colorR: 1, colorG: 1, colorB: 1 };
     return {
@@ -149,10 +154,42 @@ export class AttackingTroopsController implements Controller {
     };
   }
 
-  /** The middle of its front, and the side its own land is on. */
-  private placeOf(c: Sent): Place {
-    const x = this.game.x(c.at);
-    const y = this.game.y(c.at);
+  /**
+   * Where its figure goes: along with the front, right where it stands. The
+   * front's middle may leap from one side of a pocket to the other, and a
+   * figure that leaps can't be read.
+   */
+  private stays(f: Figure, c: Sent): TileRef {
+    const { game } = this;
+    if (f.tile === c.at || c.where === "coast") return c.at;
+    const x = game.x(f.tile);
+    const y = game.y(f.tile);
+    if (Math.hypot(game.x(c.at) - x, game.y(c.at) - y) > STRAYS) return c.at;
+    const [, , sideX, sideY] = f.to;
+    /** Whose land it is, `n` tiles from there on its own side. */
+    const at = (n: number): TileRef => {
+      const tx = Math.round(x + sideX * n);
+      const ty = Math.round(y + sideY * n);
+      return game.isValidCoord(tx, ty) ? game.ref(tx, ty) : -1;
+    };
+    const front = (n: number) => {
+      const [mine, theirs] = [at(n), at(n - 1)];
+      if (mine < 0 || theirs < 0) return false;
+      return (
+        game.ownerID(mine) === c.owner && game.ownerID(theirs) === c.target
+      );
+    };
+    for (let n = 0; n <= FOLLOWS; n++) {
+      if (front(-n)) return at(-n);
+      if (front(n)) return at(n);
+    }
+    return c.at;
+  }
+
+  /** The figure at `at`, a tile of its front, and the side its land is on. */
+  private placeOf(c: Sent, at: TileRef): Place {
+    const x = this.game.x(at);
+    const y = this.game.y(at);
     let sx = 0;
     let sy = 0;
     for (let dy = -AROUND; dy <= AROUND; dy += EVERY) {

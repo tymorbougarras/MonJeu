@@ -23,6 +23,8 @@ vi.mock("../../../src/client/Utils", async (whole) => ({
 describe("the figure beside a front", () => {
   const ME = 1;
   const BOT = 9;
+  /** The last tile of mine, on the left. */
+  let border = 5;
   let tick = 0;
   let columns: ArmyColumn[] | null = null;
   let boats: ArmyBoat[] = [];
@@ -53,6 +55,7 @@ describe("the figure beside a front", () => {
   };
 
   beforeEach(() => {
+    border = 5;
     vi.stubGlobal("requestAnimationFrame", (f: () => void) => {
       frame = f;
       return 1;
@@ -67,7 +70,7 @@ describe("the figure beside a front", () => {
       // My land is to the left of the front, theirs to its right.
       isValidCoord: () => true,
       ref: (x: number) => x,
-      ownerID: (t: number) => (t <= 5 ? ME : 2),
+      ownerID: (t: number) => (t <= border ? ME : 2),
       x: (t: number) => t,
       y: () => 0,
       updatesSinceLastTick: () =>
@@ -134,6 +137,29 @@ describe("the figure beside a front", () => {
     expect([labels[0].sideX, labels[0].sideY]).toEqual([-1, 0]);
     step(column({ id: 5, owner: 2, target: ME }));
     expect([labels[0].sideX, labels[0].sideY]).toEqual([1, 0]);
+  });
+
+  test("it follows the front where it stands, without leaping about", () => {
+    vi.useFakeTimers();
+    const x = () => {
+      vi.advanceTimersByTime(1000);
+      frame!();
+      return labels[0].x;
+    };
+    step(column());
+    // The front's middle is told elsewhere, but it still runs here.
+    step(column({ at: 30 }));
+    expect(x()).toBe(5);
+    border = 9;
+    step(column({ at: 30 }));
+    expect(x()).toBe(9);
+    border = 6;
+    step(column({ at: 30 }));
+    expect(x()).toBe(6);
+    // Too far away, or no front there any more: it goes there.
+    step(column({ at: 90 }));
+    expect(x()).toBe(90);
+    vi.useRealTimers();
   });
 
   test("two figures are enough", () => {
