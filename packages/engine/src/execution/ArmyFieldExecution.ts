@@ -1,5 +1,8 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  type ArmyPullUpdate,
+  GameUpdateType,
+} from "@sovnation/engine-api/game/GameUpdates";
 import { zInt } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import {
@@ -7,8 +10,9 @@ import {
   armyField,
   FIELD_STEP,
   FieldDelta,
+  type PlayerField,
 } from "../game/ArmyField";
-import { armyNews } from "../game/ArmyNews";
+import { armyNews, walkersOf } from "../game/ArmyNews";
 import { Execution, Game, Player } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
@@ -18,6 +22,10 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { AttackExecution } from "./AttackExecution";
 import { TransportShipExecution } from "./TransportShipExecution";
+
+/** The client is told of a G at this tick of a step too, not only at the end
+ *  of it: what leaves the borders is seen to leave as the crowd grows. */
+const PULL_PHASE = 1;
 
 /**
  * Runs the living army (game/ArmyField.ts): one step every FIELD_STEP
@@ -89,14 +97,10 @@ export class ArmyFieldExecution implements Execution {
     this.field.stepPhase(phase);
     // The troops a G moves walk every tick.
     this.tellPulls(ticks, this.field.stepPulls());
-    const part = this.field.delta(phase);
     const d = this.gathered;
-    for (let i = 0; i < part.cells.length; i++) {
-      d.owners.push(part.owners[i]);
-      d.cells.push(part.cells[i]);
-      d.values.push(part.values[i]);
-    }
+    append(d, this.field.delta(phase));
     if (phase !== FIELD_STEP - 1) return;
+    this.field.deltaOfStirred(d);
     this.gathered = { owners: [], cells: [], values: [] };
     const marching: number[] = [];
     for (const f of this.field.allFields()) {
@@ -131,6 +135,12 @@ export class ArmyFieldExecution implements Execution {
       const f = field.fieldBySmallID(id);
       if (!p.isPlayer() || f === undefined) continue;
       const held = field.pull.held(f);
+      const done = !field.pull.active(f);
+      const phase = tick % FIELD_STEP;
+      // At the end of the step everybody is told of. Before that, as soon as
+      // G is pressed, and once it is over.
+      const now =
+        phase !== FIELD_STEP - 1 && (done || f.stirred || phase === PULL_PHASE);
       mg.addUpdate({
         type: GameUpdateType.ArmyPull,
         tick,
@@ -139,13 +149,30 @@ export class ArmyFieldExecution implements Execution {
         held: held === null ? null : field.pull.heldState(p as Player, f, held),
         sent: field.pull.takeSent(id),
         landed: field.pull.takeLanded(id),
-        done: !field.pull.active(f),
+        done,
+        army: now ? this.armyNow(p as Player, f) : null,
       });
     }
     this.pulled = pulls.filter((id) => {
       const f = field.fieldBySmallID(id);
       return f !== undefined && field.pull.active(f);
     });
+  }
+
+  /** What changed of one army since the client was last told of it. */
+  private armyNow(p: Player, f: PlayerField): ArmyPullUpdate["army"] {
+    const id = p.smallID();
+    const mine: FieldDelta = { owners: [], cells: [], values: [] };
+    // What waits for the end of the step goes now, or it would come after
+    // what follows it.
+    const wait: FieldDelta = { owners: [], cells: [], values: [] };
+    append(mine, this.gathered, (owner) => owner === id);
+    append(wait, this.gathered, (owner) => owner !== id);
+    this.gathered = wait;
+    this.field!.deltaOf(p, mine);
+    const walkers: number[] = [];
+    walkersOf(this.field!, f, walkers);
+    return { cells: mine.cells, values: mine.values, walkers };
   }
 
   isActive(): boolean {
@@ -182,6 +209,19 @@ export class ArmyFieldExecution implements Execution {
       this.field = null;
       this.pending = s.state;
     }
+  }
+}
+
+function append(
+  to: FieldDelta,
+  from: FieldDelta,
+  whose: (owner: number) => boolean = () => true,
+): void {
+  for (let i = 0; i < from.cells.length; i++) {
+    if (!whose(from.owners[i])) continue;
+    to.owners.push(from.owners[i]);
+    to.cells.push(from.cells[i]);
+    to.values.push(from.values[i]);
   }
 }
 

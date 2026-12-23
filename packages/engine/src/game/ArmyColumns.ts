@@ -306,6 +306,7 @@ export class ArmyColumns {
       }
       f.orders = f.orders.filter((o) => o !== crowd);
     }
+    f.stirred = true;
     af.count(p, f, -plan.total);
     if (plan.joins === null) this.know(f, col, plan.dist);
     this.arrive(f, col);
@@ -348,6 +349,7 @@ export class ArmyColumns {
     const near = af.cellOf(seen.tile);
     const by = col.stretch.filter((c) => af.cheb(c, near) <= 1);
     for (const c of by) col.arrived.set(c, troops / by.length);
+    f.stirred = true;
     col.changed();
     return col;
   }
@@ -368,6 +370,7 @@ export class ArmyColumns {
     const { af } = this;
     const f = af.field(p);
     const total = col.total();
+    f.stirred = true;
     for (const cells of [col.arrived, col.carried]) {
       for (const [c, m] of cells) af.setRest(f, c, (f.rest.get(c) ?? 0) + m);
       cells.clear();

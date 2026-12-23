@@ -4,7 +4,7 @@ import {
   ColumnState,
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { Column } from "./ArmyColumns";
-import type { ArmyField, Walkers } from "./ArmyField";
+import type { ArmyField, PlayerField, Walkers } from "./ArmyField";
 import type { Game } from "./Game";
 
 /**
@@ -22,29 +22,9 @@ export function armyNews(
   for (const f of field.allFields()) {
     const p = mg.playerBySmallID(f.smallID);
     if (!p.isPlayer() || !p.isAlive()) continue;
-    const tell = (w: Walkers, column: number) => {
-      for (const [c, m] of w.carried) {
-        if (m < 1) continue;
-        // Those who stand under G, or where H sent them, are in the shade.
-        if (column === 0 && !w.next.has(c)) continue;
-        const next = w.next.get(c) ?? c;
-        const into = next === c ? 0 : (w.prog.get(c) ?? 0);
-        const pace = round(field.paceOf(c, next));
-        walkers.push(
-          f.smallID,
-          column,
-          c,
-          next,
-          round(into),
-          Math.round(m),
-          pace,
-        );
-      }
-    };
-    for (const o of f.orders) tell(o, 0);
+    walkersOf(field, f, walkers);
     for (const col of f.columns) {
       if (col.gone || col.total() < 1) continue;
-      tell(col, col.id);
       columns.push({
         id: col.id,
         attack: col.attack,
@@ -62,6 +42,35 @@ export function armyNews(
     }
   }
   return { walkers, columns, fights };
+}
+
+/** Adds every group of one army on the move (ArmyFieldUpdate.walkers). */
+export function walkersOf(
+  field: ArmyField,
+  f: PlayerField,
+  walkers: number[],
+): void {
+  const tell = (w: Walkers, column: number) => {
+    for (const [c, m] of w.carried) {
+      if (m < 1) continue;
+      // Those who stand under G, or where H sent them, are in the shade.
+      if (column === 0 && !w.next.has(c)) continue;
+      const next = w.next.get(c) ?? c;
+      const into = next === c ? 0 : (w.prog.get(c) ?? 0);
+      const pace = round(field.paceOf(c, next));
+      walkers.push(
+        f.smallID,
+        column,
+        c,
+        next,
+        round(into),
+        Math.round(m),
+        pace,
+      );
+    }
+  };
+  for (const o of f.orders) tell(o, 0);
+  for (const col of f.columns) tell(col, col.id);
 }
 
 function stateOf(col: Column): ColumnState {

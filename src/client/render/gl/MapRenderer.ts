@@ -817,6 +817,10 @@ export class MapRenderer {
 
   /** SovNation key G: a tick of the troops it moves; dust where they land. */
   applyArmyPull(u: ArmyPullUpdate): void {
+    if (u.army !== null) {
+      const { places } = this.army();
+      places.between(u.tick, u.owner, u.army, u.army.walkers);
+    }
     const w = this.header.mapWidth;
     for (let i = 0; i + 1 < u.landed.length; i += 2) {
       const t = u.landed[i];

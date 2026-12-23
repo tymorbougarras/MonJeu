@@ -672,7 +672,7 @@ export interface ArmyColumn {
 /**
  * SovNation key G: the troops one player's G holds, or has just let go, sent
  * every tick while they move. Where they are is in ArmyFieldUpdate, with all
- * the others.
+ * the others, and in `army` between two of these.
  */
 export interface ArmyPullUpdate {
   type: GameUpdateType.ArmyPull;
@@ -713,6 +713,12 @@ export interface ArmyPullUpdate {
   landed: number[];
   /** Nothing of it moves any more: the last update of this gesture. */
   done: boolean;
+  /**
+   * That player's army as it is now, its guard and its attacks too, the way
+   * ArmyFieldUpdate tells of it: the shades that changed since it was last
+   * told of, and every group on the move. Null when nothing is told now.
+   */
+  army: { cells: number[]; values: number[]; walkers: number[] } | null;
 }
 
 /** Side of a troop field cell, in tiles. */
