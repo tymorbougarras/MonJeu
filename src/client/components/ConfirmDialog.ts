@@ -1,7 +1,11 @@
 import { html, LitElement, render as litRender } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { daLeave, playDaLeave } from "../sovnation/Da";
 import { translateText } from "../Utils";
 import "./OfIcon";
+
+/** How long the veil takes to clear once the card has started to leave. */
+const VEIL_OUT_MS = 200;
 
 /**
  * A reusable inline confirmation / acknowledgement dialog.
@@ -26,6 +30,11 @@ import "./OfIcon";
  *   @cancel=${() => {}}
  * ></confirm-dialog>
  * ```
+ *
+ * While it is open the keyboard is its own: Escape cancels, Tab goes round
+ * its buttons, and no key reaches what is behind it (a game goes on back
+ * there: Escape used to do nothing, and the keys kept giving orders).
+ * Its look is in styles/da/base.css (.da-ask), in the three art directions.
  */
 @customElement("confirm-dialog")
 export class ConfirmDialog extends LitElement {
@@ -49,20 +58,93 @@ export class ConfirmDialog extends LitElement {
     return this;
   }
 
+  /** What had the focus before, to give it back. */
+  private focusBefore: Element | null = null;
+
   connectedCallback() {
     super.connectedCallback();
+    this.focusBefore = document.activeElement;
     this.portal = document.createElement("div");
     document.body.appendChild(this.portal);
+    window.addEventListener("keydown", this.onKeyDown, { capture: true });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    if (this.portal) {
-      litRender(html``, this.portal);
-      this.portal.remove();
-      this.portal = null;
+    window.removeEventListener("keydown", this.onKeyDown, { capture: true });
+    if (this.portal) this.clear(this.portal);
+    this.portal = null;
+    if (
+      this.focusBefore instanceof HTMLElement &&
+      this.focusBefore.isConnected
+    ) {
+      this.focusBefore.focus({ preventScroll: true });
     }
+    this.focusBefore = null;
   }
+
+  /** The answer is given at once; what is seen leaves in its own way. */
+  private clear(portal: HTMLElement): void {
+    const veil = portal.querySelector<HTMLElement>(".da-ask");
+    const card = portal.querySelector<HTMLElement>(".da-ask-card");
+    const remove = () => {
+      litRender(html``, portal);
+      portal.remove();
+    };
+    if (!veil || !card || daLeave() === null || !card.animate) {
+      remove();
+      return;
+    }
+    portal.inert = true;
+    veil.style.pointerEvents = "none";
+    veil.animate(
+      [
+        { backgroundColor: getComputedStyle(veil).backgroundColor },
+        { backgroundColor: "transparent" },
+      ],
+      { duration: VEIL_OUT_MS, easing: "ease-out", fill: "forwards" },
+    );
+    void playDaLeave(card).finally(remove);
+  }
+
+  protected firstUpdated(): void {
+    // A dangerous answer is never one stray key away.
+    this.portal
+      ?.querySelector<HTMLElement>(
+        this.textareaPlaceholder
+          ? "textarea"
+          : this.variant === "danger"
+            ? "[data-ask-cancel]"
+            : "[data-ask-confirm]",
+      )
+      ?.focus({ preventScroll: true });
+  }
+
+  private onKeyDown = (e: KeyboardEvent): void => {
+    // Several can be open at once: the last one answers.
+    const all = document.querySelectorAll(".da-ask");
+    if (this.portal === null || !this.portal.contains(all[all.length - 1]))
+      return;
+    // The browser's own keys (reload, copy…) stay the browser's.
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    e.stopImmediatePropagation();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (!this.disabled) this.handleCancel();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const stops = [
+      ...this.portal.querySelectorAll<HTMLElement>(
+        "button:not(:disabled), textarea",
+      ),
+    ];
+    if (stops.length === 0) return;
+    e.preventDefault();
+    const at = stops.indexOf(document.activeElement as HTMLElement);
+    const next = at < 0 ? 0 : at + (e.shiftKey ? -1 : 1);
+    stops[(next + stops.length) % stops.length].focus();
+  };
 
   render() {
     if (this.portal) {
@@ -72,49 +154,50 @@ export class ConfirmDialog extends LitElement {
   }
 
   private renderOverlay() {
-    const isDanger = this.variant === "danger";
-    const borderColor = isDanger ? "border-red-500/50" : "border-amber-500/50";
-    const cardBg = "bg-surface";
-    const textColor = isDanger ? "text-red-300" : "text-amber-300";
-    const btnClass = isDanger
-      ? "bg-red-600 text-white hover:bg-red-700"
-      : "bg-amber-600 text-white hover:bg-amber-700";
-
+    const danger = this.variant === "danger";
     return html`
       <div
-        class="fixed inset-0 z-[10020] flex items-center justify-center bg-black/80"
+        class="da-ask"
         @click=${(e: Event) => {
           if (e.target === e.currentTarget) this.handleCancel();
         }}
+        @contextmenu=${(e: Event) => e.preventDefault()}
       >
         <div
-          class="relative mx-4 w-full ${
-            this.wide ? "max-w-md" : "max-w-sm"
-          } p-6 rounded-2xl border ${borderColor} ${cardBg} shadow-2xl"
+          class="da-panel da-ask-card ${this.wide ? "is-wide" : ""}"
+          role=${this.buttons === "confirmCancel" ? "alertdialog" : "dialog"}
+          aria-modal="true"
+          data-tone=${this.variant}
         >
           ${
             this.showClose
               ? html`<button
+                  type="button"
                   @click=${() => this.handleCancel()}
-                  class="absolute top-3 right-3 flex h-8 w-8 items-center justify-center rounded-lg text-xl leading-none text-white/50 hover:bg-white/10 hover:text-white transition-all"
+                  aria-label=${translateText("common.close")}
+                  class="da-btn is-round da-ask-close"
                 >
                   <of-icon name="close" size="14"></of-icon>
                 </button>`
               : ""
           }
-          ${
-            this.heading
-              ? html`<h2 class="text-lg font-bold text-white mb-2 pr-8">
-                  ${this.heading}
-                </h2>`
-              : ""
-          }
-          <!-- A property binding, so the template's own line breaks around
+          <span class="da-ask-mark" aria-hidden="true">
+            <of-icon name=${danger ? "warning" : "info"} size="20"></of-icon>
+          </span>
+          <div class="da-ask-words">
+            ${
+              this.heading
+                ? html`<h2 class="da-title da-ask-title">${this.heading}</h2>`
+                : ""
+            }
+            <!-- A property binding, so the template's own line breaks around
                it never reach pre-line. -->
-          <p
-            class="text-sm font-medium ${textColor} mb-5 whitespace-pre-line"
-            .textContent=${this.message}
-          ></p>
+            <p
+              class="da-ask-text whitespace-pre-line"
+              ?hidden=${this.message === ""}
+              .textContent=${this.message}
+            ></p>
+          </div>
           ${
             this.textareaPlaceholder
               ? html`<textarea
@@ -124,29 +207,33 @@ export class ConfirmDialog extends LitElement {
                   maxlength="200"
                   rows="2"
                   placeholder="${this.textareaPlaceholder}"
-                  class="w-full px-3 py-2 mb-4 bg-white/5 border border-white/10 rounded-lg text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-amber-500/50 text-sm resize-none"
+                  class="da-ask-field"
                 ></textarea>`
               : ""
           }
           ${
             this.buttons === "none"
               ? ""
-              : html`<div class="flex gap-3">
+              : html`<div class="da-ask-btns">
                   ${
                     this.buttons === "confirmCancel"
                       ? html`<button
+                          type="button"
+                          data-ask-cancel
                           @click=${() => this.handleCancel()}
                           ?disabled=${this.disabled}
-                          class="flex-1 px-4 py-2.5 text-xs font-bold uppercase tracking-wider rounded-xl bg-white/5 text-white/60 border border-white/10 hover:bg-white/10 hover:text-white/80 transition-all disabled:opacity-50 disabled:pointer-events-none"
+                          class="da-btn"
                         >
                           ${this.cancelText || translateText("common.cancel")}
                         </button>`
                       : ""
                   }
                   <button
+                    type="button"
+                    data-ask-confirm
                     @click=${() => this.handleConfirm()}
                     ?disabled=${this.disabled}
-                    class="flex-1 px-4 py-2.5 text-xs font-bold uppercase tracking-wider rounded-xl ${btnClass} transition-all disabled:opacity-50 disabled:pointer-events-none border-0"
+                    class="da-btn ${danger ? "is-danger" : "is-pri"}"
                   >
                     ${this.confirmText || translateText("common.confirm")}
                   </button>

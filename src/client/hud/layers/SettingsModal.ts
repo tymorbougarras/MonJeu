@@ -349,6 +349,7 @@ export class SettingsModal extends LitElement implements Controller {
     if (this.game?.myPlayer()?.isAlive()) {
       const isConfirmed = await showInGameConfirm(
         translateText(leaveQuestionKey()),
+        { confirmText: translateText("game_right_sidebar.exit") },
       );
       if (!isConfirmed) return;
       await saveBeforeLeaving();

@@ -1430,11 +1430,11 @@ class Client {
           // We can't block navigation on an async confirmation, so restore the
           // history entry immediately and only leave once the player confirms.
           history.pushState(null, "", this.currentUrl);
-          void showInGameConfirm(translateText(leaveQuestionKey())).then(
-            (isConfirmed) => {
-              if (isConfirmed) void leaveGame();
-            },
-          );
+          void showInGameConfirm(translateText(leaveQuestionKey()), {
+            confirmText: translateText("game_right_sidebar.exit"),
+          }).then((isConfirmed) => {
+            if (isConfirmed) void leaveGame();
+          });
           return;
         }
 

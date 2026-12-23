@@ -264,6 +264,7 @@ export class SavedGamesPanel extends LitElement {
   private async deleteSave(save: SavedGame) {
     const confirmed = await showInGameConfirm(
       translateText("saved_games.delete_confirm", { name: save.name }),
+      { confirmText: translateText("saved_games.delete") },
     );
     if (!confirmed) return;
     this.pendingId = save.id;
