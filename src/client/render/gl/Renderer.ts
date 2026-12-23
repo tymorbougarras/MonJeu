@@ -675,6 +675,9 @@ export class GPURenderer {
       this.bridgePass.tileTaken(x, y, prevOwner, newOwner);
       this.influences.tileTaken(x, y, newOwner);
     });
+    this.territoryPass.setFalloutConsumer((x, y) =>
+      this.heatManager.flipped(x, y),
+    );
     this.influences = new InfluenceBoard(gl, {
       mapW,
       mapH,
@@ -2074,11 +2077,6 @@ export class GPURenderer {
     if (this.territoryPass.flushTileTexture() === "full") {
       this.borderPass.markGlobalDirty();
       this.defenseCoveragePass.markDirty();
-    }
-    // Heat decay only runs while fallout is in play — (re)activate whenever a
-    // fallout bit flipped in the tile state that just reached the GPU.
-    if (this.territoryPass.consumeFalloutTouched()) {
-      this.heatManager.activate();
     }
     this.trailPass.flushTexture();
     this.frost?.update(this.gameSeconds());

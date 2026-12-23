@@ -15,6 +15,9 @@
  */
 
 const BLOOM_TILE_SCALE = 8;
+/** Pixels of the glow's picture that hot ground shines on, all round it: two
+ *  for the blur, one between it and nothing. */
+const REACH = 3;
 
 import type { RenderSettings } from "../RenderSettings";
 import {
@@ -24,6 +27,7 @@ import {
   shaderSrc,
 } from "../utils/GlUtils";
 import type { HeatManager } from "../utils/HeatManager";
+import { drawIn, hotInView } from "../utils/HotGround";
 import { TILE_DEFINES } from "../utils/TileCodec";
 
 import compositeFragSrc from "../shaders/fallout-bloom/composite.frag.glsl?raw";
@@ -285,8 +289,6 @@ export class FalloutBloomPass {
 
   /** Run the full extract → blur → composite pipeline. */
   draw(cameraMatrix: Float32Array, tick: number): void {
-    if (!this.heatManager.isHeatActive) return;
-
     const gl = this.gl;
     const canvas = gl.canvas as HTMLCanvasElement;
     const cw = canvas.width;
@@ -295,6 +297,9 @@ export class FalloutBloomPass {
     const mh = this.mapH;
     const bw = this.bloomW;
     const bh = this.bloomH;
+    const picture = { w: bw, h: bh, scale: BLOOM_TILE_SCALE, reach: REACH };
+    const seen = hotInView(this.heatManager.hot, picture, cameraMatrix, cw, ch);
+    if (seen === null) return;
 
     // --- 1. Extract: sub-tile-space bloom ---
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboA);
@@ -347,7 +352,7 @@ export class FalloutBloomPass {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.heatManager.getHeatTex());
     gl.bindVertexArray(this.quadVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    drawIn(gl, seen.parts);
 
     // --- 2. Blur: single separable H+V 5-tap Gaussian ---
     gl.useProgram(this.blurProg);
@@ -359,14 +364,14 @@ export class FalloutBloomPass {
     gl.uniform2f(this.uBlurDir, 1.0 / bw, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.texA);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    drawIn(gl, seen.parts);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboA);
     gl.viewport(0, 0, bw, bh);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(this.uBlurDir, 0, 1.0 / bh);
     gl.bindTexture(gl.TEXTURE_2D, this.texB);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    drawIn(gl, seen.parts);
 
     // --- 3. Composite: camera-projected map quad → screen ---
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -381,7 +386,7 @@ export class FalloutBloomPass {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.texA);
     gl.bindVertexArray(this.mapVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    drawIn(gl, [seen.screen]);
 
     // Restore standard alpha blending
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

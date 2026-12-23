@@ -22,13 +22,6 @@ import overlayVertSrc from "../shaders/map-overlay/overlay.vert.glsl?raw";
 import territoryFragSrc from "../shaders/map-overlay/territory.frag.glsl?raw";
 import { TileScatterPass } from "./TileScatterPass";
 
-function holdsFallout(tileState: Uint16Array): boolean {
-  for (let i = 0; i < tileState.length; i++) {
-    if ((tileState[i] & FALLOUT_BIT) !== 0) return true;
-  }
-  return false;
-}
-
 /** A bomb's fire on its way outward, tiles and performance.now() ms. */
 interface Fire {
   x: number;
@@ -87,13 +80,6 @@ export class TerritoryPass {
   private tilesDirty = false;
 
   /**
-   * True when a tile's fallout bit flipped since the last consume (or a full
-   * state replacement happened, which may contain fallout). The renderer uses
-   * this to activate the heat-decay pass only while fallout is in play.
-   */
-  private falloutTouched = false;
-
-  /**
    * True after a full state replacement (initial load / seek). flushTileTexture
    * uploads the full cpuTileState via texSubImage2D and discards any queued
    * scatter patches — those are already covered by the full upload.
@@ -111,6 +97,7 @@ export class TerritoryPass {
    * incrementally repaint affected tiles instead of rebuilding the whole map.
    * Wired by the renderer to `borderPass.patchTile`.
    */
+  private falloutConsumer: ((x: number, y: number) => void) | null = null;
   private borderPatchConsumer:
     | ((x: number, y: number, prevOwner: number, newOwner: number) => void)
     | null = null;
@@ -225,14 +212,17 @@ export class TerritoryPass {
 
   /** Live-game path: snapshot the initial tile state and clear pending drip. */
   setLiveRef(tileState: Uint16Array): void {
-    const hadFallout = holdsFallout(this.cpuTileState);
-    this.cpuTileState.set(tileState);
+    const { cpuTileState: shown, mapW } = this;
+    for (let ref = 0; ref < shown.length; ref++) {
+      if (((shown[ref] ^ tileState[ref]) & FALLOUT_BIT) === 0) continue;
+      const x = ref % mapW;
+      this.falloutConsumer?.(x, (ref - x) / mapW);
+    }
+    shown.set(tileState);
     this.clearDripBuckets();
     this.scatter.clear();
     this.fullUploadPending = true;
     this.tilesDirty = true;
-    // A game with no fallout before nor after has no heat to update.
-    if (hadFallout || holdsFallout(tileState)) this.falloutTouched = true;
   }
 
   /** smallID of a tile's owner as the map shows it, 0 for nobody's. */
@@ -248,6 +238,11 @@ export class TerritoryPass {
     for (let at = y * mapW, i = 0; at < end; at += stride, i++) {
       into[i] = tiles[at] & OWNER_MASK;
     }
+  }
+
+  /** Called with each tile whose fallout bit flips. */
+  setFalloutConsumer(fn: (x: number, y: number) => void): void {
+    this.falloutConsumer = fn;
   }
 
   /**
@@ -306,11 +301,11 @@ export class TerritoryPass {
   /** The map shows this tile's new state from now on. */
   private show(ref: number, state: number): void {
     const prev = this.cpuTileState[ref];
-    if (((prev ^ state) & FALLOUT_BIT) !== 0) this.falloutTouched = true;
     this.cpuTileState[ref] = state;
-    if (this.fullUploadPending) return;
     const x = ref % this.mapW;
     const y = (ref - x) / this.mapW;
+    if (((prev ^ state) & FALLOUT_BIT) !== 0) this.falloutConsumer?.(x, y);
+    if (this.fullUploadPending) return;
     this.scatter.push(x, y, state);
     this.borderPatchConsumer?.(x, y, prev & OWNER_MASK, state & OWNER_MASK);
   }
@@ -438,16 +433,6 @@ export class TerritoryPass {
   // ---------------------------------------------------------------------------
   // Queries
   // ---------------------------------------------------------------------------
-
-  /**
-   * Returns true (and resets) if any fallout bit flipped since the last call.
-   * Checked by the renderer each frame to (re)activate heat decay.
-   */
-  consumeFalloutTouched(): boolean {
-    const touched = this.falloutTouched;
-    this.falloutTouched = false;
-    return touched;
-  }
 
   // ---------------------------------------------------------------------------
   // GPU flush + draw
