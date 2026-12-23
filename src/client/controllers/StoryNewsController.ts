@@ -232,6 +232,10 @@ export class StoryNewsController implements Controller {
   }
 
   private nameOf(id: number): string {
+    const p = this.game.playerBySmallID(id);
+    if (p.isPlayer() && (p as PlayerView).isMercenary()) {
+      return translateText("film.mercenaries");
+    }
     return theCountry(this.display(id), storyLang());
   }
 

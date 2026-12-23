@@ -22,7 +22,7 @@ vi.mock("../../../src/client/Translate", async (load) => ({
 }));
 
 const ME = 1;
-const NAMES = ["", "Tymor", "Brésil", "États-Unis"];
+const NAMES = ["", "Tymor", "Brésil", "États-Unis", "Mercenaires"];
 const odessa = { key: "Odesa", fr: "Odessa", x: 0, y: 0, sea: false };
 
 function scene() {
@@ -31,6 +31,7 @@ function scene() {
     playerBySmallID: (id: number) => ({
       isPlayer: () => true,
       displayName: () => NAMES[id],
+      isMercenary: () => NAMES[id] === "Mercenaires",
     }),
     ref: (x: number, y: number) => y * 100 + x,
   } as unknown as GameView;
@@ -83,6 +84,8 @@ describe("StoryNewsController", () => {
       params: { battle: "Bataille d'Odessa", name: "le Brésil" },
       tile: 203,
     });
+    bus.emit(new BattleNamedEvent({ ...fight, attacker: 4 }, odessa, 1, true));
+    expect(last().params.name).toBe("une armée de mercenaires");
     bus.emit(new BattleRememberedEvent(battle({}), true));
     // The player defended: theirs are the attacker's.
     expect(last().key).toBe("events_display.battle_over");
