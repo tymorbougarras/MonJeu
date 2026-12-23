@@ -40,6 +40,25 @@ describe("the ground under the cursor", () => {
     expect(at({}, { view, scale: 1 }).title).toBe("here.land.plain");
   });
 
+  test("a famous place is told by its name alone, on its river too", () => {
+    const natureAt = (kind: string) => () =>
+      ({ kind, name: "nature.x", wood: null, state: null }) as never;
+    const sight = bareView({ natureAt: natureAt("sight") });
+    const reeds = bareView({ natureAt: natureAt("bush") });
+    const there = at({ terrain: TerrainType.Mountain }, { view: sight });
+    expect(there.title).toBe("nature.x");
+    expect(there.kind).toBe("here.land.mountain");
+    expect(there.where).toBeNull();
+    expect(there.lines).toEqual([]);
+    const falls = at({ ...sea, dry: true }, { view: sight });
+    expect(falls.title).toBe("nature.x");
+    expect(falls.kind).toBe("here.sea.dry");
+    // Nothing else that grows is told over the water.
+    expect(at({ ...sea, dry: true }, { view: reeds }).title).toBe(
+      "here.sea.dry",
+    );
+  });
+
   test("says what the season does there, and for how long", () => {
     const [snow] = at({ ground: Ground.Snow }).lines;
     expect(snow.text).toBe("here.land.snow");

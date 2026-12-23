@@ -19,7 +19,7 @@ import type { GameView, PlayerView } from "../../view";
 import { unitTypeName } from "../BuildCategories";
 import { roundNumber } from "../BuildFacts";
 import { line, say, type Line, type Look, type Sheet } from "./Look";
-import { nameOf, natureOf, treeLine } from "./Nature";
+import { isSight, nameOf, natureOf, treeLine } from "./Nature";
 import { eventLines, skyLines } from "./Weather";
 import { inlandWater, isRiver, whereIs } from "./Where";
 
@@ -36,13 +36,20 @@ export function groundAt(look: Look): Sheet {
   const where = whereIs(game, tile);
   const owner = game.owner(tile);
   const { lines, more } = groundLines(look);
-  const seen = land ? natureOf(look) : null;
+  const seen = natureOf(look);
   const wild = seen === null ? null : nameOf(seen);
   const tree = treeLine(seen);
   if (tree !== null) lines.push(tree);
-  const relief = land ? say(`land.${reliefOf(game, look)}`) : undefined;
   const dry = !land && game.isDryRiver(tile);
   const river = dry || isRiver(game, tile);
+  // What the rules know of the spot.
+  const plain = land
+    ? say(`land.${reliefOf(game, look)}`)
+    : river
+      ? say(`sea.${dry ? "dry" : inlandWater(game, tile)}`)
+      : where === null
+        ? say(game.isOcean(tile) ? "sea.sea" : "sea.inland")
+        : capital(where);
   return {
     key: land ? "ground" : "sea",
     icon: land
@@ -59,16 +66,11 @@ export function groundAt(look: Look): Sheet {
           ? "drought"
           : "waves",
     // "Forêt de chênes et de hêtres", and beside it what the rules know.
-    title: land
-      ? (wild ?? relief!)
-      : river
-        ? say(`sea.${dry ? "dry" : inlandWater(game, tile)}`)
-        : where === null
-          ? say(game.isOcean(tile) ? "sea.sea" : "sea.inland")
-          : capital(where),
-    kind: wild !== null ? relief : undefined,
+    title: wild ?? plain,
+    kind: wild !== null ? plain : undefined,
     owner: owner.isPlayer() ? (owner as PlayerView) : null,
-    where: land || river ? where : null,
+    // A famous place says by its name where it is: no city beside it.
+    where: (land || river) && !(seen && isSight(seen)) ? where : null,
     lines,
     more,
   };
