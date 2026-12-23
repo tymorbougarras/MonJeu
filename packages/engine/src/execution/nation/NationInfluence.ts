@@ -19,6 +19,7 @@ import {
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { simpleHash } from "@sovnation/engine-lib/Util";
 import { armyField } from "../../game/ArmyField";
+import { bridges } from "../../game/Bridges";
 import type { Game, Player } from "../../game/Game";
 import {
   aimInfluence,
@@ -358,7 +359,8 @@ export class NationInfluence {
     return sum >= BOUNTY_LEAST ? sum : 0;
   }
 
-  /** Where `foe`'s land touches ours, with the fewest of its soldiers. */
+  /** Where `foe`'s land touches ours, over a bridge or the ice too, with the
+   *  fewest of its soldiers. */
   private frontWith(foe: Player): TileRef | null {
     const { game } = this;
     const border = this.player.borderTiles();
@@ -374,6 +376,11 @@ export class NationInfluence {
         found.push(near[n]);
         break;
       }
+    }
+    // Few tiles make a crossing: the ones looked at would miss it.
+    for (const { near: a, far: b } of bridges(game).open()) {
+      if (game.owner(a) === this.player && game.owner(b) === foe) found.push(b);
+      if (game.owner(b) === this.player && game.owner(a) === foe) found.push(a);
     }
     if (found.length === 0) return null;
     const field = armyField(game);

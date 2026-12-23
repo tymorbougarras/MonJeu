@@ -16,6 +16,7 @@ import {
 } from "@sovnation/engine/execution/nation/NationInfluence";
 import type { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationStrikeBehavior } from "@sovnation/engine/execution/nation/NationStrikeBehavior";
+import { bridges } from "@sovnation/engine/game/Bridges";
 import type { Player } from "@sovnation/engine/game/Game";
 import { world, World } from "./InfluenceSetup";
 
@@ -207,6 +208,26 @@ test("it marches on mercenaries who land on its ground", async () => {
   expect(sent.mock.calls.flat().some((e) => e instanceof ArmyExecution)).toBe(
     true,
   );
+});
+
+test("a bridge is a front: its mercenaries land at the end of it", async () => {
+  await start(Difficulty.Impossible);
+  // A river between the two.
+  for (let y = 0; y < w.game.height(); y++) {
+    for (let x = 74; x < 87; x++) {
+      const owner = w.game.owner(at(x, y));
+      if (owner.isPlayer()) (owner as Player).relinquish(at(x, y));
+    }
+  }
+  const front = () => mind()["frontWith"](them);
+  expect(front()).toBeNull();
+  const [near, far] = [at(73, 100), at(87, 100)];
+  const site = { lanes: [], cells: [], holder: 0, since: 0 };
+  bridges(w.game).set(1, { near, far, ...site });
+  expect(front()).toBe(far);
+  // Whoever threw it.
+  bridges(w.game).set(1, { near: far, far: near, ...site });
+  expect(front()).toBe(far);
 });
 
 test("mercenaries are for who can pay a minute of them", async () => {

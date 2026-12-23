@@ -151,6 +151,11 @@ export const mercenariesKind: InfluenceRules<"mercenaries"> = {
       army.setTroops(0);
       army.setGold(0n);
     }
+    if (company.army === 0) {
+      // Sent away before they came, or with nowhere left to land.
+      say(mg, target, "mercenaries_never_came");
+      return;
+    }
     const { tile } = company;
     say(mg, target, broken ? "mercenaries_beaten" : "mercenaries_left");
     const key = broken ? "mercenaries_lost" : "mercenaries_done";
@@ -256,6 +261,7 @@ function land(mg: Game, company: InfluenceOf<"mercenaries">): void {
     // The land was lost in the meantime: nobody fights, nobody is paid.
     const author = mg.playerBySmallID(company.author) as Player;
     refund(mg, author, company.paid);
+    say(mg, author, "mercenaries_refunded", {}, target, company.tile);
     endInfluence(mg, company);
     return;
   }

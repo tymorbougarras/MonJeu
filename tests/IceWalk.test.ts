@@ -15,6 +15,7 @@ import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecuti
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { SeasonExecution } from "@sovnation/engine/execution/SeasonExecution";
 import { armyField } from "@sovnation/engine/game/ArmyField";
+import { bridges } from "@sovnation/engine/game/Bridges";
 import { Execution, Game, Player } from "@sovnation/engine/game/Game";
 import { iceDecks } from "@sovnation/engine/game/IceDecks";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -492,5 +493,21 @@ describe("what people are told", () => {
     ]);
     expect(left).toBeGreaterThanOrEqual(200);
     expect(left).toBeLessThanOrEqual(350);
+  });
+
+  test("nothing of the ice when a bridge joins them already", () => {
+    settle(me, FINLAND);
+    settle(them, ESTONIA);
+    game.addExecution(new SeasonExecution());
+    const [[near, far]] = waysBetween(me, them);
+    bridges(game).set(1, {
+      near,
+      far,
+      lanes: [],
+      cells: [],
+      holder: 0,
+      since: 0,
+    });
+    expect(heard(60)).toEqual([]);
   });
 });

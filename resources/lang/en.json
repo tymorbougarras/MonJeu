@@ -2229,7 +2229,9 @@
     "mercenaries_done": "Your mercenaries leave {name}. The land they took is free: walk in.",
     "mercenaries_left": "The mercenaries leave. The land they took belongs to nobody.",
     "mercenaries_lost": "Your mercenaries were beaten by {name}.",
+    "mercenaries_never_came": "The mercenaries never came: they were called off.",
     "mercenaries_on_you": "Mercenaries without a flag attack you in {seconds} s.",
+    "mercenaries_refunded": "{name}: your mercenaries found nowhere to land. Your gold is back.",
     "mercenaries_unpaid": "No gold left for your mercenaries: they stop fighting.",
     "mirv_inbound_alarm": "{name} - MIRV INBOUND",
     "mirv_inbound_alarm_count": "{name} - {count, plural, other {# MIRVS}} INBOUND",
@@ -4250,7 +4252,7 @@
       "rainforest": "Wet clearing",
       "riverside": "Riverbank",
       "rockies": "High valley",
-      "sahel": "Sahel",
+      "sahel": "Dry bush",
       "savanna": "Savanna",
       "saxaul": "Cold desert",
       "sequoias": "Mountain clearing",
@@ -6879,7 +6881,7 @@
     },
     "resource_boom": {
       "ended": "The boom in {region} is over.",
-      "warning": "Boom in {region}: resource sites there pay double for a while."
+      "warning": "Boom in {region}: resource sites there pay half as much again for a while."
     },
     "sandstorm": {
       "ended": "The sandstorm over {region} has died down.",

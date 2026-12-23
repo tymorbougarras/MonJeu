@@ -751,6 +751,31 @@ describe("strikes and landings", () => {
       expect(me.troops()).toBeLessThan(troops + 1_000_000);
     });
 
+    test("a storm over the only base is what keeps it down", () => {
+      const goal = landNear(them, ...SICILY);
+      const refused = () => {
+        const told = vi.spyOn(game, "displayMessage");
+        game.addExecution(new AirAssaultExecution(me, goal, 300_000));
+        executeTicks(game, 3);
+        const said = told.mock.calls.map(([message]) => message);
+        told.mockRestore();
+        return said;
+      };
+      expect(refused()).toEqual(["events_display.assault_no_base"]);
+      const base = me.buildUnit(UnitType.Airport, landNear(me, ...TUNIS), {});
+      worldEvents(game).push({
+        id: 1,
+        kind: WorldEventKind.Volcano,
+        region: 0,
+        tile: base.tile(),
+        radius: 8,
+        warnAt: 0,
+        startAt: 0,
+        endAt: game.ticks() + 1000,
+      });
+      expect(refused()).toEqual(["events_display.airlift_grounded"]);
+    });
+
     test("one at a time, and none without a base", () => {
       const goal = landNear(them, ...SICILY);
       game.addExecution(new AirAssaultExecution(me, goal, 300_000));

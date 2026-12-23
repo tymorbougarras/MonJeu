@@ -1769,9 +1769,11 @@
     "guerrilla_won": "{name} : vos combattants ont repris {count, plural, one {# case} other {# cases}}.",
     "guerrilla_lost": "{name} : ses combattants ont repris {count, plural, one {# case} other {# cases}}.",
     "mercenaries_on_you": "Des mercenaires sans drapeau vous attaquent dans {seconds} s.",
+    "mercenaries_refunded": "{name} : vos mercenaires n'ont trouvé nulle part où débarquer. Votre or est rendu.",
     "mercenaries_beaten": "Vous avez battu les mercenaires.",
     "mercenaries_left": "Les mercenaires s'en vont. Les terres qu'ils ont prises ne sont à personne.",
     "mercenaries_lost": "Vos mercenaires ont été battus par {name}.",
+    "mercenaries_never_came": "Les mercenaires ne sont jamais venus : on les a rappelés.",
     "mercenaries_done": "{name} : vos mercenaires s'en vont. Les terres qu'ils ont prises sont libres, entrez-y.",
     "mercenaries_unpaid": "Plus d'or pour vos mercenaires : ils arrêtent le combat.",
     "influence_refused_truce": "La trêve tient encore : il faut attendre.",
@@ -4397,7 +4399,7 @@
       "rainforest": "Clairière humide",
       "riverside": "Bord de fleuve",
       "rockies": "Vallée d'altitude",
-      "sahel": "Sahel",
+      "sahel": "Brousse sèche",
       "savanna": "Savane",
       "saxaul": "Désert froid",
       "sequoias": "Clairière de montagne",
@@ -4647,7 +4649,7 @@
     },
     "resource_boom": {
       "ended": "Fin du boom · {region}.",
-      "warning": "Boom des ressources · {region} : les sites de ressources y rapportent le double pendant un temps."
+      "warning": "Boom des ressources · {region} : les sites de ressources y rapportent moitié plus pendant un temps."
     },
     "sandstorm": {
       "ended": "La tempête de sable est retombée · {region}.",

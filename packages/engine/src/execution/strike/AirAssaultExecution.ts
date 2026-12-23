@@ -110,15 +110,15 @@ export class AirAssaultExecution implements Execution {
     if (grounded(this.dst)) {
       return this.refuse("events_display.airlift_grounded");
     }
-    const bases = assaultBases(
-      mg,
-      attacker
-        .units(UnitType.Airport, UnitType.AircraftCarrier)
-        .filter((b) => !grounded(b.tile())),
-      this.dst,
-    ).slice(0, this.most);
+    const all = attacker.units(UnitType.Airport, UnitType.AircraftCarrier);
+    const open = all.filter((b) => !grounded(b.tile()));
+    const bases = assaultBases(mg, open, this.dst).slice(0, this.most);
     if (bases.length === 0) {
-      return this.refuse("events_display.assault_no_base");
+      return this.refuse(
+        assaultBases(mg, all, this.dst).length > 0
+          ? "events_display.airlift_grounded"
+          : "events_display.assault_no_base",
+      );
     }
     const spots = this.dropPoints(victim, bases.length);
     const flight = (base: Unit, tile: TileRef) =>

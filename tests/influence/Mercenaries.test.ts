@@ -217,6 +217,37 @@ test("a sandstorm keeps them off, then holds them where they stand", () => {
   expect(army()!.numTilesOwned()).toBeGreaterThan(held);
 });
 
+test("nowhere left to land: the gold is back, and nobody speaks of land", () => {
+  const before = gold(author);
+  w.order(author, "mercenaries", { on: prey, tile: at(136, 100) });
+  expect(gold(author)).toBeLessThan(before);
+  // Somebody else takes that border during the notice.
+  for (const tile of [...prey.tiles()]) {
+    if (Math.abs(w.game.x(tile) - 139) < 60) other.conquer(tile);
+  }
+  w.run(MERCENARY_NOTICE_TICKS + 3);
+  expect(army()).toBeUndefined();
+  expect(gold(author)).toBeGreaterThanOrEqual(before);
+  const said = [...linesOf(w, author), ...linesOf(w, prey)];
+  expect(said).toContain("mercenaries_refunded");
+  expect(said).toContain("mercenaries_never_came");
+  expect(said).not.toContain("mercenaries_done");
+  expect(said).not.toContain("mercenaries_left");
+});
+
+test("called off before they land, nobody speaks of land they took", () => {
+  w.order(author, "mercenaries", { on: prey, tile: at(136, 100) });
+  w.run(20);
+  const [{ id }] = shownOf(w, author)!.own;
+  w.game.addExecution(new StopInfluenceExecution(author, id));
+  w.run(3);
+  expect(linesOf(w, prey)).toContain("mercenaries_never_came");
+  const said = [...linesOf(w, author), ...linesOf(w, prey)];
+  for (const key of ["refunded", "done", "left"]) {
+    expect(said).not.toContain(`mercenaries_${key}`);
+  }
+});
+
 test("a save in the middle of it goes on the same", async () => {
   w.order(author, "mercenaries", { on: prey, tile: at(136, 100) });
   w.run(MERCENARY_NOTICE_TICKS + 30);

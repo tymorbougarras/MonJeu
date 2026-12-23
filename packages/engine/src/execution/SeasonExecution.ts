@@ -22,6 +22,7 @@ import {
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { zInt } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { bridges } from "../game/Bridges";
 import { Execution, Game, Player } from "../game/Game";
 import { iceDecks } from "../game/IceDecks";
 import { ruinedHarvests, worldEvents } from "../game/WorldEventState";
@@ -223,8 +224,9 @@ export class SeasonExecution implements Execution {
       const them = mg.playerBySmallID(other);
       if (!them.isPlayer()) continue;
       told.set(other, lasts);
-      // Whoever they meet on land too, the ice changes little about.
-      if (touchOnLand(mg, player, other)) continue;
+      // Whoever they meet on land or over a bridge, the ice changes little
+      // about.
+      if (touchOnLand(mg, player, other) || bridged(mg, me, other)) continue;
       mg.displayMessage(
         FRONT_KEYS[byRiver.has(other) ? "river" : "ice"][lasts ? 0 : 1],
         MessageType.WORLD_EVENT,
@@ -346,6 +348,16 @@ function touchOnLand(mg: Game, player: Player, other: number): boolean {
     for (let i = 0; i < n; i++) touch ||= map.ownerID(next[i]) === other;
   });
   return touch;
+}
+
+/** Whether an open military bridge joins the land of the two. */
+function bridged(mg: Game, a: number, b: number): boolean {
+  return bridges(mg)
+    .open()
+    .some(({ near, far }) => {
+      const [x, y] = [mg.ownerID(near), mg.ownerID(far)];
+      return (x === a && y === b) || (x === b && y === a);
+    });
 }
 
 const SeasonStateSchema = z.object({
