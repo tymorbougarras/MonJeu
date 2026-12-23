@@ -2629,18 +2629,9 @@
     "ranked_ffa_title": "Chacun pour soi"
   },
   "multi_tab": {
-    "detected": "Plusieurs onglets de jeu ouverts détectés.",
-    "device_fingerprint": "Empreinte de l’appareil :",
-    "explanation": "Afin de garantir l’équité des parties, un seul onglet de jeu actif est autorisé à la fois.",
-    "ip": "IP :",
-    "please_wait": "Veuillez patienter",
-    "recording": "Enregistrement",
-    "repeat": "Si cela se répète, votre compte peut être suspendu pour toujours.",
-    "reported": "Signalé :",
-    "seconds": "secondes",
-    "value_false": "NON",
-    "value_true": "OUI",
-    "warning": "Avertissement du mode Vigilance"
+    "elsewhere": "Une partie est déjà ouverte dans un autre onglet. On ne peut jouer que dans un seul à la fois.",
+    "play_here": "Jouer dans cet onglet",
+    "title": "Partie ouverte ailleurs"
   },
   "nav_account_menu": {
     "account_settings": "Paramètres du compte",

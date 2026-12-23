@@ -4065,18 +4065,9 @@
     "teams_title": "Teams"
   },
   "multi_tab": {
-    "detected": "Multiple open game tabs detected.",
-    "device_fingerprint": "Device Fingerprint:",
-    "explanation": "To ensure fair play, only one active game tab is permitted at a time.",
-    "ip": "IP:",
-    "please_wait": "Please wait",
-    "recording": "Recording",
-    "repeat": "Repeated violations may result in permanent account suspension.",
-    "reported": "Reported:",
-    "seconds": "seconds",
-    "value_false": "FALSE",
-    "value_true": "TRUE",
-    "warning": "Vigilant Mode Warning"
+    "elsewhere": "A game is already open in another tab. You can only play in one at a time.",
+    "play_here": "Play in this tab",
+    "title": "Game open elsewhere"
   },
   "my_card": {
     "owned": "Owned"
