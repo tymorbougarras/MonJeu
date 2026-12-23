@@ -156,9 +156,12 @@ export function doublingThenSteps(
  */
 export const ATOM_BLAST = { inner: 20, outer: 36 };
 export const HYDROGEN_BLAST = { inner: 52, outer: 74 };
-/** Prices (1.5M and 8M before). */
+/**
+ * Prices (1.5M and 8M before). One launcher stops either: at 6M the H-bomb did
+ * no more than four A-bombs. At 4M the nations razed a third more land.
+ */
 export const ATOM_PRICE = 1_000_000;
-export const HYDROGEN_PRICE = 6_000_000;
+export const HYDROGEN_PRICE = 5_000_000;
 /** Troops lost per tile of the blast, over the average each tile holds. */
 export const ATOM_DEATHS = 3;
 export const HYDROGEN_DEATHS = 1.5;

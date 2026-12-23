@@ -297,17 +297,17 @@ describe("Nation economy at the start", () => {
     },
   );
 
-  // An atom bomb costs 1M, a hydrogen bomb 6M, a MIRV 15M, a first missile silo 2M
+  // An atom bomb costs 1M, a hydrogen bomb 5M, a MIRV 15M, a first missile silo 2M
   it.each([
-    [0n, false, 30_000_000n],
+    [0n, false, 25_000_000n],
     [100_000n, true, 1_000_000n],
-    [100_000n, false, 30_000_000n],
+    [100_000n, false, 25_000_000n],
     [300_000n, false, 3_000_000n],
     [300_000n, true, 3_000_000n],
-    [600_000n, true, 6_000_000n],
-    [1_900_000n, true, 18_000_000n],
-    [2_200_000n, true, 21_000_000n],
-    [3_600_000n, true, 30_000_000n],
+    [600_000n, true, 5_000_000n],
+    [1_900_000n, true, 15_000_000n],
+    [2_200_000n, true, 20_000_000n],
+    [3_600_000n, true, 25_000_000n],
   ])(
     "saves up for what an income of 2x%i a minute pays for (silo: %s): %i",
     (income, silo, target) => {
@@ -465,7 +465,7 @@ describe("Nation structure upgrades", () => {
   });
 
   // A SAM guarding a level-10 city and a level-3 SAM guarding a level-100 city, on land that gives
-  // the right to three. 29M beyond the 30M savings pays for one more level, the sixth (17M) or the
+  // the right to three. 29M beyond the 25M savings pays for one more level, the sixth (17M) or the
   // seventh (20M). From level 3 a SAM outranges the hydrogen bomb.
   it.each([
     ["first raises a SAM the hydrogen bomb outranges to level 3", 2, 3, 3],
@@ -487,7 +487,7 @@ describe("Nation structure upgrades", () => {
     vi.spyOn(config, "nukeMagnitudes").mockReturnValue({ inner: 9, outer: 20 });
     const small = guarded(20, smallLevel, 10);
     const big = guarded(120, 3, 100);
-    nation.addGold(59_000_000n);
+    nation.addGold(54_000_000n);
     game.endSpawnPhase();
     expect(behavior["maybeSpawnStructure"](UnitType.SAMLauncher)).toBe(true);
     game.executeNextTick();
