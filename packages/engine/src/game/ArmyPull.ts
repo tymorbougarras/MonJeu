@@ -353,6 +353,12 @@ export class ArmyPull {
     return n;
   }
 
+  /** Cells a tick, on plains, for those of `o` on `c`. */
+  paceOf(o: FieldOrder, c: number): number {
+    const pace = o.pull!.phase === PullPhase.Absorb ? ABSORB_PACE : DROP_PACE;
+    return pace * Math.sqrt(Math.max(1, o.dist?.get(c) ?? 1));
+  }
+
   /** What the client's gauge shows of the army G holds. */
   heldState(p: Player, o: FieldOrder): NonNullable<ArmyPullUpdate["held"]> {
     const pull = o.pull!;

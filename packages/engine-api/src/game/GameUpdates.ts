@@ -623,6 +623,50 @@ export interface ArmyFieldUpdate {
    * any (the others have none). The rest of a player's troops are at rest.
    */
   marching: number[];
+  /**
+   * Every group of soldiers on the move, whole each time, WALKER_FIELDS
+   * numbers each: the owner's smallID, the column it walks in (0: the guard,
+   * at home), its cell, the next one on its way (its own when it has none),
+   * how far it is into it (0 to 1), how many they are, and how fast they walk
+   * now, in tiles a tick (0: they wait).
+   */
+  walkers: number[];
+  /** Every attack under way or on its way, whole each time. */
+  columns: ArmyColumn[];
+  /**
+   * Where they fight, whole each time, FIGHT_FIELDS numbers each: the cell
+   * (of the land attacked), the attacker's and the defender's smallIDs, how
+   * many attackers there are there for each defender (over EDGE they
+   * advance), and the other way round (over EDGE they are pushed back).
+   */
+  fights: number[];
+}
+
+export const WALKER_FIELDS = 7;
+export const FIGHT_FIELDS = 5;
+
+/** What a column of soldiers does at the front. */
+export enum ColumnState {
+  Holds = 0,
+  Advances = 1,
+  FallsBack = 2,
+}
+
+/** The soldiers sent to one front: those who fight there, those who come. */
+export interface ArmyColumn {
+  id: number;
+  /** AttackUpdate.id, "" as long as the attack hasn't opened. */
+  attack: string;
+  owner: number;
+  /** The smallID of whom they attack, 0 for free land. */
+  target: number;
+  /** At the front. */
+  front: number;
+  /** On their way there. */
+  coming: number;
+  state: ColumnState;
+  /** The owner's side of the middle of the front. */
+  at: TileRef;
 }
 
 /**

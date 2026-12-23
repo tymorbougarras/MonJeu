@@ -301,6 +301,11 @@ function tell(out: FieldDelta, owner: number, cell: number, v: number): void {
 
 const store = new WeakMap<Game, ArmyField>();
 
+/** Cells a tick, on plains. */
+function walkPace(o: FieldOrder): number {
+  return Math.min(1, MARCH_CELLS * o.speed) / FIELD_STEP;
+}
+
 /** The game's army field, or null when the game runs without one. */
 export function armyField(mg: Game): ArmyField | null {
   return store.get(mg) ?? null;
@@ -556,6 +561,30 @@ export class ArmyField {
       s += f.rest.get(c) ?? 0;
     });
     return s;
+  }
+
+  /** How fast those of `o` on `c` walk to `next` now, in tiles a tick. */
+  paceOf(o: FieldOrder, c: number, next: number): number {
+    if (next === c) return 0;
+    const events = worldEvents(this.mg);
+    let pace = CELL / this.marchCostTo(next);
+    if (events.length > 0) {
+      const at = this.cellCentre(next);
+      pace *= worldEventArmySpeed(this.mg.map(), events, at, this.mg.ticks());
+    }
+    return pace * (o.pull === null ? walkPace(o) : this.pull.paceOf(o, c));
+  }
+
+  /** Every soldier of `p` within `r` cells of `c0`, whatever they do there. */
+  standingNear(p: Player, c0: number, r: number): number {
+    this.ensureLand();
+    const f = this.field(p);
+    let n = 0;
+    this.forCellsAround(c0, r, (c) => {
+      n += f.rest.get(c) ?? 0;
+      for (const o of f.orders) n += o.carried.get(c) ?? 0;
+    });
+    return n;
   }
 
   forCellsAround(c0: number, r: number, fn: (c: number) => void) {

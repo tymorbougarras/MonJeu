@@ -8,6 +8,7 @@ import {
   FIELD_STEP,
   FieldDelta,
 } from "../game/ArmyField";
+import { armyNews } from "../game/ArmyNews";
 import { Execution, Game, Player } from "../game/Game";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
@@ -94,10 +95,10 @@ export class ArmyFieldExecution implements Execution {
       const m = f.marching();
       if (m >= 1) marching.push(f.smallID, Math.round(m));
     }
-    if (d.cells.length === 0 && marching.length === 0 && !this.hadMarching) {
-      return;
-    }
-    this.hadMarching = marching.length > 0;
+    const news = armyNews(this.mg, this.field);
+    const moving = marching.length > 0 || news.columns.length > 0;
+    if (d.cells.length === 0 && !moving && !this.hadMarching) return;
+    this.hadMarching = moving;
     this.mg.addUpdate({
       type: GameUpdateType.ArmyField,
       tick: ticks,
@@ -106,6 +107,7 @@ export class ArmyFieldExecution implements Execution {
       cells: d.cells,
       values: d.values,
       marching,
+      ...news,
     });
   }
 
