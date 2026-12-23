@@ -219,7 +219,12 @@ class SAMTargetingSystem {
         this.mg.config().gameConfig().gameType !== GameType.Singleplayer;
       return gameOver && samOwner.isOnSameTeam(nukeOwner);
     }
-    return true;
+    // SovNation: a country at peace with me lets my bombs fly over: none can
+    // be aimed at it. Only a MIRV's warheads may still fall there.
+    return (
+      unit.type() === UnitType.MIRVWarhead ||
+      !this.mg.wars().atPeace(samOwner, nukeOwner)
+    );
   }
 
   private computeTargetScore(target: Target): number {

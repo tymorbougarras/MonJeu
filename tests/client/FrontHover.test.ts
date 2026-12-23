@@ -1,5 +1,10 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  type ClickForecast,
+  PlayerInfo,
+  PlayerType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { FRONTS_MOST } from "@sovnation/engine-lib/game/Balance";
 import { frontSegment } from "@sovnation/engine-lib/game/Front";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { EventBus } from "@sovnation/shared/EventBus";
@@ -16,6 +21,12 @@ import { MouseMoveEvent } from "../../src/client/InputHandler";
 import type { UIState } from "../../src/client/UIState";
 import type { GameView, PlayerView } from "../../src/client/view";
 import { setup } from "../util/Setup";
+
+vi.mock("../../src/client/Utils", async (original) => ({
+  ...(await original<typeof import("../../src/client/Utils")>()),
+  translateText: (key: string, params: Record<string, unknown> = {}) =>
+    [key, ...Object.values(params)].join(" "),
+}));
 
 /**
  * The front under the cursor, from either side of the line. On plains
@@ -120,30 +131,193 @@ test("the lit band covers both sides of the line", () => {
   expect(mask.x0 + mask.w - 1).toBe(23);
 });
 
-test("a tool of the test panel in hand: a click attacks nobody, nothing lights up", () => {
-  const eventBus = new EventBus();
-  const ui = { ghostStructure: null, mapTool: null } as unknown as UIState;
-  const setFrontHover = vi.fn();
-  new FrontHoverController(
-    Object.assign(Object.create(game), {
-      myPlayer: () => a,
-      worldEvents: { all: () => [] },
-      worker: { armyFront: async () => ({ mine: 1, theirs: 1 }) },
-    }) as GameView,
-    eventBus,
-    {
-      scale: 1,
-      screenToWorldCoordinates: (x: number, y: number) => ({ x, y }),
-    } as never,
-    { setFrontHover } as never,
-    ui,
-  ).init();
-  const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
-  eventBus.emit(new MouseMoveEvent(25, 10));
-  expect(setFrontHover.mock.lastCall![0]).not.toBeNull();
-  ui.mapTool = { click: () => {}, drop: () => {} };
-  clock.mockReturnValue(2000);
-  eventBus.emit(new MouseMoveEvent(26, 10));
-  expect(setFrontHover.mock.lastCall![0]).toBeNull();
-  clock.mockRestore();
+describe("under the pointer", () => {
+  let bus: EventBus;
+  let ui: UIState;
+  let setFrontHover: ReturnType<typeof vi.fn>;
+  /** What the engine was asked, and the answers it still owes. */
+  let asked: { target: number; tile: TileRef; troops: number }[];
+  let answers: ((forecast: ClickForecast | null) => void)[];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(1000);
+    asked = [];
+    answers = [];
+    bus = new EventBus();
+    ui = {
+      ghostStructure: null,
+      mapTool: null,
+      attackRatio: 0.2,
+    } as unknown as UIState;
+    setFrontHover = vi.fn();
+    a.setTroops(100_000);
+    new FrontHoverController(
+      Object.assign(Object.create(game), {
+        myPlayer: () => a,
+        worldEvents: { all: () => [] },
+        worker: {
+          clickForecast: (
+            _me: string,
+            target: number,
+            tile: TileRef,
+            troops: number,
+          ) => {
+            asked.push({ target, tile, troops });
+            return new Promise((resolve) => answers.push(resolve));
+          },
+        },
+      }) as GameView,
+      bus,
+      {
+        scale: 4,
+        screenToWorldCoordinates: (x: number, y: number) => ({ x, y }),
+      } as never,
+      { setFrontHover } as never,
+      ui,
+    ).init();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    document.querySelector(".sov-front-odds")?.remove();
+  });
+
+  const point = (x: number, y: number) => bus.emit(new MouseMoveEvent(x, y));
+  const shown = () => document.querySelector(".sov-front-odds.sfo-on");
+  const lines = () =>
+    [...(shown()?.children ?? [])].map((line) =>
+      line.textContent!.replace(/\s+/g, " ").trim(),
+    );
+  const way = () => shown()?.querySelector("b")?.dataset.way;
+  const click = (
+    more: Partial<ClickForecast> = {},
+    battle: Partial<ClickForecast["battle"]> = {},
+  ): ClickForecast => ({
+    ...{ sent: 44_000_000, joined: 0, seconds: 8.4, full: false },
+    battle: { theirs: 5_100_000, post: false, ratio: 2, ...battle },
+    ...more,
+  });
+  const answer = async (forecast: ClickForecast | null) => {
+    answers.shift()!(forecast);
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  /** The two lines for one answer of the engine. */
+  const said = async (forecast: ClickForecast | null) => {
+    if (answers.length === 0) {
+      vi.advanceTimersByTime(1000);
+      point(25, 10 + 4 * (asked.length % 6));
+    }
+    await answer(forecast);
+    return lines();
+  };
+
+  test("a tool of the test panel in hand: a click attacks nobody, nothing lights up", () => {
+    point(25, 10);
+    expect(setFrontHover.mock.lastCall![0]).not.toBeNull();
+    ui.mapTool = { click: () => {}, drop: () => {} };
+    vi.advanceTimersByTime(1000);
+    point(26, 10);
+    expect(setFrontHover.mock.lastCall![0]).toBeNull();
+  });
+
+  test("asks for the very click: the land pointed at, the share of the slider", () => {
+    point(25, 10);
+    expect(asked).toEqual([
+      { target: b.smallID(), tile: game.ref(25, 10), troops: 20_000 },
+    ]);
+  });
+
+  test("who goes and when, against whom, and how it ends", async () => {
+    expect(await said(click())).toEqual([
+      "click_forecast.sent_in 4.4M 8",
+      "click_forecast.against 510K click_forecast.advances",
+    ]);
+    expect(way()).toBe("advances");
+    await said(click({}, { ratio: 1 }));
+    expect(way()).toBe("holds");
+    await said(click({}, { ratio: 0.5 }));
+    expect(way()).toBe("falls_back");
+  });
+
+  test("a fort is told, nothing is when they are there at once", async () => {
+    expect(await said(click({ seconds: 0 }, { post: true }))).toEqual([
+      "click_forecast.sent 4.4M 0",
+      "click_forecast.against_post 510K click_forecast.advances",
+    ]);
+  });
+
+  test("those already on their way there count with the click", async () => {
+    const joined = 6_000_000;
+    const [first] = await said(click({ joined }));
+    expect(first).toBe("click_forecast.joined_in 5.0M 8");
+  });
+
+  test("on free land, only who goes and when", async () => {
+    expect(await said(click({ battle: null }))).toEqual([
+      "click_forecast.sent_in 4.4M 8",
+    ]);
+    expect(way()).toBeUndefined();
+  });
+
+  test("a click that would be refused says so, in the same words", async () => {
+    expect(await said(click({ sent: 0, battle: null }))).toEqual([
+      "events_display.attack_no_troops_here",
+    ]);
+    expect(await said(click({ full: true }))).toEqual([
+      `events_display.attack_too_many_fronts ${FRONTS_MOST}`,
+    ]);
+    expect(await said(null)).toEqual([]);
+  });
+
+  test("the engine is asked four times a second at the most", async () => {
+    for (let i = 0; i < 100; i++) {
+      point(25, 10 + (i % 20));
+      if (answers.length > 0) await answer(click());
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    // Two seconds.
+    expect(asked.length).toBeGreaterThan(5);
+    expect(asked.length).toBeLessThanOrEqual(9);
+  });
+
+  test("the last place pointed at has the last word", async () => {
+    point(25, 10);
+    vi.advanceTimersByTime(100);
+    point(25, 30);
+    expect(asked).toHaveLength(1);
+    await answer(click());
+    await vi.advanceTimersByTimeAsync(300);
+    expect(asked).toHaveLength(2);
+    expect(asked[1].tile).toBe(game.ref(25, 30));
+    await answer(click({ sent: 10_000 }));
+    expect(lines()[0]).toBe("click_forecast.sent_in 1.0K 8");
+  });
+
+  test("an answer that comes too late is not shown", async () => {
+    point(25, 10);
+    // Nothing for so long that the engine is asked again.
+    vi.advanceTimersByTime(4000);
+    point(25, 30);
+    expect(asked).toHaveLength(2);
+    const [late, last] = answers;
+    last(click({ sent: 10_000 }));
+    await vi.advanceTimersByTimeAsync(0);
+    late(click());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lines()[0]).toBe("click_forecast.sent_in 1.0K 8");
+  });
+
+  test("away from the front, nothing is said, not even afterwards", async () => {
+    await said(click());
+    expect(shown()).not.toBeNull();
+    vi.advanceTimersByTime(1000);
+    point(25, 20);
+    expect(asked).toHaveLength(2);
+    vi.advanceTimersByTime(100);
+    point(5, 15);
+    expect(shown()).toBeNull();
+    await answer(click());
+    expect(shown()).toBeNull();
+  });
 });

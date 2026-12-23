@@ -140,8 +140,6 @@ describe("events-display", () => {
         "events_display.atom_bomb_inbound": "{name} - atom bomb inbound",
         "events_display.atom_bomb_inbound_count":
           "{name} - {count, plural, other {# atom bombs}} inbound",
-        "events_display.attack_reinforcements_coming":
-          en.events_display.attack_reinforcements_coming,
         "events_display.bomb_report": en.events_display.bomb_report,
         "events_display.bomb_report_none": en.events_display.bomb_report_none,
         "events_display.betrayal_debuff_ends":
@@ -1115,24 +1113,6 @@ describe("events-display", () => {
       expect(captured.textContent).not.toContain("RealName");
       expect(strong(captured)).toEqual(["Player2"]);
       expect(strong(rowSaying("without a key"))).toEqual([]);
-    });
-
-    it("keeps one line for my troops on the march, however many orders", async () => {
-      const order = (troops: string, coming: string) =>
-        feed().onDisplayMessageEvent({
-          type: GameUpdateType.DisplayEvent,
-          message: "events_display.attack_reinforcements_coming",
-          messageType: MessageType.ATTACK_REQUEST,
-          playerID: ME,
-          params: { troops, coming },
-        });
-      order("1K", "20K");
-      await advanceTo(1);
-      order("2K", "35K");
-      await advanceTo(2);
-      const lines = rows().filter((r) => r.textContent?.includes("35K"));
-      expect(lines).toHaveLength(1);
-      expect(rows().some((r) => r.textContent?.includes("20K"))).toBe(false);
     });
 
     it("keeps a right-to-left name from reordering the sentence", async () => {
@@ -2161,8 +2141,12 @@ describe("events-display", () => {
     // It gathers again and again: the same threat
     expect(massing(700)).toBe(1);
     expect(massing(1500)).toBe(1);
-    // Two quiet minutes later it is news again
-    expect(massing(2800)).toBeGreaterThanOrEqual(1);
+    // Two quiet minutes later it is news again, its attack already on the way
+    players.get(ME)!.incomingAttacks = () =>
+      [{ attackerID: ENEMY }] as unknown as ReturnType<
+        PlayerView["incomingAttacks"]
+      >;
+    massing(2800);
     expect(feed().events[feed().events.length - 1]).toMatchObject({
       createdAt: 2800,
     });

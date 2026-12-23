@@ -42,6 +42,8 @@ import {
   COASTAL_TOLL_GOLD,
   MAX_BOATS,
   RESOURCE_COST_PER_GOLD_TICK,
+  SAM_PRICE_BASE,
+  SAM_PRICE_STEP,
   TRADE_GOLD_MULT,
   TRADE_SHIP_CAP,
   TRAIN_GOLD_MULT,
@@ -177,7 +179,7 @@ function hugenessOf(numTiles: number): number {
   return sigmoid(log(numTiles), LARGE_TERRITORY_STEEPNESS, LOG_LARGE_TERRITORY);
 }
 
-export function terrainAttackBase(terrain: TerrainType): {
+function terrainAttackBase(terrain: TerrainType): {
   mag: number;
   tileCost: number;
 } {
@@ -484,9 +486,8 @@ export class EngineConfig extends Config {
           UnitType.DefensePost,
         );
       case UnitType.SAMLauncher:
-        // The first costs what the atom bomb it stops does.
         return this.costWrapper(
-          (numUnits: number) => Math.min(3_000_000, (numUnits + 1) * 1_000_000),
+          (numUnits: number) => SAM_PRICE_BASE + numUnits * SAM_PRICE_STEP,
           UnitType.SAMLauncher,
         );
       case UnitType.City:

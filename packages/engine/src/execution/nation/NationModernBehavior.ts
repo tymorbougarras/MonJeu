@@ -176,7 +176,9 @@ export class NationModernBehavior {
     const troops = Math.floor(this.player.troops() * t.armyShare);
     if (troops < LEAST_MARCH) return;
     // H would call on the troops a column gathering for an attack needs.
-    const gathering = orders.some((o) => o.kind === OrderKind.Reinforce);
+    const gathering = field
+      .field(this.player)
+      .columns.some((c) => c.target !== 0 && c.coming() >= 1);
 
     // Easy: only the borders, now and then.
     if (t.massOdds === 0 && !t.offensiveArmies && t.spreadOdds > 0) {

@@ -6,6 +6,7 @@ import {
   GameMode,
   GameType,
   PlayerType,
+  UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
   ErrorUpdate,
@@ -15,7 +16,7 @@ import type { StampedIntent } from "@sovnation/engine-api/Schemas";
 import { NationExecution } from "@sovnation/engine/execution/NationExecution";
 import { SpawnTimerExecution } from "@sovnation/engine/execution/SpawnTimerExecution";
 import { TribeExecution } from "@sovnation/engine/execution/TribeExecution";
-import { Player } from "@sovnation/engine/game/Game";
+import { Game, Player } from "@sovnation/engine/game/Game";
 import {
   createGameRunner,
   createGameRunnerFromSnapshot,
@@ -443,17 +444,29 @@ describe("SnapshotExtractor", () => {
       targetID,
       troops: 1_000_000,
     });
+    const farAway = (game: Game, p: Player): StampedIntent => {
+      const from = p.spawnTile()!;
+      for (let t = from + 300; ; t += 1) {
+        if (!game.isOceanShore(t) || game.manhattanDist(t, from) < 300)
+          continue;
+        if (p.canBuild(UnitType.TransportShip, t) === false) continue;
+        return { type: "boat", clientID: "client003", dst: t, troops: 1e6 };
+      }
+    };
     const { record } = await playAndArchive({
       gameID: "DEAD0001",
       config: gameConfig,
       players: [p1, p2, p3],
       ticks: 460,
       intents: (game, t) => {
-        // p3 starts against p1, sends every soldier away, and p1 walks in.
-        const id = (c: string) => game.playerByClientID(c)!.id();
+        // p3 starts against p1, sends every soldier over the sea, and p1
+        // walks in.
+        const p3 = game.playerByClientID("client003")!;
         if (t === 4) return [spawnOnLand(game, "client003", 100_000)];
-        if (t === 303) return [attack("client003", null)];
-        if (t === 306) return [attack("client001", id("client003"))];
+        if (t === 303) return [farAway(game, p3)];
+        if (t > 305 && t % 10 === 0 && p3.isAlive()) {
+          return [attack("client001", p3.id())];
+        }
         if (t === 2) {
           return [
             spawnOnLand(game, "client001", 100_000),

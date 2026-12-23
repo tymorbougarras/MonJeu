@@ -26,6 +26,9 @@ export interface PlayerLike {
   isLobbyCreator(): boolean;
   numTilesOwned(): number;
   troops(): number;
+  /** Its soldiers out on attacks: they left troops(), and still have to be
+   *  fed. */
+  troopsSent(): number;
   gold(): Gold;
   units(type: UnitType): readonly UnitLike[];
   /** The continents and seas it has land on, one bit each (engine-lib Continents). */

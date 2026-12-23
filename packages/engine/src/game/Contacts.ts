@@ -133,3 +133,36 @@ const reader = new ContactReader();
 export function contactsOf(mg: Game, p: Player): Contacts {
   return reader.of(mg, p);
 }
+
+/**
+ * The tile of `p`'s border an attack on `target` leaves from, by land or
+ * across a bridge: the nearest to `near`, or the first when nowhere was
+ * pointed at.
+ */
+export function borderWith(
+  map: GameMap,
+  p: Player,
+  target: number,
+  near: TileRef | null,
+): TileRef | null {
+  let best: TileRef | null = null;
+  let least = Infinity;
+  for (const t of p.borderTiles()) {
+    const d = near === null ? 0 : map.euclideanDistSquared(t, near);
+    if (d >= least || !touches(map, t, target)) continue;
+    if (near === null) return t;
+    best = t;
+    least = d;
+  }
+  return best;
+}
+
+const nbuf: TileRef[] = [0, 0, 0, 0];
+
+function touches(map: GameMap, t: TileRef, target: number): boolean {
+  const n = map.neighbors4(t, nbuf);
+  for (let i = 0; i < n; i++) {
+    if (map.ownerID(nbuf[i]) === target && map.isLand(nbuf[i])) return true;
+  }
+  return map.frontsAcross(t).some((far) => map.ownerID(far) === target);
+}

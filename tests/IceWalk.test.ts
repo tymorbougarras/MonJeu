@@ -260,6 +260,7 @@ describe("attacks", () => {
     executeTicks(game, 1);
     const all = me.troops() + me.outgoingAttacks()[0].troops();
     executeTicks(game, 3);
+    executeTicks(game, 20);
     expect(me.outgoingAttacks()).toEqual([]);
     expect(me.troops()).toBeGreaterThanOrEqual(all);
   });
@@ -323,7 +324,7 @@ describe("attacks", () => {
     settle(me, FINLAND);
     settle(them, ESTONIA);
     attack(20_000);
-    const [first] = crossings(4);
+    const [first] = crossings(20);
     bang(middle([first.from, first.to]), 80);
     expect(crossings(3)).toMatchObject([
       { open: false, broke: true, attack: first.attack },

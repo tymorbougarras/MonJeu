@@ -142,7 +142,6 @@ describe("Where a nation attacks", () => {
           null,
           true,
           game.ref(BORDER - 1, y),
-          false,
         ),
       );
       game.executeNextTick();
@@ -171,7 +170,6 @@ describe("Calling an attack back", () => {
         null,
         true,
         game.ref(BORDER, 64),
-        false,
       ),
     );
     game.executeNextTick();

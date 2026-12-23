@@ -17,13 +17,18 @@ import {
   isAirBase,
   nearestAirBaseOf,
 } from "@sovnation/engine-lib/game/Airlift";
-import { ENDGAME_UNITS, MAX_BOATS } from "@sovnation/engine-lib/game/Balance";
+import {
+  ENDGAME_UNITS,
+  SAM_LAND_SHARES,
+  samLimit,
+} from "@sovnation/engine-lib/game/Balance";
 import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { CLOSED_NAMES } from "@sovnation/engine-lib/game/ClosedGround";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { EMP_LAUNCHERS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
 import { frontSegment } from "@sovnation/engine-lib/game/Front";
+import { boatsLeft, mostBoats } from "@sovnation/engine-lib/game/Islets";
 import {
   fullResourceRegions,
   hasLevels,
@@ -134,6 +139,24 @@ export function lockedRefusal(
 }
 
 /**
+ * All the SAM launchers my land gives the right to stand already: only their
+ * levels can be bought. Null while there is room for one more.
+ */
+export function samRefusal(game: GameView, me: PlayerView): Refusal | null {
+  if (game.config().isLawless(me)) return null;
+  const world = game.numLandTiles();
+  const limit = samLimit(me.numTilesOwned(), world);
+  if (me.units(UnitType.SAMLauncher).length < limit) return null;
+  const share = SAM_LAND_SHARES[limit - 1];
+  return share === undefined
+    ? { key: "sam_limit", params: { limit } }
+    : {
+        key: "sam_limit_next",
+        params: { limit, next: limit + 1, percent: Math.round(share * 100) },
+      };
+}
+
+/**
  * Seconds until I have `missiles` ready to fire (one by default), all my
  * silos together, or null when they don't hold that many.
  */
@@ -179,8 +202,7 @@ export function giftRefusal(
   }
   // The engine sends no more than what still fits there. Under ten is less
   // than one soldier as the player counts them.
-  return gift === "troops" &&
-    game.config().maxTroops(friend) - friend.troops() < 10
+  return gift === "troops" && game.config().roomForTroops(friend) < 10
     ? { key: "army_full" }
     : null;
 }
@@ -356,6 +378,10 @@ export function buildRefusal(
   // Its own reason first: more gold would not help.
   const locked = lockedRefusal(game, me, type);
   if (locked !== null) return locked;
+  if (type === UnitType.SAMLauncher) {
+    const full = samRefusal(game, me);
+    if (full !== null) return full;
+  }
   if (type === UnitType.EmpMissile && unit.emp?.block !== null) {
     return truceRefusal(game) ?? empRefusal(game, me, unit);
   }
@@ -510,13 +536,20 @@ export function iceRefusal(game: GameView, tile: TileRef): Refusal | null {
   return iceAround(game, tile, BEACH_REACH) ? { key: "coast_frozen" } : null;
 }
 
-/** Every boat I may have is at sea already: the next one waits for it. */
-export function boatsOutRefusal(me: PlayerView): Refusal | null {
-  if (me.units(UnitType.TransportShip).length < MAX_BOATS) return null;
+/**
+ * Every boat I may send to `tile` is at sea already: the next one waits for
+ * it. Small islands have boats of their own (see Islets).
+ */
+export function boatsOutRefusal(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): Refusal | null {
+  if (boatsLeft(game, me, tile) > 0) return null;
   return {
     key: "boats_out",
     text: translateText("events_display.no_boats_available", {
-      max: MAX_BOATS,
+      max: mostBoats(game, tile),
     }),
   };
 }

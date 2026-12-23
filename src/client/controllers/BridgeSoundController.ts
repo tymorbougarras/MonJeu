@@ -3,6 +3,7 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   ARMY_FIELD_CELL,
   GameUpdateType,
+  WALKER_FIELDS,
 } from "@sovnation/engine-api/game/GameUpdates";
 import { bridgeDeck } from "@sovnation/engine-lib/game/BridgeRules";
 import { EventBus } from "@sovnation/shared/EventBus";
@@ -22,10 +23,9 @@ const MINE = 0.5;
 
 /** What an attack sounds like on a bridge, from a patrol to a whole army. */
 const PATROL = 0.4;
-/** My own army goes over it when this much of its shade moves there in a
- *  tick: from a trickle to a crowd (0–255 a cell). */
-const TRICKLE = 2;
-const CROWD = 24;
+/** My soldiers on their way over it: from a trickle to a crowd. */
+const TRICKLE = 2_000;
+const CROWD = 60_000;
 /** How fast the ear follows a crossing, and how it dies away, a tick. */
 const FOLLOWS = 0.3;
 const LINGERS = 0.92;
@@ -42,8 +42,7 @@ interface Crossing {
   middle: TileRef;
   /** The cells of the living army under the deck. */
   cells: ReadonlySet<number>;
-  /** How dark my army is in them, and how much that changes in a tick. */
-  shade: Map<number, number>;
+  /** My soldiers who walk there. */
   moves: number;
   /** The last attack over it, and when it still had a bank to take. */
   attack: { by: PlayerView; foe: PlayerView; tick: number } | null;
@@ -142,7 +141,6 @@ export class BridgeSoundController implements Controller {
         this.bridges.set(u.id, {
           middle: deck[deck.length >> 1],
           cells: this.cells(deck),
-          shade: new Map(),
           moves: 0,
           attack: null,
           livelyAt: -Infinity,
@@ -198,34 +196,24 @@ export class BridgeSoundController implements Controller {
     return p.isAlliedWith(q) || p.peaceUntil(q) > now || q.peaceUntil(p) > now;
   }
 
-  /** How much of my army's shade moves under each bridge. */
+  /** How many of my soldiers walk over each bridge. */
   private march(): void {
     for (const b of this.bridges.values()) b.moves *= LINGERS;
     const mine = this.game.myPlayer()?.smallID();
     const updates = this.game.updatesSinceLastTick();
     if (mine === undefined || !updates) return;
     for (const u of updates[GameUpdateType.ArmyField] ?? []) {
-      for (let i = 0; i < u.cells.length; i++) {
-        if (u.owners[i] === mine) {
-          this.shade(u.cells[i], u.values[i], u.stepTicks);
+      const men = new Map<Crossing, number>();
+      const w = u.walkers;
+      for (let i = 0; i < w.length; i += WALKER_FIELDS) {
+        // Mine only, and not those who wait.
+        if (w[i] !== mine || w[i + 6] === 0) continue;
+        for (const b of this.bridges.values()) {
+          if (!b.cells.has(w[i + 2]) && !b.cells.has(w[i + 3])) continue;
+          men.set(b, (men.get(b) ?? 0) + w[i + 5]);
         }
       }
-    }
-    for (const u of updates[GameUpdateType.ArmyPull] ?? []) {
-      if (u.owner !== mine) continue;
-      for (let i = 0; i < u.cells.length; i++) {
-        this.shade(u.cells[i], u.values[i], 1);
-      }
-    }
-  }
-
-  private shade(cell: number, value: number, ticks: number): void {
-    for (const b of this.bridges.values()) {
-      if (!b.cells.has(cell)) continue;
-      const before = b.shade.get(cell);
-      b.shade.set(cell, value);
-      if (before === undefined) continue;
-      b.moves = Math.max(b.moves, Math.abs(value - before) / ticks);
+      for (const [b, n] of men) b.moves = Math.max(b.moves, n);
     }
   }
 

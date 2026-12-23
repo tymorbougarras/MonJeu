@@ -155,7 +155,7 @@ describe("NationModernBehavior", () => {
         const [from, on] = defends ? [enemy, nation] : [nation, enemy];
         const front = game.ref(defends ? 99 : 100, y);
         game.addExecution(
-          new AttackExecution(50_000, from, on.id(), null, true, front, false),
+          new AttackExecution(50_000, from, on.id(), null, true, front),
         );
         for (let i = 0; i < 400 && from.outgoingAttacks().length === 0; i++) {
           executeTicks(game, 1);
@@ -244,7 +244,7 @@ describe("NationModernBehavior", () => {
   });
 
   test("Easy spreads its army while a part of it walks to its borders, not while a column gathers", async () => {
-    const walks = await onItsWayToTheBorder(Difficulty.Easy);
+    await onItsWayToTheBorder(Difficulty.Easy);
     const behavior = new NationModernBehavior(
       new PseudoRandom(1),
       game,
@@ -261,8 +261,12 @@ describe("NationModernBehavior", () => {
     };
     expect(spreads(60)).toBeGreaterThan(0);
     const front = game.ref(99, 100);
-    armyField(game)!.reinforce(nation, front, enemy.smallID(), 50_000, true);
-    expect(walks(OrderKind.Reinforce)).toBe(true);
+    game.addExecution(
+      new AttackExecution(400_000, nation, enemy.id(), null, true, front),
+    );
+    executeTicks(game, 2);
+    const [attack] = nation.outgoingAttacks();
+    expect(attack.column()!.coming()).toBeGreaterThan(1);
     expect(spreads(60)).toBe(0);
   });
 

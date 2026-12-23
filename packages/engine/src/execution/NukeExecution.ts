@@ -25,6 +25,7 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { armyField } from "../game/ArmyField";
 import { nukeHits } from "../game/CancelNukes";
 import { Execution, Game, isUnit, Player, Unit } from "../game/Game";
 import { UniversalPathFinding } from "../pathfinding/PathFinder";
@@ -518,6 +519,7 @@ export class NukeExecution implements Execution {
     const tilesPerPlayers = new Map<Player, number>();
     // What it did to each, for the report.
     const tolls = new Map<Player, StrikeToll>();
+    const hitPerPlayers = new Map<Player, TileRef[]>();
     for (const tile of toDestroy) {
       const owner = mg.owner(tile);
       // The test panel's invincibility: this land shrugs it off.
@@ -530,6 +532,9 @@ export class NukeExecution implements Execution {
       if (owner.isPlayer()) {
         owner.relinquish(tile);
         tilesPerPlayers.set(owner, (tilesPerPlayers.get(owner) ?? 0) + 1);
+        const hit = hitPerPlayers.get(owner);
+        if (hit === undefined) hitPerPlayers.set(owner, [tile]);
+        else hit.push(tile);
       }
 
       // Queue land tiles for batched water conversion
@@ -546,51 +551,38 @@ export class NukeExecution implements Execution {
       const tilesBeforeNuke = player.numTilesOwned() + numImpactedTiles;
       const toll = noToll();
       tolls.set(player, toll);
-      const transportShips = player.units(UnitType.TransportShip);
-      const transportShipTroops = new Map<Unit, number>();
-      for (const unit of transportShips) {
-        transportShipTroops.set(unit, unit.troops());
-      }
-      const outgoingAttacks = player.outgoingAttacks();
+      const before = soldiersOf(player);
       const maxTroops = config.maxTroops(player);
-      // nukeDeathFactor could compute the complete fallout in a single call instead
-      for (let i = 0; i < numImpactedTiles; i++) {
-        // Diminishing effect as each affected tile has been nuked
-        const numTilesLeft = tilesBeforeNuke - i;
-        toll.troops += player.removeTroops(
-          config.nukeDeathFactor(
+      // Those the blow costs, wherever they are. nukeDeathFactor could compute
+      // the complete fallout in a single call instead.
+      const deaths = (alive: number) => {
+        let left = alive;
+        for (let i = 0; i < numImpactedTiles && left > 0; i++) {
+          // Diminishing effect as each affected tile has been nuked
+          left -= config.nukeDeathFactor(
             this.nukeType,
-            player.troops(),
-            numTilesLeft,
-            maxTroops,
-          ),
-        );
-        for (const attack of outgoingAttacks) {
-          const attackTroops = attack.troops();
-          const deaths = config.nukeDeathFactor(
-            this.nukeType,
-            attackTroops,
-            numTilesLeft,
+            left,
+            tilesBeforeNuke - i,
             maxTroops,
           );
-          attack.setTroops(attackTroops - deaths);
-          toll.troops += attackTroops - attack.troops();
         }
-        for (const unit of transportShips) {
-          const unitTroops = transportShipTroops.get(unit) ?? unit.troops();
-          const deaths = config.nukeDeathFactor(
-            this.nukeType,
-            unitTroops,
-            numTilesLeft,
-            maxTroops,
-          );
-          transportShipTroops.set(unit, Math.max(0, unitTroops - deaths));
-        }
+        return alive - Math.max(0, left);
+      };
+      let due = deaths(player.troops());
+      for (const attack of player.outgoingAttacks()) {
+        due += deaths(attack.troops());
       }
-      for (const [unit, troops] of transportShipTroops) {
-        toll.troops += unit.troops() - troops;
-        unit.setTroops(troops);
+      // SovNation: the soldiers who stand under it first, all of them, be
+      // they more than that: a crowd is a target. Then the same share of the
+      // others.
+      due -= armyField(mg)?.blast(player, hitPerPlayers.get(player)!) ?? 0;
+      const others = soldiersOf(player);
+      if (due > 0 && others > 0) {
+        const share = Math.min(1, due / others);
+        player.removeTroops(player.troops() * share);
+        for (const attack of player.outgoingAttacks()) attack.lose(share);
       }
+      toll.troops = before - soldiersOf(player);
     }
 
     const outer2 = magnitude.outer * magnitude.outer;
@@ -725,6 +717,13 @@ export class NukeExecution implements Execution {
     this.freeLaunch = s.freeLaunch ?? false;
     this.allowBetrayal = s.allowBetrayal ?? true;
   }
+}
+
+/** All the soldiers of `p` on land: at home, and in its attacks. */
+function soldiersOf(p: Player): number {
+  let n = p.troops();
+  for (const attack of p.outgoingAttacks()) n += attack.troops();
+  return n;
 }
 
 const NukeStateSchema = z.object({

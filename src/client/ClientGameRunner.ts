@@ -2151,7 +2151,7 @@ export class ClientGameRunner {
         } else {
           this.refuseAttack(
             tile,
-            boatsOutRefusal(this.myPlayer!) ?? {
+            boatsOutRefusal(this.gameView, this.myPlayer!, tile) ?? {
               key: "no_boat",
             },
           );
@@ -2510,7 +2510,7 @@ export class ClientGameRunner {
         ? { key: "click_far_wheel" }
         : { key: "click_far", params: { key } };
     }
-    return boatsOutRefusal(me) ?? undefined;
+    return boatsOutRefusal(this.gameView, me, tile) ?? undefined;
   }
 
   private orderContext(me: PlayerView): OrderContext {

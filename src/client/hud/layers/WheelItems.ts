@@ -426,7 +426,7 @@ export function boatItem(p: WheelParams): WheelItem {
       p,
       owned ??
         continentRefusal(p.game, p.myPlayer, p.tile) ??
-        boatsOutRefusal(p.myPlayer) ??
+        boatsOutRefusal(p.game, p.myPlayer, p.tile) ??
         iceRefusal(p.game, p.tile) ?? { key: "no_boat" },
     ),
   };

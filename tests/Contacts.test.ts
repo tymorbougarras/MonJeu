@@ -2,7 +2,7 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { calculateBoundingBox } from "@sovnation/engine-lib/Util";
-import { contactsOf } from "@sovnation/engine/game/Contacts";
+import { borderWith, contactsOf } from "@sovnation/engine/game/Contacts";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { drawnGame } from "./util/RiverMap";
 
@@ -100,4 +100,19 @@ test("a bridge and an answer already given", () => {
   for (const t of [...other.tiles()]) other.relinquish(t);
   expect(read(me)).toEqual(askedOneByOne(me));
   expect(me.nearby()).toEqual([game.terraNullius()]);
+});
+
+test("an attack leaves from the border tile nearest to where it is pointed", () => {
+  const [me, other, far] = players;
+  seize(me, 0, 0, 10);
+  seize(other, 10, 0, 10);
+  seize(far, 40, 0, 8);
+  const from = (target: Player, x: number, y: number) =>
+    borderWith(game.map(), me, target.smallID(), game.ref(x, y));
+  expect(from(other, 18, 6)).toBe(game.ref(9, 6));
+  expect(from(other, 0, 2)).toBe(game.ref(9, 2));
+  expect(from(far, 40, 2)).toBeNull();
+  // Nowhere in particular: some tile that touches it.
+  const some = borderWith(game.map(), me, other.smallID(), null)!;
+  expect(game.x(some)).toBe(9);
 });

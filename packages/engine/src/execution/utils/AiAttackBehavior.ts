@@ -22,6 +22,7 @@ import { shoresOf } from "../../game/Shores";
 import {
   canBuildTransportShip,
   launchShore,
+  mainlandBoatsOut,
   targetTransportTile,
 } from "../../game/TransportShipUtils";
 import type {
@@ -278,7 +279,6 @@ export abstract class AiAttackBehavior {
         null,
         true,
         null,
-        true,
         muster ?? null,
       ),
       troops,
@@ -351,11 +351,6 @@ export abstract class AiAttackBehavior {
   // in each cardinal direction, then sends a transport ship to the first match.
   private sendBoatAttackToNearbyTerraNullius(): boolean {
     if (this.game.config().isUnitDisabled(UnitType.TransportShip)) return false;
-    if (
-      this.player.unitCount(UnitType.TransportShip) >=
-      this.game.config().boatMaxNumber()
-    )
-      return false;
 
     const directions: [number, number][] = [
       [0, -1],
@@ -422,8 +417,7 @@ export abstract class AiAttackBehavior {
   private planBoatRoute(target: Player): BoatRoute | null {
     if (
       this.game.config().isUnitDisabled(UnitType.TransportShip) ||
-      this.player.unitCount(UnitType.TransportShip) >=
-        this.game.config().boatMaxNumber()
+      mainlandBoatsOut(this.game, this.player)
     ) {
       return null;
     }

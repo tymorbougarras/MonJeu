@@ -181,11 +181,13 @@ export class DangerWatch {
     const out: Threat[] = [];
     for (const a of attacks) {
       if (a.retreating || this.seen.has(a.id)) continue;
-      this.seen.add(a.id);
       const by = game.playerBySmallID(a.attackerID) as PlayerView;
-      if (by.type() === PlayerType.Bot) continue;
-      if (this.struck.has(a.attackerID)) continue;
-      if (a.troops < me.troops() * SERIOUS) continue;
+      const answered = this.struck.has(a.attackerID);
+      // A small one is looked at again: more may join it.
+      const serious = a.troops >= me.troops() * SERIOUS;
+      if (by.type() !== PlayerType.Bot && !answered && !serious) continue;
+      this.seen.add(a.id);
+      if (by.type() === PlayerType.Bot || answered) continue;
       out.push({
         kind: "attack",
         by,

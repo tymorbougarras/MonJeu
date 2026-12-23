@@ -200,8 +200,6 @@ const NAMES_ARMY_KEYS: ReadonlySet<string> = new Set([
 
 /** What an order to attack answers while part of the troops is on its way. */
 const MARCHING_KEYS: ReadonlySet<string> = new Set([
-  "events_display.attack_troops_marching",
-  "events_display.attack_reinforcements_coming",
   "events_display.boat_troops_marching",
 ]);
 /** A land attack smaller than this share of my troops raises no alert. */
@@ -1237,19 +1235,16 @@ export class EventsDisplay extends LitElement implements Controller {
   /** When each neighbour's massing was last announced (their small ID). */
   private massingSince = new Map<number, number>();
 
-  // One warning per threat: an army that gathers, strikes and gathers again
-  // is the same threat, and once its attack is under way the attack row says
-  // so. A neighbour is announced again only after a real pause.
+  // One warning per threat: an army that strikes again and again is the same
+  // threat. A neighbour is announced again only after a real pause.
   private isNewMassing(attackerID: number): boolean {
     const now = this.game.ticks();
     const last = this.massingSince.get(attackerID);
     // Every gathering keeps the threat alive, announced or not.
     this.massingSince.set(attackerID, now);
-    if (last !== undefined && now >= last && now - last < MASSING_PAUSE_TICKS) {
-      return false;
-    }
-    const attacks = this.game.myPlayer()?.incomingAttacks() ?? [];
-    return !attacks.some((a) => a.attackerID === attackerID);
+    return (
+      last === undefined || now < last || now - last >= MASSING_PAUSE_TICKS
+    );
   }
 
   onDisplayMessageEvent(event: DisplayMessageUpdate) {

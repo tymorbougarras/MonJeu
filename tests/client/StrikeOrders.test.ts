@@ -49,7 +49,12 @@ import {
   MoveWarshipIntentEvent,
   SendStrikeIntentEvent,
 } from "../../src/client/Transport";
-import { armOrder, StrikeKind, UIState } from "../../src/client/UIState";
+import {
+  armOrder,
+  ENOUGH_BOMBS,
+  StrikeKind,
+  UIState,
+} from "../../src/client/UIState";
 import type { GameView, PlayerView } from "../../src/client/view";
 import { rageAt } from "../util/Events";
 import { setup } from "../util/Setup";
@@ -414,6 +419,84 @@ test("an airborne assault under way: no second one until it has dropped", () => 
   expect(orderStatus(ours, mine, "airlift").state).toBe("ready");
   executeTicks(game, 61);
   expect(orderStatus(ours, mine, "assault").state).toBe("ready");
+});
+
+describe("a saturation and the launchers over the spot", () => {
+  const spot = () => near(2078, 616, (t) => game.owner(t) === them);
+  const read = (bombs = ENOUGH_BOMBS) => {
+    const strikeOptions = { salvo: false, bombers: false, bombs };
+    const aim = readOrder(context({ strikeOptions }), "saturation", spot());
+    if (aim.refusal !== null) throw new Error(aim.refusal.key);
+    return {
+      sent: aim.title.params?.count,
+      stopped: aim.detail?.params?.stopped,
+      through: aim.detail?.params?.through,
+      warning: aim.warning ?? null,
+    };
+  };
+  const launcher = (owner: Player, levels: number) => {
+    const sam = owner.buildUnit(UnitType.SAMLauncher, spot(), {});
+    for (let i = 1; i < levels; i++) sam.increaseLevel();
+    return sam;
+  };
+
+  test("none there: the fewest are enough, and all land", () => {
+    arm();
+    expect(read()).toEqual({ sent: 2, stopped: 0, through: 2, warning: null });
+  });
+
+  test("it sends one more than they can shoot down", () => {
+    arm();
+    launcher(them, 2);
+    expect(read()).toEqual({ sent: 3, stopped: 2, through: 1, warning: null });
+    // Fewer, asked for by hand, are all lost.
+    expect(read(2)).toMatchObject({
+      through: 0,
+      warning: { key: "saturation_short", params: { need: 3 } },
+    });
+  });
+
+  test("anyone's launcher counts, but not a friend's, nor one that is off", () => {
+    arm();
+    launcher(them, 1);
+    const ally = launcher(game.player("ally_id"), 1);
+    expect(read()).toMatchObject({ stopped: 2 });
+    ally.knockOut(100);
+    expect(read()).toMatchObject({ stopped: 1 });
+  });
+
+  test("a launcher that only reaches the way there counts too", () => {
+    arm();
+    const silo = me.units(UnitType.MissileSilo)[0].tile();
+    const t = near(game.x(silo) - 5, game.y(silo), (t) => game.isLand(t));
+    const range = game.config().samRange(1);
+    expect(game.euclideanDistSquared(t, silo)).toBeLessThan(range ** 2);
+    expect(game.euclideanDistSquared(t, spot())).toBeGreaterThan(range ** 2);
+    them.buildUnit(UnitType.SAMLauncher, t, {});
+    expect(read()).toMatchObject({ stopped: 1 });
+  });
+
+  test("too many of them for any saturation: it says so", () => {
+    arm();
+    launcher(them, 8);
+    expect(read()).toMatchObject({
+      sent: 3,
+      through: 0,
+      warning: { key: "saturation_hopeless", params: { stopped: 8 } },
+    });
+  });
+
+  test("the order sends what the tag said", () => {
+    arm();
+    launcher(them, 2);
+    const ctx = context();
+    const sent: number[] = [];
+    ctx.eventBus.on(SendStrikeIntentEvent, ({ intent }) => {
+      if (intent.type === "saturation") sent.push(intent.amount);
+    });
+    placeOrder(ctx, "saturation", spot());
+    expect(sent).toEqual([3]);
+  });
 });
 
 describe("a click", () => {

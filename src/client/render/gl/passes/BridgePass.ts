@@ -241,7 +241,7 @@ export class BridgePass {
       barred: (a, c) => known.barred(a, c, tick),
       army: (a) => {
         const dark = (x: number, y: number) =>
-          known.armies?.darknessAround(a, x, y) ?? 0;
+          known.armies?.places.darknessAround(a, x, y) ?? 0;
         return [
           dark(b.x - ux * BEHIND, b.y - uy * BEHIND),
           dark(b.x + b.dx + ux * BEHIND, b.y + b.dy + uy * BEHIND),

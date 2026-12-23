@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { ISLET_BOATS, MAX_BOATS } from "@sovnation/engine-lib/game/Balance";
 import { ALL_SHORES } from "@sovnation/engine-lib/game/Continents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -127,6 +128,7 @@ function makeRunner(overrides: {
     incomingAttacks: () => [],
     smallID: () => 1,
     units: () => new Array(overrides.boatsAtSea ?? 0).fill({}),
+    boatsWaiting: () => [],
     buildables: vi.fn(async () => overrides.actions?.buildableUnits ?? []),
     isFriendly: () => false,
     peaceUntil: () => 0,
@@ -417,7 +419,8 @@ describe("auto boat", () => {
         canAttack: false,
         buildableUnits: [{ type: UnitType.TransportShip, canBuild: false }],
       },
-      boatsAtSea: 3,
+      // This map is a tile or two of land: a small island.
+      boatsAtSea: MAX_BOATS + ISLET_BOATS,
     });
 
     eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));

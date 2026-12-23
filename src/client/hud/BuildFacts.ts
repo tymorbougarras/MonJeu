@@ -13,7 +13,7 @@ import {
 import { BOMBER_RANGE } from "@sovnation/engine-lib/game/StrikeRules";
 import { renderDuration, translateText } from "../Utils";
 import type { GameView, PlayerView } from "../view";
-import { siloWait, truceSecondsLeft } from "./Refusal";
+import { samRefusal, siloWait, truceSecondsLeft } from "./Refusal";
 
 /**
  * SovNation: what one more of a unit brings, in a line with its number
@@ -48,6 +48,11 @@ export function buildFact(
         range: config.defensePostRange(),
       });
     case UnitType.SAMLauncher:
+      if (me !== null && samRefusal(game, me) !== null) {
+        return translateText("build_fact.sam_launcher_full", {
+          count: me.units(type).length,
+        });
+      }
       return say({ range: config.samRange(1) });
     case UnitType.Bomber:
       return say({ range: BOMBER_RANGE });

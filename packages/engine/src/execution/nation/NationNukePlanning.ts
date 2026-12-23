@@ -272,9 +272,7 @@ export function isTrajectoryInterceptableBySam(
 
     for (const sam of nearbySams) {
       const owner = sam.unit.owner();
-      if (owner === player || player.isFriendly(owner)) {
-        continue;
-      }
+      if (letsBombsBy(game, owner, player)) continue;
       if (isSamOffUntil(sam.unit, landsAt)) continue;
       // Skip SAMs we're intentionally overwhelming
       if (excludedSamIds?.has(sam.unit.id())) {
@@ -530,6 +528,18 @@ export function planSamSalvo(
 }
 
 /**
+ * Whether the launchers of `owner` leave the bombs of `player` alone (see
+ * SAMLauncherExecution): its own, a friend's, a country's at peace with it.
+ */
+function letsBombsBy(game: Game, owner: Player, player: Player): boolean {
+  return (
+    owner === player ||
+    player.isFriendly(owner) ||
+    game.wars().atPeace(owner, player)
+  );
+}
+
+/**
  * Find all SAMs hostile to player whose range covers a given tile.
  */
 export function findEnemySamsCoveringTile(
@@ -546,9 +556,7 @@ export function findEnemySamsCoveringTile(
   const result: Unit[] = [];
   for (const sam of nearbySams) {
     const owner = sam.unit.owner();
-    if (owner === player || player.isFriendly(owner)) {
-      continue;
-    }
+    if (letsBombsBy(game, owner, player)) continue;
     const range = game.config().samRange(sam.unit.level());
     if (sam.distSquared <= range * range) {
       result.push(sam.unit);

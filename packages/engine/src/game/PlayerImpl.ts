@@ -24,6 +24,7 @@ import {
   TerraNullius,
   Tick,
   UnitType,
+  TROOP_CARRIERS,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
   AllianceView,
@@ -35,7 +36,10 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
-import { PEACE_OFFER_TICKS } from "@sovnation/engine-lib/game/Balance";
+import {
+  PEACE_OFFER_TICKS,
+  samLimit,
+} from "@sovnation/engine-lib/game/Balance";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { ALL_SHORES, ShoresKept } from "@sovnation/engine-lib/game/Continents";
 import { EMP_PRICE_TICKS } from "@sovnation/engine-lib/game/EmpRules";
@@ -85,6 +89,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { armyField } from "./ArmyField";
 import { AttackImpl } from "./AttackImpl";
 import { bridgeAim } from "./Bridges";
 import { contactsOf } from "./Contacts";
@@ -516,8 +521,19 @@ export class PlayerImpl implements Player {
   }
 
   /** Every piece of its land has a border, so its borders say it all. */
+  boatsWaiting(): readonly TileRef[] {
+    return armyField(this.mg)?.boatsWaiting(this) ?? [];
+  }
+
   setLanding(landing: LandingStatus | null): void {
     this.landing = landing;
+  }
+
+  troopsSent(): number {
+    let n = 0;
+    for (const attack of this._outgoingAttacks) n += attack.troops();
+    for (const unit of this.units(...TROOP_CARRIERS)) n += unit.troops();
+    return n;
   }
 
   levied(): number | null {
@@ -1667,6 +1683,12 @@ export class PlayerImpl implements Player {
     return unit;
   }
 
+  samsLeft(): number {
+    if (this.mg.config().isLawless(this)) return Infinity;
+    const limit = samLimit(this.numTilesOwned(), this.mg.numLandTiles());
+    return Math.max(0, limit - this.units(UnitType.SAMLauncher).length);
+  }
+
   private findExistingUnitToUpgrade(
     type: UnitType,
     targetTile: TileRef,
@@ -1891,8 +1913,12 @@ export class PlayerImpl implements Player {
       case UnitType.DefensePost:
         // A handful of men dig in anywhere.
         return this.landBasedStructureSpawn(targetTile, validTiles);
-      case UnitType.MissileSilo:
       case UnitType.SAMLauncher:
+        if (this.samsLeft() === 0) return false;
+        return this.driestOf(
+          validTiles ?? this.validStructureSpawnTiles(targetTile),
+        );
+      case UnitType.MissileSilo:
       case UnitType.City:
       case UnitType.Factory:
       case UnitType.Airport:
@@ -2216,6 +2242,10 @@ export class PlayerImpl implements Player {
 
   lastTileChange(): Tick {
     return this._lastTileChange;
+  }
+
+  stirLand(): void {
+    this._lastTileChange = this.mg.ticks();
   }
 
   isDisconnected(): boolean {

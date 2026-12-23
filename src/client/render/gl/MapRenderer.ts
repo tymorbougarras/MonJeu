@@ -13,6 +13,7 @@
 
 import {
   ARMY_FIELD_CELL,
+  type ArmyFieldUpdate,
   type ArmyPullUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
@@ -49,6 +50,7 @@ import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import type { NatureSeen } from "./nature/NatureAt";
+import { ArmyPlaces } from "./passes/ArmyPlaces";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
 import type { GunLayer } from "./passes/GunWatersPass";
@@ -854,77 +856,29 @@ export class MapRenderer {
     this.armyTint?.setFocus(mine, on, performance.now());
   }
 
-  /** SovNation living army: a field step (engine ArmyFieldUpdate). */
-  applyArmyField(
-    tick: number,
-    stepTicks: number,
-    owners: readonly number[],
-    cells: readonly number[],
-    values: readonly number[],
-  ): void {
-    this.army().applyStep(tick, stepTicks, owners, cells, values);
+  /** SovNation living army: a step of the armies. */
+  applyArmyField(u: ArmyFieldUpdate): void {
+    const { places } = this.army();
+    places.step(u.tick, u.stepTicks, u, u.walkers);
+    places.fight(u.fights);
   }
 
-  /** SovNation key G: a tick of the troops it moves (ArmyPullUpdate). */
-  applyArmyPull(
-    u: ArmyPullUpdate,
-    ownerAt: (tile: number) => number,
-    landOf: (owner: number) => number,
-  ): void {
-    const army = this.army();
-    const now = performance.now();
-    army.applyPull(
-      u.tick,
-      u.owner,
-      u.cells,
-      u.values,
-      u.flow,
-      u.done,
-      now,
-      u.left,
-    );
-    const w = this.header.mapWidth;
-    const x = (t: number) => (t % w) + 0.5;
-    const y = (t: number) => Math.floor(t / w) + 0.5;
-    if (u.owner === this.armyFocus.mine) {
-      const h = u.held;
-      if (h !== null) {
-        army.gather({
-          x: x(h.muster),
-          y: y(h.muster),
-          over:
-            h.strike >= 0 && !h.boat
-              ? {
-                  x: x(h.at),
-                  y: y(h.at),
-                  theirs: (a, b) =>
-                    h.strike > 0 && this.ownedBy(h.strike, a, b, ownerAt),
-                }
-              : null,
-          share: h.troops / Math.max(1, h.total),
-          land: landOf(u.owner),
-          called: u.called,
-          mine: (a, b) => this.ownedBy(u.owner, a, b, ownerAt),
-        });
-      } else if (u.done || u.landed.length > 0) {
-        // Until then those let go keep on as they were told last.
-        army.gather(null);
-      }
+  /** SovNation key G: a tick of the troops it moves; dust where they land. */
+  applyArmyPull(u: ArmyPullUpdate): void {
+    if (u.army !== null) {
+      const { places } = this.army();
+      places.between(u.tick, u.owner, u.army, u.army.walkers);
     }
+    const w = this.header.mapWidth;
     for (let i = 0; i + 1 < u.landed.length; i += 2) {
-      army.addImpact(x(u.landed[i]), y(u.landed[i]), u.landed[i + 1], now);
+      const t = u.landed[i];
+      this.army().addImpact(
+        (t % w) + 0.5,
+        Math.floor(t / w) + 0.5,
+        u.landed[i + 1],
+        performance.now(),
+      );
     }
-  }
-
-  private ownedBy(
-    owner: number,
-    x: number,
-    y: number,
-    ownerAt: (tile: number) => number,
-  ): boolean {
-    const w = this.header.mapWidth;
-    if (x < 0 || y < 0 || x >= w || y >= this.header.mapHeight) return false;
-    return ownerAt(Math.floor(y) * w + Math.floor(x)) === owner;
   }
 
   private army(): ArmyTintState {
@@ -942,8 +896,11 @@ export class MapRenderer {
       this.renderer?.setArmyTint(this.armyTint);
       // Dev builds: let in-game audits read the tint the GPU draws.
       if (import.meta.env.DEV) {
-        (globalThis as { __sovArmyTint?: ArmyTintState }).__sovArmyTint =
-          this.armyTint;
+        Object.assign(globalThis, {
+          __sovArmyTint: this.armyTint,
+          __sovMap: this,
+          __sovPlaces: ArmyPlaces,
+        });
       }
     }
     return this.armyTint;
@@ -951,7 +908,7 @@ export class MapRenderer {
 
   /** SovNation living army: a game tick arrived (the tint's clock). */
   armyTick(tick: number): void {
-    this.armyTint?.onTick(tick, performance.now());
+    this.armyTint?.places.onTick(tick, performance.now());
   }
 
   /** The ship under the pointer: its health and its rank show. */

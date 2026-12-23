@@ -113,7 +113,7 @@ function build(click = at(AT), by = me): Unit {
   return bridge;
 }
 
-function attack(from: Player, to: Player, front: TileRef, troops = 40_000) {
+function attack(from: Player, to: Player, front: TileRef, troops = 300_000) {
   game.addExecution(
     new AttackExecution(troops, from, to.id(), null, true, front),
   );
@@ -268,11 +268,29 @@ describe("an attack over a bridge", () => {
     expect(me.units(UnitType.TransportShip)).toHaveLength(0);
   });
 
+  test("over the widest water too, both ways", async () => {
+    // Two cells between the banks: the attackers wait out of reach of the
+    // place they fight for.
+    await start(BRIDGE_SPAN);
+    build();
+    expect(isOpen()).toBe(true);
+    attack(me, them, at(east()));
+    executeTicks(game, 100);
+    expect(landEast(me)).toBeGreaterThan(40);
+
+    await start(BRIDGE_SPAN);
+    build();
+    them.setTroops(900_000);
+    attack(them, me, at(AT - 1), 700_000);
+    executeTicks(game, 100);
+    expect(landOf(them, 0, AT)).toBeGreaterThan(40);
+  });
+
   test("goes the other way just as well", async () => {
     await start(6);
     build();
-    them.setTroops(200_000);
-    attack(them, me, at(AT - 1), 80_000);
+    them.setTroops(900_000);
+    attack(them, me, at(AT - 1), 700_000);
     executeTicks(game, 100);
     expect(landOf(them, 0, AT)).toBeGreaterThan(80);
   });
@@ -325,8 +343,9 @@ describe("an attack over a bridge", () => {
     }
     const byBoat = landEast(me);
     build();
-    attack(me, them, at(east()));
-    executeTicks(game, 100);
+    me.setTroops(1_000_000);
+    attack(me, them, at(east()), 900_000);
+    executeTicks(game, 200);
     // 49 with no battery on that coast.
     expect(byBoat).toBeLessThan(35);
     expect(landEast(me)).toBeGreaterThan(60);
@@ -373,7 +392,7 @@ describe("closing and breaking", () => {
   test("troops already across fight on when it closes", async () => {
     await start(6);
     const bridge = build();
-    attack(me, them, at(east()), 60_000);
+    attack(me, them, at(east()));
     executeTicks(game, 60);
     const land = landEast(me);
     expect(land).toBeGreaterThan(20);
@@ -388,7 +407,7 @@ describe("closing and breaking", () => {
     bridge.disable(EMP_OFF_TICKS);
     executeTicks(game, 2);
     const before = me.troops();
-    attack(me, them, at(east()), 60_000);
+    attack(me, them, at(east()));
     executeTicks(game, 10);
     expect(me.outgoingAttacks()).toHaveLength(0);
     expect(me.troops()).toBeGreaterThanOrEqual(before);
@@ -583,7 +602,7 @@ describe("a saved game", () => {
     await save(() => expect(isOpen()).toBe(false));
     executeTicks(game, 60);
     expect(isOpen()).toBe(true);
-    attack(me, them, at(east()), 60_000);
+    attack(me, them, at(east()));
     executeTicks(game, 20);
     await save(() => expect(landEast(me)).toBeGreaterThan(20));
   });

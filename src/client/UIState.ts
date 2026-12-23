@@ -62,14 +62,16 @@ export interface StrikeOptions {
   salvo: boolean;
   /** The bombers come just before the troops. */
   bombers: boolean;
-  /** Bombs of a saturation. */
+  /** Bombs of a saturation, or ENOUGH_BOMBS. */
   bombs: number;
 }
 
+/** As many bombs as it takes to get past the launchers over the spot. */
+export const ENOUGH_BOMBS = 0;
 export const DEFAULT_STRIKE_OPTIONS: StrikeOptions = {
   salvo: false,
   bombers: false,
-  bombs: 3,
+  bombs: ENOUGH_BOMBS,
 };
 
 /** An order waiting for its spot: the next click on the map carries it. */
