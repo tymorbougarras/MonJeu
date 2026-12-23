@@ -1,5 +1,7 @@
 import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
 import {
+  CRUSH_FROM,
+  CRUSH_MOST,
   EDGE,
   FRONT_CELLS_LEAST,
   FRONT_CELLS_MOST,
@@ -40,7 +42,9 @@ export function contactRatio(
 
 /** Tiles a second the line moves for the side that has `ratio`; 0: it holds. */
 export function lineSpeed(ratio: number): number {
-  return ratio > EDGE ? FRONT_SPEED * (1 - EDGE / ratio) : 0;
+  if (!(ratio > EDGE)) return 0;
+  const crushed = Math.sqrt(Math.max(1, ratio / CRUSH_FROM));
+  return FRONT_SPEED * (1 - EDGE / ratio) * Math.min(CRUSH_MOST, crushed);
 }
 
 /**

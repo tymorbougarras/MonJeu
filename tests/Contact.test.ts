@@ -113,6 +113,15 @@ describe("the law of the front", () => {
     expect(lineSpeed(contactRatio(100_000, 1, 0))).toBeGreaterThan(1.5);
     expect(lineSpeed(contactRatio(0, 1, 0))).toBe(0);
   });
+
+  it("goes faster and faster the more are sent, even at ten to one", () => {
+    const speeds = [2, 3, 4, 8, 16, 30].map(lineSpeed);
+    for (let i = 1; i < speeds.length; i++) {
+      expect(speeds[i]).toBeGreaterThan(speeds[i - 1] * 1.15);
+    }
+    // Never a flood: ten soldiers on an empty border don't race through.
+    expect(lineSpeed(10_000)).toBeLessThan(5);
+  });
 });
 
 describe("the width of a front", () => {

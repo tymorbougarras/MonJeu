@@ -52,11 +52,16 @@ export const PEACE_RETRY_TICKS = 300;
 // The law of the front (Contact.ts): at each place the more numerous wins.
 // Amounts are engine troops: ten times the figure on screen.
 
-/** Tiles a second at the very most: 2 to 1 takes 7 of them in 10 s. The dial
- *  for the pace of the world. */
+/** Tiles a second between armies of the same order: 2 to 1 takes 6 of them in
+ *  10 s. The dial for the pace of the world. */
 export const FRONT_SPEED = 1.6;
 /** From this many against one, the line moves; below, it holds. */
 export const EDGE = 1.25;
+/** From this many against one, a front is crushed: the line goes faster with
+ *  the square root of the number, up to so many times faster. Without it, a
+ *  second click on a weak neighbour would change nothing. */
+export const CRUSH_FROM = 4;
+export const CRUSH_MOST = 3;
 /** Share of those facing them that both sides lose each second. The dial for
  *  the dead. */
 export const KILL = 0.025;
