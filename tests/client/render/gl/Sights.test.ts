@@ -49,6 +49,9 @@ function built(claims: Claims, held: Held, x: number, y: number, w = 4, h = 3) {
   return claim;
 }
 
+/** In the sea on purpose, and as near to the Chott as it is. */
+const ISLE = "djerba";
+
 describe("Known places", () => {
   it("stand on dry land, far from one another and from the wonders", () => {
     const map = readFileSync("resources/maps/world4000/map.bin");
@@ -62,19 +65,32 @@ describe("Known places", () => {
           if (map[y * W + x] & 0x80) dry++;
         }
       }
-      expect(dry / all, s.name).toBeGreaterThan(0.55);
+      if (s.name === ISLE) expect(dry / all).toBeLessThan(0.3);
+      else expect(dry / all, s.name).toBeGreaterThan(0.55);
       middles.push([s.name, (s.x + s.w / 2) / PX, (s.y + s.h / 2) / PX]);
     }
     for (const [a, ax, ay] of middles) {
       for (const [b, bx, by] of middles) {
         if (a < b) {
-          expect(Math.hypot(ax - bx, ay - by), `${a} ${b}`).toBeGreaterThan(40);
+          const apart = a === ISLE || b === ISLE ? 25 : 40;
+          expect(Math.hypot(ax - bx, ay - by), `${a} ${b}`).toBeGreaterThan(
+            apart,
+          );
         }
       }
       for (const { key, x, y } of WONDERS) {
         expect(Math.hypot(ax - x, ay - y), `${a} ${key}`).toBeGreaterThan(30);
       }
     }
+  });
+
+  it("keep an island clear of what lives in the sea", () => {
+    const { sights, named } = earth();
+    expect(sights.isle(2050, 660)).toBe(true);
+    expect(sights.at(2050, 660)).toBe(named(ISLE));
+    // Not the open sea before it, nor a place on dry land.
+    expect(sights.isle(2060, 660)).toBe(false);
+    expect(sights.isle(3415, 1357)).toBe(false);
   });
 
   it("have a name in both languages and nothing more", () => {
