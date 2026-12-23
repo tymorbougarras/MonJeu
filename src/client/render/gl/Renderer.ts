@@ -2704,15 +2704,6 @@ export class GPURenderer {
     const pe = this.settings.passEnabled;
 
     this.renderLand(cam);
-    if (pe.railroad) {
-      this.railroadPass.draw(cam, zoom, (shows) =>
-        this.placesPass.drawDecks(
-          cam,
-          shows,
-          this.nightCompositePass.daylight(this.lit),
-        ),
-      );
-    }
     // Over the border line, which runs along the same shore tiles.
     if (!this.altView) {
       const tilePx = this.screenZoom();
@@ -2723,6 +2714,16 @@ export class GPURenderer {
         this.gameSeconds(),
       );
       this.coastalWallPass.draw(cam);
+    }
+    // Tracks go through a coastal wall as through a gate.
+    if (pe.railroad) {
+      this.railroadPass.draw(cam, zoom, (shows) =>
+        this.placesPass.drawDecks(
+          cam,
+          shows,
+          this.nightCompositePass.daylight(this.lit),
+        ),
+      );
     }
     // Under the trees, the armies and the names.
     this.beastsPass.draw(cam);

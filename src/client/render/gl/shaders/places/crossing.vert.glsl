@@ -7,7 +7,7 @@ precision highp float;
 layout(location = 0) in vec2 aPos;    // 0..1
 layout(location = 1) in vec4 aSpot;   // its middle, pixels; which way the road goes
 layout(location = 2) in vec4 aTracks; // which way the tracks go; half the road's width; which part
-layout(location = 3) in vec4 aLooks;  // material, style, how low the arms are, lights: 0 off, 1 on
+layout(location = 3) in vec4 aLooks;  // material, style, how low the arms are, lights: 0 off, 1 on, 2 no sign
 layout(location = 4) in float aLeft;  // 1: they drive on the left
 
 uniform mat3 uCamera;

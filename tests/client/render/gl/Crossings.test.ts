@@ -8,10 +8,12 @@ import {
   laidRail,
   RailroadCache,
 } from "../../../../src/client/render/frame/RailroadCache";
+import { noRoomForSigns } from "../../../../src/client/render/gl/passes/PlacesPass";
 import {
   type Crossing,
   Crossings,
   crossingsOf,
+  signOf,
   type Tracks,
 } from "../../../../src/client/render/gl/places/Crossings";
 import {
@@ -20,12 +22,16 @@ import {
   Drivers,
   LEAD_IN,
 } from "../../../../src/client/render/gl/places/Drivers";
+import { picture } from "../../../../src/client/render/gl/places/PlaceAtlas";
 import {
   Grade,
   type Road,
   type Span,
   SpanKind,
+  type Thing,
 } from "../../../../src/client/render/gl/places/Plan";
+import { STYLES } from "../../../../src/client/render/gl/places/Styles";
+import { WORKS } from "../../../../src/client/render/gl/places/Works";
 import { Timetable } from "../../../../src/client/render/gl/units/Timetable";
 import { ribbon } from "../../../../src/client/render/gl/utils/RailRibbon";
 import type { UnitState } from "../../../../src/client/render/types";
@@ -138,6 +144,29 @@ describe("where they are", () => {
       { kind: SpanKind.Bridge },
     );
     expect(crossingsOf(bridge, rails)).toEqual([]);
+  });
+
+  it("has no sign in the wall of a building", () => {
+    const [c] = crossingsOf(DOWN, [tracks(line(110, 100, 300))]);
+    const [north, south] = c.gates;
+    // They keep to the right, and it stands beside them.
+    const [x, y] = signOf(north);
+    expect(x).toBeLessThan(north.x - 3.5);
+    const hall = picture(WORKS.Factory.main(3, STYLES[0]));
+    const [, , w, h] = hall.at;
+    const stands = (left: number, bottom: number, more = {}) => {
+      const [fx, fy] = hall.foot;
+      const thing = { picture: hall, x: left + fx, y: bottom - h + fy };
+      return [{ ...thing, ...more } as Thing];
+    };
+    const bare = (things: Thing[]) => [...noRoomForSigns([c], things)];
+    expect(bare([])).toEqual([]);
+    expect(bare(stands(x - w / 2, y + 8))).toEqual([north]);
+    // Before it, beside it, or only a tree.
+    expect(bare(stands(x - w / 2, y - 1))).toEqual([]);
+    expect(bare(stands(x - w - 4, y + 8))).toEqual([]);
+    expect(bare(stands(x - w / 2, y + 8, { wild: true }))).toEqual([]);
+    expect(signOf(south)[0]).toBeGreaterThan(south.x + 3.5);
   });
 
   it("has no arm where the road ends beside the tracks", () => {

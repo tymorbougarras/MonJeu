@@ -5,7 +5,7 @@
  * road just runs over the tracks.
  */
 
-import { type Crossing, STANDS } from "../places/Crossings";
+import { type Crossing, type Gate, STANDS } from "../places/Crossings";
 import { Grade } from "../places/Plan";
 import crossingFragSrc from "../shaders/places/crossing.frag.glsl?raw";
 import crossingVertSrc from "../shaders/places/crossing.vert.glsl?raw";
@@ -20,6 +20,14 @@ const enum Part {
   Deck = 0,
   Line = 1,
   Gate = 2,
+}
+
+/** Of the sign beside the arm. */
+const enum Lamps {
+  Off = 0,
+  On = 1,
+  /** No sign at all. */
+  None = 2,
 }
 
 /** Zooms between which the arms come. */
@@ -66,8 +74,12 @@ export class CrossingPass {
     gl.bindVertexArray(null);
   }
 
-  /** What there is of them in this picture. */
-  send(crossings: readonly Crossing[]): void {
+  /** What there is of them in this picture; `bare`: the arms without their
+   *  sign, for want of room. */
+  send(
+    crossings: readonly Crossing[],
+    bare: ReadonlySet<Gate> = new Set(),
+  ): void {
     this.flat = this.gates = 0;
     if (crossings.length === 0) return;
     const most = crossings.reduce(
@@ -82,19 +94,20 @@ export class CrossingPass {
         const long = Math.hypot(span.bx - span.ax, span.by - span.ay);
         const ux = (span.bx - span.ax) / long;
         const uy = (span.by - span.ay) / long;
-        this.put(Part.Deck, { x, y, ux, uy, span }, [ox, oy], 0, false);
+        this.put(Part.Deck, { x, y, ux, uy, span }, [ox, oy], 0, 0);
       }
     }
     for (const { gates } of crossings) {
       for (const g of gates) {
         if (g.span.grade === Grade.Track) continue;
         const [x, y] = [g.x - g.ux * STANDS, g.y - g.uy * STANDS];
-        this.put(Part.Line, { ...g, x, y }, [0, 0], 0, false);
+        this.put(Part.Line, { ...g, x, y }, [0, 0], 0, 0);
       }
     }
     for (const { gates, low, shut } of crossings) {
       for (const g of gates) {
-        this.put(Part.Gate, g, [0, 0], low, shut || low > 0.3);
+        const lamps = shut || low > 0.3 ? Lamps.On : Lamps.Off;
+        this.put(Part.Gate, g, [0, 0], low, bare.has(g) ? Lamps.None : lamps);
       }
     }
     const { gl } = this;
@@ -105,17 +118,17 @@ export class CrossingPass {
 
   private put(
     part: Part,
-    { x, y, ux, uy, span }: Crossing["gates"][number],
+    { x, y, ux, uy, span }: Gate,
     tracks: readonly [number, number],
     low: number,
-    lit: boolean,
+    lamps: Lamps,
   ): void {
     const { wide, material, style, left } = span;
     const eased = low * low * (3 - 2 * low);
     this.data.set(
       [
         ...[x, y, ux, uy, ...tracks, wide / 2, part],
-        ...[material, style, eased, lit ? 1 : 0, left ? 1 : 0],
+        ...[material, style, eased, lamps, left ? 1 : 0],
       ],
       (this.flat + this.gates) * FLOATS,
     );

@@ -104,7 +104,9 @@ vec4 gate(vec2 p) {
   // The sign stands a step farther from the road and from the tracks.
   vec2 s = q - floor(right * 5.0 - vRoad * 2.0 + 0.5);
   bool first = fract(uGame * 1.1) < 0.5;
-  bool on_ = vLit > 0.5;
+  bool on_ = vLit > 0.5 && vLit < 1.5;
+  // Far away: no room for it.
+  if (vLit > 1.5) s = vec2(999.0);
   vec4 c = vec4(0.0);
 
   // On the ground: what they keep the light from.

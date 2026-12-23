@@ -21,7 +21,13 @@ import {
 } from "../influence/InfluenceBoard";
 import type { Flora, Soil } from "../nature/Flora";
 import type { Keeper } from "../nature/Sights";
-import { Crossings, type Tracks } from "../places/Crossings";
+import {
+  type Crossing,
+  Crossings,
+  type Gate,
+  signOf,
+  type Tracks,
+} from "../places/Crossings";
 import { HEM } from "../places/Estate";
 import { inDepth } from "../places/order";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
@@ -169,6 +175,8 @@ export class PlacesPass {
   /** Where the roads go over tracks. */
   private readonly crossings: Crossings;
   private readonly crossingPass: CrossingPass;
+  /** The arms that have a building where their sign would stand. */
+  private bare: ReadonlySet<Gate> = new Set();
   private tracks: () => ReadonlyMap<number, Tracks> = () => new Map();
   /** The buildings the plan knows about. */
   private readonly sites = new Map<number, Site>();
@@ -576,7 +584,7 @@ export class PlacesPass {
     this.gather(view, zoom);
     this.crossings.step(game);
     this.roads.sendCars();
-    this.crossingPass.send(this.crossings.all);
+    this.crossingPass.send(this.crossings.all, this.bare);
   }
 
   private gather(view: Bounds, zoom: number): void {
@@ -625,6 +633,7 @@ export class PlacesPass {
       squares.flatMap((s) => s.layers[i]),
     );
     const things = inDepth(squares.map((s) => s.things));
+    this.bare = noRoomForSigns(this.crossings.all, things);
     // Over all the rest: it is what the player looks at.
     if (ghost !== null) things.push(ghost);
     const roofs = roofsOf(things, this.seatOf);
@@ -868,6 +877,28 @@ export class PlacesPass {
   }
 }
 
+/** The arms whose sign would stand in the wall of a building, or behind it:
+ *  they do without. */
+export function noRoomForSigns(
+  crossings: readonly Crossing[],
+  things: readonly Thing[],
+): Set<Gate> {
+  const bare = new Set<Gate>();
+  for (const { gates } of crossings) {
+    for (const gate of gates) {
+      const [x, y] = signOf(gate);
+      const inside = (t: Thing) => {
+        if (t.wild || t.roam || t.boat || t.y < y) return false;
+        const { at, foot } = t.picture;
+        const left = t.x - foot[0];
+        return t.y - foot[1] < y && left - SIGN < x && x < left + at[2] + SIGN;
+      };
+      if (things.some(inside)) bare.add(gate);
+    }
+  }
+  return bare;
+}
+
 /** Where a thing stands. */
 export interface Seat {
   /** What its picture covers. */
@@ -890,6 +921,8 @@ export function seatOf(
 
 /** Pixels: wider than most pictures. */
 const COLUMN = 64;
+/** Half as wide as the sign of a crossing. */
+const SIGN = 2;
 
 /** What trains go in under, or behind, and what stands before that; `things`:
  *  the northernmost first, as what comes out. */

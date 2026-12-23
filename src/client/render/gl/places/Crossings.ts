@@ -79,6 +79,15 @@ export interface Gate {
   span: Span;
 }
 
+/** Where the sign with the lights stands, beside the arm: crossing.frag.glsl's,
+ *  pixels. */
+export function signOf({ x, y, ux, uy, span }: Gate): [number, number] {
+  const side = span.left ? -1 : 1;
+  const [rx, ry] = [-uy * side, ux * side];
+  const out = span.wide / 2 + 1.2 + 2.5;
+  return [x + rx * out - ux, y + ry * out - uy];
+}
+
 /** When a train comes by. */
 interface Passage {
   engine: number;
