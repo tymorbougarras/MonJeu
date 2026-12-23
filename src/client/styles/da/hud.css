@@ -339,9 +339,8 @@ onboarding-overlay {
     flex: 0 1 auto;
     min-width: 0;
   }
-  /* Its small progress bar gives way first, before the card on its left. */
   body.in-game #sov-top-bar sov-objective {
-    flex: 0 9 auto;
+    flex: 0 1 auto;
     min-width: min-content;
     margin-inline: auto;
   }
@@ -635,8 +634,7 @@ sov-objective .sov-goal[data-overtime] .sov-goal-btn > of-icon {
 sov-objective .sov-goal-mini {
   position: relative;
   display: block;
-  flex: 0 1 64px;
-  min-width: 24px;
+  width: 64px;
   height: 6px;
   overflow: hidden;
   border-radius: var(--da-bar-radius, 9px);
@@ -2448,12 +2446,15 @@ body.in-game .sov-fly-close of-icon {
   }
 }
 /* What others did to you (a price on your head) stands in your card: it
-   tightens for one, and from two on its rank line goes too (the ranking card
-   has it). */
+   tightens for one, as the goal's small bar does, and from two on its rank
+   line goes too (the ranking card has it). */
 @media (min-width: 64rem) {
   :root.hud-lt1500 sov-top-stats .sov-nation:has(> .sov-fx-row) {
     gap: 10px;
     padding-right: 12px;
+  }
+  :root.hud-lt1500 #sov-top-bar:has(.sov-fx-row) .sov-goal-mini {
+    width: 24px;
   }
   :root.hud-lt1500
     sov-top-stats
