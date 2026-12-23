@@ -285,8 +285,9 @@ describe("the test panel's orders", () => {
     run(20);
     expect(ann.isAlive()).toBe(true);
     expect(nationExecution(game, ann)).not.toBeNull();
+    // (Walled in by one country, she is annexed a few seconds later.)
     const troops = ann.troops();
-    run(20);
+    run(10);
     expect(ann.troops()).toBeGreaterThan(troops);
   });
 

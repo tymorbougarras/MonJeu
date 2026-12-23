@@ -2218,6 +2218,10 @@ export class PlayerImpl implements Player {
     return this._lastTileChange;
   }
 
+  stirLand(): void {
+    this._lastTileChange = this.mg.ticks();
+  }
+
   isDisconnected(): boolean {
     return this._isDisconnected;
   }

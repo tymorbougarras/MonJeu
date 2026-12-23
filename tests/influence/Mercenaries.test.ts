@@ -164,20 +164,20 @@ test("a save in the middle of it goes on the same", async () => {
   await expectSameAfterSave(w, LONG);
 });
 
-test("whoever strikes at them meets all of them, man for man", () => {
+test("a strike half as numerous as they are doesn't dislodge them", () => {
   w.order(author, "mercenaries", { on: prey, tile: at(136, 100) });
   w.run(MERCENARY_NOTICE_TICKS + 10);
   const [march] = army()!.outgoingAttacks();
   const many = march.troops();
+  const land = army()!.numTilesOwned();
   w.game.addExecution(
     new AttackExecution(Math.floor(many / 2), prey, army()!.id()),
   );
-  w.run(2);
-  expect(march.troops()).toBeLessThan(many * 0.55);
-  expect(march.troops()).toBeGreaterThan(many * 0.4);
-  // The strike is spent: their foothold is still theirs.
-  expect(army()!.incomingAttacks()).toHaveLength(0);
-  expect(army()!.numTilesOwned()).toBeGreaterThan(90);
+  w.run(30);
+  // Everyone they have there fights back, those on the attack too.
+  expect(march.troops()).toBeLessThan(many * 0.98);
+  expect(march.troops()).toBeGreaterThan(many * 0.5);
+  expect(army()!.numTilesOwned()).toBeGreaterThan(land - 10);
 });
 
 test("their landing takes a foothold, not a small country", async () => {

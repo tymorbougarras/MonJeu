@@ -52,11 +52,16 @@ export const PEACE_RETRY_TICKS = 300;
 // The law of the front (Contact.ts): at each place the more numerous wins.
 // Amounts are engine troops: ten times the figure on screen.
 
-/** Tiles a second at the very most: 2 to 1 takes 7 of them in 10 s. The dial
- *  for the pace of the world. */
+/** Tiles a second between armies of the same order: 2 to 1 takes 6 of them in
+ *  10 s. The dial for the pace of the world. */
 export const FRONT_SPEED = 1.6;
 /** From this many against one, the line moves; below, it holds. */
 export const EDGE = 1.25;
+/** From this many against one, a front is crushed: the line goes faster with
+ *  the square root of the number, up to so many times faster. Without it, a
+ *  second click on a weak neighbour would change nothing. */
+export const CRUSH_FROM = 4;
+export const CRUSH_MOST = 3;
 /** Share of those facing them that both sides lose each second. The dial for
  *  the dead. */
 export const KILL = 0.025;
@@ -65,11 +70,14 @@ export const LOSS_CAP = 2;
 /** What the inhabitants of a tile are worth to defend it: never empty, never
  *  enough to hide the soldiers put there or taken away. */
 export const MILITIA = 5;
-/** Soldiers a tile just taken keeps: twice what the country has on each of its
- *  own, on average, and no more than that many. The land won is held, and a
- *  column wears out as it goes. */
-export const GARRISON = 2;
-export const GARRISON_MOST = 100;
+/** Soldiers a tile just taken keeps: so many times what the country has on each
+ *  of its own, on average, and no more than that many. The land won is held,
+ *  and a column wears out as it goes. */
+export const GARRISON = 4;
+export const GARRISON_MOST = 200;
+/** The same on a tribe's land: nobody comes to take it back. */
+export const TRIBE_GARRISON = 1;
+export const TRIBE_GARRISON_MOST = 30;
 /** The ground never makes a defender worth more than this many. */
 export const GROUND_MOST = 3;
 /** A defence post: its country's soldiers around count double. */

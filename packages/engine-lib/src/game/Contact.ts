@@ -1,5 +1,7 @@
 import { TerrainType } from "@sovnation/engine-api/game/GameTypes";
 import {
+  CRUSH_FROM,
+  CRUSH_MOST,
   EDGE,
   FRONT_CELLS_LEAST,
   FRONT_CELLS_MOST,
@@ -10,6 +12,8 @@ import {
   GROUND_MOST,
   KILL,
   LOSS_CAP,
+  TRIBE_GARRISON,
+  TRIBE_GARRISON_MOST,
   POST_WEIGHT,
 } from "./Balance";
 import { GROUND_RULES } from "./Climate";
@@ -38,7 +42,9 @@ export function contactRatio(
 
 /** Tiles a second the line moves for the side that has `ratio`; 0: it holds. */
 export function lineSpeed(ratio: number): number {
-  return ratio > EDGE ? FRONT_SPEED * (1 - EDGE / ratio) : 0;
+  if (!(ratio > EDGE)) return 0;
+  const crushed = Math.sqrt(Math.max(1, ratio / CRUSH_FROM));
+  return FRONT_SPEED * (1 - EDGE / ratio) * Math.min(CRUSH_MOST, crushed);
 }
 
 /**
@@ -65,8 +71,15 @@ export function frontCells(tiles: number): number {
 }
 
 /** How many stay on each tile taken by a country with that army and land. */
-export function garrisonOf(troops: number, tiles: number): number {
-  return Math.min(GARRISON_MOST, (GARRISON * troops) / Math.max(1, tiles));
+export function garrisonOf(
+  troops: number,
+  tiles: number,
+  fromTribe = false,
+): number {
+  const average = troops / Math.max(1, tiles);
+  return fromTribe
+    ? Math.min(TRIBE_GARRISON_MOST, TRIBE_GARRISON * average)
+    : Math.min(GARRISON_MOST, GARRISON * average);
 }
 
 /** What the ground of a tile does to a battle, for those who hold it. */

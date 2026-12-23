@@ -83,7 +83,8 @@ test("every screen learns which part of the land was cleared", () => {
   invade(70, 80, 100, 120);
   w.order(me, "guerrilla", { tile: at(80, 100) });
   const all = w.news[0].tiles!;
-  for (let i = 0; i < 12; i++) {
+  // A few seconds: the guard then lines the rest of that land by itself.
+  for (let i = 0; i < 5; i++) {
     for (let y = 82; y < 120; y += 6) {
       for (const x of [73, 78]) {
         returnTroopsAt(w.game, invader, at(x, y), 8_000, true);
