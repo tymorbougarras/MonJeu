@@ -1463,7 +1463,6 @@ export class GPURenderer {
     this.tracesPass.setLevel(level);
     this.seasonsPass.setLevel(level);
     this.seasonsPass.setLively(moving !== "least");
-    this.stormsPass.setLevel(level);
     this.stormsPass.setLively(moving !== "least");
     this.countriesPass.setLevel(level);
     this.placesPass.setLevel(level);

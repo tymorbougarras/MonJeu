@@ -128,13 +128,13 @@ describe("StormsPass", () => {
     expect(drawn((p) => p.set([HURRICANE]), ALL, 700)).toBe(0);
   });
 
-  it("stays out at the lowest quality", () => {
+  it("is still seen with the motions off, as at the lowest quality", () => {
     expect(
       drawn((p) => {
         p.set([HURRICANE]);
-        p.setLevel("least");
+        p.setLively(false);
       }),
-    ).toBe(0);
+    ).toBe(1);
   });
 
   it("does not flash with the motions off, nor catch up after a pause", () => {
