@@ -8,11 +8,7 @@
  * build is sent to that build's versioned shell.
  */
 
-import {
-  Cell,
-  Difficulty,
-  PlayerType,
-} from "@sovnation/engine-api/game/GameTypes";
+import { Difficulty, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import type { InfluenceUpdate } from "@sovnation/engine-api/game/GameUpdates";
 import type { GameStartInfo } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
@@ -63,7 +59,6 @@ import {
   loadCachedTerrainMap,
   terrainMapFileLoader,
 } from "../TerrainMapFileLoader";
-import type { TransformHandler } from "../TransformHandler";
 import { GoToPlayerEvent } from "../TransformHandler";
 import { PauseGameIntentEvent } from "../Transport";
 import { pickFocus } from "./ReplayFollow";
@@ -95,7 +90,7 @@ import {
   type Processing,
 } from "./LocalProcessing";
 import { ReplayAppearance } from "./ReplayAppearance";
-import { CameraGestures, ReplayCamera } from "./ReplayCamera";
+import { CameraGestures, cameraTransform, ReplayCamera } from "./ReplayCamera";
 import { formatGameTime, timelineFrames } from "./ReplayControls";
 import { classicReplayHref, versionedViewerUrl } from "./ReplayEntry";
 import {
@@ -738,18 +733,7 @@ export class ReplayViewer extends LitElement {
 
     // The hover card needs to know what's under the pointer. The camera
     // stands in for the game's TransformHandler.
-    const transform = {
-      screenToWorldCoordinates: (sx: number, sy: number) => {
-        const rect = canvas.getBoundingClientRect();
-        const w = camera.worldAt(
-          sx - rect.left,
-          sy - rect.top,
-          rect.width,
-          rect.height,
-        );
-        return new Cell(Math.floor(w.x), Math.floor(w.y));
-      },
-    } as unknown as TransformHandler;
+    const transform = cameraTransform(canvas, camera);
     // The event feed is written from one player's point of view, so we
     // follow the player the link named, else the first human, or whoever
     // gets clicked in the leaderboard.

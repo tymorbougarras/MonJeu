@@ -24,6 +24,11 @@ describe("Soil", () => {
   it("finds the squares that thaw, and none when nothing does", () => {
     const s = soil();
     expect(s.between([100, 100], [100, 100])).toEqual([]);
+    // The land is read a few rows at a time.
+    expect(s.chart(climate.height - 1)).toBe(false);
+    expect(s.between([140, 90], [175, 90])).toEqual([]);
+    expect(s.chart(8)).toBe(true);
+    expect(s.chart(8)).toBe(false);
     const found = new Set(s.between([140, 90], [175, 90]));
     expect(found.size).toBeGreaterThan(0);
     // The same as looking at each cell of the north.
@@ -70,7 +75,7 @@ describe("Soil", () => {
     s.lay(Laid.Dry, [cell(SQUARE, SQUARE)], 0);
     expect(s.held.size).toBe(4);
     s.lay(Laid.Dry, [cell(SQUARE + 5, SQUARE + 5)], 0);
-    expect(s.held.get(s.across + 1)).toBe(2);
+    expect(s.held.get(s.across + 1)?.[Laid.Dry]).toBe(2);
   });
 
   it("counts a cell once when one thing takes the place of another", () => {
@@ -80,7 +85,8 @@ describe("Soil", () => {
     s.lay(Laid.Dry, [c], 30);
     s.lift([c], 60);
     s.lay(Laid.Fire, [c], 62);
-    expect(s.held.get(s.across + 1)).toBe(1);
+    expect(s.held.get(s.across + 1)?.[Laid.Fire]).toBe(1);
+    expect(s.kindsOf(s.across + 1)).toBe(1 << Laid.Fire);
     expect(s.at(c)).toBe(Laid.Fire);
   });
 

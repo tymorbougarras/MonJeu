@@ -285,6 +285,9 @@ interface Show {
   left: number;
 }
 
+/** The air slows a drop: how far it gets, for its speed and its life. */
+const SPLASH_REACH = 0.75;
+
 export interface EffectOutput {
   /** Where and which way a unit is drawn, or was just before it was gone. */
   courseOf(unitID: number): Course | undefined;
@@ -292,6 +295,7 @@ export interface EffectOutput {
   dayAt(x: number, y: number): number;
   /** Hired soldiers and tribes: no gold for the land they take. */
   isUnpaid(smallID: number): boolean;
+  isLand(x: number, y: number): boolean;
   emit(p: Particle): void;
   add(b: Blast): void;
   flash(
@@ -1131,6 +1135,21 @@ export class EffectsDirector {
     shipBurns(this.kitchen, x, y, heading, length, width, 1 - left / 0.6, u.id);
   }
 
+  /** What splashes: nothing of it on the banks of a river. */
+  private onWater(): Kitchen {
+    const dry = (x: number, y: number) =>
+      this.out.isLand(Math.floor(x), Math.floor(y));
+    return {
+      ...this.kitchen,
+      particle: (p) => {
+        const falls = p.life * SPLASH_REACH;
+        const x = p.x + (p.vx ?? 0) * falls;
+        const y = p.y + (p.vy ?? 0) * falls;
+        if (!dry(p.x, p.y) && !dry(x, y)) this.out.emit(p);
+      },
+    };
+  }
+
   private trail(
     u: UnitState,
     x: number,
@@ -1152,7 +1171,7 @@ export class EffectsDirector {
     if (type === UT_CRUISE_MISSILE) {
       // Skims the waves: fire behind it, spray to both sides.
       this.flame(type, way, length);
-      spray(k, way, width);
+      spray(this.onWater(), way, width);
       return;
     }
     if (type === UT_EMP_MISSILE) {
@@ -1176,7 +1195,8 @@ export class EffectsDirector {
         return;
       }
       if ((this.ticks + u.id) % spell === 0) {
-        bowSpray(k, way, length, width, type === UT_TRADE_SHIP ? 0.5 : 1);
+        const rich = type === UT_TRADE_SHIP ? 0.5 : 1;
+        bowSpray(this.onWater(), way, length, width, rich);
       }
       return;
     }

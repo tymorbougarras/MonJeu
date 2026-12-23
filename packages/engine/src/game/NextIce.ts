@@ -6,12 +6,16 @@ import {
   type AbstractGraph,
   AbstractGraphBuilder,
 } from "../pathfinding/algorithms/AbstractGraph";
-import type { BFSGrid } from "../pathfinding/algorithms/BFS.Grid";
 import { ConnectedComponents } from "../pathfinding/algorithms/ConnectedComponents";
 import type { ClosedWater, SeaChart } from "./SeaChart";
 
-/** The ticks it takes to work out the seas of the next ice, one part each. */
+/** How long before the day a cold wave or a drought tells which water closes. */
 export const ICE_LEAD = WATER_TURNS_TICKS;
+
+/** The parts the work is cut into. */
+const PARTS = 6;
+/** The winter is known longer ahead: one part a tick. */
+export const WINTER_LEAD = PARTS;
 
 /**
  * SovNation: the seas and the routes of the day the ice moves next, worked
@@ -24,7 +28,9 @@ export class NextIce {
   private readonly version: number;
   private ahead: { mini: GameMapImpl; changed: Set<TileRef> } | null = null;
   private seas: ConnectedComponents | null = null;
+  private builder: AbstractGraphBuilder | null = null;
   private graph: AbstractGraph | null = null;
+  private done = 0;
 
   constructor(
     private readonly chart: SeaChart,
@@ -46,22 +52,35 @@ export class NextIce {
     );
   }
 
-  /** The next part of the work. */
-  step(scratch: BFSGrid): void {
-    if (this.ahead === null) {
+  /** The next part of the work, or several: it is over in `ticks` times. */
+  step(ticks: number): void {
+    const end = this.done + Math.ceil((PARTS - this.done) / ticks);
+    while (this.done < end) this.part(++this.done);
+  }
+
+  private part(n: number): void {
+    if (n === 1) {
       this.ahead = this.chart.ahead(this.levels, this.closed);
-    } else if (this.seas === null) {
-      this.seas = new ConnectedComponents(this.ahead.mini);
+      return;
+    }
+    const { mini, changed } = this.ahead!;
+    if (n === 2) {
+      this.seas = new ConnectedComponents(mini);
       this.seas.initialize();
-    } else {
-      this.graph ??= new AbstractGraphBuilder(
-        this.ahead.mini,
+    } else if (n === 3) {
+      this.builder = new AbstractGraphBuilder(
+        mini,
         AbstractGraphBuilder.CLUSTER_SIZE,
         this.before,
-        this.ahead.changed,
-        this.seas,
-        scratch,
-      ).build();
+        changed,
+        this.seas!,
+      );
+      this.builder.findNodes();
+    } else if (n < PARTS) {
+      this.builder!.connect(1 / 3);
+    } else {
+      this.builder!.connect();
+      this.graph = this.builder!.finish();
     }
   }
 

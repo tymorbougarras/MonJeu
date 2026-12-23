@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import worldInfo from "../../../../resources/atlases/nature-world.json";
 import en from "../../../../resources/lang/en.json";
 import fr from "../../../../resources/lang/fr.json";
@@ -87,30 +87,6 @@ describe("the lattice", () => {
     expect(most).toBeLessThanOrEqual(16);
     expect(PLOTS[0] * 9).toBe(CHUNK_W * PX);
     expect(PLOTS[1] * 27).toBe(CHUNK_W * PX);
-  });
-});
-
-describe("the time it takes", () => {
-  afterEach(() => vi.useRealTimers());
-
-  it("is made up for when a chunk out of view takes more than was given", () => {
-    vi.useFakeTimers({ toFake: ["performance"] });
-    // A slow machine: what is there takes 4 ms a chunk to look up.
-    const { flora, claims } = world("taiga");
-    const hits = claims.hits.bind(claims);
-    claims.hits = (r) => {
-      vi.advanceTimersByTime(4);
-      return hits(r);
-    };
-    const nowhere = { minX: 0, minY: 0, maxX: -1, maxY: -1 };
-    flora.work(nowhere, Infinity, 0.5);
-    const from = performance.now();
-    for (let frame = 0; frame < 160; frame++) {
-      flora.work(nowhere, performance.now() + 6, 0.5);
-    }
-    const took = performance.now() - from;
-    expect(took).toBeGreaterThan(60);
-    expect(took).toBeLessThan(90);
   });
 });
 

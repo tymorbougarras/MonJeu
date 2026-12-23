@@ -1,4 +1,4 @@
-// Connected Component Labeling using flood-fill
+// Connected Component Labeling
 
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { SnapshotError } from "@sovnation/engine-lib/snapshot/SnapshotType";
@@ -6,6 +6,20 @@ import { DebugSpan } from "../../utilities/DebugSpan";
 
 export const LAND_MARKER = 0xff; // Uint8Array sentinel — upgraded to 0xFFFF on Uint16Array promotion
 const LAND_MARKER_WIDE = 0xffff;
+/** A terrain byte from there on is land: its highest bit is set. */
+const LAND_BYTE = 0x80;
+
+function grown(from: Int32Array, length: number): Int32Array<ArrayBuffer> {
+  const to = new Int32Array(length);
+  to.set(from);
+  return to;
+}
+
+/** The first run of those joined with `run`. */
+function firstOf(joined: Int32Array, run: number): number {
+  while (joined[run] !== run) run = joined[run] = joined[joined[run]];
+  return run;
+}
 
 export interface ConnectedComponentsState {
   componentIds: Uint8Array | Uint16Array;
@@ -17,16 +31,13 @@ export interface ConnectedComponentsState {
 
 /**
  * Connected component labeling for grid-based maps.
- * Identifies isolated regions using scan-line flood-fill.
+ * Identifies isolated regions, run of tiles by run of tiles.
  */
 export class ConnectedComponents {
   private readonly width: number;
   private readonly height: number;
   private readonly numTiles: number;
   private readonly lastRowStart: number;
-  // Flood-fill work queue; exists only while initialize() runs — a
-  // numTiles-sized Int32Array is ~8 MB per instance on large maps.
-  private queue: Int32Array | null = null;
   private componentIds: Uint8Array | Uint16Array | null = null;
   private _componentSizes: number[] = [];
 
@@ -120,51 +131,101 @@ export class ConnectedComponents {
     this.landMarker = other.landMarker;
   }
 
+  /**
+   * Labels every water tile: components are numbered from 1 in the order of
+   * their first tile, row by row. Row by row too, the water is cut into runs
+   * of tiles, each joined to those it touches in the row above.
+   */
   initialize(): void {
     DebugSpan.start("ConnectedComponents:initialize");
-    this.queue = new Int32Array(this.numTiles);
-    let ids: Uint8Array | Uint16Array = this.createPrefilledIds();
-
-    this._componentSizes = [];
-    let nextId = 0;
-
-    // Scan all tiles and flood-fill each unvisited water component
-    for (let start = 0; start < this.numTiles; start++) {
-      const value = ids[start];
-
-      // Skip if already visited (land=0xFF or water component >0)
-      if (value === LAND_MARKER || value > 0) {
-        continue;
+    const { width, height } = this;
+    const bytes = this.terrainBytes();
+    // The runs: first tile, tile after the last, and a run before it of the
+    // same component (itself: it is the first one).
+    let capacity = 4096;
+    let begins = new Int32Array(capacity);
+    let ends = new Int32Array(capacity);
+    let joined = new Int32Array(capacity);
+    let runs = 0;
+    let above = 0; // the first run of the row above
+    for (let y = 0; y < height; y++) {
+      const row = runs;
+      const rowEnd = (y + 1) * width;
+      let tile = y * width;
+      let over = above; // the first run above that may reach the next one
+      for (;;) {
+        while (tile < rowEnd && bytes[tile] >= LAND_BYTE) tile++;
+        if (tile === rowEnd) break;
+        const begin = tile;
+        while (tile < rowEnd && bytes[tile] < LAND_BYTE) tile++;
+        if (runs === capacity) {
+          capacity *= 2;
+          begins = grown(begins, capacity);
+          ends = grown(ends, capacity);
+          joined = grown(joined, capacity);
+        }
+        begins[runs] = begin;
+        ends[runs] = tile;
+        joined[runs] = runs;
+        while (over < row && ends[over] + width <= begin) over++;
+        for (let k = over; k < row && begins[k] + width < tile; k++) {
+          const a = firstOf(joined, k);
+          const b = firstOf(joined, runs);
+          if (a < b) joined[b] = a;
+          else joined[a] = b;
+        }
+        runs++;
       }
-
-      nextId++;
-
-      // Dynamically upgrade to Uint16Array before assigning component 254,
-      // because 0xFF (component 254 in Uint8Array) collides with LAND_MARKER.
-      if (nextId === 253 && ids instanceof Uint8Array) {
-        ids = this.upgradeToUint16Array(ids);
-      }
-
-      // Cap at 0xFFFE — 0xFFFF is reserved as LAND_MARKER_WIDE after
-      // Uint16Array promotion and must not be assigned to a real component.
-      if (nextId === 0xffff) {
-        break;
-      }
-
-      this.floodFillComponent(ids, start, nextId);
+      above = row;
     }
 
+    // Number them. 0xFFFF is reserved as LAND_MARKER_WIDE and must not be
+    // assigned to a real component: water beyond keeps no number.
+    const idOf = new Uint16Array(runs);
+    const sizes: number[] = [];
+    let nextId = 0;
+    for (let run = 0; run < runs; run++) {
+      const start = firstOf(joined, run);
+      if (start === run) {
+        if (nextId < 0xffff) nextId++;
+        if (nextId === 0xffff) continue;
+        idOf[run] = nextId;
+        sizes[nextId] = 0;
+      }
+      const id = (idOf[run] = idOf[start]);
+      if (id !== 0) sizes[id] += ends[run] - begins[run];
+    }
+
+    // One byte a tile, unless a component's number would read as land: 253
+    // is where it has always changed.
+    const wide = nextId >= 253;
+    this.landMarker = wide ? LAND_MARKER_WIDE : LAND_MARKER;
+    const ids = wide
+      ? new Uint16Array(this.numTiles)
+      : new Uint8Array(this.numTiles);
+    ids.fill(this.landMarker);
+    for (let run = 0; run < runs; run++) {
+      ids.fill(idOf[run], begins[run], ends[run]);
+    }
     this.componentIds = ids;
-    this.queue = null;
+    this._componentSizes = sizes;
 
     // Set up union-find state for incremental updates
-    this.landMarker =
-      ids instanceof Uint16Array ? LAND_MARKER_WIDE : LAND_MARKER;
     this.maxId = nextId;
     this.parents = new Array(nextId + 1);
     for (let i = 0; i <= nextId; i++) this.parents[i] = i;
 
     DebugSpan.end();
+  }
+
+  /** The terrain itself where it can be read, much faster than a method call
+   *  for each tile; else bytes that say which are land. */
+  private terrainBytes(): Uint8Array {
+    const terrain = (this.map as unknown as { terrain?: Uint8Array }).terrain;
+    if (this.accessTerrainDirectly && terrain !== undefined) return terrain;
+    return Uint8Array.from({ length: this.numTiles }, (_, tile) =>
+      this.map.isWater(tile) ? 0 : LAND_BYTE,
+    );
   }
 
   /**
@@ -261,64 +322,6 @@ export class ConnectedComponents {
   }
 
   /**
-   * Create and prefill a Uint8Array with land markers.
-   * Uses direct terrain access for performance.
-   */
-  private createPrefilledIds(): Uint8Array {
-    const ids = new Uint8Array(this.numTiles);
-
-    if (this.accessTerrainDirectly) {
-      this.premarkLandTilesDirect(ids);
-    } else {
-      this.premarkLandTiles(ids);
-    }
-
-    return ids;
-  }
-
-  /**
-   * Pre-mark all land tiles in the ids array.
-   * Land tiles are marked with 0xFF (Uint8Array) or 0xFFFF (Uint16Array),
-   * water tiles remain 0.
-   */
-  private premarkLandTiles(ids: Uint8Array): void {
-    for (let i = 0; i < this.numTiles; i++) {
-      ids[i] = this.map.isWater(i) ? 0 : 0xff;
-    }
-  }
-
-  /**
-   * Pre-mark all land tiles in the ids array using direct terrain access.
-   * In tests it is 30% to 50% faster than using isWater() method calls.
-   * As of 2026-01-05 it reduces avg. time for GWM from 15ms to 10ms.
-   */
-  private premarkLandTilesDirect(ids: Uint8Array): void {
-    const terrain = (this.map as any).terrain as Uint8Array;
-
-    // Write 4 bytes at once using Uint32Array view for better performance
-    const numChunks = Math.floor(this.numTiles / 4);
-    const terrain32 = new Uint32Array(
-      terrain.buffer,
-      terrain.byteOffset,
-      numChunks,
-    );
-    const ids32 = new Uint32Array(ids.buffer, ids.byteOffset, numChunks);
-
-    for (let i = 0; i < numChunks; i++) {
-      const chunk = terrain32[i];
-      const b0 = -((chunk >> 7) & 1) & 0xff;
-      const b1 = -((chunk >> 15) & 1) & 0xff;
-      const b2 = -((chunk >> 23) & 1) & 0xff;
-      const b3 = -((chunk >> 31) & 1);
-      ids32[i] = b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);
-    }
-
-    for (let i = numChunks * 4; i < this.numTiles; i++) {
-      ids[i] = -(terrain[i] >> 7);
-    }
-  }
-
-  /**
    * Upgrade from Uint8Array to Uint16Array when we exceed 254 components.
    * Remaps 0xFF land markers to 0xFFFF so component id 255 is unambiguous.
    */
@@ -328,69 +331,6 @@ export class ConnectedComponents {
       newIds[i] = ids[i] === LAND_MARKER ? LAND_MARKER_WIDE : ids[i];
     }
     return newIds;
-  }
-
-  /**
-   * Flood-fill a single connected water component using scan-line algorithm.
-   * Processes horizontal spans of tiles for better memory locality and cache performance.
-   *
-   * Note: Land tiles are pre-marked, so ids[x] === 0 guarantees water tile.
-   */
-  private floodFillComponent(
-    ids: Uint8Array | Uint16Array,
-    start: number,
-    componentId: number,
-  ): void {
-    const queue = this.queue!;
-    let head = 0;
-    let tail = 0;
-    queue[tail++] = start;
-
-    while (head < tail) {
-      const seed = queue[head++]!;
-
-      // Skip if already processed
-      if (ids[seed] !== 0) continue;
-
-      // Scan left to find the start of this horizontal water span
-      // No isWaterFast check needed - ids[x] === 0 guarantees water
-      let left = seed;
-      const rowStart = seed - (seed % this.width);
-      while (left > rowStart && ids[left - 1] === 0) {
-        left--;
-      }
-
-      // Scan right to find the end of this horizontal water span
-      let right = seed;
-      const rowEnd = rowStart + this.width - 1;
-      while (right < rowEnd && ids[right + 1] === 0) {
-        right++;
-      }
-
-      // Fill the entire horizontal span and check above/below for new spans
-      const spanSize = right - left + 1;
-      this._componentSizes[componentId] =
-        (this._componentSizes[componentId] ?? 0) + spanSize;
-      for (let x = left; x <= right; x++) {
-        ids[x] = componentId;
-
-        // Check tile above (if not in first row)
-        if (x >= this.width) {
-          const above = x - this.width;
-          if (ids[above] === 0) {
-            queue[tail++] = above;
-          }
-        }
-
-        // Check tile below (if not in last row)
-        if (x < this.lastRowStart) {
-          const below = x + this.width;
-          if (ids[below] === 0) {
-            queue[tail++] = below;
-          }
-        }
-      }
-    }
   }
 
   getComponentId(tile: TileRef): number {

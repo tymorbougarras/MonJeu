@@ -225,13 +225,21 @@ describe("the work of the day the ice moves", () => {
     ["it freezes", FREEZE],
     ["it thaws", THAW],
   ])("is done over the ticks before it, for the same routes: %s", (_, day) => {
-    turnTo(game, day - 5 / 600);
+    turnTo(game, day - 9 / 600);
     executeTicks(game, 1);
     const before = afresh();
     expect(plain(game.miniWaterGraph()!)).toEqual(before);
     const adopt = vi.spyOn(ConnectedComponents.prototype, "adopt");
     const label = vi.spyOn(ConnectedComponents.prototype, "initialize");
-    executeTicks(game, 5);
+    const connect = vi.spyOn(AbstractGraphBuilder.prototype, "connect");
+    const parts: number[] = [];
+    for (let k = 0; k < 9; k++) {
+      connect.mockClear();
+      executeTicks(game, 1);
+      parts.push(connect.mock.calls.length);
+    }
+    // A part of the routes in each of the last three ticks before the day.
+    expect(parts.join("")).toMatch(/^0+1110+$/);
     expect(adopt).toHaveBeenCalledTimes(1);
     // Ahead of the day, never on it.
     expect(label).toHaveBeenCalledTimes(1);

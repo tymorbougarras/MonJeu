@@ -132,7 +132,7 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 // else that differs is a snapshot bug.
 const DERIVED_FIELDS = new Set<string>([
   // SovNation: the continents under a player's borders, read again on demand.
-  "continentsMemo",
+  "shoresKept",
   // SovNation: a resumed game tells its clients again who has the wonders.
   "told",
   "spots",
@@ -150,6 +150,7 @@ const DERIVED_FIELDS = new Set<string>([
   "borderNbuf",
   "turnedShore", // what changed since the batteries' strips were last read
   "_structureVersion", // keys the rail preview memo; a restore just bumps it
+  "setsByType", // UnitGrid: the very sets of "grid", by type
   // RailNetworkImpl: the rail preview memo and the version that keys it
   "networkVersion",
   "ghostPathsCache",

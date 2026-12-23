@@ -56,6 +56,7 @@ class World implements Land {
     const rect = { x: x * PX, y: y * PX, w: w * PX, h: h * PX };
     const bundle: Bundle = {
       ...{ site: 1, main: true, standing: true },
+      ...{ since: -Infinity, harmed: false, looked: 0 },
       ...{ things: [], patches: [], spans: [], claims: [] },
       ...{ since: 0, harmed: false, looked: 0 },
     };
@@ -150,6 +151,47 @@ describe("Fauna", () => {
 });
 
 describe("Beasts", () => {
+  it("stands side by side, not in each other", () => {
+    let looks = 0;
+    let piled = 0;
+    let caught = 0;
+    for (const style of ["french", "savanna", "steppe"]) {
+      const m = new Meadow(style);
+      m.live(5).live(300, (now) => {
+        for (const h of m.herds()) {
+          const all = h.beasts.filter((b) => b.gone === 0);
+          const at = all.map((b) => whereIs(b, now));
+          const long = ({ species: s, young }: Beast) =>
+            (young ? s.young : s.grown).long;
+          // Two thirds of a body between them, but for those who push.
+          const near = (i: number, j: number) => {
+            const [a, b] = [all[i], all[j]];
+            if (a.act === Act.Push && b.act === Act.Push) return false;
+            const dx = Math.abs(at[i].x - at[j].x);
+            const dy = Math.abs(at[i].y - at[j].y);
+            return dx < (long(a) + long(b)) / 3 - 1 && dy < 7;
+          };
+          looks++;
+          if (all.some((_, i) => all.some((_, j) => j < i && near(i, j)))) {
+            piled++;
+          }
+          const runners = all.flatMap((b, i) =>
+            b.act === Act.Loop && now > b.begin && now < b.until ? [i] : [],
+          );
+          if (runners.length === 2) {
+            const [i, j] = runners;
+            const far = Math.hypot(at[i].x - at[j].x, at[i].y - at[j].y);
+            if (far < (long(all[i]) + long(all[j])) / 4) caught++;
+          }
+        }
+      });
+    }
+    expect(looks).toBeGreaterThan(5000);
+    expect(piled / looks).toBeLessThan(0.05);
+    // Who runs after another never catches it.
+    expect(caught).toBe(0);
+  });
+
   it("puts small herds of what lives there on open land", () => {
     for (const style of ["french", "saharan", "savanna", "australian"]) {
       const m = new Meadow(style).live(20);
@@ -332,11 +374,22 @@ describe("Beasts", () => {
     const m = new Meadow("french").live(30);
     const [h] = m.herds();
     m.world.puts(Held.Core, h.x / PX - 2, h.y / PX - 2, 5, 5);
-    m.live(1);
+    m.live(2);
     expect(h.away).toBe(true);
     expect(h.beasts.every((b) => b.act !== Act.Fall)).toBe(true);
     m.live(40);
     expect(m.herds()).not.toContain(h);
+  });
+
+  it("stays when a bush shows up beside it, not when a pond does", () => {
+    const m = new Meadow("french").live(30);
+    const [h, other] = m.herds();
+    m.world.puts(Held.Wild, h.x / PX, h.y / PX, 1, 2);
+    m.world.puts(Held.Wild, other.x / PX - 3, other.y / PX - 3, 6, 6);
+    m.live(5);
+    expect(m.herds()).toContain(h);
+    expect(h.away).toBe(false);
+    expect(other.away).toBe(true);
   });
 
   it("is gone at once from where a village was only just drawn", () => {
@@ -434,12 +487,36 @@ describe("Beasts", () => {
     let changes = 0;
     let seen = "";
     m.live(60, () => {
-      const now = m.beasts.framing(ALL, 20);
+      const now = `${m.beasts.version} ${m.beasts.framing(ALL, 20)}`;
       if (now !== seen) changes++;
       seen = now;
     });
     // 240 looks, sixty herds' worth of land.
     expect(changes).toBeLessThan(235);
+  });
+
+  it("asks nothing of the land for herds nobody can see from so far", () => {
+    const m = new Meadow("french").live(30);
+    let asked = 0;
+    const { isLand } = m.world;
+    m.world.isLand = (x, y) => {
+      asked++;
+      return isLand.call(m.world, x, y);
+    };
+    for (let i = 0; i < 40; i++) {
+      m.beasts.work(ALL, (m.now += 0.25), Infinity, 3);
+    }
+    expect(asked).toBe(0);
+  });
+
+  it("is no longer where something was built while nobody looked", () => {
+    const m = new Meadow("french").live(30);
+    const [h] = m.herds();
+    m.world.puts(Held.Core, h.x / PX - 2, h.y / PX - 2, 5, 5);
+    m.now += 60;
+    m.live(0.25);
+    // Not in flight before one's eyes: gone.
+    expect(m.herds()).not.toContain(h);
   });
 
   describe("whoever points at one", () => {

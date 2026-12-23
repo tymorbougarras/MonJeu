@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { ArmyPullUpdate } from "@sovnation/engine-api/game/GameUpdates";
+import { fieldMarchCost } from "@sovnation/engine-lib/game/Climate";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { isSharedBorder } from "@sovnation/engine-lib/game/Front";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
@@ -11,7 +12,6 @@ import {
   CELL,
   ENEMY_BORDER_WEIGHT,
   type FieldOrder,
-  fieldMarchCost,
   LAND_LINK_STEPS,
   MILITIA_SHARE,
   OrderKind,

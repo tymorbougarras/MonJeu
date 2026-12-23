@@ -139,8 +139,14 @@ const ALONE = 0.55;
  *  the part of that when flames are about to reach it. */
 const LOOK = 4;
 const SOON = 0.12;
-/** Frames in which every quiet chunk in view is looked at once. */
-const TURNS = 24;
+/** Frames in which every quiet chunk in view is asked after once, and between
+ *  two that are worked out again: more of them from afar, where one of the many
+ *  hardly shows. */
+const ROUND = 90;
+const REST = [4, 12];
+const MANY = 600;
+/** Chunks around the view asked after at once. */
+const AT_ONCE = 40;
 /** Seconds after the last shot before anything grows again, and what it takes
  *  a plant to be grown. */
 const TRUCE = 150;
@@ -161,6 +167,11 @@ export interface Found {
   wood: boolean;
 }
 
+type View = { minX: number; minY: number; maxX: number; maxY: number };
+type Chunks = { x0: number; y0: number; x1: number; y1: number };
+const within = (v: Chunks, i: number, j: number, by = 0): boolean =>
+  i >= v.x0 - by && i <= v.x1 + by && j >= v.y0 - by && j <= v.y1 + by;
+
 export class Flora {
   readonly wide: number;
   readonly tall: number;
@@ -174,8 +185,9 @@ export class Flora {
   readonly harms: Harms;
   /** Something stands in it. */
   readonly full: Uint8Array;
-  /** Something burns in it. */
+  /** Something burns in it; and in how many of them. */
   readonly hot: Uint8Array;
+  fires = 0;
   private readonly state: Uint8Array;
   /** Not looked at again before then, seconds of the game. */
   private readonly due: Float32Array;
@@ -186,9 +198,7 @@ export class Flora {
   /** Seconds of the game. */
   private clock = 0;
   private turn = 0;
-  /** Milliseconds taken over what was given to the chunks out of view. */
-  private owed = 0;
-  /** Counts what `full` went through. */
+  /** Counts what `full` went through, of what is in view. */
   version = 0;
 
   constructor(
@@ -220,6 +230,8 @@ export class Flora {
       this.harms.clear();
       this.lost.clear();
       this.state.fill(NONE);
+      this.seen = "";
+      this.soon.clear();
       this.swept = clock;
     }
     this.clock = clock;
@@ -246,7 +258,15 @@ export class Flora {
   }
   private scars: Uint8Array | null = null;
   private swept = 0;
+  /** The chunks in view, "" until all of them are known; those around it. */
+  private seen = "";
+  private around = "";
+  private view: Chunks = { x0: 0, y0: 0, x1: -1, y1: -1 };
+  /** Chunks in view that somebody touched, and those where fire is. */
+  private readonly stale = new Set<number>();
+  private readonly soon = new Set<number>();
   private round = 0;
+  private frame = 0;
 
   /** Something was built or taken down there (atlas pixels). */
   changed({ x, y, w, h }: Rect): void {
@@ -256,7 +276,9 @@ export class Flora {
     for (let j = this.row(y / PX - 1); j <= y1; j++) {
       for (let i = this.column(x / PX - 2); i <= x1; i++) {
         const key = j * this.wide + i;
-        if (this.state[key] === DONE) this.state[key] = STALE;
+        if (this.state[key] !== DONE) continue;
+        this.state[key] = STALE;
+        if (within(this.view, i, j)) this.stale.add(key);
       }
     }
   }
@@ -268,62 +290,102 @@ export class Flora {
     return Math.min(this.tall - 1, Math.max(0, Math.floor(y / CHUNK_H)));
   }
 
-  /** Works out what is in view (tiles), then the rest of the world, until
-   *  `until` (performance.now()), or `rest` milliseconds of it when that is
-   *  less; the chunks that are not the same any more. */
-  work(
-    view: { minX: number; minY: number; maxX: number; maxY: number },
-    until: number,
-    rest = Infinity,
-  ): number[] {
+  /**
+   * Works out what is in view (tiles), until `until` (performance.now()); the
+   * chunks that are not the same any more. Once all of it is known a frame
+   * costs next to nothing: what was built or hit is seen at once, fire by its
+   * own clock, and the old wounds of the land one after the other.
+   */
+  work(view: View, until: number): number[] {
     const out: number[] = [];
-    const x0 = this.column(view.minX);
-    const x1 = this.column(view.maxX);
-    const y1 = this.row(view.maxY + 3);
-    const { ravages } = this.soil;
-    // Where nothing ever happened, war is looked for by turns.
-    this.round = (this.round + 1) % TURNS;
-    for (let j = this.row(view.minY); j <= y1; j++) {
-      for (let i = x0; i <= x1; i++) {
-        const key = j * this.wide + i;
-        if (this.state[key] === DONE) {
-          if (this.due[key] > this.clock) continue;
-          if (this.due[key] <= 0 && until < Infinity) {
-            if ((i * 3 + j) % TURNS !== this.round) continue;
-          }
-          const [x, y] = [i * CHUNK_W, j * CHUNK_H];
-          if (
-            this.due[key] <= 0 &&
-            ravages.quiet(x - 4, y - 4, x + CHUNK_W + 3, y + CHUNK_H + 3)
-          ) {
-            continue;
-          }
+    const v = this.chunksIn(view);
+    const late = () => performance.now() > until;
+    const look = (key: number): boolean => {
+      const i = key % this.wide;
+      if (this.fill(i, (key - i) / this.wide)) out.push(key);
+      return late();
+    };
+    const here = `${v.x0} ${v.y0} ${v.x1} ${v.y1}`;
+    if (here !== this.seen || until === Infinity) {
+      this.seen = "";
+      this.view = v;
+      for (let j = v.y0; j <= v.y1; j++) {
+        for (let i = v.x0; i <= v.x1; i++) {
+          const key = j * this.wide + i;
+          const known = this.state[key] === DONE;
+          if (known && (until < Infinity || !this.isDue(key))) continue;
+          if (look(key)) return out;
         }
-        if (this.fill(i, j)) out.push(key);
-        if (performance.now() > until) return out;
+      }
+      this.stale.clear();
+      this.seen = here;
+      this.round = 0;
+    }
+    for (const set of [this.stale, this.soon]) {
+      for (const key of set) {
+        if (!within(v, key % this.wide, Math.floor(key / this.wide))) {
+          set.delete(key);
+        } else if (set === this.stale || this.due[key] <= this.clock) {
+          set.delete(key);
+          if (look(key)) return out;
+        }
       }
     }
-    // A chunk may take longer than all it is given: the frames that follow
-    // make up for it.
-    const now = performance.now();
-    const given = Math.max(0, Math.min(until - now, rest));
-    if (this.owed >= given) {
-      this.owed -= given;
-      return out;
-    }
-    const end = now + given - this.owed;
-    this.owed = 0;
-    for (; this.turn < this.state.length; this.turn++) {
-      const late = performance.now() - end;
-      if (late > 0) {
-        this.owed = late;
-        return out;
+    // The old wounds: a few are asked after, and one is looked at at most.
+    this.frame++;
+    const [w, h] = [v.x1 - v.x0 + 1, v.y1 - v.y0 + 1];
+    for (let n = Math.ceil((w * h) / ROUND); n > 0; n--) {
+      const k = this.round % (w * h);
+      const key = (v.y0 + Math.floor(k / w)) * this.wide + v.x0 + (k % w);
+      if (this.isDue(key)) {
+        if (this.frame % REST[w * h > MANY ? 1 : 0] !== 0) break;
+        this.round++;
+        look(key);
+        break;
       }
-      if (this.state[this.turn] !== NONE) continue;
-      const i = this.turn % this.wide;
-      if (this.fill(i, (this.turn - i) / this.wide)) out.push(this.turn);
+      this.round++;
     }
     return out;
+  }
+
+  /** What lies around the view, for when it moves there: a chunk now and
+   *  then, until all of it is known. */
+  ahead(view: View): number[] {
+    const { x0, y0, x1, y1 } = this.chunksIn(view);
+    const here = `${x0} ${y0} ${x1} ${y1}`;
+    if (here !== this.around) {
+      this.around = here;
+      this.turn = 0;
+    }
+    const w = x1 - x0 + 1;
+    const all = w * (y1 - y0 + 1);
+    for (let n = 0; n < AT_ONCE && this.turn < all; n++, this.turn++) {
+      const [i, j] = [x0 + (this.turn % w), y0 + Math.floor(this.turn / w)];
+      const key = j * this.wide + i;
+      if (this.state[key] !== NONE) continue;
+      this.turn++;
+      return this.fill(i, j) ? [key] : [];
+    }
+    return [];
+  }
+
+  private chunksIn({ minX, minY, maxX, maxY }: View): Chunks {
+    return {
+      x0: this.column(minX),
+      x1: this.column(maxX),
+      y0: this.row(minY),
+      y1: this.row(maxY + 3),
+    };
+  }
+
+  /** War is there, or was and it heals. */
+  private isDue(key: number): boolean {
+    if (this.due[key] > this.clock) return false;
+    if (this.due[key] > 0) return true;
+    const x = (key % this.wide) * CHUNK_W;
+    const y = Math.floor(key / this.wide) * CHUNK_H;
+    const { ravages } = this.soil;
+    return !ravages.quiet(x - 4, y - 4, x + CHUNK_W + 3, y + CHUNK_H + 3);
   }
 
   /** Something of it, or of the chunks its neighbours' crowns reach into. */
@@ -363,6 +425,7 @@ export class Flora {
     let same = true;
     let some = false;
     this.next = Infinity;
+    this.fires -= this.hot[key];
     this.hot[key] = 0;
     this.filling = key;
     for (const w of [0, 1] as const) {
@@ -386,15 +449,18 @@ export class Flora {
         }
       }
     }
+    this.fires += this.hot[key];
     this.due[key] =
       this.next < Infinity
         ? clock + this.next * LOOK * (0.7 + 0.6 * dice(key, 6))
         : calm
           ? 0
           : clock + LOOK * 3;
+    if (this.next < 1) this.soon.add(key);
     if (this.full[key] !== (some ? 1 : 0)) {
       this.full[key] = some ? 1 : 0;
-      this.version++;
+      // Trees reach over the next ones too.
+      if (within(this.view, ci, cj, 1)) this.version++;
     }
     return !same;
   }
