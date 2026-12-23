@@ -9,7 +9,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   outOfService,
-  tickProgress,
   UnitPass,
 } from "../../../../src/client/render/gl/passes/UnitPass";
 import {
@@ -101,8 +100,8 @@ function play(
       warshipVeterancyHealthBonus: () => 0,
     },
     lastGameTick: -1,
-    lastUnitsUpdateMs: 0,
-    tickIntervalMs: 100,
+    // Each tick drawn to its end before the next.
+    clock: { tick: () => ({ shown: 1, from: 0 }) },
     groundCount: 0,
     missileCount: 0,
     zoom: zoom * displayDpr(),
@@ -248,13 +247,5 @@ describe("wakes", () => {
     expect(wakes(unit("Trade Ship"), 0.8)).toEqual([]);
     // It wears a medal there.
     expect(wakes(unit("Warship"), 1.2)).toEqual([]);
-  });
-});
-
-describe("tickProgress", () => {
-  it("goes from the last tile to the next, and waits there", () => {
-    expect(tickProgress(1000, 1000, 100)).toBe(0);
-    expect(tickProgress(1050, 1000, 100)).toBeCloseTo(0.5);
-    expect(tickProgress(1900, 1000, 100)).toBe(1);
   });
 });

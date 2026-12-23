@@ -50,6 +50,7 @@ import type { RenderSettings } from "../RenderSettings";
 import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
 import { type Course, Courses, shortWay } from "../units/Courses";
+import { TickClock } from "../units/TickClock";
 import { drawnSize, headingByte, UNIT_LOOKS } from "../units/UnitLooks";
 import { healthLeft, wearOf } from "../units/Wear";
 import { Ending, type Wreck, Wrecks } from "../units/Wrecks";
@@ -205,14 +206,6 @@ const SHIPS: ReadonlySet<string> = new Set([
 const WAKE_ZOOM = 1.1;
 /** Tiles a tick a ship makes along its own axis to leave one. */
 const ADVANCES = 0.12;
-/** How far into the current tick we are, 0 to 1. */
-export function tickProgress(
-  now: number,
-  tickStart: number,
-  tickMs: number,
-): number {
-  return Math.min(1, Math.max(0, (now - tickStart) / tickMs));
-}
 
 // ---------------------------------------------------------------------------
 // Helper: create a VAO for instanced unit rendering
@@ -285,9 +278,8 @@ export class UnitPass {
   private readonly wakes: WakePass;
   private readonly wakePower = new WakePower();
 
-  private lastUnitsUpdateMs = 0;
-  /** What a tick lasts, in ms: Config.msPerTick, then as measured. */
-  private tickIntervalMs: number;
+  /** How far into the current tick what moves is drawn. */
+  private readonly clock: TickClock;
   /** Whole hull of a carrier. */
   private readonly carrierHull: number;
 
@@ -328,7 +320,7 @@ export class UnitPass {
     this.courses = new Courses(header.mapWidth);
     this.paletteTex = paletteTex;
     this.effectTex = effectTex;
-    this.tickIntervalMs = config.msPerTick();
+    this.clock = new TickClock(config.msPerTick());
     this.carrierHull = config.unitInfo(UnitType.AircraftCarrier).maxHealth ?? 1;
     this.wakes = new WakePass(gl, terrainBytesTex);
 
@@ -503,13 +495,7 @@ export class UnitPass {
   updateUnits(units: Map<number, UnitState>, gameTick: number): void {
     if (gameTick !== this.lastGameTick) {
       this.lastGameTick = gameTick;
-      const now = performance.now();
-      // Follow the pace the game really has (its speed, a slow PC).
-      const ms = Math.min(400, Math.max(20, now - this.lastUnitsUpdateMs));
-      if (this.lastUnitsUpdateMs > 0) {
-        this.tickIntervalMs += (ms - this.tickIntervalMs) * 0.2;
-      }
-      this.lastUnitsUpdateMs = now;
+      this.courses.begin(this.clock.tick(performance.now()));
     }
     this.groundCount = 0;
     this.missileCount = 0;
@@ -591,9 +577,10 @@ export class UnitPass {
     return this.courses.now(unitID);
   }
 
-  /** How far into the current tick what moves is drawn, 0..1. */
+  /** How far into the current tick what moves is drawn: about -0.4 to 0.6,
+   *  more when the next one is late (TickClock.ts). */
   along(now = performance.now()): number {
-    return tickProgress(now, this.lastUnitsUpdateMs, this.tickIntervalMs);
+    return this.clock.along(now);
   }
 
   /**

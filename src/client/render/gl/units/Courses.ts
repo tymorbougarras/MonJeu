@@ -8,6 +8,9 @@
  * steady slant both are exact, so it goes straight; at a bend it takes the
  * curve. Once it stops, it comes to rest on its very tile.
  *
+ * Nor do ticks come evenly (TickClock.ts): a course always goes on from the
+ * place its unit shows at when one comes, so that nothing ever jumps.
+ *
  * Whatever is drawn on or around a unit (its wake, its fire, its health, its
  * selection) goes by its course too, or it would dance around it.
  */
@@ -30,6 +33,8 @@ import { smoothHeading } from "./UnitLooks";
 export interface Course {
   x: number;
   y: number;
+  /** Such that it goes on from where it shows: its place a tick ago, but for
+   *  what the change of speed or of direction costs. */
   lastX: number;
   lastY: number;
   /** Radians, y down. */
@@ -81,6 +86,8 @@ const TAU = Math.PI * 2;
 export function shortWay(angle: number): number {
   return angle - Math.round(angle / TAU) * TAU;
 }
+
+const far = (dx: number, dy: number) => Math.abs(dx) + Math.abs(dy) > LEAP;
 
 class Track implements Course {
   x = 0;
@@ -166,7 +173,7 @@ class Track implements Course {
     this.y = (u.pos - x) / mapW;
     this.lastX = lastX;
     this.lastY = (u.lastPos - lastX) / mapW;
-    if (Math.abs(this.x - lastX) + Math.abs(this.y - this.lastY) > LEAP) {
+    if (far(this.x - lastX, this.y - this.lastY)) {
       this.lastX = this.x;
       this.lastY = this.y;
     }
@@ -185,8 +192,18 @@ class Track implements Course {
 export class Courses {
   private readonly tracks = new Map<number, Track>();
   private tick = -1;
+  /** How much of the last tick was drawn when this one came, and from where on
+   *  this one is (TickClock.ts): all of it, and from its start. */
+  private shown = 1;
+  private from = 0;
 
   constructor(private readonly mapW: number) {}
+
+  /** A tick comes: what TickClock.tick() said of it. */
+  begin({ shown, from }: { shown: number; from: number }): void {
+    this.shown = shown;
+    this.from = from;
+  }
 
   /** How this unit is drawn during the tick that begins; once a tick. */
   step(u: UnitState, tick: number): Course {
@@ -196,22 +213,37 @@ export class Courses {
       t = new Track(GAITS[u.unitType]);
       this.tracks.set(u.id, t);
     } else if (t.tick === tick) return t;
-    const lost = tick - t.tick > LOST;
+    const lost = isNew || tick - t.tick > LOST;
     t.tick = tick;
     this.tick = tick;
-    if (t.gait === undefined) {
-      t.follow(u, this.mapW);
-      return t;
-    }
     const x = u.pos % this.mapW;
     const y = (u.pos - x) / this.mapW;
-    if (isNew || lost) {
-      const lastX = u.lastPos % this.mapW;
-      t.rest(lastX, (u.lastPos - lastX) / this.mapW);
+    const leaps = !lost && far(x - t.x, y - t.y);
+    // Where it shows, and which way.
+    const atX = t.lastX + (t.x - t.lastX) * this.shown;
+    const atY = t.lastY + (t.y - t.lastY) * this.shown;
+    const way = t.lastHeading + (t.heading - t.lastHeading) * this.shown;
+    if (t.gait === undefined) {
+      t.follow(u, this.mapW);
+    } else {
+      if (lost) {
+        const lastX = u.lastPos % this.mapW;
+        t.rest(lastX, (u.lastPos - lastX) / this.mapW);
+      }
+      if (leaps || far(x - t.x, y - t.y)) t.rest(x, y);
+      t.step(x, y, t.gait);
     }
-    if (Math.abs(x - t.x) + Math.abs(y - t.y) > LEAP) t.rest(x, y);
-    t.step(x, y, t.gait);
+    if (lost || leaps) this.goOn(t, t.lastX, t.lastY, t.lastHeading);
+    else this.goOn(t, atX, atY, way);
     return t;
+  }
+
+  /** The tick is drawn from `from` on: that is where it is at (x, y). */
+  private goOn(t: Track, x: number, y: number, heading: number): void {
+    const k = 1 / (1 - this.from);
+    t.lastX = t.x - (t.x - x) * k;
+    t.lastY = t.y - (t.y - y) * k;
+    t.lastHeading = t.heading - shortWay(t.heading - heading) * k;
   }
 
   /** How a unit was last drawn, also just after it is gone. */

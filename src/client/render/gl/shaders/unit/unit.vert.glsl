@@ -10,7 +10,7 @@ layout(location = 3) in vec2 aInstLast;  // x, y a tick ago
 
 uniform mat3  uCamera;
 uniform float uShadow;   // 1 = shadow pass: offset by the unit's height
-uniform float uAlong;    // 0..1, how far into the current tick
+uniform float uAlong;    // how far into the current tick, 1 at its end (TickClock.ts)
 uniform float uUnitSize; // tiles
 uniform float uZoom;     // screen pixels per tile
 uniform float uDpr;      // screen pixels per CSS pixel
@@ -87,7 +87,13 @@ void main() {
     ivec3(MEDAL_CELL, ATLAS_COLS * 64, HEADINGS * 32)
   );
   ivec3 b = BLOCKS[block];
-  int row = int(way * float(HEADINGS) / 256.0 + 0.5) % HEADINGS;
+  // The nearest of the headings it was photographed for, and the rest of the
+  // way there: turned that little, it swings round without a step.
+  float exact = way * float(HEADINGS) / 256.0;
+  float nearest = floor(exact + 0.5);
+  int row = int(nearest) % HEADINGS;
+  float rest = medal ? 0.0 : (exact - nearest) / float(HEADINGS) * 6.2831853;
+  mat2 lean = mat2(cos(rest), sin(rest), -sin(rest), cos(rest));
   vCell = b.yz + ivec2(c, row) * b.x;
   vSide = float(b.x);
 
@@ -107,7 +113,7 @@ void main() {
     if (abs(vFlags - float(FLAG_SUBMERGED)) < 0.1) size = 0.0;
     if (wreck && !whole && vGone > (breaks ? 0.2 : 0.12)) size = 0.0;
   }
-  vec2 worldPos = at + (aPos - 0.5) * size * scale;
+  vec2 worldPos = at + lean * (aPos - 0.5) * size * scale;
   vWorldPos = worldPos;
   vec3 clip = uCamera * vec3(worldPos, 1.0);
   gl_Position = vec4(clip.xy, 0.0, 1.0);
