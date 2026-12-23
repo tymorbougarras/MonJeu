@@ -591,7 +591,8 @@ export class GPURenderer {
       gl,
       mapW,
       mapH,
-      (x, y) => this.terrain[y * mapW + x],
+      // What lives in the sea keeps off a known island.
+      (x, y) => (this.sights.isle(x, y) ? 0x80 : this.terrain[y * mapW + x]),
       () => this.gameSeconds(),
       this.terrainBytesTex,
     );

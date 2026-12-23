@@ -4,6 +4,7 @@
 // How full a plant is in the cache: only a known place is fuller, and stays
 // what it is where an army stands (land.frag.glsl).
 const float GROWN = 0.7;
+const float KNOWN = 0.9;
 
 const int SUMMER = 0;
 const int SPRING = 1;
