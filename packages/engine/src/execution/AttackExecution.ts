@@ -723,18 +723,24 @@ export class AttackExecution implements Execution {
   /** The attack is over; the defender may still take his land back. */
   private pushBack(ticks: number): void {
     const battle = this.battle!;
+    const field = armyField(this.mg)!;
+    const foe = this.target as Player;
+    const told = { id: this.attack!.id(), by: this.ownerSmallID };
     if (
-      ticks >= this.afterUntil ||
+      ticks >= Math.max(this.afterUntil, battle.moved + PUSH_BACK_TICKS) ||
       battle.won.size === 0 ||
-      !this.target.isPlayer() ||
-      !(this.target as Player).isAlive() ||
+      !foe.isAlive() ||
       !this._owner.isAlive() ||
-      this._owner.isPeacefulWith(this.target as Player)
+      this._owner.isPeacefulWith(foe)
     ) {
+      field.lostGround(foe, { ...told, cells: [] });
       this.active = false;
       return;
     }
-    if (battle.counts(ticks)) battle.count(this.attack!, null, ticks);
+    if (battle.counts(ticks)) {
+      battle.count(this.attack!, null, ticks);
+      field.lostGround(foe, { ...told, cells: battle.cells() });
+    }
     battle.advance(this.attack!);
   }
 

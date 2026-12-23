@@ -112,8 +112,8 @@ export const JOIN_REACH = 5;
 export const FRONT_REACH = 12;
 /** Seconds without a tile nor a newcomer after which an attack stops. */
 export const STALL_SECONDS = 15;
-/** Seconds after an attack during which the land it took can still be taken
- *  back. */
+/** Once an attack is over, the land it took can still be taken back until so
+ *  many seconds go by without a tile of it changing hands. */
 export const PUSH_BACK_SECONDS = 20;
 
 /** Ticks a boat waits at most for the soldiers called to its coast: those who
