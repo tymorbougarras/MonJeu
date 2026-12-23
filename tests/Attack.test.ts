@@ -108,7 +108,7 @@ describe("Attack", () => {
     expect(attacker.outgoingAttacks()[0].troops()).toBeLessThan(before - 3);
   });
 
-  test("a nuke on land leaves a boat at sea alone", async () => {
+  test("a nuke on land leaves a boat at sea alone, and kills who stands there", async () => {
     constructionExecution(game, defender, 1, 1, UnitType.MissileSilo);
     expect(defender.units(UnitType.MissileSilo)).toHaveLength(1);
 
@@ -121,10 +121,13 @@ describe("Attack", () => {
     const ship = defender.units(UnitType.TransportShip)[0];
     expect(ship.troops()).toBe(100);
 
+    const before = defender.troops();
     game.executeNextTick();
+
+    // It wiped out some of its owner's own land, and who stood there.
     expect(nuke.isActive()).toBe(false);
-    // Nobody on that boat was anywhere near it.
-    expect(ship.troops()).toBe(100);
+    expect(defender.troops()).toBeLessThan(before);
+    expect(defender.units(UnitType.TransportShip)[0].troops()).toBe(100);
   });
 
   test("Boat penalty on retreat Transport Ship arrival", async () => {

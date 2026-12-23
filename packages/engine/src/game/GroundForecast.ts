@@ -25,14 +25,9 @@ import type { Aim, Column } from "./ArmyColumns";
 import { type ArmyField, armyField, FIELD_STEP } from "./ArmyField";
 import { attackLogicInput } from "./AttackInput";
 import { borderWith } from "./Contacts";
-import {
-  type Around,
-  heldGround,
-  rankOf,
-  Sides,
-  standingFor,
-} from "./FrontBattle";
+import { type Around, rankOf, Sides, standingFor } from "./FrontBattle";
 import type { Game, Player } from "./Game";
+import { heldGround } from "./PlaceForecast";
 
 /**
  * SovNation: what a click would do, told before the click. It goes through
@@ -143,6 +138,7 @@ function frontOf(
     for (let i = 0; i < n; i++) {
       const tile = touch.theirs[i];
       if (mg.closedGround(tile) !== null) continue;
+      // Nobody walks out of closed ground either.
       if (mg.closedGround(touch.ours[i]) !== null) continue;
       const rank = rankOf(map, tile, me);
       const cell = field.cellOf(tile);

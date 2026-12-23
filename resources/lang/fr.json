@@ -197,9 +197,9 @@
   "build_menu": {
     "desc": {
       "emp_missile": "Part de n'importe lequel de vos bâtiments, d'un porte-avions ou d'un sous-marin, sans silo. Il ne casse rien : le bâtiment touché s'arrête 30 secondes. Un silo ne tire plus, un port ne commerce plus, une ville garde une partie de ses soldats hors du combat. Attaquez juste derrière. Les batteries antimissiles et les postes de défense l'abattent, et chaque tir augmente le prix pendant une minute.",
-      "atom_bomb": "Ouvre une brèche dans une frontière, une flotte ou une ville. Attaquez juste derrière.",
+      "atom_bomb": "Ouvre une brèche dans une frontière ou une flotte, et retire 3 niveaux à chaque bâtiment touché : ceux de niveau 3 ou moins sont rasés. Attaquez juste derrière.",
       "city": "De la place pour plus de soldats. Utile quand votre armée est pleine.",
-      "defense_post": "Tient une frontière menacée : autour, l'attaquant perd bien plus de soldats.",
+      "defense_post": "Tient une frontière menacée : autour, vos soldats comptent double.",
       "factory": "Ses trains rapportent à chaque ville et port desservi. À placer près d'eux.",
       "hydrogen_bomb": "Estropie un grand pays. Le souffle est immense : loin de vos propres terres.",
       "mirv": "Se sépare en dizaines de bombes sur tout le territoire d'un seul pays.",
@@ -1614,9 +1614,9 @@
     "atom_bomb_detonated": "{name} - Bombe atomique explosée",
     "atom_bomb_inbound": "{name} : bombe atomique en approche",
     "attack_cancelled_retreat": "Attaque annulée, {troops} soldats ont été tués pendant la retraite",
-    "attack_closed_fire": "L'incendie ferme cette frontière : vos troupes attendent qu'il s'éteigne.",
-    "attack_closed_flood": "Le fleuve a noyé cette frontière : seul un débarquement ou un pont militaire passe. Vos troupes attendent la décrue.",
-    "attack_closed_sandstorm": "La tempête de sable ferme cette frontière : vos troupes attendent qu'elle retombe.",
+    "attack_closed_fire": "L'incendie ferme cette frontière : vos soldats attendent qu'il s'éteigne.",
+    "attack_closed_flood": "Le fleuve a noyé cette frontière : seul un débarquement ou un pont militaire passe. Vos soldats attendent la décrue.",
+    "attack_closed_sandstorm": "La tempête de sable ferme cette frontière : vos soldats attendent qu'elle retombe.",
     "attack_crushed": "Attaque écrasée : {dead} morts.",
     "attack_cut_off": "{troops} soldats coupés du front : ils se défendent sur place.",
     "attack_front_gone": "Front terminé : {troops} soldats restent sur place.",
@@ -3768,7 +3768,7 @@
       "attack_ratio": "Ce curseur règle la part de l'armée envoyée à chaque attaque : déplacez-le.",
       "attack_wilderness": "Cliquez sur les terres libres autour de vous pour les prendre, le plus vite possible.",
       "buy_city": "Appuyez sur {key}, puis cliquez sur vos terres : une ville ajoute {troops} soldats à votre limite.",
-      "buy_defense_post": "Appuyez sur {key} et posez un poste de défense sur une frontière menacée : l'attaquant y perd 3,5 fois plus de soldats.",
+      "buy_defense_post": "Appuyez sur {key} et posez un poste de défense sur une frontière menacée : autour, vos soldats comptent double.",
       "buy_factory": "Appuyez sur {key} et posez une usine près d'une ville : ses trains rapportent de l'or.",
       "earn_gold": "Prochain bâtiment : {unit}. Il faut {cost}, votre or est affiché en haut. En attendant, prenez des terres.",
       "read_nations": "Survolez le pays marqué : la fiche en bas à gauche dit sa force et s'il vous craint.",
@@ -4965,7 +4965,7 @@
     "factory": "Des trains : de l'or à chaque ville et port de la ligne",
     "port": "Navires marchands : plus loin ils vont, plus ils rapportent",
     "airport": "Avions marchands, bombardiers et avions de troupes",
-    "defense_post": "L'attaquant perd {times}× plus à {range} cases autour",
+    "defense_post": "Vos soldats comptent ×{times} à {range} cases autour",
     "sam_launcher": "Abat bombes et avions à {range} cases autour",
     "sam_launcher_full": "{count, plural, one {Vous avez votre batterie : cliquez-la} other {Vous avez vos # batteries : cliquez-en une}} pour l'améliorer",
     "coastal_battery": "Tire sur les navires qui longent sa côte, divise les débarquements par 2",
@@ -4975,7 +4975,7 @@
     "submarine": "Invisible, coule les porte-avions, tire sur les côtes",
     "missile_silo": "Lance les bombes, 1 toutes les {seconds} s",
     "emp_missile": "Éteint un bâtiment {seconds} s, à {range} cases au plus",
-    "atom_bomb": "Rase tout à {radius} cases autour",
+    "atom_bomb": "Retire {levels} niveaux aux bâtiments, à {radius} cases autour",
     "hydrogen_bomb": "Rase tout à {radius} cases autour",
     "mirv": "Une pluie de bombes sur tout un pays",
     "resource": "+{gold} d'or/min · {where}",
@@ -5620,8 +5620,7 @@
       "ruined": "Récolte perdue cette année"
     },
     "post": {
-      "losses": "Pertes ennemies ×{times} à {range} cases",
-      "slow": "L'ennemi y avance {times}× moins vite",
+      "holds": "Ses soldats comptent ×{times} à {range} cases",
       "no_ships": "Ne tire pas sur les navires"
     },
     "sam": {
@@ -5678,7 +5677,8 @@
       "on_sea": "Cible : la mer",
       "on_free_land": "Cible : une terre libre",
       "where": "Tombe {where}",
-      "radius": "Rase tout à {n} cases autour"
+      "radius": "Rase tout à {n} cases autour",
+      "radius_atom": "Retire {levels} niveaux aux bâtiments, à {n} cases autour"
     },
     "ship": {
       "docked": "À quai pour réparations",

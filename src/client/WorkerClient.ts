@@ -659,7 +659,7 @@ export class WorkerClient {
     });
   }
 
-  /** SovNation: the soldiers on both sides of a border, near `tile`. */
+  /** SovNation: the soldiers on each side of a front, near `tile`. */
   armyFront(
     playerID: PlayerID,
     targetSmallID: number,

@@ -105,10 +105,13 @@ export class ArmyFieldExecution implements Execution {
     this.field.stepPhase(phase);
     // The troops a G moves walk every tick.
     this.tellPulls(ticks, this.field.stepPulls());
+    // The dead of a bomb are told at once, not at the end of the step.
+    const { struck } = this.field;
+    this.field.struck = false;
     const d = this.gathered;
     append(d, this.field.delta(phase));
     const left = FIELD_STEP - 1 - phase;
-    if (left > 0 && !this.untold) return;
+    if (left > 0 && !struck && !this.untold) return;
     if (this.untold) {
       for (const p of this.mg.players()) this.field.deltaOf(p, d);
       this.untold = false;
@@ -158,7 +161,7 @@ export class ArmyFieldExecution implements Execution {
         tick,
         owner: id,
         walking: field.pull.walking(f),
-        held: held === null ? null : this.heldState(p as Player, f, held),
+        held: held === null ? null : this.heldState(p as Player, f, held, tick),
         sent: field.pull.takeSent(id),
         landed: field.pull.takeLanded(id),
         done,
@@ -191,19 +194,48 @@ export class ArmyFieldExecution implements Execution {
     };
   }
 
+  /** Whom each G held would face, as last counted (for the screens only). */
+  private faced = new Map<
+    number,
+    {
+      strike: number;
+      front: TileRef;
+      tick: number;
+      facing: number;
+      odds: number;
+    }
+  >();
+
   private heldState(
     p: Player,
     f: PlayerField,
     o: FieldOrder,
+    tick: number,
   ): ArmyPullUpdate["held"] {
     const held = this.field!.pull.heldState(p, f, o);
     const { strike, front } = o.pull!;
     const foe = strike > 0 ? this.mg!.playerBySmallID(strike) : null;
-    const there = foe?.isPlayer()
-      ? crowdForecast(this.mg!, p, foe as Player, front, held.troops)
-      : null;
-    if (there === null) return { ...held, facing: -1, odds: 0 };
-    return { ...held, facing: Math.round(there.theirs), odds: there.ratio };
+    if (!foe?.isPlayer()) return { ...held, facing: -1, odds: 0 };
+    // A long border takes time to read, at every tick on every machine: no
+    // more often than a battle counts, unless it is pointed elsewhere.
+    let now = this.faced.get(p.smallID());
+    if (
+      now?.front !== front ||
+      now.strike !== strike ||
+      tick - now.tick >= FIELD_STEP
+    ) {
+      const there = crowdForecast(
+        this.mg!,
+        p,
+        foe as Player,
+        front,
+        held.troops,
+      );
+      const facing = there === null ? -1 : Math.round(there.theirs);
+      now = { strike, front, tick, facing, odds: there?.ratio ?? 0 };
+      this.faced.set(p.smallID(), now);
+    }
+    return { ...held, facing: now.facing, odds: now.odds };
   }
 
   isActive(): boolean {
@@ -228,6 +260,7 @@ export class ArmyFieldExecution implements Execution {
     // Not stored: the restored field sends every cell anew anyway.
     this.gathered = { owners: [], cells: [], values: [] };
     this.pulled = [];
+    this.faced = new Map();
     this.hadMarching = false;
     this.untold = true;
     this.pending = null;
@@ -307,6 +340,13 @@ const ArmyFieldExecStateSchema = z.object({
   state: z.object({
     nextOrderId: zInt(),
     stepCount: zInt(),
+    perils: z
+      .object({
+        blasts: z.array(zInt()),
+        zones: z.array(zInt()),
+        rains: z.array(zInt()),
+      })
+      .optional(),
     players: z.array(
       z.object({
         id: zInt(),
@@ -314,6 +354,7 @@ const ArmyFieldExecStateSchema = z.object({
         restMass: z.array(z.number()),
         stayCells: z.array(zInt()).optional(),
         stayMass: z.array(z.number()).optional(),
+        posts: z.array(z.number()).optional(),
         posture: z.array(zInt()).optional(),
         postureSpread: z.boolean().optional(),
         postureEnemy: z.array(zInt()).optional(),

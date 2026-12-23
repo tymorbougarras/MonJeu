@@ -331,7 +331,8 @@ export class NationExecution implements Execution {
       this.mg,
       this.player,
       this.structureBehavior.savings,
-      (other) => this.attackBehavior.shouldAttack(other),
+      (other) =>
+        this.attackBehavior.shouldAttack(other) && this.stance.mayWage(other),
       emp,
     );
     strikes.act();

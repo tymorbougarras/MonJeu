@@ -6,8 +6,7 @@ import {
   airliftCapacity,
 } from "@sovnation/engine-lib/game/Airlift";
 import {
-  DEFENSE_POST_LOSS_MULT,
-  DEFENSE_POST_SLOW_MULT,
+  POST_WEIGHT,
   TROOPS_PER_LAND,
 } from "@sovnation/engine-lib/game/Balance";
 import {
@@ -299,18 +298,13 @@ function tell(unit: UnitView, look: Look): { now: Line[]; more: Line[] } {
       return {
         now: works
           ? [
-              line("shield", "post.losses", {
-                times: renderDecimal(DEFENSE_POST_LOSS_MULT, 1),
+              line("shield", "post.holds", {
+                times: renderDecimal(POST_WEIGHT, 0),
                 range: config.defensePostRange(),
               }),
             ]
           : [],
-        more: [
-          line("hourglass", "post.slow", {
-            times: renderDecimal(DEFENSE_POST_SLOW_MULT, 1),
-          }),
-          line("warship", "post.no_ships"),
-        ],
+        more: [line("warship", "post.no_ships")],
       };
     case UnitType.SAMLauncher:
       return {

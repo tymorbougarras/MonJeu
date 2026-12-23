@@ -16,7 +16,6 @@ import {
   ColumnState,
   GameUpdateType,
 } from "@sovnation/engine-api/game/GameUpdates";
-import { renderTroops } from "@sovnation/engine-lib/Format";
 import { verdictOf } from "@sovnation/engine-lib/game/Contact";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
@@ -253,7 +252,7 @@ export class ArmyOrdersController implements Controller {
       // Its border is gone, or closed for now: there is nobody to count.
       if (h.facing >= 0) {
         odds = translateText("army_orders.facing", {
-          troops: renderTroops(h.facing),
+          troops: roughly(h.facing),
         });
       }
     } else if (h.strike === 0) {
@@ -316,7 +315,7 @@ export class ArmyOrdersController implements Controller {
   private draw() {
     const g = this.gauge;
     if (g === null) return;
-    const text = `${renderPercent(this.share * 100)} · ${renderTroops(this.troops)}`;
+    const text = `${renderPercent(this.share * 100)} · ${roughly(this.troops)}`;
     if (g.share.textContent !== text) g.share.textContent = text;
     g.ring.style.strokeDashoffset = (RING_LENGTH * (1 - this.share)).toFixed(1);
   }
@@ -378,11 +377,11 @@ export class ArmyOrdersController implements Controller {
     const text =
       attacks > 0
         ? translateText("army_orders.spread_defend", {
-            troops: renderTroops(me.troops()),
+            troops: roughly(me.troops()),
             count: attacks,
           })
         : translateText("army_orders.spread", {
-            troops: renderTroops(me.troops()),
+            troops: roughly(me.troops()),
           });
     let b = this.banner;
     if (b === null) {

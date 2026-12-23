@@ -357,3 +357,22 @@ test("asking at every tick changes nothing in the game", async () => {
   expect(asked.player("me_id").numTilesOwned()).not.toBe(20_000);
   expect(diffSnapshots(snapshotGame(asked), snapshotGame(left))).toEqual([]);
 });
+
+test("sand over the whole border closes it, over a part of it does not", async () => {
+  await start();
+  line(me, 96, 40_000);
+  const front = at(100);
+  const shut = () => groundForecast(game, me, front, 60_000)!.shut;
+  expect(shut()).toBe(null);
+  const storm = rageAt(game, WorldEventKind.Sandstorm, front, 10);
+  expect(shut()).toBe(null);
+  expect(
+    clickForecast(game, me, enemy.smallID(), front, 60_000),
+  ).not.toBeNull();
+  storm.radius = 150;
+  expect(groundForecast(game, me, front, 60_000)).toMatchObject({
+    open: false,
+    shut: "sandstorm",
+  });
+  expect(clickForecast(game, me, enemy.smallID(), front, 60_000)).toBeNull();
+});

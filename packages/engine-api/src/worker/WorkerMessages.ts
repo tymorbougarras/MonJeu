@@ -250,11 +250,11 @@ export interface TransportShipSpawnResultMessage extends BaseWorkerMessage {
   result: TileRef | false;
 }
 
-/** SovNation: the soldiers on both sides of a border, near `tile`. */
+/** SovNation: the soldiers on each side of a front, near `tile`. */
 export interface ArmyFrontMessage extends BaseWorkerMessage {
   type: "army_front";
   playerID: PlayerID;
-  /** smallID of the player across the border. */
+  /** smallID of the player across the front. */
   targetSmallID: number;
   tile: TileRef;
 }

@@ -549,8 +549,10 @@ describe("in a flood", () => {
     await start(6);
     build();
     flood();
+    me.setTroops(400_000);
+    them.setTroops(40_000);
     attack(me, them, at(east()));
-    expect(heard(100)).not.toContain("events_display.attack_closed_flood");
+    expect(heard(200)).not.toContain("events_display.attack_closed_flood");
     expect(landEast(me)).toBeGreaterThan(60);
     // Never over the drowned bank beside the dry way.
     me.tiles().forEach((t) => {

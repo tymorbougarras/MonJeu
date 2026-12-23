@@ -1,17 +1,10 @@
 import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
-import {
-  PlayerType,
-  TerrainType,
-  UnitType,
-} from "@sovnation/engine-api/game/GameTypes";
+import { PlayerType, TerrainType } from "@sovnation/engine-api/game/GameTypes";
 import { MILITIA, PUSH_BACK_SECONDS } from "@sovnation/engine-lib/game/Balance";
 import {
   contactLosses,
   contactRatio,
   garrisonOf,
-  groundSlowness,
-  groundWeight,
-  type HeldGround,
   lineSpeed,
 } from "@sovnation/engine-lib/game/Contact";
 import type { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
@@ -19,6 +12,7 @@ import type { CellLandmasses, CellMap } from "./ArmyCells";
 import type { Column } from "./ArmyColumns";
 import { type ArmyField, FIELD_STEP, type PlayerField } from "./ArmyField";
 import type { Attack, Game, Player } from "./Game";
+import { placeSlowness, placeWeight, WINDOW } from "./PlaceForecast";
 
 /**
  * SovNation: the battle of one attack, by the law of the front (Contact.ts).
@@ -31,8 +25,6 @@ import type { Attack, Game, Player } from "./Game";
  * what this attack took, for as long as it lasts and PUSH_BACK_SECONDS more.
  */
 
-/** A place counts the soldiers this many cells around it (24 tiles wide). */
-const WINDOW = 1;
 /** Tiles of a place that fall side by side, at the most. */
 const PLACE_WIDTH = 8;
 const TICKS_PER_SECOND = 10;
@@ -364,10 +356,10 @@ export class FrontBattle {
       const { p, tile, mine: from } = fronts[k];
       const around = sides.around(p.cell, af.cellOf(from), banks[k]);
       const { at, bank, land, ours, a, part, x, d, militia } = around;
-      const weight = weightOf(this.mg, tile, this.target);
+      const weight = placeWeight(this.mg, tile, this.target);
       const before = p.speed;
       p.ratio = contactRatio(a, weight, d + militia);
-      p.back = contactRatio(d, weightOf(this.mg, from, this.owner), x);
+      p.back = contactRatio(d, placeWeight(this.mg, from, this.owner), x);
       // Two attacks on one place: each moves the line for its share.
       p.speed = p.open && a > 0 ? (lineSpeed(p.ratio) * part) / a : 0;
       if (p.speed === 0 && this.wonAround(p.cell)) {
@@ -384,7 +376,7 @@ export class FrontBattle {
     }
     if (col !== null) {
       col.way = this.way();
-      col.strong = contactRatio(sentAll, 1, facing);
+      if (sentAll > 0) col.strong = contactRatio(sentAll, 1, facing);
     }
     if (live.length === 0 || col === null) return;
     // All the places first, then the dead of all of them: a soldier who
@@ -457,7 +449,8 @@ export class FrontBattle {
     this.killed += killed;
   }
 
-  /** On each tile just taken, some of those who took it stay. */
+  /** On each tile just taken, some of those who took it stay (or beside it,
+   *  while it burns). */
   private garrison(col: Column): void {
     if (this.taken.size === 0) return;
     const { af, owner } = this;
@@ -490,7 +483,8 @@ export class FrontBattle {
         if (m > 1e-9) col.arrived.set(c, m);
         else col.arrived.delete(c);
       }
-      af.setRest(f, cell, (f.rest.get(cell) ?? 0) + n);
+      const at = af.perils.behind(f, cell);
+      af.setRest(f, at, (f.rest.get(at) ?? 0) + n);
       staying += n;
     }
     col.changed();
@@ -535,7 +529,7 @@ export class FrontBattle {
         return true;
       }
       const tile = p.tiles[next.i];
-      const cost = slownessOf(this.mg, tile);
+      const cost = placeSlowness(this.mg, tile);
       if (p.credit < cost) return true;
       // What a narrow place can't use isn't kept for later.
       p.credit = Math.min(p.credit, PLACE_WIDTH) - cost;
@@ -592,7 +586,7 @@ export class FrontBattle {
         p.credit = 0;
         return true;
       }
-      const cost = slownessOf(this.mg, best);
+      const cost = placeSlowness(this.mg, best);
       if (p.credit < cost) return true;
       p.credit = Math.min(p.credit, PLACE_WIDTH) - cost;
       this.target.conquer(best);
@@ -672,49 +666,6 @@ export function rankOf(
   for (let i = 0; i < n; i++) if (map.ownerID(buf[i]) === me) ours++;
   const mag = TERRAIN_ORDER[map.terrainType(tile)] ?? 0;
   return 1 - ours * 0.5 + mag / 2;
-}
-
-/** What the ground of a tile does to a battle, for `holder` (null: free). */
-export function heldGround(
-  mg: Game,
-  tile: TileRef,
-  holder: Player | null,
-): Required<HeldGround> {
-  const config = mg.config();
-  return {
-    terrain: mg.terrainType(tile),
-    post:
-      holder !== null &&
-      mg.hasUnitNearby(
-        tile,
-        config.defensePostRange(),
-        UnitType.DefensePost,
-        holder.id(),
-      ),
-    ground: config.groundAt(mg.map(), tile, mg.ticks()),
-    fallout: falloutAt(mg, tile),
-    traitor: holder?.isTraitor() === true ? config.traitorDefenseDebuff() : 1,
-  };
-}
-
-/** What each soldier of `holder` on that tile is worth. */
-function weightOf(mg: Game, tile: TileRef, holder: Player): number {
-  return groundWeight(heldGround(mg, tile, holder));
-}
-
-function falloutAt(mg: Game, tile: TileRef): number {
-  if (!mg.hasFallout(tile)) return 1;
-  return mg
-    .config()
-    .falloutDefenseModifier(mg.numTilesWithFallout() / mg.numLandTiles());
-}
-
-function slownessOf(mg: Game, tile: TileRef): number {
-  return groundSlowness(
-    mg.terrainType(tile),
-    mg.config().groundAt(mg.map(), tile, mg.ticks()),
-    falloutAt(mg, tile),
-  );
 }
 
 /**

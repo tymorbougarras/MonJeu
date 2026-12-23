@@ -498,16 +498,15 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
         throw new Error("Game runner not initialized");
       }
       try {
-        const { mine, theirs } = (await gameRunner).armyFront(
-          message.playerID,
-          message.targetSmallID,
-          message.tile,
-        );
+        const runner = await gameRunner;
         sendMessage({
           type: "army_front_result",
           id: message.id,
-          mine,
-          theirs,
+          ...runner.armyFront(
+            message.playerID,
+            message.targetSmallID,
+            message.tile,
+          ),
         } as ArmyFrontResultMessage);
       } catch (error) {
         console.error("Failed to read the army front:", error);

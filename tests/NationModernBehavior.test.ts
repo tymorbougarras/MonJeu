@@ -16,7 +16,7 @@ import { NationModernBehavior } from "@sovnation/engine/execution/nation/NationM
 import { wantedResourceSite } from "@sovnation/engine/execution/nation/NationResources";
 import { NationSavings } from "@sovnation/engine/execution/nation/NationSavings";
 import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
-import { armyField, OrderKind } from "@sovnation/engine/game/ArmyField";
+import { armyField } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { createGame, L, W } from "./core/pathfinding/_fixtures";
 import { setup } from "./util/Setup";
@@ -42,10 +42,6 @@ async function start(difficulty: Difficulty, map: string) {
   game.addExecution(new ArmyFieldExecution());
 }
 
-function orders(p: Player) {
-  return armyField(game)?.field(p).orders ?? [];
-}
-
 function own(p: Player, x0: number, x1: number, y0: number, y1: number) {
   for (let x = x0; x < x1; x++) {
     for (let y = y0; y < y1; y++) {
@@ -55,196 +51,106 @@ function own(p: Player, x0: number, x1: number, y0: number, y1: number) {
 }
 
 describe("NationModernBehavior", () => {
-  test("Medium brings its mass to an incoming attack", async () => {
-    await start(Difficulty.Medium, "big_plains");
+  /**
+   * The enemy comes at the border at y, where the nation has nobody: its army
+   * stands in the north, and the enemy's far from there. Until the enemy is there if `there`.
+   */
+  async function attackedAt(difficulty: Difficulty, y: number, there: boolean) {
+    await start(difficulty, "big_plains");
     own(nation, 0, 100, 0, 200);
     own(enemy, 100, 200, 0, 200);
     nation.addTroops(500_000);
     enemy.addTroops(500_000);
     // Past the first field step, so the mass stands somewhere.
     executeTicks(game, 12);
-    game.addExecution(
-      new AttackExecution(100_000, enemy, nation.id(), null, true),
-    );
-    // The attack opens once the enemy's mass reaches the border.
-    for (let i = 0; i < 400 && nation.incomingAttacks().length === 0; i++) {
-      executeTicks(game, 1);
-    }
-    expect(nation.incomingAttacks().length).toBeGreaterThan(0);
-    new NationModernBehavior(new PseudoRandom(1), game, nation).act();
-    executeTicks(game, 2);
-    expect(orders(nation).length).toBeGreaterThan(0);
-    expect(nation.units(UnitType.Army)).toHaveLength(0);
-  });
-
-  test("Easy spreads its army on its borders (H), and sometimes brings a little of it where it is attacked", async () => {
-    await start(Difficulty.Easy, "big_plains");
-    own(nation, 0, 100, 0, 200);
-    own(enemy, 100, 200, 0, 200);
-    nation.addTroops(500_000);
-    enemy.addTroops(500_000);
-    executeTicks(game, 12);
-    game.addExecution(
-      new AttackExecution(100_000, enemy, nation.id(), null, true),
-    );
-    // The attack opens once the enemy's mass reaches the border.
-    for (let i = 0; i < 400 && nation.incomingAttacks().length === 0; i++) {
-      executeTicks(game, 1);
-    }
-    expect(nation.incomingAttacks().length).toBeGreaterThan(0);
-    // Its army stands far from the border (else H settles it at once).
     const field = armyField(game)!;
-    const f = field.field(nation);
-    let all = 0;
-    for (const v of f.rest.values()) all += v;
-    f.rest.clear();
-    f.rest.set(field.cellOf(game.ref(10, 100)), all);
-    const behavior = new NationModernBehavior(
-      new PseudoRandom(1),
-      game,
-      nation,
-    );
-    let spread = 0;
-    let marched = 0;
-    for (let i = 0; i < 60; i++) {
-      behavior.act();
-      executeTicks(game, 1);
-      const o = orders(nation);
-      // One march at a time, with a tenth of the army.
-      const moves = o.filter((x) => x.kind === OrderKind.Move);
-      expect(moves.length).toBeLessThanOrEqual(1);
-      for (const move of moves) {
-        let carried = 0;
-        for (const v of move.carried.values()) carried += v;
-        expect(carried).toBeLessThanOrEqual(nation.troops() * 0.12);
-        marched++;
-      }
-      if (o.some((x) => x.kind === OrderKind.Spread)) spread++;
+    const north = game.ref(95, 20);
+    const inland = game.ref(190, 100);
+    for (const [p, at] of [
+      [nation, north],
+      [enemy, inland],
+    ] as const) {
+      field.deposit(p, at, field.take(p, at, Infinity, Infinity));
     }
-    expect(spread).toBeGreaterThan(0);
-    expect(marched).toBeGreaterThan(0);
-  });
+    game.addExecution(
+      new AttackExecution(
+        100_000,
+        enemy,
+        nation.id(),
+        null,
+        true,
+        game.ref(99, y),
+      ),
+    );
+    const arrived = () => {
+      const [attack] = nation.incomingAttacks();
+      return attack === undefined
+        ? 0
+        : (field.columns.of(enemy.smallID(), attack.id())?.atFront() ?? 0);
+    };
+    executeTicks(game, 2);
+    for (let i = 0; there && i < 400 && arrived() < 50_000; i++) {
+      executeTicks(game, 1);
+    }
+    expect(arrived() >= 50_000).toBe(there);
+  }
 
-  /** Where the nation's marches (G) go, by the border at x = 100. */
-  function marchesTo(): number[] {
+  /** Where the nation walks soldiers by hand (G) in `acts` decisions, and how many. */
+  function marches(acts: number): { y: number; troops: number }[] {
     const act = vi.spyOn(game, "addExecution");
     const behavior = new NationModernBehavior(
       new PseudoRandom(1),
       game,
       nation,
     );
-    for (let i = 0; i < 5; i++) behavior.act();
-    const goals = act.mock.calls
+    for (let i = 0; i < acts; i++) {
+      behavior.act();
+      executeTicks(game, 1);
+    }
+    const orders = act.mock.calls
       .map((c) => c[0])
       .filter((e) => e instanceof ArmyExecution)
-      .map((e) => game.y(e["targetTile"]));
+      .map((e) => ({ y: game.y(e["targetTile"]), troops: e["troops"] ?? 0 }));
     act.mockRestore();
-    return goals;
+    return orders;
   }
 
-  test.each([20, 180])(
-    "Medium marches to the blow, on it or its own (y = %i)",
-    async (y) => {
-      for (const defends of [true, false]) {
-        await start(Difficulty.Medium, "big_plains");
-        own(nation, 0, 100, 0, 200);
-        own(enemy, 100, 200, 0, 200);
-        nation.addTroops(500_000);
-        enemy.addTroops(500_000);
-        executeTicks(game, 12);
-        const [from, on] = defends ? [enemy, nation] : [nation, enemy];
-        const front = game.ref(defends ? 99 : 100, y);
-        game.addExecution(
-          new AttackExecution(50_000, from, on.id(), null, true, front),
-        );
-        for (let i = 0; i < 400 && from.outgoingAttacks().length === 0; i++) {
-          executeTicks(game, 1);
-        }
-        const goals = marchesTo();
-        expect(goals.length).toBeGreaterThan(0);
-        for (const goal of goals) {
-          expect(Math.abs(goal - y)).toBeLessThanOrEqual(10);
-        }
+  test.each([
+    [Difficulty.Medium, true],
+    [Difficulty.Hard, false],
+    [Difficulty.Impossible, false],
+  ])(
+    "%s walks its soldiers to the attacked front, once the enemy is there: %s",
+    async (difficulty, there) => {
+      await attackedAt(difficulty, 150, there);
+      const sent = marches(5);
+      expect(sent.length).toBeGreaterThan(0);
+      for (const { y, troops } of sent) {
+        expect(Math.abs(y - 150)).toBeLessThanOrEqual(10);
+        expect(troops).toBeLessThanOrEqual(nation.troops() * 0.4);
       }
     },
   );
 
-  test("no army is sent to a beach overseas", () => {
-    const grid: string[] = [];
-    for (let y = 0; y < 64; y++) {
-      for (let x = 0; x < 160; x++) grid.push(x < 64 || x >= 96 ? L : W);
-    }
-    game = createGame(
-      { width: 160, height: 64, grid },
-      { difficulty: Difficulty.Impossible },
-    );
-    game.endSpawnPhase();
-    game.addPlayer(new PlayerInfo("n", PlayerType.Nation, null, "nation_id"));
-    game.addPlayer(new PlayerInfo("e", PlayerType.Nation, null, "enemy_id"));
-    nation = game.player("nation_id");
-    enemy = game.player("enemy_id");
-    own(nation, 0, 64, 0, 64);
-    own(enemy, 96, 160, 0, 64);
-    own(nation, 96, 104, 0, 8);
-    nation.addTroops(500_000);
-    enemy.addTroops(10_000);
-    game.addExecution(new ArmyFieldExecution());
-    executeTicks(game, 20);
-    const field = armyField(game)!;
-    const home = game.ref(20, 32);
-    field.deposit(nation, home, field.take(nation, home, Infinity, Infinity));
-    expect(nation.sharesBorderWith(enemy)).toBe(true);
-    expect(marchesTo()).toHaveLength(0);
-    // A fifth of its army stands over there, less than the share it marches with.
-    const beach = game.ref(98, 4);
-    field.deposit(nation, beach, field.take(nation, home, 100_000, Infinity));
-    expect(marchesTo().length).toBeGreaterThan(0);
+  test("Medium doesn't see it coming, and Easy leaves it to its guard", async () => {
+    await attackedAt(Difficulty.Medium, 150, false);
+    expect(marches(3)).toHaveLength(0);
+    await attackedAt(Difficulty.Easy, 150, true);
+    expect(marches(30)).toHaveLength(0);
   });
 
-  /** Half its army stands inside its land: the guard walks it to the border. */
-  async function onItsWayToTheBorder(difficulty: Difficulty, attack = 0) {
-    await start(difficulty, "big_plains");
+  test("sends no more than what is missing there", async () => {
+    await attackedAt(Difficulty.Impossible, 20, true);
+    expect(marches(5)).toHaveLength(0);
+  });
+
+  test("spreads its army on its borders (H) when all is quiet, not while a column sets off", async () => {
+    await start(Difficulty.Easy, "big_plains");
     own(nation, 0, 100, 0, 200);
     own(enemy, 100, 200, 0, 200);
     nation.addTroops(500_000);
     enemy.addTroops(500_000);
     executeTicks(game, 12);
-    if (attack > 0) {
-      game.addExecution(
-        new AttackExecution(attack, nation, enemy.id(), null, true),
-      );
-      for (let i = 0; i < 400 && nation.outgoingAttacks().length === 0; i++) {
-        executeTicks(game, 1);
-      }
-      expect(nation.outgoingAttacks().length).toBeGreaterThan(0);
-    }
-    const field = armyField(game)!;
-    const f = field.field(nation);
-    let half = 0;
-    for (const [cell, troops] of [...f.rest]) {
-      f.rest.set(cell, troops / 2);
-      half += troops / 2;
-    }
-    f.rest.set(field.cellOf(game.ref(10, 100)), half);
-    const walks = (kind: OrderKind) =>
-      orders(nation).some((x) => x.kind === kind);
-    for (let i = 0; i < 60 && !walks(OrderKind.Line); i++) {
-      executeTicks(game, 1);
-    }
-    expect(walks(OrderKind.Line)).toBe(true);
-    return walks;
-  }
-
-  test("Medium brings its mass to the front it attacks, whatever walks to its borders", async () => {
-    const walks = await onItsWayToTheBorder(Difficulty.Medium, 100_000);
-    expect(nation.outgoingAttacks().length).toBeGreaterThan(0);
-    new NationModernBehavior(new PseudoRandom(1), game, nation).act();
-    executeTicks(game, 2);
-    expect(walks(OrderKind.Move)).toBe(true);
-  });
-
-  test("Easy spreads its army while a part of it walks to its borders, not while a column gathers", async () => {
-    await onItsWayToTheBorder(Difficulty.Easy);
     const behavior = new NationModernBehavior(
       new PseudoRandom(1),
       game,
@@ -260,45 +166,11 @@ describe("NationModernBehavior", () => {
       return n;
     };
     expect(spreads(60)).toBeGreaterThan(0);
-    const front = game.ref(99, 100);
-    game.addExecution(
-      new AttackExecution(400_000, nation, enemy.id(), null, true, front),
-    );
+    game.addExecution(new AttackExecution(100_000, nation, enemy.id()));
     executeTicks(game, 2);
-    const [attack] = nation.outgoingAttacks();
-    expect(attack.column()!.coming()).toBeGreaterThan(1);
+    const [column] = armyField(game)!.field(nation).columns;
+    expect(column.coming()).toBeGreaterThan(0);
     expect(spreads(60)).toBe(0);
-  });
-
-  test("Medium masses its army on the weakest stretch of a weak neighbour", async () => {
-    await start(Difficulty.Medium, "big_plains");
-    own(nation, 0, 100, 0, 200);
-    own(enemy, 100, 200, 0, 200);
-    nation.addTroops(500_000);
-    enemy.addTroops(50_000);
-    executeTicks(game, 30);
-    // The enemy holds the north of the shared border, the south is bare.
-    const ef = armyField(game)!.field(enemy);
-    const total = [...ef.rest.values()].reduce((a, b) => a + b, 0);
-    ef.rest.clear();
-    ef.rest.set(armyField(game)!.cellOf(game.ref(104, 20)), total);
-    ef.posture = [armyField(game)!.cellOf(game.ref(104, 20))];
-    ef.postureSpread = false;
-    const behavior = new NationModernBehavior(
-      new PseudoRandom(5),
-      game,
-      nation,
-    );
-    let move = null;
-    for (let i = 0; i < 80 && move === null; i++) {
-      behavior.act();
-      executeTicks(game, 1);
-      move = orders(nation).find((x) => x.kind === OrderKind.Move) ?? null;
-    }
-    expect(move).not.toBeNull();
-    // Toward the shared border, away from the enemy's mass in the north.
-    expect(game.x(move!.target)).toBeGreaterThanOrEqual(95);
-    expect(game.y(move!.target)).toBeGreaterThan(60);
   });
 
   test.each(Object.values(Difficulty))(

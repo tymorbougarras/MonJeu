@@ -869,19 +869,16 @@ describe("BuildPreviewController idle diffing optimization", () => {
     const traj5 = (controller as any).nukeTrajectoryStatic;
     expect(traj5).toBe(traj4);
 
-    // Off until the bomb is through, it stops nothing; back before, it does.
-    off = 30;
-    (controller as any).updateNukeTrajectoryPreview(101);
-    expect((controller as any).nukeTrajectoryStatic.sams).toEqual([]);
-    off = 1;
-    (controller as any).updateNukeTrajectoryPreview(101);
-    expect((controller as any).nukeTrajectoryStatic.sams).toHaveLength(1);
-
     // A country at peace with me lets my bombs fly over, until it ends.
     mockMyPlayer.peaceUntil = () => 200;
     (controller as any).updateNukeTrajectoryPreview(101);
     expect((controller as any).nukeTrajectoryStatic.sams).toHaveLength(0);
     mockMyPlayer.peaceUntil = () => 100;
+    // Off until the bomb is through, it stops nothing; back before, it does.
+    off = 30;
+    (controller as any).updateNukeTrajectoryPreview(101);
+    expect((controller as any).nukeTrajectoryStatic.sams).toEqual([]);
+    off = 1;
     (controller as any).updateNukeTrajectoryPreview(101);
     expect((controller as any).nukeTrajectoryStatic.sams).toHaveLength(1);
   });

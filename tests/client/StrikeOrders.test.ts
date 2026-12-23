@@ -391,36 +391,6 @@ test("a saturation warns of my own land in the blast, and spares an ally", () =>
   expect(read().refusal?.key).toBe("ally_in_blast");
 });
 
-test("an airborne assault under way: no second one until it has dropped", () => {
-  arm();
-  const screen = gameView();
-  const mine = playerView(me) as unknown as PlayerView;
-  const view = (updates: object[]) =>
-    Object.assign(Object.create(screen), {
-      updatesSinceLastTick: () => ({ [GameUpdateType.DisplayEvent]: updates }),
-    }) as GameView;
-  const away = (playerID: number) => [
-    {
-      message: "events_display.assault_away",
-      playerID,
-      params: { name: "Italy", seconds: 6 },
-    },
-  ];
-  const theirs = view(away(them.smallID()));
-  watchAssault(theirs, mine);
-  expect(orderStatus(theirs, mine, "assault").state).toBe("ready");
-  const ours = view(away(me.smallID()));
-  watchAssault(ours, mine);
-  expect(orderStatus(ours, mine, "assault")).toMatchObject({
-    state: "wait",
-    note: { key: "under_way" },
-  });
-  // A plane for my own soldiers can still go.
-  expect(orderStatus(ours, mine, "airlift").state).toBe("ready");
-  executeTicks(game, 61);
-  expect(orderStatus(ours, mine, "assault").state).toBe("ready");
-});
-
 describe("a saturation and the launchers over the spot", () => {
   const spot = () => near(2078, 616, (t) => game.owner(t) === them);
   const read = (bombs = ENOUGH_BOMBS) => {
@@ -497,6 +467,36 @@ describe("a saturation and the launchers over the spot", () => {
     placeOrder(ctx, "saturation", spot());
     expect(sent).toEqual([3]);
   });
+});
+
+test("an airborne assault under way: no second one until it has dropped", () => {
+  arm();
+  const screen = gameView();
+  const mine = playerView(me) as unknown as PlayerView;
+  const view = (updates: object[]) =>
+    Object.assign(Object.create(screen), {
+      updatesSinceLastTick: () => ({ [GameUpdateType.DisplayEvent]: updates }),
+    }) as GameView;
+  const away = (playerID: number) => [
+    {
+      message: "events_display.assault_away",
+      playerID,
+      params: { name: "Italy", seconds: 6 },
+    },
+  ];
+  const theirs = view(away(them.smallID()));
+  watchAssault(theirs, mine);
+  expect(orderStatus(theirs, mine, "assault").state).toBe("ready");
+  const ours = view(away(me.smallID()));
+  watchAssault(ours, mine);
+  expect(orderStatus(ours, mine, "assault")).toMatchObject({
+    state: "wait",
+    note: { key: "under_way" },
+  });
+  // A plane for my own soldiers can still go.
+  expect(orderStatus(ours, mine, "airlift").state).toBe("ready");
+  executeTicks(game, 61);
+  expect(orderStatus(ours, mine, "assault").state).toBe("ready");
 });
 
 describe("a click", () => {
