@@ -49,6 +49,8 @@ const WAYS: Readonly<Record<"tar" | "track", Road>> = {
 };
 
 const RUNWAY_WIDE = 7;
+/** A runway's patch goes that much further than its two ends, pixels. */
+export const STRIP_PAD = 6;
 const RUNWAYS = [108, 88, 70, 54];
 /** The bearings a runway tries, from the one its seed picks. */
 const BEARINGS = [0, 0.3, -0.3, 0.62, -0.62, 1.05, -1.05, Math.PI / 2];
@@ -398,12 +400,11 @@ export class Estate implements Place {
   }
 
   private strip(p: { x: number; y: number }, q: { x: number; y: number }) {
-    const pad = 6;
     const rect = {
-      x: Math.min(p.x, q.x) - pad,
-      y: Math.min(p.y, q.y) - pad,
-      w: Math.abs(p.x - q.x) + 2 * pad,
-      h: Math.abs(p.y - q.y) + 2 * pad,
+      x: Math.min(p.x, q.x) - STRIP_PAD,
+      y: Math.min(p.y, q.y) - STRIP_PAD,
+      w: Math.abs(p.x - q.x) + 2 * STRIP_PAD,
+      h: Math.abs(p.y - q.y) + 2 * STRIP_PAD,
     };
     const falls = p.x < q.x === p.y < q.y;
     return {

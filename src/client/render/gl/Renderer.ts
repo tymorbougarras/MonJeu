@@ -911,6 +911,7 @@ export class GPURenderer {
       this.settings,
       config,
       this.terrainBytesTex,
+      (airport) => this.placesPass.runways(airport),
     );
     this.namePass = new NamePass(
       gl,
@@ -926,6 +927,7 @@ export class GPURenderer {
       wreck: (w) => this.unitPass.addWreck(w),
       struck: (b) => this.beastsPass.struck(b),
       courseOf: (id) => this.unitPass.courseOf(id),
+      touching: () => this.unitPass.touching,
       dayAt: (x, y) => this.dayAt(x, y),
       isUnpaid: (smallID) => this.unpaid.has(smallID),
       isLand: (x, y) => this.isLand(x, y),

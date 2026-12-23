@@ -888,38 +888,6 @@ export function seaLaunch(k: Kitchen, x: number, y: number): void {
 
 // ------------------------------------------------------------------ planes
 
-/** Two white lines off the wing tips of a plane. */
-export function contrail(
-  k: Kitchen,
-  way: Way,
-  length: number,
-  width: number,
-): void {
-  const step = Math.hypot(way.dx, way.dy);
-  // No gap in the lines, however fast it goes.
-  const n = Math.min(6, Math.max(1, Math.round(step / 0.6)));
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < n; i++) {
-      if (k.random() > k.density) continue;
-      const t = (i + 0.5) / n;
-      const at = on(
-        way.x + way.dx * t,
-        way.y + way.dy * t,
-        way.heading,
-        -length * 0.28,
-        side * width * 0.42,
-      );
-      k.particle({
-        ...at,
-        delay: t * TICK,
-        life: between(k, 0.7, 1) * (0.6 + width * 0.09),
-        size: 0.5,
-        ramp: Ramp.Foam,
-      });
-    }
-  }
-}
-
 /** Dust thrown back along the runway by a plane that leaves the ground. */
 export function takeOff(
   k: Kitchen,

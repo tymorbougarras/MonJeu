@@ -39,6 +39,7 @@ import type { Ground } from "../influence/levy";
 import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
 import type { Course } from "../units/Courses";
+import type { Touch } from "../units/Flights";
 import { type Drawn, drawnSize, smoothHeading } from "../units/UnitLooks";
 import { Ending, type Wreck } from "../units/Wrecks";
 import { BEACON, dropBeacon, FLIES_ON, paradrop } from "./airborne";
@@ -82,7 +83,6 @@ import {
   bowSpray,
   captured,
   catapult,
-  contrail,
   dives,
   foamBurst,
   gunBurst,
@@ -156,12 +156,6 @@ const SPRAY_EVERY: Readonly<Record<string, number>> = {
   [UT_SUBMARINE]: 2,
   [UT_TRANSPORT]: 1,
   [UT_TRADE_SHIP]: 3,
-};
-const PLANE_TRAIL_EVERY: Readonly<Record<string, number>> = {
-  [UT_FIGHTER_JET]: 1,
-  [UT_BOMBER]: 1,
-  [UT_TRANSPORT_PLANE]: 1,
-  [UT_CARGO_PLANE]: 3,
 };
 /** A fighter opens fire this far from its prey, tiles. */
 const DOGFIGHT = 16;
@@ -291,6 +285,8 @@ const SPLASH_REACH = 0.75;
 export interface EffectOutput {
   /** Where and which way a unit is drawn, or was just before it was gone. */
   courseOf(unitID: number): Course | undefined;
+  /** Where the wheels of planes touch the ground during this tick. */
+  touching(): readonly Touch[];
   /** 1 by day, 0 by night. */
   dayAt(x: number, y: number): number;
   /** Hired soldiers and tribes: no gold for the land they take. */
@@ -720,7 +716,16 @@ export class EffectsDirector {
     } else if (type === UT_TRANSPORT_PLANE) this.drop(d, x, y, heading, color);
     else if (!this.close) return;
     else if (type === UT_TRADE_SHIP) foamBurst(k, x, y, drawn.length * 0.4);
-    else if (type === UT_CARGO_PLANE) touchDown(k, x, y, heading, drawn);
+  }
+
+  /** Wheels on the runway: once the plane one sees is there. */
+  private landings(): void {
+    if (!this.close) return;
+    for (const { type, x, y, heading } of this.out.touching()) {
+      if (!this.sees(x, y)) continue;
+      const drawn = drawnSize(type, this.zoom);
+      touchDown(this.kitchen, x + 0.5, y + 0.5, heading, drawn);
+    }
   }
 
   /** Troops jump, and the plane that brought them flies on. */
@@ -734,6 +739,9 @@ export class EffectsDirector {
     this.drops = this.drops.filter((o) => this.ticks - o.tick < DROP_TICKS);
     const drawn = drawnSize(d.unitType, this.zoom);
     const { length: crowd } = this.drops;
+    // It goes on from where it is seen.
+    const course =
+      d.unitID === undefined ? undefined : this.out.courseOf(d.unitID);
     paradrop(this.kitchen, x, y, heading, drawn, color, crowd);
     // Several planes on one place share their ripples.
     if (this.drops.every((o) => Math.hypot(o.x - x, o.y - y) > BEACON / 2)) {
@@ -744,8 +752,8 @@ export class EffectsDirector {
       type: d.unitType,
       ending: Ending.Leaves,
       owner: d.ownerSmallID,
-      x,
-      y,
+      x: course ? course.x + 0.5 : x,
+      y: course ? course.y + 0.5 : y,
       heading,
       ...FLIES_ON,
     });
@@ -852,6 +860,7 @@ export class EffectsDirector {
     this.endRaid();
     this.influences.tick(this.kitchen, units, gameTick);
     this.playShows();
+    this.landings();
     const close = this.close;
     for (const u of buildingsOf(units)) {
       if (!u.isActive) continue;
@@ -1029,12 +1038,18 @@ export class EffectsDirector {
       type === UT_CARGO_PLANE ||
       type === UT_TRANSPORT_PLANE
     ) {
+      // Down the runway or the deck one sees, not straight to where it goes.
       const from = this.launcherAt(u);
+      const c = this.out.courseOf(
+        from?.unitType === UT_AIRCRAFT_CARRIER ? from.id : u.id,
+      );
+      const at = c ? { x: c.x + 0.5, y: c.y + 0.5 } : { x, y };
+      const way = c?.heading ?? heading;
       if (from?.unitType === UT_AIRCRAFT_CARRIER) {
         const deck = drawnSize(UT_AIRCRAFT_CARRIER, this.zoom).length;
-        catapult(k, x, y, heading, deck);
+        catapult(k, at.x, at.y, way, deck);
       } else {
-        takeOff(k, x, y, heading, drawn);
+        takeOff(k, at.x, at.y, way, drawn);
       }
     }
   }
@@ -1084,8 +1099,9 @@ export class EffectsDirector {
     if (u.targetUnitId === null || (this.ticks + u.id) % 4 > 1) return;
     const prey = this.units.get(u.targetUnitId);
     if (prey === undefined) return;
-    const dx = (prey.pos % this.mapW) + 0.5 - x;
-    const dy = Math.floor(prey.pos / this.mapW) + 0.5 - y;
+    const seen = this.out.courseOf(prey.id);
+    const dx = (seen?.x ?? prey.pos % this.mapW) + 0.5 - x;
+    const dy = (seen?.y ?? Math.floor(prey.pos / this.mapW)) + 0.5 - y;
     if (Math.hypot(dx, dy) > DOGFIGHT) return;
     gunBurst(this.kitchen, x, y, x + dx, y + dy);
   }
@@ -1100,8 +1116,10 @@ export class EffectsDirector {
   ): void {
     const type = u.unitType;
     const drawn = drawnSize(type, this.zoom);
-    if (type === UT_BOMBER) takeOff(this.kitchen, x, y, heading, drawn);
-    else if (type === UT_SUBMARINE) {
+    if (type === UT_BOMBER) {
+      // Its landing is told by its wheels (landings()).
+      if (up) takeOff(this.kitchen, x, y, heading, drawn);
+    } else if (type === UT_SUBMARINE) {
       if (up) {
         surfaces(this.kitchen, x, y, heading, drawn);
       } else {
@@ -1214,11 +1232,7 @@ export class EffectsDirector {
         size: 0.8 + k.random() * 0.6,
         ramp: Ramp.Smoke,
       });
-      return;
     }
-    const every = PLANE_TRAIL_EVERY[type];
-    if (every === undefined || (this.ticks + u.id) % every !== 0) return;
-    contrail(k, way, length, width);
   }
 
   /** The fire behind a missile and the smoke it leaves, by its size. */

@@ -59,6 +59,7 @@ class Stage {
         emit: (p) => this.particles.push(p),
         add: (b) => this.blasts.push(b),
         courseOf: () => undefined,
+        touching: () => [],
         dayAt: () => 1,
         isUnpaid: () => false,
         isLand: (x, y) => this.isLand(x, y),

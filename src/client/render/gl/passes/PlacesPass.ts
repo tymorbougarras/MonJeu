@@ -71,6 +71,7 @@ import groundFragSrc from "../shaders/places/ground.frag.glsl?raw";
 import groundVertSrc from "../shaders/places/ground.vert.glsl?raw";
 import standingFragSrc from "../shaders/places/standing.frag.glsl?raw";
 import standingVertSrc from "../shaders/places/standing.vert.glsl?raw";
+import type { Strip } from "../units/Flights";
 
 /** Below this many screen pixels a tile, the map shows tokens only. */
 export const PLACES_FROM_ZOOM = 1.1;
@@ -434,6 +435,11 @@ export class PlacesPass {
 
   tileTaken(x: number, y: number, from: number): void {
     this.map.taken(x, y, from);
+  }
+
+  /** Where that airport has its runways, once somebody has looked at it. */
+  runways(airport: number): Strip[] {
+    return this.map.runways(airport);
   }
 
   /** What stands at that point of the map (tiles, and parts of them), of all

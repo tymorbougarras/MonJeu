@@ -17,6 +17,7 @@ import {
 } from "../../../../src/client/render/gl/passes/WakePass";
 import { createRenderSettings } from "../../../../src/client/render/gl/RenderSettings";
 import { Courses } from "../../../../src/client/render/gl/units/Courses";
+import { Flights } from "../../../../src/client/render/gl/units/Flights";
 import { Rails } from "../../../../src/client/render/gl/units/Rails";
 import { UNIT_LOOKS } from "../../../../src/client/render/gl/units/UnitLooks";
 import { displayDpr } from "../../../../src/client/render/gl/utils/Dpr";
@@ -91,6 +92,14 @@ function play(
     courses: new Courses(W),
     rails: new Rails(),
     vehicles: [],
+    flights: new Flights(W, {
+      runways: () => [],
+      courseOf: () => undefined,
+      deck: 20,
+    }),
+    flying: [],
+    planes: { begin: vi.fn(), add: vi.fn(), end: vi.fn() },
+    contrails: { tick: vi.fn() },
     typeToAtlasCol: new Map(COLUMNS.map((t, i) => [t, i])),
     groundBuf: ground,
     missileBuf: missile,
@@ -160,7 +169,7 @@ describe("UnitPass", () => {
   });
 
   it("doesn't glide a unit that jumped across the map", () => {
-    const [sent] = send([unit("Fighter Jet", { lastPos: at(95, 60) })]);
+    const [sent] = send([unit("Warship", { lastPos: at(95, 60) })]);
     expect([sent.lastX, sent.lastY]).toEqual([10, 20]);
   });
 
