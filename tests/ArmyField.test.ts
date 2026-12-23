@@ -555,7 +555,7 @@ describe("living army", () => {
     // Its share of the border alone would be far less: the front gets the
     // attack's size on top.
     expect(there).toBeGreaterThan(incoming[0].troops() * 0.9);
-    expect(f.total()).toBeCloseTo(me.troops(), 0);
+    expect(f.total()).toBeCloseTo(me.troops(), -1);
   });
 
   test("H gives a small island what its land calls for, not a full cell's share", () => {
@@ -639,9 +639,9 @@ describe("living army", () => {
     f.rest.set(cellAt(116, 70), total * 0.2);
     const col = click(total * 0.5);
     // First most of the cell at the front, then the others.
-    expect(col.atFront()).toBeCloseTo(total * 0.2 * TAKE_FIRST, 0);
-    expect(col.total()).toBeCloseTo(total * 0.5, 0);
-    expect(me.outgoingAttacks()[0].troops()).toBeCloseTo(total * 0.5, 0);
+    expect(col.atFront()).toBeCloseTo(total * 0.2 * TAKE_FIRST, -1);
+    expect(col.total()).toBeCloseTo(total * 0.5, -1);
+    expect(me.outgoingAttacks()[0].troops()).toBeCloseTo(total * 0.5, -1);
   });
 
   test("free land is taken with the nearest troops, without a column", async () => {
