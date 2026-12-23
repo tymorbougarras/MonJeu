@@ -1096,6 +1096,43 @@ describe("SoundEffectController", () => {
       expect(drain()).toEqual(["world/harvest", "ice/thaw", "ui/refuse"]);
     });
 
+    it("says when troops turn back by themselves, or can't leave", () => {
+      event("boat_land_peace");
+      event("landing_beach_lost");
+      event("attack_closed_flood");
+      event("army_massing");
+      event("peace_spares");
+      expect(drain()).toEqual([
+        "alert/notice",
+        "alert/bad-news",
+        "alert/bad-news",
+        "alert/notice",
+        "ui/refuse",
+      ]);
+    });
+
+    it("says a ship of mine is lost where I don't look, not where I do", () => {
+      const lost = (ship: Fake) => {
+        ship.active = false;
+        step([ship], {
+          [GameUpdateType.DisplayEvent]: [
+            {
+              playerID: 1,
+              message: "events_display.unit_destroyed",
+              unitID: ship.id,
+            },
+          ],
+        });
+      };
+      const ships = [700, 900].map((tile) => old(UnitType.Warship, { tile }));
+      far.add(900);
+      drain();
+      lost(ships[0]);
+      expect(drain()).toEqual(["war/warship-lost"]);
+      lost(ships[1]);
+      expect(drain()).toEqual(["alert/bad-news"]);
+    });
+
     it("hears a coast hit one of my boats, where the boat is", () => {
       const boat = old(UnitType.TransportShip, { target: 900 });
       const shelled = () =>

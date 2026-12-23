@@ -371,6 +371,25 @@ export const NEWS: Readonly<Record<string, SoundEffect>> = {
   mercenaries_beaten: "alert/notice",
   mercenaries_lost: "alert/bad-news",
   mercenaries_unpaid: "alert/bad-news",
+  army_massing: "alert/notice",
+  // Troops that turn back without having been told to.
+  boat_land_allied: "alert/notice",
+  boat_land_peace: "alert/notice",
+  boat_land_taken: "alert/bad-news",
+  boat_carrier_gone: "alert/bad-news",
+  airlift_returned: "alert/bad-news",
+  airlift_carrier_gone: "alert/bad-news",
+  landing_beach_lost: "alert/bad-news",
+  landing_no_more_planes: "alert/bad-news",
+  landing_called_off: "alert/bad-news",
+  attack_closed_flood: "alert/bad-news",
+  attack_closed_sandstorm: "alert/bad-news",
+  attack_closed_fire: "alert/bad-news",
+  bomber_no_base: "alert/bad-news",
+  ships_aground: "alert/bad-news",
+  // Turned down, whatever the engine files it under.
+  airlift_grounded: "ui/refuse",
+  peace_spares: "ui/refuse",
 };
 /** An order the engine turned down after all. */
 const REFUSED = "influence_refused_";
@@ -385,6 +404,7 @@ export const UNSEEN: Readonly<Record<string, SoundEffect>> = {
   mirv_warhead_shot_down: "alert/bad-news",
   bomber_shot_down: "alert/bad-news",
   transport_plane_shot_down: "alert/bad-news",
+  unit_destroyed: "alert/bad-news",
 };
 
 const WORLD: Record<WorldEventKind, SoundEffect> = {
@@ -1177,8 +1197,10 @@ export class SoundEffectController implements Controller {
 
   private unseen(d: DisplayMessageUpdate): SoundEffect | undefined {
     const cue = UNSEEN[key(d.message)];
-    if (cue === undefined || d.focusTile === undefined) return cue;
-    return this.ear.at(d.focusTile) === null ? cue : undefined;
+    if (cue === undefined) return undefined;
+    const unit = d.unitID === undefined ? undefined : this.game.unit(d.unitID);
+    const tile = d.focusTile ?? unit?.tile();
+    return tile === undefined || this.ear.at(tile) === null ? cue : undefined;
   }
 
   // -------------------------------------------------------------- helpers

@@ -718,6 +718,7 @@ export class InputHandler {
     });
     this.addKeybindAndEvent(this.keybinds.swapDirection, () => {
       const nextDirection = !this.uiState.rocketDirectionUp;
+      playCue("ui/tick");
       this.eventBus.emit(new SwapRocketDirectionEvent(nextDirection));
     });
     this.addKeybindAndEvent(this.keybinds.performanceOverlay, () => {

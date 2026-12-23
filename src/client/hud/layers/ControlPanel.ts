@@ -14,6 +14,7 @@ import { customElement, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
 import { Controller } from "../../Controller";
 import { AttackRatioEvent, isForwardedClick } from "../../InputHandler";
+import { playCue } from "../../sound/CuePlayer";
 import { UIState } from "../../UIState";
 import { USER_SETTINGS_CHANGED_EVENT, UserSettings } from "../../UserSettings";
 import { getGamesPlayed, renderPercent, translateText } from "../../Utils";
@@ -260,6 +261,8 @@ export class ControlPanel extends LitElement implements Controller {
         newAttackRatio = 0.1;
       }
 
+      // The keys and the wheel, as the slider does (sound/DeskSounds.ts).
+      if (newAttackRatio !== this.attackRatio) playCue("ui/tick");
       this.attackRatio = newAttackRatio;
       this.onAttackRatioChange(this.attackRatio);
     });
