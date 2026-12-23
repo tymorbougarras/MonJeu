@@ -8,9 +8,10 @@ import {
 } from "@sovnation/shared/WireSchemas";
 import { html, LitElement, render as litRender, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { daLeave, playDaLeave } from "../sovnation/Da";
 import { translateText } from "../Utils";
-import { leaveAsk } from "./ConfirmDialog";
 import "./FluentSlider";
+import "./OfIcon";
 
 export interface ListLobbyOptions {
   autoStartMs: number;
@@ -73,8 +74,31 @@ export class ListLobbyDialog extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener("keydown", this.onKeyDown, { capture: true });
-    if (this.portal) leaveAsk(this.portal);
+    if (this.portal) this.clear(this.portal);
     this.portal = null;
+  }
+
+  /** The answer is given at once; what is seen leaves the theme's way. */
+  private clear(portal: HTMLElement): void {
+    const veil = portal.querySelector<HTMLElement>(".da-ask");
+    const card = portal.querySelector<HTMLElement>(".da-ask-card");
+    const remove = () => {
+      litRender(html``, portal);
+      portal.remove();
+    };
+    if (!veil || !card || daLeave() === null || !card.animate) {
+      remove();
+      return;
+    }
+    portal.inert = true;
+    veil.dataset.leaving = "";
+    veil.style.pointerEvents = "none";
+    veil.animate([{ backgroundColor: "transparent" }], {
+      duration: 200,
+      easing: "ease-out",
+      fill: "forwards",
+    });
+    void playDaLeave(card).finally(remove);
   }
 
   /** Escape answers "cancel" here, instead of closing the lobby behind. */
