@@ -1045,6 +1045,11 @@ lobby-player-view .host-badge {
   pointer-events: none;
   animation: var(--da-anim-swap);
 }
+/* Over a chosen card, whose words all take the colour of the choice. */
+.da-card .sn-tip.sn-tip,
+.da-card .sn-tip.sn-tip * {
+  color: var(--da-ink);
+}
 
 /* ------------------------------------------------------------ PC test */
 
