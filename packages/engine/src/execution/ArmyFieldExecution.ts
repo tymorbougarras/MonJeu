@@ -258,6 +258,11 @@ const ArmyFieldExecStateSchema = z.object({
         postureBank: z.array(zInt()).optional(),
         orders: z.array(OrderSchema),
         columns: z.array(ColumnSchema).optional(),
+        lost: z
+          .array(
+            z.object({ id: z.string(), by: zInt(), cells: z.array(zInt()) }),
+          )
+          .optional(),
         owed: z.number().optional(),
       }),
     ),

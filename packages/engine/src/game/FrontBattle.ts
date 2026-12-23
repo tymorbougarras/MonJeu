@@ -25,7 +25,8 @@ import { placeSlowness, placeWeight, WINDOW } from "./PlaceForecast";
  * around it (WINDOW cells each way): those sent who have arrived against
  * everyone the defender has there. The more numerous take the other's land, a
  * tile now and then on every tick; both lose men. A defender only takes back
- * what this attack took, for as long as it lasts and PUSH_BACK_SECONDS more.
+ * what this attack took, for as long as it lasts, and after it until
+ * PUSH_BACK_SECONDS go by without a tile of it changing hands.
  */
 
 /** Tiles of a place that fall side by side, at the most. */
@@ -155,6 +156,11 @@ export class FrontBattle {
     }
     // To be gathered anew, with those tiles in it.
     this.looks = -1;
+  }
+
+  /** The defender's cells where its places are. */
+  cells(): number[] {
+    return this.places.map((p) => p.cell);
   }
 
   /** Whether `ticks` is one where its places are counted. */
