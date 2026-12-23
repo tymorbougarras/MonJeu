@@ -75,6 +75,9 @@ export const MILITIA = 5;
  *  and a column wears out as it goes. */
 export const GARRISON = 4;
 export const GARRISON_MOST = 200;
+/** Of those a tile asks for, this share falls taking it: land costs lives,
+ *  even where nobody holds it, and an army wears out conquering. */
+export const GARRISON_DEAD = 0.5;
 /** The same on a tribe's land: nobody comes to take it back. */
 export const TRIBE_GARRISON = 1;
 export const TRIBE_GARRISON_MOST = 30;

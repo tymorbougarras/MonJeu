@@ -1016,25 +1016,42 @@ export class NationAttackBehavior extends AiAttackBehavior {
   }
 
   // Troops a war on target may send: above the reserve, what the other borders don't need,
-  // and against a person not yet at war with us, no more than the difficulty's first strike
+  // and against a person no more than the difficulty allows
   private warTroops(target: Player): number {
     const maxTroops = this.game.config().maxTroops(this.player);
-    let troops = Math.min(
+    const troops = Math.min(
       this.homeTroops() - maxTroops * this.reserveRatio,
       this.troopSendCap(target),
       this.homeTroops() * ATTACK_SHARES[ATTACK_SHARES.length - 1],
     );
+    return Math.min(troops, this.leftFor(target));
+  }
+
+  /**
+   * How many more it may send at `target`: a person never faces more than a
+   * part of its army at once (DifficultyDials.atPerson), prey excepted.
+   */
+  private leftFor(target: Player): number {
     if (
-      target.type() === PlayerType.Human &&
-      !this.stance.atWarWith(target) &&
-      preyBoldness(this.game, target) === 1
+      target.type() !== PlayerType.Human ||
+      preyBoldness(this.game, target) !== 1
     ) {
-      troops = Math.min(
-        troops,
-        this.homeTroops() * this.stance.dials().firstStrike,
-      );
+      return Infinity;
     }
-    return troops;
+    const out = this.sentAt(target);
+    const most = (this.homeTroops() + out) * this.stance.dials().atPerson;
+    return Math.max(0, most - out);
+  }
+
+  /** Our soldiers at grips with `target`, or on their way there. */
+  private sentAt(target: Player): number {
+    let sent = 0;
+    for (const attack of this.player.outgoingAttacks()) {
+      if (attack.target() === target && !attack.retreating()) {
+        sent += attack.troops();
+      }
+    }
+    return sent;
   }
 
   // What makes a neighbour in trouble worth more: attacked by others, nearly
@@ -1334,7 +1351,8 @@ export class NationAttackBehavior extends AiAttackBehavior {
 
   private retaliate(): boolean {
     const attacker = this.findIncomingAttackPlayer();
-    if (attacker === null) return false;
+    // Struck back already, and with enough: no more until that front needs it.
+    if (attacker === null || this.isWinning(attacker)) return false;
     const { difficulty } = this.game.config().gameConfig();
     if (
       (difficulty === Difficulty.Hard ||
@@ -2031,7 +2049,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       target.type() === PlayerType.Human &&
       preyBoldness(this.game, target) === 1
     ) {
-      troops *= this.shareAtPerson();
+      troops = Math.min(troops * this.shareAtPerson(), this.leftFor(target));
     }
 
     if (troops < 1) {
@@ -2349,12 +2367,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (field === null) return most;
     const held = heldAt(this.game, field, target, tile);
     const need = ATTACK_ODDS / preyBoldness(this.game, target);
-    let there = 0;
-    for (const attack of this.player.outgoingAttacks()) {
-      if (attack.target() === target && !attack.retreating()) {
-        there += attack.troops();
-      }
-    }
+    const there = this.sentAt(target);
     const home = this.homeTroops();
     for (const share of ATTACK_SHARES) {
       const troops = Math.min(home * share, most);

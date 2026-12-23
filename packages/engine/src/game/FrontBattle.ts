@@ -1,6 +1,10 @@
 import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerType, TerrainType } from "@sovnation/engine-api/game/GameTypes";
-import { MILITIA, PUSH_BACK_SECONDS } from "@sovnation/engine-lib/game/Balance";
+import {
+  GARRISON_DEAD,
+  MILITIA,
+  PUSH_BACK_SECONDS,
+} from "@sovnation/engine-lib/game/Balance";
 import {
   contactLosses,
   contactRatio,
@@ -449,8 +453,8 @@ export class FrontBattle {
     this.killed += killed;
   }
 
-  /** On each tile just taken, some of those who took it stay (or beside it,
-   *  while it burns). */
+  /** Each tile just taken costs some lives, and as many stay to hold it (or
+   *  beside it, while it burns). */
   private garrison(col: Column): void {
     if (this.taken.size === 0) return;
     const { af, owner } = this;
@@ -483,9 +487,12 @@ export class FrontBattle {
         if (m > 1e-9) col.arrived.set(c, m);
         else col.arrived.delete(c);
       }
+      const dead = n * GARRISON_DEAD;
+      col.dead += dead;
+      this.lost += dead;
       const at = af.perils.behind(f, cell);
-      af.setRest(f, at, (f.rest.get(at) ?? 0) + n);
-      staying += n;
+      af.setRest(f, at, (f.rest.get(at) ?? 0) + n - dead);
+      staying += n - dead;
     }
     col.changed();
     af.count(owner, f, staying);

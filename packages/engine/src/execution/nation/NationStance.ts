@@ -136,8 +136,8 @@ export interface DifficultyDials {
   graceMinutes: number;
   /** Nations at war with one person at once (one more against the feared conqueror). */
   pack: number;
-  /** Most of its troops at home a first strike on a person may send. */
-  firstStrike: number;
+  /** Most of its army that may be out against one person at once. */
+  atPerson: number;
   /** Minutes a lost war keeps it off that neighbour. */
   lessonMinutes: number;
   /** Multiplies the temperament's stamina. */
@@ -159,7 +159,7 @@ export const DIFFICULTY_DIALS: Record<Difficulty, DifficultyDials> = {
   [Difficulty.Easy]: {
     graceMinutes: 12,
     pack: 1,
-    firstStrike: 0.25,
+    atPerson: 0.25,
     lessonMinutes: 6,
     stamina: 0.6,
     oddsScale: 1.15,
@@ -173,7 +173,7 @@ export const DIFFICULTY_DIALS: Record<Difficulty, DifficultyDials> = {
   [Difficulty.Medium]: {
     graceMinutes: 6,
     pack: 1,
-    firstStrike: 0.4,
+    atPerson: 0.3,
     lessonMinutes: 4,
     stamina: 1,
     oddsScale: 0.95,
@@ -184,7 +184,7 @@ export const DIFFICULTY_DIALS: Record<Difficulty, DifficultyDials> = {
   [Difficulty.Hard]: {
     graceMinutes: 4,
     pack: 2,
-    firstStrike: 0.6,
+    atPerson: 0.4,
     lessonMinutes: 2,
     stamina: 1.8,
     oddsScale: 0.9,
@@ -195,7 +195,7 @@ export const DIFFICULTY_DIALS: Record<Difficulty, DifficultyDials> = {
   [Difficulty.Impossible]: {
     graceMinutes: 3,
     pack: 3,
-    firstStrike: 1,
+    atPerson: 0.6,
     lessonMinutes: 1,
     stamina: 6,
     oddsScale: 0.8,

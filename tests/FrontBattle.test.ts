@@ -5,6 +5,8 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { GARRISON_DEAD } from "@sovnation/engine-lib/game/Balance";
+import { garrisonOf } from "@sovnation/engine-lib/game/Contact";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
@@ -118,6 +120,23 @@ describe("who wins at the front", () => {
     expect(lost).toBe(0);
     expect(won).toBeGreaterThan(32 * 4);
     expect(won).toBeLessThan(32 * 14);
+  });
+
+  test("land costs lives, even where nobody holds it", () => {
+    line(enemy, 180, 1_000);
+    line(me, 96, 400_000, 80, 112);
+    click(400_000);
+    const col = () => field.field(me).columns[0];
+    run(30);
+    const before = { won: taken().won, dead: col().dead };
+    run(20);
+    const { won } = taken();
+    expect(won - before.won).toBeGreaterThan(20);
+    const army = me.troops() + col().total();
+    const each = garrisonOf(army, me.numTilesOwned(), true);
+    const dead = (col().dead - before.dead) / (won - before.won);
+    expect(dead).toBeGreaterThan(each * GARRISON_DEAD * 0.7);
+    expect(dead).toBeLessThan(each * GARRISON_DEAD * 1.5);
   });
 
   test("the line moves on: those who fight stay in the fight", () => {
