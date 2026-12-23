@@ -6,12 +6,19 @@
  */
 
 import type { RenderSettings } from "../RenderSettings";
+import { renderDpr } from "../utils/Dpr";
 import { createFullscreenQuad, createProgram } from "../utils/GlUtils";
 import type { FalloutLightPass } from "./FalloutLightPass";
 import type { PointLightPass } from "./PointLightPass";
 
 import blurFragSrc from "../shaders/shared/blur.frag.glsl?raw";
 import fullscreenVertSrc from "../shaders/shared/fullscreen.vert.glsl?raw";
+
+/**
+ * How long the lights are kept while the camera rests, milliseconds. They are
+ * a soft glow, that of a ship under way included: nobody sees it move by less.
+ */
+const REST_MS = 45;
 
 export class LightmapPass {
   private gl: WebGL2RenderingContext;
@@ -33,6 +40,9 @@ export class LightmapPass {
   private lightTexB: WebGLTexture;
   private lightW = 0;
   private lightH = 0;
+  /** What the lightmap was last drawn for, and when. */
+  private readonly lastCamera = new Float32Array(9);
+  private lastAt = -Infinity;
 
   // Geometry
   private quadVao: WebGLVertexArrayObject;
@@ -150,8 +160,22 @@ export class LightmapPass {
     tick: number,
   ): WebGLTexture {
     const gl = this.gl;
-    const lw = Math.max(1, sceneW >> 1);
-    const lh = Math.max(1, sceneH >> 1);
+    // Two pixels of the page to one of the lights, on a sharp screen too: a
+    // glow has nothing finer to show there.
+    const shrink = 2 * Math.max(1, Math.round(renderDpr()));
+    const lw = Math.max(1, Math.floor(sceneW / shrink));
+    const lh = Math.max(1, Math.floor(sceneH / shrink));
+    const now = performance.now();
+    if (
+      now - this.lastAt < REST_MS &&
+      lw === this.lightW &&
+      lh === this.lightH &&
+      cameraMatrix.every((v, i) => v === this.lastCamera[i])
+    ) {
+      return this.lightTexA;
+    }
+    this.lastAt = now;
+    this.lastCamera.set(cameraMatrix);
     this.ensureLightSize(lw, lh);
 
     // --- 1. Point lights → FBO A (additive) ---
