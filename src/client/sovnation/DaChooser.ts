@@ -1,8 +1,10 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { drawerCue } from "../sound/DeskSounds";
 import { prefersReducedMotion } from "../utilities/ReducedMotion";
 import { translateText } from "../Utils";
+import "../components/OfIcon";
 import {
   DAS,
   applyDa,
@@ -13,7 +15,6 @@ import {
   savedDa,
   type Da,
 } from "./Da";
-import "../components/OfIcon";
 
 /** How long the chosen card's mark is seen before the chooser goes. */
 const STAMP_MS = 260;
@@ -43,6 +44,7 @@ export class SovDaChooser extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this.focusBefore = document.activeElement;
+    drawerCue("open");
     document.addEventListener("keydown", this.onKey);
   }
 
@@ -101,7 +103,10 @@ export class SovDaChooser extends LitElement {
     this.leaving = true;
     window.clearTimeout(this.previewTimer);
     if (save) saveDa(da);
-    else applyDa(da);
+    else {
+      applyDa(da);
+      drawerCue("close");
+    }
     if (save && !prefersReducedMotion()) {
       // The style is on already; the time to see one's mark on its card.
       this.chosen = da;

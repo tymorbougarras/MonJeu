@@ -3,6 +3,8 @@ import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
 import manifest from "resources/maps/world4000/manifest.json";
+import { playCue } from "../sound/CuePlayer";
+import { drawerCue } from "../sound/DeskSounds";
 import { flagTones } from "../theme/SovTones";
 import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
@@ -128,9 +130,11 @@ export class SovCountryPicker extends LitElement {
     this.query = "";
     this.drawn = true;
     this.openList = true;
+    drawerCue("open");
   };
 
   private close() {
+    if (this.openList) drawerCue("close");
     this.openList = false;
   }
 
@@ -173,6 +177,7 @@ export class SovCountryPicker extends LitElement {
   }
 
   private pick(code: string | null, e: Event) {
+    playCue("ui/confirm");
     this.code = code;
     if (code === null) this.settings.clearFlag(true);
     else this.settings.setFlag(`country:${code}`);

@@ -13,6 +13,8 @@ import {
   type SavedGameError,
   updateSavedGame,
 } from "../SavedGamesApi";
+import { playCue } from "../sound/CuePlayer";
+import { drawerCue } from "../sound/DeskSounds";
 import { daLeave, playDaLeave } from "../sovnation/Da";
 import { isSoloOnlyBuild } from "../sovnation/SoloOnly";
 import {
@@ -114,6 +116,7 @@ export class SavedGamesPanel extends LitElement {
   }
 
   private toggle() {
+    drawerCue(this.expanded ? "close" : "open");
     if (this.expanded) this.fold();
     else this.expand();
   }
@@ -322,6 +325,7 @@ export class SavedGamesPanel extends LitElement {
         (row) => [row, row.getBoundingClientRect().top] as const,
       );
     const gone = rows().find(([row]) => row.dataset.saveId === id)?.[0];
+    playCue("ui/drop");
     if (gone !== undefined) await playDaLeave(gone, "toast");
     const before = new Map(rows());
     if (Array.isArray(this.saves)) {

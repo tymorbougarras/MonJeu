@@ -44,6 +44,7 @@ import {
 import { KeyboardLayoutController } from "../../KeyboardLayout";
 import { KEYBOARD_DETECTED_EVENT, Platform } from "../../Platform";
 import { playCue } from "../../sound/CuePlayer";
+import { drawerCue } from "../../sound/DeskSounds";
 import { armedOrder, armOrder, UIState } from "../../UIState";
 import { UserSettings } from "../../UserSettings";
 import {
@@ -1328,6 +1329,9 @@ export class UnitDisplay extends LitElement implements Controller {
   }
 
   private openCategory(index: number | null) {
+    if (index !== (this.uiState.buildCategory ?? null)) {
+      drawerCue(index === null ? "close" : "open");
+    }
     if (index !== null) this.eventBus?.emit(new PanelOpenedEvent("build"));
     this.uiState.buildCategory = index;
     armOrder(this.uiState, null);

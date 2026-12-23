@@ -1,4 +1,5 @@
 import { matchHudZoom } from "../../../HudScale";
+import { drawerCue } from "../../../sound/DeskSounds";
 import { daLeave } from "../../../sovnation/Da";
 import { prefersReducedMotion } from "../../../utilities/ReducedMotion";
 
@@ -158,6 +159,7 @@ export async function smoothFold(
   opening: boolean,
   apply: () => void,
 ): Promise<void> {
+  drawerCue(opening ? "open" : "close");
   if (
     !(panel instanceof HTMLElement) ||
     document.hidden ||

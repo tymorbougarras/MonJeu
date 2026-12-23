@@ -1,6 +1,7 @@
 import { LitElement, html } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { formatKeyForDisplay, translateText } from "../../../../client/Utils";
+import { playCue } from "../../../sound/CuePlayer";
 
 @customElement("setting-keybind")
 export class SettingKeybind extends LitElement {
@@ -107,6 +108,8 @@ export class SettingKeybind extends LitElement {
     this.listening = false;
     this.shiftHeld = false;
     this.answer = answer;
+    // Refused, the message that says why is heard.
+    if (answer === "is-taken") playCue("ui/confirm");
     this.requestUpdate();
   }
 

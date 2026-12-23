@@ -20,6 +20,7 @@ import {
 import { leaveQuestionKey, saveBeforeLeaving } from "../../LeaveWarning";
 import { localSavedGames } from "../../LocalSavedGames";
 import { type SavedGameError, uploadSavedGame } from "../../SavedGamesApi";
+import { drawerCue } from "../../sound/DeskSounds";
 import { lastUserMeResponse } from "../../UserMeBroadcast";
 import type { UserSettingModal } from "../../UserSettingModal";
 import {
@@ -127,6 +128,9 @@ export class SettingsModal extends LitElement implements Controller {
         "game-settings",
       ) as UserSettingModal | null;
       if (event.isVisible && settings?.isGraphicsPanelOpen?.()) return;
+      if (event.isVisible !== this.isVisible) {
+        drawerCue(event.isVisible ? "open" : "close");
+      }
       this.isVisible = event.isVisible;
       this.shouldPause = event.shouldPause;
       this.wasPausedWhenOpened = event.isPaused;
@@ -212,12 +216,14 @@ export class SettingsModal extends LitElement implements Controller {
   }
 
   public openModal() {
+    drawerCue("open");
     this.isVisible = true;
     this.requestUpdate();
   }
 
   public closeModal({ keepPause = false }: { keepPause?: boolean } = {}) {
     if (this.isVisible) {
+      drawerCue("close");
       veilLeave(this.querySelector(".sov-veil"));
       ghostLeave(this.querySelector(".hud-modal"));
     }

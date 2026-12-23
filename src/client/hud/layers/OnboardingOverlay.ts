@@ -11,6 +11,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { Controller } from "../../Controller";
 import { InputHandler } from "../../InputHandler";
 import { Platform } from "../../Platform";
+import { playCue } from "../../sound/CuePlayer";
 import { GoToPositionEvent, TransformHandler } from "../../TransformHandler";
 import { SetIntentGateEvent } from "../../Transport";
 import { UIState } from "../../UIState";
@@ -233,6 +234,8 @@ export class OnboardingOverlay extends LitElement implements Controller {
       }
       return true;
     }
+    // A click held back again and again is told once.
+    if (!this.lowTroops && !this.nudging) playCue("ui/refuse");
     if (verdict === "low_troops") {
       // Each refused click restarts the clock, so it's read after the last.
       this.lowTroopsUntil = now + LOW_TROOPS_MS;
@@ -450,6 +453,7 @@ export class OnboardingOverlay extends LitElement implements Controller {
     }
 
     if (kingdom !== null && empire !== null) this.rivalsSeen = true;
+    const before = this.step;
     this.step = stepFor({
       hasSpawned: me.hasSpawned(),
       bordersKingdom,
@@ -462,6 +466,7 @@ export class OnboardingOverlay extends LitElement implements Controller {
       ownsSilo: mySilo !== undefined,
       nuked: this.nuked,
     });
+    if (this.step !== before) playCue("ui/done");
     this.hasCoast = hasCoast;
     this.landed =
       bordersEmpire ||

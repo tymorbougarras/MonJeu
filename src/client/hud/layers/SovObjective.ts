@@ -9,6 +9,7 @@ import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import "../../components/OfIcon";
 import { Controller } from "../../Controller";
+import { drawerCue } from "../../sound/DeskSounds";
 import { renderDecimal, renderPercent, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
@@ -192,11 +193,15 @@ export class SovObjective extends LitElement implements Controller {
       return;
     }
     this.open = true;
+    drawerCue("open");
     this.eventBus?.emit(new PanelOpenedEvent("goal"));
   }
 
   private close() {
-    if (this.open) ghostLeave(this.querySelector(".sov-goal-panel"));
+    if (this.open) {
+      drawerCue("close");
+      ghostLeave(this.querySelector(".sov-goal-panel"));
+    }
     this.open = false;
   }
 

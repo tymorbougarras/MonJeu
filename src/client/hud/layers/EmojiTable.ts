@@ -18,6 +18,7 @@ import {
   ShowEmojiMenuEvent,
 } from "../../InputHandler";
 import { Platform } from "../../Platform";
+import { drawerCue } from "../../sound/DeskSounds";
 import { TransformHandler } from "../../TransformHandler";
 import { SendEmojiIntentEvent } from "../../Transport";
 import { UserSettings } from "../../UserSettings";
@@ -317,6 +318,7 @@ export class EmojiTable extends LitElement {
     this.dragged = null;
     this.dragOverSlot = null;
     if (this.isVisible) {
+      drawerCue("close");
       veilLeave(this.querySelector(".sov-veil"));
       ghostLeave(this.querySelector(".hud-modal"));
     }
@@ -333,6 +335,7 @@ export class EmojiTable extends LitElement {
       (_, i) => stored[i] ?? null,
     );
     this.isVisible = true;
+    drawerCue("open");
     this.eventBus?.emit(new EmojiTableVisibleEvent(true));
     this.requestUpdate();
   }

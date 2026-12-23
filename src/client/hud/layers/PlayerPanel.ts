@@ -47,6 +47,7 @@ import {
   SwapRocketDirectionEvent,
 } from "../../InputHandler";
 import { lobbyLevelBadge } from "../../LobbyRosterLevels";
+import { drawerCue } from "../../sound/DeskSounds";
 import { TransformHandler } from "../../TransformHandler";
 import {
   PlayerReportedEvent,
@@ -68,10 +69,10 @@ import { cardBadgeRow, influenceBadges } from "../InfluenceBadges";
 import { type AttitudeTone, nationAttitude } from "../NationAttitude";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 import { giftRefusal, hasOtherPeople, refusalText } from "../Refusal";
-import { ChatModal, ShowPlayerChatEvent } from "./ChatModal";
 import "./PlayerModerationModal";
 import "./PlayerReportModal";
 import "./SendResourceModal";
+import { ChatModal, ShowPlayerChatEvent } from "./ChatModal";
 import { EmojiTable, ShowPlayerEmojiMenuEvent } from "./EmojiTable";
 import { ghostLeave, veilLeave } from "./lib/ghostLeave";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
@@ -303,6 +304,7 @@ export class PlayerPanel extends LitElement implements Controller {
   }
 
   public show(actions: PlayerActions, tile: TileRef) {
+    drawerCue("open");
     this.pendingOpenRequest = null;
     this.suppressNextHide = false;
     this.actions = actions;
@@ -341,6 +343,7 @@ export class PlayerPanel extends LitElement implements Controller {
     target: PlayerView,
     suppressNextHide = true,
   ) {
+    drawerCue("open");
     this.pendingOpenRequest = null;
     this.suppressNextHide = suppressNextHide;
     this.actions = actions;
@@ -357,6 +360,7 @@ export class PlayerPanel extends LitElement implements Controller {
 
   public hide() {
     if (this.isVisible && this.isConnected) {
+      drawerCue("close");
       veilLeave(this.querySelector(".sov-veil"));
       ghostLeave(this.querySelector('[role="dialog"]'));
     }
@@ -396,12 +400,14 @@ export class PlayerPanel extends LitElement implements Controller {
   }
 
   private openSendTroops(target: PlayerView) {
+    drawerCue("open");
     this.suppressNextHide = true;
     this.sendTarget = target;
     this.sendMode = "troops";
   }
 
   private openSendGold(target: PlayerView) {
+    drawerCue("open");
     this.suppressNextHide = true;
     this.sendTarget = target;
     this.sendMode = "gold";
@@ -427,6 +433,7 @@ export class PlayerPanel extends LitElement implements Controller {
 
   /** A window over the sheet goes; the sheet stays. */
   private leaveSub(): void {
+    drawerCue("close");
     ghostLeave(this.querySelector(".sov-sub-card"));
   }
 
@@ -559,6 +566,7 @@ export class PlayerPanel extends LitElement implements Controller {
     e.stopPropagation();
     this.suppressNextHide = true;
     this.moderationTarget = other;
+    drawerCue("open");
   }
 
   private closeModeration = () => {
@@ -578,6 +586,7 @@ export class PlayerPanel extends LitElement implements Controller {
     e.stopPropagation();
     this.suppressNextHide = true;
     this.reportTarget = other;
+    drawerCue("open");
   }
 
   private closeReport = () => {

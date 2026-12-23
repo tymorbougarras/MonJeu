@@ -1406,6 +1406,7 @@ export class GraphicsAdvancedSettings extends LitElement {
         id="graphics-reset"
         type="button"
         class="sn-row-btn flex items-center justify-between w-full p-4 mt-3 gap-4 text-left"
+        data-sound="confirm"
         @click=${this.onResetClick}
       >
         <div>
