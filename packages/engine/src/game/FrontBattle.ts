@@ -160,9 +160,9 @@ export class FrontBattle {
     this.looks = -1;
   }
 
-  /** The defender's cells where its places are. */
-  cells(): number[] {
-    return this.places.map((p) => p.cell);
+  /** Where its places are: a tile of the defender's in each. */
+  front(): TileRef[] {
+    return this.places.map((p) => p.tiles[0]);
   }
 
   /** Whether `ticks` is one where its places are counted. */

@@ -35,6 +35,7 @@ import { ArmyPull, type PullState, sum } from "./ArmyPull";
 import { bridges } from "./Bridges";
 import type { Game, Player } from "./Game";
 import { iceDecks } from "./IceDecks";
+import { WINDOW as PLACE_REACH, placeWeight } from "./PlaceForecast";
 import { worldEvents } from "./WorldEventState";
 
 export interface Landmasses {
@@ -224,8 +225,8 @@ export interface LostGround {
   id: string;
   /** Whose it was, by small id. */
   by: number;
-  /** The cells of its victim that touch that land. */
-  cells: number[];
+  /** Tiles of its victim that touch that land, one per place at least. */
+  tiles: TileRef[];
 }
 
 export class PlayerField {
@@ -1477,7 +1478,7 @@ export class ArmyField {
       for (const piece of this.byLandmass(f, comp, fr.cells, fr.troops)) {
         const zone = new Set<number>();
         for (const c of piece.cells) {
-          this.forCellsAround(c, DEFENSE_RADIUS, (n) => {
+          this.forCellsAround(c, PLACE_REACH, (n) => {
             if (f.land.has(n)) zone.add(n);
           });
         }
@@ -1892,33 +1893,44 @@ export class ArmyField {
   /**
    * Where `p` has somebody to face: its cells each attack fights over or is
    * about to, and those it takes back lost land from. With everyone the
-   * others have there, those on their way included.
+   * others have there, those on their way included, each worth what the
+   * ground makes of them.
    */
   private attackFronts(
     p: Player,
     f: PlayerField,
   ): { cells: number[]; troops: number }[] {
     const out: { cells: number[]; troops: number }[] = [];
+    const face = (
+      other: Player,
+      tiles: Iterable<TileRef>,
+      count: (there: number) => number,
+    ) => {
+      const at = new Map<number, TileRef>();
+      for (const t of tiles) {
+        const c = this.cellOf(t);
+        if (f.land.has(c)) at.set(c, Math.min(t, at.get(c) ?? t));
+      }
+      if (at.size === 0) return;
+      const cells = [...at.keys()].sort((x, y) => x - y);
+      let weight = 0;
+      for (const t of at.values()) weight += placeWeight(this.mg, t, other);
+      const there = this.standingAt(this.field(other), cells);
+      const troops = (count(there) * weight) / at.size;
+      if (troops > 0) out.push({ cells, troops });
+    };
     for (const a of p.incomingAttacks()) {
       if (!a.isActive() || a.retreating()) continue;
-      const own = new Set<number>();
-      for (const t of a.borderTiles()) {
-        const c = this.cellOf(t);
-        if (f.land.has(c)) own.add(c);
-      }
-      const cells = [...own].sort((x, y) => x - y);
-      if (cells.length === 0) continue;
-      const there = this.standingAt(this.field(a.attacker()), cells);
       const fight = a.atFront();
-      const troops = a.troops() - fight + Math.max(fight, there);
-      if (troops > 0) out.push({ cells, troops });
+      face(
+        a.attacker(),
+        a.borderTiles(),
+        (there) => a.troops() - fight + Math.max(fight, there),
+      );
     }
-    for (const { by, cells: all } of f.lost) {
-      const other = this.players.get(by);
-      const cells = all.filter((c) => f.land.has(c));
-      if (other === undefined || cells.length === 0) continue;
-      const troops = this.standingAt(other, cells);
-      if (troops > 0) out.push({ cells, troops });
+    for (const { by, tiles } of f.lost) {
+      const other = this.mg.playerBySmallID(by);
+      if (other.isPlayer()) face(other, tiles, (there) => there);
     }
     return out;
   }
@@ -1926,7 +1938,8 @@ export class ArmyField {
   /** All the soldiers of `f` who count at one of these cells (FrontBattle). */
   private standingAt(f: PlayerField, cells: number[]): number {
     const near = new Set<number>();
-    for (const c of cells) this.forCellsAround(c, 1, (n) => near.add(n));
+    for (const c of cells)
+      this.forCellsAround(c, PLACE_REACH, (n) => near.add(n));
     let all = 0;
     const add = (at: ReadonlyMap<number, number>) => {
       if (at.size < near.size) {
@@ -1945,7 +1958,7 @@ export class ArmyField {
   lostGround(p: Player, ground: LostGround): void {
     const f = this.field(p);
     f.lost = f.lost.filter((l) => l.id !== ground.id);
-    if (ground.cells.length > 0) f.lost.push(ground);
+    if (ground.tiles.length > 0) f.lost.push(ground);
   }
 
   private setPosture(
@@ -3095,7 +3108,7 @@ export class ArmyField {
         })),
         ...(f.columns.length > 0 ? { columns: this.columns.toState(f) } : {}),
         ...(f.lost.length > 0
-          ? { lost: f.lost.map((l) => ({ ...l, cells: [...l.cells] })) }
+          ? { lost: f.lost.map((l) => ({ ...l, tiles: [...l.tiles] })) }
           : {}),
         ...(f.owed !== 0 ? { owed: f.owed } : {}),
       });
@@ -3134,7 +3147,7 @@ export class ArmyField {
       f.postureBank = new Set(ps.postureBank ?? []);
       f.owed = ps.owed ?? 0;
       this.columns.fromState(f, ps.columns ?? []);
-      f.lost = (ps.lost ?? []).map((l) => ({ ...l, cells: [...l.cells] }));
+      f.lost = (ps.lost ?? []).map((l) => ({ ...l, tiles: [...l.tiles] }));
       for (const os of ps.orders) {
         if (os.kind === OLD_REINFORCEMENTS) {
           // They wait where they are for the next click.
