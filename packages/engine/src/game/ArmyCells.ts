@@ -363,19 +363,26 @@ export class CellLandmasses {
 
 /**
  * Walks on from the `n` cells of the queue, in turn, over every cell of `held`
- * that has no steps yet. Returns how many the queue has then.
+ * that has no steps yet, until none is left or `stop`, asked before each ring
+ * of cells, says so. Returns how many the queue has then.
  */
 function spread(
   held: Uint8Array,
   steps: Uint16Array,
   w: number,
   n: number,
+  stop: (() => boolean) | null = null,
 ): number {
   const q = queue;
   const around = aroundCell(w);
+  let ring = 0;
   for (let k = 0; k < n; k++) {
     const i = q[k];
     const d = steps[i] + 1;
+    if (stop !== null && d !== ring) {
+      ring = d;
+      if (stop()) return n;
+    }
     for (let side = 0; side < 8; side++) {
       const j = i + around[side];
       if (steps[j] !== 0 || held[j] === 0) continue;
@@ -397,6 +404,8 @@ export class CellDistances {
   private h = 0;
   /** Steps plus one; 0 where no goal can be reached. */
   private steps = new Uint16Array(0);
+  /** Whether it says how far every cell lies (see from()). */
+  whole = true;
 
   /** @param across how many cells wide the map is */
   constructor(private readonly across: number) {}
@@ -422,12 +431,16 @@ export class CellDistances {
   /**
    * Every distance to `goals`, over the cells held now. Those of `shun` are
    * only walked through by who has no other way: the steps count the way round.
+   * Given the cells some walk `from`, and with nothing to shun, it may stop
+   * once it has reached them all: those are as far as they are in the whole,
+   * and every cell nearer the goals is known too.
    */
   static from(
     land: HeldCells,
     goals: readonly number[],
     across: number,
     shun: readonly number[] = [],
+    from: readonly number[] | null = null,
   ): CellDistances {
     const out = new CellDistances(across);
     out.fit(land);
@@ -452,12 +465,21 @@ export class CellDistances {
       }
       n = spread(open, steps, w, n);
     }
-    spread(held, steps, w, n);
+    if (from === null || shun.length > 0) {
+      spread(held, steps, w, n);
+      return out;
+    }
+    let reached = 0;
+    spread(held, steps, w, n, () => {
+      while (reached < from.length && out.has(from[reached])) reached++;
+      out.whole = reached < from.length;
+      return !out.whole;
+    });
     return out;
   }
 
   /**
-   * Updates the distances after the player gained `cells` (and lost none):
+   * Updates whole distances after the player gained `cells` (and lost none):
    * each takes its best neighbour's distance plus one, and any shorter way
    * it opens spreads on. The result equals from() run afresh (shortest
    * distances are unique), so a restored game, which runs it afresh, walks

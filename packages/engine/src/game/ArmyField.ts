@@ -264,7 +264,7 @@ export class PlayerField {
   /** Not stored: the landmass of each cell, as of `landmassVersion`. */
   landmasses: CellLandmasses | null = null;
   landmassVersion = -1;
-  /** Not stored: whether some of `rest` may stand where it holds no land. */
+  /** Not stored: whether some of its soldiers may be where it holds no land. */
   astray = true;
   /** Not stored: an order set some of its soldiers off, or stopped them, or a
    *  bomb killed some, since the client was last told of them. */
@@ -2247,6 +2247,7 @@ export class ArmyField {
 
   /** Mass on cells the player no longer holds falls back, or is lost. */
   private fallBack(p: Player, f: PlayerField): void {
+    if (!f.astray) return;
     let lost = 0;
     let at = -1;
     let most = 0;
@@ -2263,12 +2264,10 @@ export class ArmyField {
       most = m;
     };
     const orphanRest: [number, number][] = [];
-    if (f.astray) {
-      f.rest.forEach((m, c) => {
-        if (!f.land.has(c)) orphanRest.push([c, m]);
-      });
-      f.astray = false;
-    }
+    f.rest.forEach((m, c) => {
+      if (!f.land.has(c)) orphanRest.push([c, m]);
+    });
+    f.astray = false;
     for (const [c, m] of orphanRest) {
       f.rest.delete(c);
       f.stay.delete(c);
@@ -2403,15 +2402,23 @@ export class ArmyField {
       }
       // Recomputed whenever the player's cells change, so a restored game
       // (which recomputes it) walks exactly the same way.
-      if (o.dist === null || this.waysLost(f, o)) {
-        o.dist = this.distances(f, o.goals);
-        o.distStep = this.stepCount;
-        o.distLoss = f.lossVersion;
+      const walkers = [...o.carried.keys()];
+      let dist = o.dist;
+      if (
+        dist === null ||
+        this.waysLost(f, o) ||
+        // Not whole, it holds for the land and the walkers it was made for.
+        (!dist.whole &&
+          (o.distVersion !== f.cellVersion ||
+            !walkers.every((c) => dist!.has(c))))
+      ) {
+        dist = this.distances(f, o.goals, false, walkers);
+        this.setDistances(f, o, dist);
       } else if (o.distVersion !== f.cellVersion) {
         // Only gains since: extending gives the very same distances.
-        o.dist.extend(f.held, f.gained);
+        dist.extend(f.held, f.gained);
+        o.distVersion = f.cellVersion;
       }
-      o.distVersion = f.cellVersion;
       // Less than a soldier walks no further.
       for (const [c, m] of o.carried) {
         if (m >= 1) continue;
@@ -2419,7 +2426,7 @@ export class ArmyField {
         this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
       }
       if (o.boat !== null) {
-        if (this.boards(p, f, o, o.dist)) done.push(o);
+        if (this.boards(p, f, o, dist)) done.push(o);
         continue;
       }
       let landedAt = -1;
@@ -2428,7 +2435,7 @@ export class ArmyField {
       this.walk(
         f,
         o,
-        o.dist,
+        dist,
         this.cellOf(o.target),
         (c, m, from) => {
           const more = this.arrive(f, o, c, m);
@@ -2580,12 +2587,18 @@ export class ArmyField {
   /**
    * Breadth-first cell distances to the goals over the player's cells, round
    * those in peril wherever there is a way; to the nearest safe land when the
-   * goals are in peril too, unless they `hold` them.
+   * goals are in peril too, unless they `hold` them. Given the cells some walk
+   * `from`, it may know no more than the way of those.
    */
-  distances(f: PlayerField, goals: number[], hold = false): CellDistances {
+  distances(
+    f: PlayerField,
+    goals: number[],
+    hold = false,
+    from: readonly number[] | null = null,
+  ): CellDistances {
     const to = hold ? goals : this.perils.safe(f, goals);
     const { cells } = this.perils.threat(f);
-    return CellDistances.from(f.held, to, this.cw, cells);
+    return CellDistances.from(f.held, to, this.cw, cells, from);
   }
 
   /** `m` of `o` are at its goal `c`. Returns how many can't stay there. */

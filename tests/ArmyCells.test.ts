@@ -130,6 +130,37 @@ describe("army cells", () => {
     expect(closed.get(0)).toBe(9);
   });
 
+  test("distances for some walkers: as in the whole, as far as they are", () => {
+    const random = new PseudoRandom(19);
+    let short = 0;
+    for (let round = 0; round < 60; round++) {
+      const held = new HeldCells();
+      const land = new Set<number>();
+      const cells = Array.from({ length: ACROSS * DOWN }, (_, c) => c);
+      random.shuffleArray(cells);
+      for (const c of cells.slice(0, random.nextInt(300, 900))) {
+        held.add(c % ACROSS, Math.floor(c / ACROSS));
+        land.add(c);
+      }
+      const goals = cells.slice(0, 2);
+      // Some of them may be cut off from the goals: then it is whole.
+      const walkers = cells.slice(10, random.nextInt(11, 14));
+      const dist = CellDistances.from(held, goals, ACROSS, [], walkers);
+      const want = reference(land, goals);
+      let farthest = 0;
+      for (const c of walkers) farthest = Math.max(farthest, want.get(c) ?? 0);
+      for (let c = 0; c < ACROSS * DOWN; c++) {
+        const d = want.get(c);
+        if (dist.whole || (d !== undefined && d <= farthest)) {
+          expect(dist.get(c)).toBe(d);
+        }
+      }
+      if (walkers.some((c) => !want.has(c))) expect(dist.whole).toBe(true);
+      if (!dist.whole) short++;
+    }
+    expect(short).toBeGreaterThan(10);
+  });
+
   test("landmasses, numbered in the order of their first cell", () => {
     const random = new PseudoRandom(13);
     for (let round = 0; round < 30; round++) {
