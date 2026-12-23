@@ -160,6 +160,16 @@ export const enum Dress {
   Ruts = 3,
 }
 
+/** How much of the ground a town covers. The numbers are ground.frag.glsl's. */
+export const enum Paved {
+  /** The yard of a house. */
+  Yard = 0,
+  /** All that lies between the houses of a large city... */
+  City = 1,
+  /** ...and of a metropolis. */
+  Metropolis = 2,
+}
+
 /** How flowers grow. */
 export const enum Bed {
   /** One crop, cut and ploughed after it. */
@@ -175,8 +185,9 @@ export interface Patch extends Rect {
   material: number;
   /** Pixels across, for streets. */
   wide: number;
-  /** For fields, how they are cut (Lay), for flowers how they grow. */
-  dress: Dress | Lay | Bed;
+  /** For fields, how they are cut (Lay), for flowers how they grow, for the
+   *  ground of a town how much it covers. */
+  dress: Dress | Lay | Bed | Paved;
   /** The only country it shows on, 0 all of them. */
   only: number;
   seed: number;
