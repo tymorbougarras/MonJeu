@@ -393,6 +393,28 @@ export class PlaySoundEffectEvent implements GameEvent {
   ) {}
 }
 
+/**
+ * What answers the player's own hand: a paused game still does. All the rest
+ * is what happens in it.
+ */
+export function answersHand(name: SoundEffect): boolean {
+  return (
+    categoryOf(name) === "interface" ||
+    /^(order|globe)\//.test(name) ||
+    name === "state/front-page"
+  );
+}
+
+/** The game stands still, or goes on (PauseSoundController). */
+export class GameStillEvent implements GameEvent {
+  constructor(
+    public readonly still: boolean,
+    /** The game says so itself: until then it was only asked for, and a tick
+     *  or two may still come. */
+    public readonly settled: boolean,
+  ) {}
+}
+
 /* ------------------------------------------------------------------ beds */
 
 interface Bed {

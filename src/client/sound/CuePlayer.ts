@@ -64,6 +64,18 @@ export function setBed(name: BedName, level: number, pan = 0): void {
   beds?.set(name, level, pan);
 }
 
+let solo: BedName | null = null;
+
+/** The one bed the solo test panel listens to, which a paused game doesn't
+ *  silence; null when it doesn't. */
+export function setSoloBed(name: BedName | null): void {
+  solo = name;
+}
+
+export function soloBed(): BedName | null {
+  return solo;
+}
+
 /**
  * The slice of the mixer the settings tab needs: preview a channel's cue, and
  * ask whether that channel would be heard at all. Registered here for the same

@@ -1,5 +1,6 @@
 import type { PlayableCategory } from "./AudioMixer";
-import type { SynthBus } from "./CuePlayer";
+import { Countdown } from "./Countdown";
+import { soloBed, type SynthBus } from "./CuePlayer";
 import { bed, bedFile, type BedName, type CueCategory } from "./Sounds";
 
 /**
@@ -53,7 +54,9 @@ export class Beds {
   private stopFollowing: (() => void) | null = null;
   /** What is left of a channel's beds under a great moment. */
   private readonly back = new Map<CueCategory, number>();
-  private returning: ReturnType<typeof setTimeout> | null = null;
+  private readonly returning = new Countdown();
+  /** The game stands still: nothing in it lasts. */
+  private still = false;
   private disposed = false;
 
   constructor(private readonly host: BedHost) {}
@@ -102,14 +105,22 @@ export class Beds {
     if (this.states.size === 0 || this.disposed) return;
     this.back.set(category, share);
     this.follow(category);
-    if (this.returning !== null) clearTimeout(this.returning);
-    this.returning = setTimeout(() => this.comeBack(), ms);
+    this.returning.start(ms, () => this.comeBack());
+  }
+
+  /** Silent for as long as the game stands still, whatever is asked of them;
+   *  then they come back as they were. */
+  hold(still: boolean): void {
+    if (still === this.still || this.disposed) return;
+    this.still = still;
+    if (still) this.returning.hold();
+    else this.returning.release();
+    for (const [name, s] of this.states) this.apply(name, s);
   }
 
   /** Every bed goes back to its own level. */
   comeBack(): void {
-    if (this.returning !== null) clearTimeout(this.returning);
-    this.returning = null;
+    this.returning.cancel();
     const lowered = [...this.back.keys()];
     this.back.clear();
     for (const category of lowered) this.follow(category);
@@ -117,7 +128,7 @@ export class Beds {
 
   dispose(): void {
     this.disposed = true;
-    if (this.returning !== null) clearTimeout(this.returning);
+    this.returning.cancel();
     this.stopFollowing?.();
     this.stopFollowing = null;
     for (const s of this.states.values()) {
@@ -135,7 +146,8 @@ export class Beds {
 
   private apply(name: BedName, s: State): void {
     const bus = this.host.synth(bed(name).channel);
-    const heard = bus !== null && s.level >= SILENT;
+    const stopped = this.still && name !== soloBed();
+    const heard = bus !== null && s.level >= SILENT && !stopped;
     if (heard && s.running === null) {
       if (s.buffer === null) {
         void this.load(name, s, bus.ctx);
@@ -149,7 +161,7 @@ export class Beds {
     const now = gain.context.currentTime;
     const back = this.back.get(bed(name).channel) ?? 1;
     // It draws back at once, and returns slowly.
-    const tau = back < 1 ? QUICK_S : bed(name).follow;
+    const tau = back < 1 || stopped ? QUICK_S : bed(name).follow;
     gain.gain.setTargetAtTime(heard ? s.level * back * bus.gain : 0, now, tau);
     pan?.pan.setTargetAtTime(s.pan, now, tau);
     if (s.timer !== null) clearTimeout(s.timer);

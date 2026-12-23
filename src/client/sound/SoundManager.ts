@@ -3,9 +3,12 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { Howl } from "howler";
 import { FilmPlaysEvent } from "../story/StoryEvents";
 import { AudioMixer, streamsMusic } from "./AudioMixer";
+import { Countdown } from "./Countdown";
 import {
+  answersHand,
   GAME_CUES,
   GAME_TRACKS,
+  GameStillEvent,
   MusicMood,
   PlaySoundEffectEvent,
   SetMusicMoodEvent,
@@ -39,6 +42,9 @@ const END_REST_MS = 25_000;
  * Two playlists, one for peace and one for war. A game starts on a random
  * piece of its mood and plays the others in turn, so short games do not
  * always hear the same one.
+ *
+ * It stops with the game: a pause holds the piece, or the silence between two,
+ * where it is, and both go on from there.
  */
 export class SoundManager {
   private backgroundMusic: Howl | null = null;
@@ -46,6 +52,7 @@ export class SoundManager {
   private wantsMusic = false;
   /** play() has been called, so it must not be called a second time. */
   private musicStarted = false;
+  private playID = -1;
   private mood: MusicMood = "calm";
   /** Where each playlist is. */
   private readonly track: Record<MusicMood, number> = {
@@ -55,12 +62,23 @@ export class SoundManager {
   /** Mood of the piece in backgroundMusic. */
   private playing: MusicMood = "calm";
   /** The rest between two pieces, or a fade towards another mood. */
-  private pause: ReturnType<typeof setTimeout> | null = null;
+  private readonly rest = new Countdown();
+  /** Since when the game stands still; null while it goes on. */
+  private stillSince: number | null = null;
+  /** A pause was asked for, and what the last ticks bring stays unheard. */
+  private deaf = false;
   /** No piece starts before this, whatever happens. */
   private quietUntil = -Infinity;
   private onPlaySoundEffect: (e: PlaySoundEffectEvent) => void;
   private onMood: (e: SetMusicMoodEvent) => void;
   private onFilm = (e: FilmPlaysEvent): void => this.mixer.yieldToFilm(e.plays);
+  private onStill = ({ still, settled }: GameStillEvent): void => {
+    this.hold(still);
+    this.deaf = still;
+    // From the tick that stops the game on, those that still come were asked
+    // for: the test panel lets a paused game live a moment.
+    if (still && settled) queueMicrotask(() => (this.deaf = false));
+  };
   private stopFollowingVolume: () => void;
 
   constructor(
@@ -70,6 +88,7 @@ export class SoundManager {
     this.buildBackgroundMusic();
 
     this.onPlaySoundEffect = (e) => {
+      if (this.deaf && !answersHand(e.effect)) return;
       if (ENDINGS.has(e.effect)) this.makeWay();
       this.mixer.play(e.effect, e.options);
     };
@@ -77,6 +96,7 @@ export class SoundManager {
     eventBus.on(PlaySoundEffectEvent, this.onPlaySoundEffect);
     eventBus.on(SetMusicMoodEvent, this.onMood);
     eventBus.on(FilmPlaysEvent, this.onFilm);
+    eventBus.on(GameStillEvent, this.onStill);
     this.stopFollowingVolume = this.mixer.onChange((category) => {
       if (category === "music") this.startMusicIfAudible();
     });
@@ -156,20 +176,32 @@ export class SoundManager {
   }
 
   private waitThenStart(ms: number): void {
-    this.cancelPause();
-    this.pause = setTimeout(() => {
-      this.pause = null;
+    this.rest.start(ms, () => {
       // The mood may have turned during the rest.
       if (this.playing !== this.mood && this.backgroundMusic !== null) {
         this.replaceMusic(this.backgroundMusic);
       }
       this.startMusicIfAudible();
-    }, ms);
+    });
   }
 
-  private cancelPause(): void {
-    if (this.pause !== null) clearTimeout(this.pause);
-    this.pause = null;
+  /** The game stands still, or goes on, and the music with it. */
+  private hold(still: boolean): void {
+    this.mixer.holdGame(still);
+    if (still === (this.stillSince !== null)) return;
+    const now = performance.now();
+    const since = this.stillSince ?? now;
+    this.stillSince = still ? now : null;
+    const music = this.musicStarted ? this.backgroundMusic : null;
+    if (still) {
+      this.rest.hold();
+      if (music !== null) this.mixer.rest(music);
+      return;
+    }
+    if (this.quietUntil > since) this.quietUntil += now - since;
+    this.rest.release();
+    if (music !== null) this.mixer.goOnWith(music, this.playID);
+    else this.startMusicIfAudible();
   }
 
   /** War comes, or goes: the piece leaves slowly and one that fits follows. */
@@ -179,7 +211,7 @@ export class SoundManager {
     const old = this.backgroundMusic;
     if (old === null || this.playing === mood) return;
     // Resting already: what follows will fit. War doesn't wait its turn.
-    if (this.pause !== null) {
+    if (this.rest.runs) {
       if (mood === "war") {
         const quiet = this.quietUntil - performance.now();
         this.waitThenStart(Math.max(MOOD_REST_MS, quiet));
@@ -209,18 +241,16 @@ export class SoundManager {
     const from = Number(old.volume());
     // Howler never finishes a fade from a level to itself: time it instead.
     if (from > 0) this.safely("fade music", () => old.fade(from, 0, fadeMs));
-    this.cancelPause();
-    this.pause = setTimeout(() => {
-      this.pause = null;
-      this.nextPiece(old, restMs);
-    }, fadeMs);
+    this.rest.start(fadeMs, () => this.nextPiece(old, restMs));
   }
 
   dispose(): void {
-    this.cancelPause();
+    this.rest.cancel();
     this.eventBus.off(PlaySoundEffectEvent, this.onPlaySoundEffect);
     this.eventBus.off(SetMusicMoodEvent, this.onMood);
     this.eventBus.off(FilmPlaysEvent, this.onFilm);
+    this.eventBus.off(GameStillEvent, this.onStill);
+    this.mixer.leaveGame();
     this.mixer.yieldToFilm(false);
     this.stopFollowingVolume();
     if (this.backgroundMusic !== null) {
@@ -262,7 +292,9 @@ export class SoundManager {
   private startMusicIfAudible(): void {
     const music = this.backgroundMusic;
     if (music === null || !this.wantsMusic || this.musicStarted) return;
-    if (this.pause !== null || !this.mixer.isAudible("music")) return;
+    // Whatever is asked for while the game stands still waits for it.
+    if (this.stillSince !== null) return;
+    if (this.rest.runs || !this.mixer.isAudible("music")) return;
     // Latched before play(), not after, and in preference to playing(): this
     // runs on every tick of a slider drag, and a Howl still loading reports
     // playing() === false while play() queues another sound each time. Those
@@ -273,7 +305,7 @@ export class SoundManager {
       // Howler's play() queues behind a load but does not start one, so an
       // unloaded Howl would sit there silently forever without this.
       if (music.state() === "unloaded") music.load();
-      music.play();
+      this.playID = music.play();
     } catch (err) {
       // Not safely(), which would leave the latch set on a throw: nothing
       // started, so a later change should be free to try again.
@@ -288,7 +320,7 @@ export class SoundManager {
     // playBackgroundMusic() still can.
     this.wantsMusic = false;
     this.musicStarted = false;
-    this.cancelPause();
+    this.rest.cancel();
     this.safely("stop background music", () => this.backgroundMusic?.stop());
   }
 

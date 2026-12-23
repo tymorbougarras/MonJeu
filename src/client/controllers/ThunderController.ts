@@ -73,6 +73,7 @@ export class ThunderController implements Controller {
     this.coming = setTimeout(
       () => {
         this.coming = null;
+        if (this.game.isPaused()) return;
         playCue("world/thunder", {
           gain,
           pan: heard.pan,

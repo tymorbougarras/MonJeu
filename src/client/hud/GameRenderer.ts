@@ -18,6 +18,7 @@ import { InfluenceSoundController } from "../controllers/InfluenceSoundControlle
 import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
 import { OrderSoundController } from "../controllers/OrderSoundController";
+import { PauseSoundController } from "../controllers/PauseSoundController";
 import { PurseController } from "../controllers/PurseController";
 import { ReachController } from "../controllers/ReachController";
 import { SoundEffectController } from "../controllers/SoundEffectController";
@@ -461,6 +462,8 @@ export function createRenderer(
     new ViewModeController(eventBus, view),
     new AttackingTroopsController(game, eventBus, userSettings, view),
     new ArmyOrdersController(game, eventBus, view, uiState, ear),
+    // Before all that makes a sound of what happens in a tick.
+    new PauseSoundController(game, eventBus),
     new SoundEffectController(game, eventBus, ear),
     new OrderSoundController(game, eventBus, ear),
     new FrontSoundController(game, eventBus, ear),

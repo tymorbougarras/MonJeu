@@ -12,7 +12,7 @@ import {
   sunFor,
   type DayNightMode,
 } from "../render/gl/utils/SunPosition";
-import { setBed } from "../sound/CuePlayer";
+import { setBed, setSoloBed, soloBed } from "../sound/CuePlayer";
 import { span, type Ear } from "../sound/Ear";
 import { CRICKETS, landscapes, type Landscape } from "../sound/Landscapes";
 import type { BedName } from "../sound/Sounds";
@@ -35,10 +35,8 @@ export interface Sky {
 
 /** The only one heard, wherever the camera is, for as long as the solo test
  *  panel holds it; null when it doesn't. */
-let held: Place | null = null;
-
 export function holdAmbience(place: Place | null): void {
-  held = place;
+  setSoloBed(place);
 }
 
 const PLACES: ReadonlyMap<UnitType, Place> = new Map([
@@ -147,8 +145,9 @@ export class AmbienceController implements Controller {
 
   private look(): void {
     const want = new Map<Place, { level: number; pan: number }>();
+    const held = soloBed();
     if (held !== null) {
-      this.bring(want.set(held, { level: 1, pan: 0 }));
+      this.bring(want.set(held as Place, { level: 1, pan: 0 }));
       return;
     }
     const space = this.ear.space();

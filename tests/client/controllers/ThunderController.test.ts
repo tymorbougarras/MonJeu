@@ -13,6 +13,7 @@ describe("ThunderController", () => {
   let seen: Heard | null;
   let mine: boolean;
   let controller: ThunderController;
+  let paused: boolean;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -20,6 +21,7 @@ describe("ThunderController", () => {
     rolls = [];
     seen = { gain: 0.8, pan: 0 };
     mine = true;
+    paused = false;
     setCuePlayer({
       play: (cue, options) => {
         expect(cue).toBe("world/thunder");
@@ -43,6 +45,7 @@ describe("ThunderController", () => {
       ear,
       {
         myPlayer: () => ({ smallID: () => 1 }),
+        isPaused: () => paused,
         ownerID: () => (mine ? 1 : 2),
         isValidCoord: () => true,
         ref: () => 0,
@@ -57,6 +60,13 @@ describe("ThunderController", () => {
     controller.dispose();
     setCuePlayer(null);
     vi.useRealTimers();
+  });
+
+  it("doesn't roll over a game paused meanwhile", () => {
+    flash!({ x: 50, y: 30, power: 1 });
+    paused = true;
+    vi.advanceTimersByTime(1000);
+    expect(rolls).toHaveLength(0);
   });
 
   it("rolls right after a flash in the middle, later and duller at the edge", () => {
