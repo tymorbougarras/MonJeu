@@ -1532,20 +1532,23 @@ export class ArmyField {
     for (const [c, m] of lifted) {
       if (m > 1e-9) this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
     }
-    /** The groups whose mass is there already (small islands, a cell away). */
-    let here: FieldOrder | null = null;
+    // Those whose mass is there already (small islands, a cell away) share
+    // one order, like those beyond what a player may have.
+    let shared: FieldOrder | null = null;
+    let own = 0;
     for (let k = 0; k < groups.length; k++) {
       let m = 0;
       for (const v of carried[k].values()) m += v;
       if (!(m > 0)) continue;
       const s = groups[k];
-      if (far[k] <= 1 && here !== null) {
-        here.goals.push(...s);
-        this.shareOut(f, s, m, here.due!);
+      const share = far[k] <= 1 || own === MAX_ORDERS - 1;
+      if (share && shared !== null) {
+        shared.goals.push(...s);
+        this.shareOut(f, s, m, shared.due!);
         for (const [c, v] of carried[k]) {
-          here.carried.set(c, (here.carried.get(c) ?? 0) + v);
+          shared.carried.set(c, (shared.carried.get(c) ?? 0) + v);
         }
-        here.dist = null;
+        shared.dist = null;
         continue;
       }
       const o = this.newOrder(
@@ -1559,7 +1562,8 @@ export class ArmyField {
       this.shareOut(f, s, m, o.due);
       this.setDistances(f, o, dists[k]);
       this.addOrder(f, o);
-      if (far[k] <= 1) here = o;
+      if (share) shared = o;
+      else own++;
     }
   }
 

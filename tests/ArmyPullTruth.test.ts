@@ -20,6 +20,7 @@ import {
   armyField,
   CELL,
   FIELD_STEP,
+  MAX_ORDERS,
   type PlayerField,
 } from "@sovnation/engine/game/ArmyField";
 import type { Game, Player } from "@sovnation/engine/game/Game";
@@ -291,6 +292,43 @@ describe("key G takes real soldiers", () => {
     for (const [c, m] of f.rest) if (border.has(c)) home += m;
     expect(home).toBeGreaterThan(all * 0.99);
     expect(least).toBeGreaterThan((all / f.land.size / 64) * 0.5);
+  });
+
+  test("H in a country in many pieces: nobody is lost, or crosses the sea", () => {
+    // Islets, and three long winding strips, a dozen stretches of border
+    // each: more of them than a country may have orders.
+    rect(enemy, 0, 0, 200, 200);
+    const piece = (cells: [number, number][]) => {
+      for (const [x, y] of cells) rect(me, x * 8, y * 8, x * 8 + 8, y * 8 + 8);
+      return cells.map(([x, y]) => y * field.cw + x);
+    };
+    const pieces: number[][] = [];
+    for (let x = 0; x < 25; x += 2) pieces.push(piece([[x, 0]]));
+    for (const top of [2, 10, 18]) {
+      const strip: [number, number][] = [];
+      for (let row = 0; row < 7; row++) {
+        if (row % 2 === 1) strip.push([row % 4 === 1 ? 24 : 0, top + row]);
+        else for (let x = 0; x < 25; x++) strip.push([x, top + row]);
+      }
+      pieces.push(piece(strip));
+    }
+    // On each, everybody stands in one cell: on the strips, the end of the
+    // third row, in the last of their stretches.
+    f.rest.clear();
+    for (const p of pieces) {
+      f.rest.set(p[50] ?? p[0], me.troops() / pieces.length);
+    }
+    const has = () => {
+      const all = everybody();
+      return pieces.map((p) => p.reduce((n, c) => n + (all.get(c) ?? 0), 0));
+    };
+    const before = has();
+    pressH();
+    run(1);
+    expect(f.orders).toHaveLength(MAX_ORDERS);
+    has().forEach((m, i) => expect(m).toBeCloseTo(before[i], 3));
+    run(200);
+    has().forEach((m, i) => expect(m / before[i]).toBeCloseTo(1, 2));
   });
 
   test("saved while H walks them home, the game goes on the same", async () => {
