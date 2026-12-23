@@ -19,16 +19,24 @@ bool ownsCell(ivec2 c, uint owner) {
   return (texelFetch(uTiles, t, 0).r & OWNER) == owner;
 }
 
-// Darkness 0..1 of `owner` in cell `c`: 0 where it holds the land but has
-// no troops, -1 where the cell is someone else's (or the sea).
-float cellValue(ivec2 c, uint owner) {
-  ivec2 size = textureSize(uField, 0);
-  if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return -1.0;
-  uvec4 v = texelFetch(uField, c, 0);
-  uint pn;
-  if (v.r == owner) pn = v.g;
-  else if (v.b == owner) pn = v.a;
-  else return ownsCell(c, owner) ? 0.0 : -1.0;
+// The armies of cell `c`; nobody's beyond the map.
+uvec4 armiesIn(ivec2 c, ivec2 size) {
+  if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return uvec4(0u);
+  return texelFetch(uField, c, 0);
+}
+
+bool has(uvec4 armies, uint owner) {
+  return armies.r == owner || armies.b == owner;
+}
+
+// Darkness 0..1 of `owner` among the armies of cell `c`: 0 where it holds the
+// land but has no troops, -1 where the cell is someone else's (or the sea).
+float cellValue(uvec4 armies, ivec2 c, ivec2 size, uint owner) {
+  if (!has(armies, owner)) {
+    if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return -1.0;
+    return ownsCell(c, owner) ? 0.0 : -1.0;
+  }
+  uint pn = armies.r == owner ? armies.g : armies.a;
   float prev = float(pn >> 8u) / 255.0;
   float next = float(pn & 255u) / 255.0;
   return mix(prev, next, owner == uMine ? uMineAlpha : uAlpha);
@@ -49,11 +57,23 @@ float shadeAt(ivec2 t, uint owner) {
   vec2 p = (vec2(t) + 0.5) / uCell - 0.5;
   ivec2 c0 = ivec2(floor(p));
   vec2 f = fract(p);
-  float own = max(0.0, cellValue(ivec2(floor((vec2(t) + 0.5) / uCell)), owner));
-  float v00 = cellValue(c0, owner);
-  float v10 = cellValue(c0 + ivec2(1, 0), owner);
-  float v01 = cellValue(c0 + ivec2(0, 1), owner);
-  float v11 = cellValue(c0 + ivec2(1, 1), owner);
+  ivec2 size = textureSize(uField, 0);
+  ivec2 c1 = c0 + 1;
+  uvec4 a00 = armiesIn(c0, size);
+  uvec4 a10 = armiesIn(ivec2(c1.x, c0.y), size);
+  uvec4 a01 = armiesIn(ivec2(c0.x, c1.y), size);
+  uvec4 a11 = armiesIn(c1, size);
+  // Most of the land is far from any troops: nothing more to look up there.
+  if (!has(a00, owner) && !has(a10, owner) && !has(a01, owner) && !has(a11, owner)) {
+    return 0.0;
+  }
+  float v00 = cellValue(a00, c0, size, owner);
+  float v10 = cellValue(a10, ivec2(c1.x, c0.y), size, owner);
+  float v01 = cellValue(a01, ivec2(c0.x, c1.y), size, owner);
+  float v11 = cellValue(a11, c1, size, owner);
+  // This pixel's own cell is the nearest of the four.
+  float own = f.y < 0.5 ? (f.x < 0.5 ? v00 : v10) : (f.x < 0.5 ? v01 : v11);
+  own = max(0.0, own);
   v00 = v00 < 0.0 ? own : v00;
   v10 = v10 < 0.0 ? own : v10;
   v01 = v01 < 0.0 ? own : v01;
