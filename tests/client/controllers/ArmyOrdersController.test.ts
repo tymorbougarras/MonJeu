@@ -159,6 +159,10 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
     expect(gauge()!.dataset.kind).toBe("good");
     tell({ phase: 1, strike: 2, facing: 900, odds: 1 });
     expect(gauge()!.dataset.kind).toBe("bad");
+    // Its border was taken meanwhile: no figure at all, rather than none left.
+    tell({ phase: 1, strike: 2, facing: -1, odds: 0 });
+    expect(gauge()!.dataset.kind).toBe("bad");
+    expect(text(".sag-odds")).toBe("");
     tell({ phase: 1 });
     expect(text(".sag-label")).toBe("army_orders.move");
     expect(text(".sag-odds")).toBe("");

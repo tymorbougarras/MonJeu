@@ -690,7 +690,7 @@ export interface ArmyPullUpdate {
     phase: number;
     /** Whom letting go attacks: smallID, 0 free land, -1 nobody. */
     strike: number;
-    /** Defenders facing that front (-1: nobody to face). */
+    /** Defenders facing that front (-1: there is no front there now). */
     facing: number;
     /** Attackers for each of them, were G let go: verdictOf(). */
     odds: number;

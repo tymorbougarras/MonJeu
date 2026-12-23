@@ -235,9 +235,12 @@ export class ArmyOrdersController implements Controller {
       const name = other.isPlayer() ? (other as PlayerView).displayName() : "";
       kind = verdictOf(h.odds) === ColumnState.Advances ? "good" : "bad";
       label = translateText("army_orders.attack", { name });
-      odds = translateText("army_orders.facing", {
-        troops: renderTroops(h.facing),
-      });
+      // Its border is gone, or closed for now: there is nobody to count.
+      if (h.facing >= 0) {
+        odds = translateText("army_orders.facing", {
+          troops: renderTroops(h.facing),
+        });
+      }
     } else if (h.strike === 0) {
       kind = "take";
       label = translateText("army_orders.take");
