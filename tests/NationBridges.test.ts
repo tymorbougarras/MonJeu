@@ -19,7 +19,12 @@ import { isFrontOpen } from "@sovnation/engine/execution/nation/NationSeasons";
 import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
-import { armyField } from "@sovnation/engine/game/ArmyField";
+import {
+  armyField,
+  LOCAL_RADIUS,
+  returnTroopsAt,
+  takeTroopsNear,
+} from "@sovnation/engine/game/ArmyField";
 import { Attack, Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { rageAt } from "./util/Events";
 import { riverGame } from "./util/RiverMap";
@@ -173,6 +178,37 @@ describe.each(LEVELS)("a nation of level %s", (difficulty) => {
     }
     executeTicks(game, 200);
     expect(throwTo(foe)).toBe(difficulty !== Difficulty.Easy);
+  });
+
+  test("has soldiers waiting where a bridge is thrown to it, unless it is careless", async () => {
+    await start(difficulty);
+    const field = armyField(game)!;
+    const throwAt = () => {
+      game.addExecution(
+        new ConstructionExecution(foe, UnitType.MilitaryBridge, at(EAST)),
+      );
+      executeTicks(game, 2);
+      const [bridge] = foe.units(UnitType.MilitaryBridge);
+      const far = bridge.targetTile()!;
+      expect(game.owner(far)).toBe(nation);
+      return far;
+    };
+    const far = throwAt();
+    // Its army is away: the bank lies open.
+    const all = takeTroopsNear(game, nation, far, Infinity, 40);
+    returnTroopsAt(game, nation, at(5, 90), all, true);
+    const there = () =>
+      field.restNear(nation, far, LOCAL_RADIUS) / nation.troops();
+    const before = there();
+    // It looks a few times while the bridge is being built.
+    for (let i = 0; i < 3; i++) {
+      mind().defend();
+      executeTicks(game, 30);
+    }
+    const after = there();
+    // The army drifts back to its borders by itself: that takes longer.
+    if (difficulty === Difficulty.Easy) expect(after).toBeLessThan(0.15);
+    else expect(after).toBeGreaterThan(0.15);
   });
 
   test("closes with an EMP missile the bridge it is attacked over", async () => {
