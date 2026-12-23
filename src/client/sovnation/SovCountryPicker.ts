@@ -18,6 +18,9 @@ interface Country {
   name: string;
 }
 
+/** Heard from whatever scrolls. */
+const SCROLLS = { capture: true, passive: true };
+
 /**
  * The countries of the Earth map: the ones a player can play as. A region
  * flying its country's flag (Hawaii) isn't a second one of them.
@@ -65,7 +68,13 @@ export class SovCountryPicker extends LitElement {
   }
 
   protected updated(changed: Map<string, unknown>): void {
-    if (!changed.has("openList")) return;
+    if (!changed.has("openList")) {
+      // The first name found is on top, and the one Enter takes.
+      if (changed.has("query")) {
+        this.querySelector(".sn-country-list")?.scrollTo?.(0, 0);
+      }
+      return;
+    }
     const panel = this.panel();
     if (panel === null) return;
     if (!this.openList) {
@@ -130,9 +139,13 @@ export class SovCountryPicker extends LitElement {
       e.preventDefault();
       e.stopPropagation();
       this.close();
-      this.querySelector<HTMLElement>(".sn-country-current")?.focus();
+      this.focusButton();
     }
   };
+
+  private focusButton() {
+    this.querySelector<HTMLElement>(".sn-country-current")?.focus();
+  }
 
   createRenderRoot() {
     return this;
@@ -148,19 +161,25 @@ export class SovCountryPicker extends LitElement {
     this.color = this.settings.getSovColor();
     document.addEventListener("pointerdown", this.onOutside);
     window.addEventListener("resize", this.place);
+    // On a low window the page scrolls: the list goes with its button.
+    document.addEventListener("scroll", this.place, SCROLLS);
   }
 
   disconnectedCallback(): void {
     document.removeEventListener("pointerdown", this.onOutside);
     window.removeEventListener("resize", this.place);
+    document.removeEventListener("scroll", this.place, SCROLLS);
     super.disconnectedCallback();
   }
 
-  private pick(code: string | null) {
+  private pick(code: string | null, e: Event) {
     this.code = code;
     if (code === null) this.settings.clearFlag(true);
     else this.settings.setFlag(`country:${code}`);
     this.close();
+    // Taken with the keyboard: it goes on from the button, not from the top
+    // of the page.
+    if ((e as MouseEvent).detail === 0) this.focusButton();
   }
 
   private setColor(color: string | null) {
@@ -242,7 +261,9 @@ export class SovCountryPicker extends LitElement {
                     (this.query = (e.target as HTMLInputElement).value)}
                   @keydown=${(e: KeyboardEvent) => {
                     if (e.key === "Enter" && q && list.length > 0) {
-                      this.pick(list[0].code);
+                      // Or the key would press the button it goes back to.
+                      e.preventDefault();
+                      this.pick(list[0].code, e);
                     }
                   }}
                 />
@@ -259,7 +280,7 @@ export class SovCountryPicker extends LitElement {
                           }"
                           role="option"
                           aria-selected=${this.code === null}
-                          @click=${() => this.pick(null)}
+                          @click=${(e: Event) => this.pick(null, e)}
                         >
                           <span class="sn-flag sn-flag-none"></span>
                           <span>${translateText("sovnation.no_country")}</span>
@@ -281,7 +302,7 @@ export class SovCountryPicker extends LitElement {
                         }"
                         role="option"
                         aria-selected=${c.code === this.code}
-                        @click=${() => this.pick(c.code)}
+                        @click=${(e: Event) => this.pick(c.code, e)}
                       >
                         <img
                           class="sn-flag"
