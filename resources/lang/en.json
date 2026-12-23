@@ -2253,6 +2253,8 @@
     "peace_request_because": "{name} offers you peace: {reason}.",
     "peace_signed": "Peace with {name}: the fighting stops, and neither of you can attack the other for {time}.",
     "peace_spares": "You are at peace with {name}: this bomb would hit them, so it stays on the ground.",
+    "pocket_lost": "Cut off from the rest, a piece of your country fell to {name} ({share}% of your land).",
+    "pocket_taken": "Cut off from the rest, a piece of {name} is now yours.",
     "port_blockaded": "{name}'s fleet closes your port: its ships stay at the quay. Break the fleet, or trade by plane.",
     "received_gold_from_captured_plane": "Received {gold} gold from a cargo plane taken from {name}",
     "received_gold_from_captured_ship": "Received {gold} gold from ship captured from {name}",

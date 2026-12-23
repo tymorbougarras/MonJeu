@@ -35,6 +35,11 @@ const FLEET_CHECK_TICKS = 10;
 
 const CLUSTER_SURROUNDED = 1;
 
+/** A piece of a country taken all at once is told from this size on: tiles,
+ * and a share of the country. */
+const POCKET_TOLD_TILES = 200;
+const POCKET_TOLD_SHARE = 0.01;
+
 export class PlayerExecution implements Execution {
   private ticksPerClusterCalc = TICKS_PER_CLUSTER_CALC;
 
@@ -913,9 +918,12 @@ export class PlayerExecution implements Execution {
         [firstTile],
         (tile) => this.mg.ownerID(tile) === this.player.smallID(),
       );
+      const heads = this.player.bridgeheads.length;
       if (this.isBridgehead(tiles, capturing)) return false;
       if (this.player.numTilesOwned() === tiles.length) {
         this.mg.conquerPlayer(capturing, this.player);
+      } else {
+        this.tellPocket(tiles, capturing, heads);
       }
       for (const tile of tiles) {
         capturing.conquer(tile);
@@ -966,6 +974,7 @@ export class PlayerExecution implements Execution {
 
       if (tiles.length > 0) {
         const componentCaptor = knownCaptor ?? this.getCapturingPlayer(tiles);
+        const heads = this.player.bridgeheads.length;
         if (
           componentCaptor === null ||
           this.isBridgehead(tiles, componentCaptor)
@@ -975,6 +984,8 @@ export class PlayerExecution implements Execution {
         anyRemoved = true;
         if (this.player.numTilesOwned() === tiles.length) {
           this.mg.conquerPlayer(componentCaptor, this.player);
+        } else {
+          this.tellPocket(tiles, componentCaptor, heads);
         }
         for (const tile of tiles) {
           componentCaptor.conquer(tile);
@@ -983,6 +994,45 @@ export class PlayerExecution implements Execution {
     }
 
     return anyRemoved;
+  }
+
+  /** Both sides hear of a big piece that falls at once, without a fight. The
+   * loser of a drop zone (one fewer than `heads`) has been told already. */
+  private tellPocket(tiles: readonly TileRef[], captor: Player, heads: number) {
+    const share = tiles.length / this.player.numTilesOwned();
+    if (tiles.length < POCKET_TOLD_TILES || share < POCKET_TOLD_SHARE) return;
+    const say = (
+      key: "events_display.pocket_lost" | "events_display.pocket_taken",
+      type: MessageType,
+      to: Player,
+      other: Player,
+    ) => {
+      if (to.type() !== PlayerType.Human) return;
+      this.mg.displayMessage(
+        key,
+        type,
+        to.id(),
+        undefined,
+        { name: other.displayName(), share: Math.round(share * 100) },
+        undefined,
+        other.id(),
+        tiles[tiles.length >> 1],
+      );
+    };
+    if (this.player.bridgeheads.length === heads) {
+      say(
+        "events_display.pocket_lost",
+        MessageType.UNIT_DESTROYED,
+        this.player,
+        captor,
+      );
+    }
+    say(
+      "events_display.pocket_taken",
+      MessageType.CAPTURED_ENEMY_UNIT,
+      captor,
+      this.player,
+    );
   }
 
   /** Whether a drop zone still stands on `tiles`, a piece walled in on every

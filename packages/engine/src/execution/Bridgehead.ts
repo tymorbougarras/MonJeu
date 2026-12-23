@@ -150,6 +150,11 @@ export function bridgeheadStands(
       "events_display.bridgehead_lost",
       MessageType.ATTACK_CANCELLED,
       owner.id(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      here[0].tile,
     );
     return false;
   }

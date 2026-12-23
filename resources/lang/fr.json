@@ -1721,6 +1721,8 @@
     "peace_over": "Votre paix avec {name} est finie : la guerre est de nouveau possible.",
     "peace_nukes_cancelled": "{count, plural, one {La bombe} other {Les # bombes}} en vol entre vous et {name} {count, plural, one {est annulée} other {sont annulées}}.",
     "peace_spares": "Vous êtes en paix avec {name} : cette bombe toucherait ses terres, elle ne part pas.",
+    "pocket_lost": "Encerclé, un morceau de votre pays est tombé aux mains de {name} ({share} % de vos terres).",
+    "pocket_taken": "Encerclé, un morceau de {name} tombe entre vos mains.",
     "boat_land_peace": "Vous avez fait la paix avec {name} : vos troupes rentrent en bateau.",
     "boat_target_peace": "Vous êtes en paix avec {name} : vos troupes attendent sur la côte.",
     "emp_missile_hit": "{name} : missile IEM. {unit} hors service {seconds} s.",
