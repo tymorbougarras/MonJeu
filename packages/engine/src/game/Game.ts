@@ -223,6 +223,8 @@ export interface Attack {
   /** Where they stand (null: a game without an army field). */
   column(): Column | null;
   setTroops(troops: number): void;
+  /** That share (0..1) of its soldiers dies, wherever they are. */
+  lose(share: number): void;
   isActive(): boolean;
   /** It is over; whoever it still had is lost. */
   delete(): void;

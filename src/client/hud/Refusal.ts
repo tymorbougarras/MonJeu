@@ -198,8 +198,7 @@ export function giftRefusal(
   }
   // The engine sends no more than what still fits there. Under ten is less
   // than one soldier as the player counts them.
-  return gift === "troops" &&
-    game.config().maxTroops(friend) - friend.troops() < 10
+  return gift === "troops" && game.config().roomForTroops(friend) < 10
     ? { key: "army_full" }
     : null;
 }

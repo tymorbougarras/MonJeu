@@ -108,6 +108,10 @@ export const STALL_SECONDS = 15;
  *  back. */
 export const PUSH_BACK_SECONDS = 20;
 
+/** Over what the land feeds, this share of those too many leaves each tick:
+ *  half of them in 3 s. */
+export const OVER_CAP_LEAVE = 0.02;
+
 // ---- Combat --------------------------------------------------------------
 
 /**

@@ -101,8 +101,7 @@ export class ArmyFieldExecution implements Execution {
     this.gathered = { owners: [], cells: [], values: [] };
     const marching: number[] = [];
     for (const f of this.field.allFields()) {
-      let m = f.marching();
-      for (const col of f.columns) m += col.coming();
+      const m = f.marching();
       if (m >= 1) marching.push(f.smallID, Math.round(m));
     }
     const news = armyNews(this.mg, this.field);
@@ -228,6 +227,7 @@ const ColumnSchema = z.object({
   gone: z.boolean(),
   cut: z.number(),
   trapped: z.number(),
+  dead: z.number().optional(),
   cells: z.array(zInt()),
   mass: z.array(z.number()),
   prog: z.array(z.number()),

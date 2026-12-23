@@ -16,6 +16,7 @@ import {
   Team,
   Tick,
   UnitType,
+  TROOP_CARRIERS,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
   AllianceView,
@@ -676,6 +677,7 @@ export class PlayerView implements PlayerLike {
   troopsSent(): number {
     let n = 0;
     for (const attack of this.state.outgoingAttacks) n += attack.troops;
+    for (const unit of this.units(...TROOP_CARRIERS)) n += unit.troops();
     return n;
   }
 

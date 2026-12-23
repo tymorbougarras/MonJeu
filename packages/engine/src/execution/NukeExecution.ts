@@ -24,15 +24,9 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
+import { armyField } from "../game/ArmyField";
 import { nukeHits } from "../game/CancelNukes";
-import {
-  type Attack,
-  Execution,
-  Game,
-  isUnit,
-  Player,
-  Unit,
-} from "../game/Game";
+import { Execution, Game, isUnit, Player, Unit } from "../game/Game";
 import { UniversalPathFinding } from "../pathfinding/PathFinder";
 import { ParabolaUniversalPathFinder } from "../pathfinding/PathFinder.Parabola";
 import { PathStatus } from "../pathfinding/types";
@@ -515,6 +509,7 @@ export class NukeExecution implements Execution {
 
     // Retrieve all impacted players and the number of tiles
     const tilesPerPlayers = new Map<Player, number>();
+    const hitPerPlayers = new Map<Player, TileRef[]>();
     for (const tile of toDestroy) {
       const owner = mg.owner(tile);
       // The test panel's invincibility: this land shrugs it off.
@@ -527,6 +522,9 @@ export class NukeExecution implements Execution {
       if (owner.isPlayer()) {
         owner.relinquish(tile);
         tilesPerPlayers.set(owner, (tilesPerPlayers.get(owner) ?? 0) + 1);
+        const hit = hitPerPlayers.get(owner);
+        if (hit === undefined) hitPerPlayers.set(owner, [tile]);
+        else hit.push(tile);
       }
 
       // Queue land tiles for batched water conversion
@@ -541,52 +539,36 @@ export class NukeExecution implements Execution {
     // Then compute the explosion effect on each player
     for (const [player, numImpactedTiles] of tilesPerPlayers) {
       const tilesBeforeNuke = player.numTilesOwned() + numImpactedTiles;
-      const transportShips = player.units(UnitType.TransportShip);
-      const transportShipTroops = new Map<Unit, number>();
-      for (const unit of transportShips) {
-        transportShipTroops.set(unit, unit.troops());
-      }
-      const attackTroops = new Map<Attack, number>();
-      for (const attack of player.outgoingAttacks()) {
-        attackTroops.set(attack, attack.troops());
-      }
       const maxTroops = config.maxTroops(player);
-      // nukeDeathFactor could compute the complete fallout in a single call instead
-      for (let i = 0; i < numImpactedTiles; i++) {
-        // Diminishing effect as each affected tile has been nuked
-        const numTilesLeft = tilesBeforeNuke - i;
-        player.removeTroops(
-          config.nukeDeathFactor(
+      // Those the blow costs, wherever they are. nukeDeathFactor could compute
+      // the complete fallout in a single call instead.
+      const toll = (alive: number) => {
+        let left = alive;
+        for (let i = 0; i < numImpactedTiles && left > 0; i++) {
+          // Diminishing effect as each affected tile has been nuked
+          left -= config.nukeDeathFactor(
             this.nukeType,
-            player.troops(),
-            numTilesLeft,
-            maxTroops,
-          ),
-        );
-        for (const [attack, troops] of attackTroops) {
-          const deaths = config.nukeDeathFactor(
-            this.nukeType,
-            troops,
-            numTilesLeft,
+            left,
+            tilesBeforeNuke - i,
             maxTroops,
           );
-          attackTroops.set(attack, Math.max(0, troops - deaths));
         }
-        for (const unit of transportShips) {
-          const unitTroops = transportShipTroops.get(unit) ?? unit.troops();
-          const deaths = config.nukeDeathFactor(
-            this.nukeType,
-            unitTroops,
-            numTilesLeft,
-            maxTroops,
-          );
-          transportShipTroops.set(unit, Math.max(0, unitTroops - deaths));
-        }
+        return alive - Math.max(0, left);
+      };
+      let due = toll(player.troops());
+      for (const attack of player.outgoingAttacks()) {
+        due += toll(attack.troops());
       }
-      for (const [attack, troops] of attackTroops) attack.setTroops(troops);
-      for (const [unit, troops] of transportShipTroops) {
-        unit.setTroops(troops);
-      }
+      // SovNation: the soldiers who stand under it first, all of them, be
+      // they more than that: a crowd is a target. Then the same share of the
+      // others.
+      due -= armyField(mg)?.blast(player, hitPerPlayers.get(player)!) ?? 0;
+      let others = player.troops();
+      for (const attack of player.outgoingAttacks()) others += attack.troops();
+      if (!(due > 0) || !(others > 0)) continue;
+      const share = Math.min(1, due / others);
+      player.removeTroops(player.troops() * share);
+      for (const attack of player.outgoingAttacks()) attack.lose(share);
     }
 
     const outer2 = magnitude.outer * magnitude.outer;

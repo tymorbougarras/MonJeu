@@ -301,6 +301,12 @@ export const BuildableAttacks = unitTypeGroup([
   UnitType.EmpMissile,
 ] as const);
 
+/** What takes soldiers over the sea. */
+export const TROOP_CARRIERS = [
+  UnitType.TransportShip,
+  UnitType.TransportPlane,
+] as const;
+
 export const Structures = unitTypeGroup([
   UnitType.City,
   UnitType.DefensePost,

@@ -52,9 +52,10 @@ export class DonateTroopsExecution implements Execution {
 
     this.recipient = mg.player(this.recipientID);
     this.troops ??= mg.config().defaultDonationAmount(this.sender);
-    const maxDonation =
-      mg.config().maxTroops(this.recipient) - this.recipient.troops();
-    this.troops = Math.min(this.troops, maxDonation);
+    this.troops = Math.min(
+      this.troops,
+      mg.config().roomForTroops(this.recipient),
+    );
 
     if (this.troops <= 0) {
       this.active = false;

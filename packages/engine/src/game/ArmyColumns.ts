@@ -48,6 +48,8 @@ export class Column implements Walkers {
   cut = 0;
   /** Lost with their land under them, since last told. */
   trapped = 0;
+  /** All it has lost so far, whoever killed them. */
+  dead = 0;
   // Not stored.
   /** Its places as last counted: cell, attackers a defender, the reverse. */
   fights: number[] = [];
@@ -146,6 +148,7 @@ export interface ColumnSave {
   gone: boolean;
   cut: number;
   trapped: number;
+  dead?: number;
   cells: number[];
   mass: number[];
   prog: number[];
@@ -263,10 +266,14 @@ export class ArmyColumns {
   ): Column | null {
     let best: Column | null = null;
     let least = JOIN_REACH + 1;
+    const lands = this.af.components(f);
+    const land = lands.get(at);
     for (const a of p.outgoingAttacks()) {
       if (a.retreating() || a.target().smallID() !== target) continue;
       const col = f.columns.find((x) => x.attack === a.id());
       if (col === undefined || col.gone) continue;
+      // Those of a beach nobody can walk to are another front.
+      if (!col.stretch.some((c) => lands.get(c) === land)) continue;
       for (const c of col.stretch) {
         const d = this.af.cheb(c, at);
         if (d < least) {
@@ -330,7 +337,8 @@ export class ArmyColumns {
 
   /**
    * `troops` that don't come from the guard (a landing, an attack of an older
-   * save) fight around `front` from now on. Null: no border there.
+   * save) fight around `front` from now on. `there`: only on that land, and
+   * no further than they see. Null: no border there.
    */
   land(
     p: Player,
@@ -338,12 +346,16 @@ export class ArmyColumns {
     front: TileRef,
     troops: number,
     attack: string,
+    there: boolean,
   ): Column | null {
     const { af, mg } = this;
     af.ensureLand();
     const f = af.field(p);
-    const seen = this.look(p, f, target, mg.x(front), mg.y(front), null);
+    const at = af.cellOf(front);
+    const on = there ? new Set([af.components(f).get(at)!]) : null;
+    const seen = this.look(p, f, target, mg.x(front), mg.y(front), on);
     if (seen === null) return null;
+    if (there && af.cheb(af.cellOf(seen.tile), at) > FRONT_REACH) return null;
     const col = this.open(p, target, seen.tile, attack, seen.stretch);
     const near = af.cellOf(seen.tile);
     const by = col.stretch.filter((c) => af.cheb(c, near) <= 1);
@@ -574,8 +586,10 @@ export class ArmyColumns {
         if (f.land.has(c)) continue;
         cells.delete(c);
         const to = this.af.refuge(f, c);
-        if (to === null) col.trapped += m;
-        else if (cells === col.arrived) this.stand(col, to, m);
+        if (to === null) {
+          col.trapped += m;
+          col.dead += m;
+        } else if (cells === col.arrived) this.stand(col, to, m);
         else this.put(col, to, m, 0);
       }
     }
@@ -592,6 +606,9 @@ export class ArmyColumns {
   private way(f: PlayerField, col: Column): void {
     if (col.dist === null || col.distLoss !== f.lossVersion) {
       this.know(f, col, this.af.distances(f, col.stretch));
+      // One of its cells was just lost: it may be back at the next step, and
+      // these distances don't know it.
+      if (col.stretch.some((c) => !f.land.has(c))) col.distLoss = -1;
     } else if (col.distVersion !== f.cellVersion) {
       col.dist.extend(f.held, f.gained);
       col.distVersion = f.cellVersion;
@@ -738,6 +755,7 @@ export class ArmyColumns {
       gone: c.gone,
       cut: c.cut,
       trapped: c.trapped,
+      dead: c.dead,
       cells: [...c.carried.keys()],
       mass: [...c.carried.values()],
       prog: [...c.carried.keys()].map((x) => c.prog.get(x) ?? 0),
@@ -754,6 +772,7 @@ export class ArmyColumns {
       c.gone = s.gone;
       c.cut = s.cut;
       c.trapped = s.trapped;
+      c.dead = s.dead ?? 0;
       s.cells.forEach((x, i) => {
         c.carried.set(x, s.mass[i]);
         if (s.prog[i] > 0) c.prog.set(x, s.prog[i]);

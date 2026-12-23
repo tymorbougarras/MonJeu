@@ -266,6 +266,24 @@ describe("an attack over a bridge", () => {
     expect(me.units(UnitType.TransportShip)).toHaveLength(0);
   });
 
+  test("over the widest water too, both ways", async () => {
+    // Two cells between the banks: the attackers wait out of reach of the
+    // place they fight for.
+    await start(BRIDGE_SPAN);
+    build();
+    expect(isOpen()).toBe(true);
+    attack(me, them, at(east()));
+    executeTicks(game, 100);
+    expect(landEast(me)).toBeGreaterThan(40);
+
+    await start(BRIDGE_SPAN);
+    build();
+    them.setTroops(900_000);
+    attack(them, me, at(AT - 1), 700_000);
+    executeTicks(game, 100);
+    expect(landOf(them, 0, AT)).toBeGreaterThan(40);
+  });
+
   test("goes the other way just as well", async () => {
     await start(6);
     build();

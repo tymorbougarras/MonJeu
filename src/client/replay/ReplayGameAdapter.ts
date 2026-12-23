@@ -1,3 +1,4 @@
+import { TROOP_CARRIERS } from "@sovnation/engine-api/game/GameTypes";
 /**
  * Makes a replay frame look like a GameView so the game's HUD components
  * can be reused as they are.
@@ -269,6 +270,7 @@ class ReplayPlayerView {
   troopsSent(): number {
     let n = 0;
     for (const attack of this.outgoingAttacks()) n += attack.troops;
+    for (const unit of this.units(...TROOP_CARRIERS)) n += unit.troops();
     return n;
   }
   levied(): number | null {

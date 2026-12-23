@@ -24,6 +24,7 @@ import {
   TerraNullius,
   Tick,
   UnitType,
+  TROOP_CARRIERS,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
   AllianceView,
@@ -525,6 +526,7 @@ export class PlayerImpl implements Player {
   troopsSent(): number {
     let n = 0;
     for (const attack of this._outgoingAttacks) n += attack.troops();
+    for (const unit of this.units(...TROOP_CARRIERS)) n += unit.troops();
     return n;
   }
 

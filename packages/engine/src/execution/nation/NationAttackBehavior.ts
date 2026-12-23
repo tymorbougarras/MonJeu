@@ -2649,8 +2649,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
     // Find teammate with lowest troop percentage (troops / maxTroops)
     const teammatesWithTroopPercentage = teammates
       .map((teammate) => {
-        const maxTroops = this.game.config().maxTroops(teammate);
-        const troopPercentage = teammate.troops() / Math.max(maxTroops, 1);
+        const config = this.game.config();
+        const maxTroops = config.maxTroops(teammate);
+        const held = config.heldTroops(teammate);
+        const troopPercentage = held / Math.max(maxTroops, 1);
         return { teammate, troopPercentage };
       })
       .sort((a, b) => a.troopPercentage - b.troopPercentage);

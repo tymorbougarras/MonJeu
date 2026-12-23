@@ -1,5 +1,7 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { MessageType, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   GUARD_SECONDS,
   GUARD_SHARE,
@@ -55,6 +57,8 @@ export { CELL } from "./ArmyCells";
 export const FIELD_STEP = 5;
 /** Cells anyone on the march covers per step on plains (MARCH_SPEED). */
 export const MARCH_CELLS = (MARCH_SPEED * FIELD_STEP) / 10 / CELL;
+/** Trapped with their land, the player is told from this share of the army. */
+const LOST_SHARE = 0.01;
 /** A step to a cell in a slant is that much longer. */
 const SLANT = 1.41;
 /** Cells (Chebyshev) around a tile that count as the army there. */
@@ -537,13 +541,57 @@ export class ArmyField {
       for (const c of cells) {
         if (f.land.has(c)) continue;
         for (const group of [col.arrived, col.carried]) {
-          sent += group.get(c) ?? 0;
+          const m = group.get(c) ?? 0;
+          col.dead += m;
+          sent += m;
           group.delete(c);
         }
       }
       col.changed();
     }
     return (lost >= 1 ? p.removeTroops(lost) : 0) + Math.floor(sent);
+  }
+
+  /**
+   * A bomb took these tiles from `p`: whoever stood on them is dead, guards,
+   * crowds and attackers, the same share of each cell as of its land. Returns
+   * how many.
+   */
+  blast(p: Player, tiles: readonly TileRef[]): number {
+    const f = this.players.get(p.smallID());
+    if (f === undefined || !this.landBuilt) return 0;
+    const hits = new Map<number, number>();
+    for (const t of tiles) {
+      const c = this.cellOf(t);
+      hits.set(c, (hits.get(c) ?? 0) + 1);
+    }
+    let home = 0;
+    const hit = (cells: Map<number, number>, c: number, share: number) => {
+      const m = cells.get(c);
+      if (m === undefined) return 0;
+      if (share < 1) cells.set(c, m * (1 - share));
+      else cells.delete(c);
+      return m * share;
+    };
+    let sent = 0;
+    for (const [c, n] of hits) {
+      const share = n / (n + (f.land.get(c) ?? 0));
+      const m = f.rest.get(c);
+      if (m !== undefined) {
+        this.setRest(f, c, m * (1 - share));
+        home += m * share;
+      }
+      for (const o of f.orders) home += hit(o.carried, c, share);
+      for (const col of f.columns) {
+        const dead = hit(col.arrived, c, share) + hit(col.carried, c, share);
+        if (!(dead > 0)) continue;
+        col.dead += dead;
+        col.changed();
+        sent += dead;
+      }
+    }
+    this.count(p, f, -home);
+    return home + sent;
   }
 
   ensureLand(): void {
@@ -1935,14 +1983,19 @@ export class ArmyField {
   /** Mass on cells the player no longer holds falls back, or is lost. */
   private fallBack(p: Player, f: PlayerField): void {
     let lost = 0;
+    let at = -1;
+    let most = 0;
     const move = (
       c: number,
       m: number,
       put: (c: number, m: number) => void,
     ) => {
       const to = this.refuge(f, c);
-      if (to === null) lost += m;
-      else put(to, m);
+      if (to !== null) return put(to, m);
+      lost += m;
+      if (m <= most) return;
+      at = c;
+      most = m;
     };
     const orphanRest: [number, number][] = [];
     if (f.astray) {
@@ -1964,7 +2017,31 @@ export class ArmyField {
         move(c, m, (to, v) => o.carried.set(to, (o.carried.get(to) ?? 0) + v));
       }
     }
-    if (lost > 0) this.count(p, f, -lost);
+    if (!(lost > 0)) return;
+    this.count(p, f, -lost);
+    const tile = this.cellCentre(at);
+    const by = this.mg.owner(tile);
+    if (by.isPlayer() && by !== p && lost >= 1) {
+      this.mg.addUpdate({
+        type: GameUpdateType.Losses,
+        attacker: by.smallID(),
+        defender: p.smallID(),
+        lost: 0,
+        killed: Math.round(lost),
+      });
+    }
+    if (p.type() !== PlayerType.Human) return;
+    if (lost < Math.max(1, p.troops() * LOST_SHARE)) return;
+    this.mg.displayMessage(
+      "events_display.troops_trapped",
+      MessageType.UNIT_DESTROYED,
+      p.id(),
+      undefined,
+      { troops: renderTroops(lost) },
+      undefined,
+      undefined,
+      tile,
+    );
   }
 
   /**

@@ -620,7 +620,8 @@ export interface ArmyFieldUpdate {
   values: number[];
   /**
    * Troops on the march, as [smallID, troops] pairs, for every player with
-   * any (the others have none). The rest of a player's troops are at rest.
+   * any (the others have none). The rest of a player's troops are at rest;
+   * those of its attacks are in `columns`.
    */
   marching: number[];
   /**
