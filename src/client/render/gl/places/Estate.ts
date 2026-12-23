@@ -162,13 +162,47 @@ export class Estate implements Place {
     const had = this.main;
     if (had !== null) this.stage.raze(had, 0);
     const b = bundleOf(site.id, true);
-    b.things.push(this.thing(picture(name), spot.x, spot.y, seed, LEAST.main));
+    const p = picture(name);
+    const south = site.rising ? 0 : (work.onRails?.(site.level) ?? 0);
+    const y = spot.y + south;
+    b.things.push(this.thing(p, spot.x, y, seed, LEAST.main));
+    const foot = this.widen(b, p, y, work.onRails !== undefined);
     b.patches.push(
-      this.patch(grown(spot.core, 1), Ground.Plaza, work.floor, LEAST.main),
+      this.patch(grown(foot, 1), Ground.Plaza, work.floor, LEAST.main),
     );
     this.stage.raise(b, had === null ? 0 : 0.35);
     this.main = b;
     this.mainLooks = name;
+  }
+
+  /** What an enlarged building stands on, its core and what it goes over: it
+   *  clears that of anything that is not another building. `y`: its south
+   *  edge. */
+  private widen(
+    b: Bundle,
+    { plot: [w, d] }: Picture,
+    y: number,
+    rails: boolean,
+  ): Rect {
+    const { claims, land } = this.stage;
+    const { core, x } = this.spot;
+    const foot = { x: x - w / 2, y: y - d, w, h: d };
+    const left = Math.min(core.x, foot.x);
+    const top = Math.min(core.y, foot.y);
+    const all = {
+      x: left,
+      y: top,
+      w: Math.max(core.x + core.w, foot.x + w) - left,
+      h: Math.max(core.y + core.h, foot.y + d) - top,
+    };
+    if (all.w <= core.w && all.h <= core.h) return core;
+    if (!solid(land, all, this.site.owner, rails)) return core;
+    for (const { held, bundle } of claims.hits(all)) {
+      if (held !== Held.Core && held !== Held.Street)
+        this.stage.raze(bundle, 0);
+    }
+    b.claims.push({ ...all, held: Held.Part, bundle: b });
+    return all;
   }
 
   /** The fields and woods it works, whoever's they are now. */

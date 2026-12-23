@@ -5,6 +5,7 @@
  */
 
 import { Ground } from "./Plan";
+import { stageOf } from "./Stages";
 import type { Style } from "./Styles";
 
 export type Part =
@@ -47,7 +48,10 @@ const boxes = stand("paving", "tar", ["stacks2", "stacks"], ["stacks2"]);
 
 const tanks = stand("paving", "tar", ["tanks"]);
 const hall = stand("paving", "tar", ["hall"]);
-const cooling = stand("grass", "tar", ["cooling"]);
+
+const signals = stand("grass", "track", ["signalbox"]);
+const water = stand("soil", "track", ["railwater"]);
+const shed = stand("soil", "track", ["roundhouse"]);
 
 const bunker = stand("soil", "track", ["bunker"]);
 const launcher = stand("soil", "track", ["launcher"]);
@@ -75,6 +79,9 @@ const HUSBANDRY: Readonly<Record<string, Part>> = {
 export interface Work {
   /** The main picture at a level. */
   main(level: number, style: Style): string;
+  /** Pixels it stands south of its spot at a level, on the rails it is for;
+   *  none: it has nothing to do with them. */
+  onRails?(level: number): number;
   /** What it stands on. */
   floor: string;
   /** Parts at level 1, then what the further levels add, over and over. */
@@ -94,6 +101,18 @@ const work = (
   more,
 });
 
+/** A country station, a town's, the great one of a capital, built the way of
+ *  its region (place_rail.py): their tracks run right over its tile. */
+const RAIL_SIZES = ["halt", "station", "terminus"] as const;
+const RAIL_SITS = [2, 7, 11.5] as const;
+const railStation: Work = {
+  main: (level, { rail }) => `${rail}_${RAIL_SIZES[stageOf(level) - 1]}`,
+  onRails: (level) => RAIL_SITS[stageOf(level) - 1],
+  floor: "paving",
+  first: [signals, boxes],
+  more: [water, hall, shed, boxes, hall],
+};
+
 export const WORKS: Readonly<Record<string, Work>> = {
   Airport: work(
     "terminal",
@@ -107,12 +126,7 @@ export const WORKS: Readonly<Record<string, Work>> = {
     [freight, quay, light, moored],
     [boxes, freight, jetty],
   ),
-  Factory: work(
-    "factory",
-    "paving",
-    [tanks, hall],
-    [cooling, boxes, hall, tanks],
-  ),
+  Factory: railStation,
   "Missile Silo": work(
     (level) => (level > 1 ? "silo2" : "silo"),
     "soil",

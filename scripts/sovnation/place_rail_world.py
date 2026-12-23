@@ -412,41 +412,45 @@ def tropics_terminus(f=0):
 
 
 #: The word above the great stations, the same in English and in French.
-LETTERS = {
-    "S": ("111", "100", "111", "001", "111"), "T": ("111", "010", "010", "010", "010"),
-    "A": ("111", "101", "111", "101", "101"), "I": ("1", "1", "1", "1", "1"),
-    "O": ("111", "101", "101", "101", "111"), "N": ("110", "101", "101", "101", "101"),
-}
-
-
-def _sign(p, x, y, z, w, f=0, word="STATION"):
-    """A board of lit letters held up on the roof by a frame of steel; one too
-    short for them has bulbs that run round a clock."""
-    tall = 9 if word else 7
+def _bulbs(p, x, y, z, w, f=0):
+    """A clock on the roof, held up by a frame of steel, with bulbs that run
+    round it."""
+    tall = 7
+    dial = _clock(w // 2, 3)
     for i in range(x, x + w, 3):
         for k in range(1, 3):
             p.dot(i, y + 1, z + k, "ink", 0.42)
     for i in range(w):
         for k in range(tall):
             rim = i in (0, w - 1) or k in (0, tall - 1)
-            bulb = not word and rim and (i + k) % 3 == f % 3
-            p.dot(x + i, y + 1, z + 2 + k, "gold" if bulb else "side" if rim else "main", 0.8 if bulb else 0.56 if rim else 0.4)
+            bulb = rim and (i + k) % 3 == f % 3
+            got = dial(i, k) or (("gold", 0.8) if bulb else ("side", 0.56) if rim else ("main", 0.4))
+            p.dot(x + i, y + 1, z + 2 + k, *got)
             p.cast(x + i, y, z + 2 + k)
-    if not word:
-        dial = _clock(w // 2, 3)
-        for i in range(w):
-            for k in range(tall):
-                got = dial(i, k)
-                if got:
-                    p.dot(x + i, y + 1, z + 2 + k, *got)
-        return
-    at = x + (w - sum(len(LETTERS[c][0]) + 1 for c in word) + 1) // 2
-    for c in word:
-        for r, row in enumerate(LETTERS[c]):
-            for i, bit in enumerate(row):
-                if bit == "1":
-                    p.dot(at + i, y + 1, z + 2 + 6 - r, "white", 0.86)
-        at += len(LETTERS[c][0]) + 1
+
+
+def _fan(x, z, r, panes, clock=2):
+    """Half a wheel of glass over the doors, `r` high, its spokes running out
+    from the clock."""
+    dial = _clock(x, z + clock)
+
+    def front(i, k):
+        got = dial(i, k)
+        if got:
+            return got
+        dx, dz = i - x, k - z
+        far = np.hypot(dx, dz + 0.5)
+        if dz < 0 or far > r + 0.5:
+            return None
+        if far > r - 0.6 or dz == 0:
+            return "white", 0.74
+        # The clock stands out on the panes round it.
+        turn = np.arctan2(dz + 0.5, dx) / np.pi * panes
+        if far > 4 and abs(turn - round(turn)) * far * np.pi / panes < 0.5:
+            return "white", 0.62
+        return ("glass", 0.58) if dx < dz - clock else ("window", 0.58)
+
+    return front
 
 
 def _cornice(p, x, y, z, w, d, colour="stone"):
@@ -471,13 +475,13 @@ def _round_window(x, z, w, h, frame="stone"):
 
 
 def america_halt(f=0):
-    """A brick depot under wide eaves, its name on the roof."""
+    """A brick depot under wide eaves, a clock lit up on the roof."""
     p = _halt()
     p.box(5, 1, 0, 19, 5, 6, "roof", "brick", front=both(
         door(14, 3), windows(7, 2, 3, 9, 2, x1=11), windows(18, 2, 3, 9, 2, x1=22),
         lambda x, z: ("stone", 0.5) if z == 1 else None))
     p.hip(3, 0, 6, 23, 7, 3, "roof", "roof")
-    _sign(p, 9, 3, 7, 11, f, "")
+    _bulbs(p, 9, 3, 7, 11, f)
     _quays(p)
     for x in (3, 25):
         p.mast(x, 5, 1, 5, "ink", "white")
@@ -487,32 +491,33 @@ def america_halt(f=0):
 
 
 def america_station(f=0):
-    """Brick and pale stone, one great round window, letters on the roof."""
+    """Brick and pale stone, one great fan of glass with the clock in it."""
     p = Plot(39, 25, 46)
     _hall(p, "brick", both(*(_round_window(x, 1, 2, 4) for x in range(8, 32, 4))))
-    p.box(7, 16, 0, 25, 6, 8, "flat", "brick", front=both(
-        *(_round_window(x, 1, 2, 5) for x in (9, 26)), lambda x, z: ("stone", 0.5) if z == 0 else None))
-    _cornice(p, 7, 16, 8, 25, 6)
-    p.box(13, 16, 0, 13, 7, 11, "flat", "brick", front=both(
-        _spot(("door", 0.3), (18, 19, 20), 0, 2), _clock(19, 7), _spot(("stone", 0.6), (13, 25), 0, 99),
-        _round_window(16, 1, 7, 9)))
-    _cornice(p, 13, 16, 11, 13, 7)
-    _sign(p, 5, 18, 12, 29, f)
-    p.flag(33, 20, 0, 14, f)
+    p.box(6, 16, 0, 27, 6, 8, "flat", "brick", front=both(
+        *(_round_window(x, 1, 2, 5) for x in (8, 29)), lambda x, z: ("stone", 0.5) if z == 0 else None))
+    _cornice(p, 6, 16, 8, 27, 6)
+    p.box(11, 16, 0, 17, 7, 15, "flat", "stone", front=both(
+        _spot(("door", 0.3), (15, 16, 18, 19, 20, 22, 23), 0, 3), _spot(("main", 0.56), range(13, 26), 4, 4),
+        _fan(19, 6, 7, 4), _spot(("brick", 0.55), (11, 27), 0, 14)))
+    _cornice(p, 11, 16, 15, 17, 7, "white")
+    p.hip(12, 16, 16, 15, 6, 3, "roof", "roof")
+    p.flag(19, 20, 17, 7, f)
     return p
 
 
 def america_terminus(f=0):
-    """The hall of a great city: three windows like gates, a tower of brick."""
+    """The hall of a great city: a fan of glass over its gates, a tower of brick."""
     p = Plot(51, 30, 66)
     _great(p, "brick", both(*(_round_window(x, 1, 3, 5) for x in range(7, 45, 5))))
     p.box(12, 19, 0, 34, 6, 9, "flat", "brick", front=both(
         *(_round_window(x, 1, 2, 6) for x in (14, 41)), lambda x, z: ("stone", 0.5) if z == 0 else None))
     _cornice(p, 12, 19, 9, 34, 6)
-    p.box(18, 19, 0, 23, 7, 13, "flat", "stone", front=both(
-        *(_round_window(x, 1, 5, 9, "white") for x in (20, 27, 34)), _spot(("main", 0.56), range(19, 40), 11, 11)))
-    _cornice(p, 18, 19, 13, 23, 7, "white")
-    _sign(p, 15, 21, 14, 29, f)
+    p.box(17, 19, 0, 25, 7, 19, "flat", "stone", front=both(
+        _spot(("door", 0.3), [x for x in range(20, 39) if x % 4], 0, 4), _spot(("main", 0.56), range(19, 40), 5, 5),
+        _fan(29, 7, 10, 6), _spot(("brick", 0.55), (17, 18, 40, 41), 0, 18)))
+    _cornice(p, 17, 19, 19, 25, 7, "white")
+    p.hip(18, 19, 20, 23, 6, 4, "roof", "roof")
     p.box(3, 18, 0, 8, 7, 27, "flat", "brick", front=both(
         _clock(7, 22), _spot(("stone", 0.6), (3, 10), 0, 99), windows(5, 6, 2, 4, 2, x1=9, z1=17), door(6, 3, 2),
         _spot(("stone", 0.6), range(3, 11), 18, 18)))
@@ -520,7 +525,7 @@ def america_terminus(f=0):
     p.box(4, 19, 28, 6, 5, 4, "flat", "brick", front=_round_window(6, 28, 2, 3))
     p.hip(3, 18, 32, 8, 7, 5, "copper", "copper")
     p.mast(7, 21, 38, 2, "gold")
-    p.flag(47, 23, 0, 15, f, size=4)
+    p.flag(29, 22, 23, 8, f, size=4)
     return p
 
 

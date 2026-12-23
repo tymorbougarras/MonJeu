@@ -56,6 +56,15 @@ export interface Farms {
   keeps: Mix;
 }
 
+/** The six ways of building a railway station. */
+export type Rail =
+  | "europe"
+  | "orient"
+  | "russia"
+  | "asia"
+  | "tropics"
+  | "america";
+
 export interface Style {
   name: string;
   /** Latitude, longitude. */
@@ -73,6 +82,8 @@ export interface Style {
   trees: Mix;
   /** What the earth round the houses is. */
   yard: string;
+  /** Whose way its railway stations are built (place_rail_world.py). */
+  rail: Rail;
   /** Share of the plots left to trees. */
   green: number;
   farms: Farms;
@@ -226,6 +237,7 @@ export const STYLES: readonly Style[] = [
     great: ["clocktower"],
     trees: BROAD,
     yard: "grass",
+    rail: "europe",
     green: 0.14,
     farms: {
       house: "farm",
@@ -265,6 +277,7 @@ export const STYLES: readonly Style[] = [
     great: ["basilica"],
     trees: BROAD,
     yard: "paving",
+    rail: "europe",
     green: 0.12,
     farms: {
       house: "mas",
@@ -302,6 +315,7 @@ export const STYLES: readonly Style[] = [
     great: ["belfry"],
     trees: BROAD,
     yard: "grass",
+    rail: "europe",
     green: 0.16,
     farms: {
       house: "farm",
@@ -339,6 +353,7 @@ export const STYLES: readonly Style[] = [
     great: ["castle"],
     trees: ["tree2", "fir", "tree"],
     yard: "grass",
+    rail: "europe",
     green: 0.16,
     farms: { house: "homestead", lay: Lay.Strips, keeps: ["bales", "cows"] },
     streets: OLD,
@@ -370,6 +385,7 @@ export const STYLES: readonly Style[] = [
     great: ["castle"],
     trees: ["fir", "fir2", "fir"],
     yard: "grass",
+    rail: "europe",
     green: 0.24,
     farms: {
       house: "homestead",
@@ -408,6 +424,7 @@ export const STYLES: readonly Style[] = [
     great: ["basilica"],
     trees: ["tree", "fir2", "bush"],
     yard: "soil",
+    rail: "europe",
     green: 0.12,
     farms: {
       house: "mas",
@@ -448,6 +465,7 @@ export const STYLES: readonly Style[] = [
     great: ["parthenon"],
     trees: ["fir", "tree", "fir2"],
     yard: "paving",
+    rail: "europe",
     green: 0.12,
     farms: { house: "mas", lay: Lay.Strips, keeps: ["orchard", "bales"] },
     streets: OLD,
@@ -484,6 +502,7 @@ export const STYLES: readonly Style[] = [
     great: ["parthenon"],
     trees: ["bush", "fir2", "bush"],
     yard: "paving",
+    rail: "europe",
     green: 0.1,
     farms: {
       house: "mas",
@@ -521,6 +540,7 @@ export const STYLES: readonly Style[] = [
     great: ["grandmosque"],
     trees: ["fir2", "tree", "bush"],
     yard: "soil",
+    rail: "orient",
     green: 0.13,
     farms: {
       house: "mas",
@@ -561,6 +581,7 @@ export const STYLES: readonly Style[] = [
     great: ["onion"],
     trees: ["fir", "tree2", "fir"],
     yard: "grass",
+    rail: "russia",
     green: 0.18,
     farms: { house: "homestead", lay: Lay.Squares, keeps: ["bales", "cows"] },
     streets: { ...STAR, arms: [4, 5], every: 3 },
@@ -597,6 +618,7 @@ export const STYLES: readonly Style[] = [
     great: ["stave"],
     trees: ["fir", "fir2", "fir"],
     yard: "grass",
+    rail: "europe",
     green: 0.24,
     farms: {
       house: "homestead",
@@ -642,6 +664,7 @@ export const STYLES: readonly Style[] = [
     great: ["stave"],
     trees: ["bush", "fir2"],
     yard: "paving",
+    rail: "europe",
     green: 0.05,
     farms: { house: "homestead", lay: Lay.Strips, keeps: ["sheep", "logs"] },
     streets: { ...RIBBON, wander: 0.3, main: ["soil", 2, Dress.Plain] },
@@ -681,6 +704,7 @@ export const STYLES: readonly Style[] = [
     great: ["onion"],
     trees: ["fir", "fir", "fir2"],
     yard: "soil",
+    rail: "russia",
     green: 0.26,
     farms: { house: "homestead", lay: Lay.Squares, keeps: ["logs", "cows"] },
     streets: { ...RIBBON, main: TRACK },
@@ -719,6 +743,7 @@ export const STYLES: readonly Style[] = [
     great: ["koutoubia"],
     trees: ["palm", "bush", "tree"],
     yard: "flat",
+    rail: "orient",
     green: 0.12,
     farms: {
       house: "oasis_farm",
@@ -759,6 +784,7 @@ export const STYLES: readonly Style[] = [
     great: ["kairouan", "eljem", "ribat", "horloge"],
     trees: ["olivetree", "palm", "bush"],
     yard: "paving",
+    rail: "orient",
     green: 0.14,
     farms: {
       house: "henchir",
@@ -798,6 +824,7 @@ export const STYLES: readonly Style[] = [
     great: ["ksar"],
     trees: ["palm", "palm", "bush"],
     yard: "soil",
+    rail: "orient",
     green: 0.2,
     farms: {
       house: "oasis_farm",
@@ -839,6 +866,7 @@ export const STYLES: readonly Style[] = [
     great: ["djenne"],
     trees: ["palm", "palm", "bush"],
     yard: "grass",
+    rail: "orient",
     green: 0.34,
     farms: {
       house: "oasis_farm",
@@ -878,6 +906,7 @@ export const STYLES: readonly Style[] = [
     great: ["obelisk"],
     trees: ["palm", "palm", "bush"],
     yard: "soil",
+    rail: "orient",
     green: 0.16,
     farms: {
       house: "oasis_farm",
@@ -918,6 +947,7 @@ export const STYLES: readonly Style[] = [
     great: ["grandmosque"],
     trees: ["bush", "palm", "fir2"],
     yard: "soil",
+    rail: "orient",
     green: 0.1,
     farms: { house: "mas", lay: Lay.Strips, keeps: ["orchard", "greenhouse"] },
     streets: { ...MEDINA, main: COBBLE },
@@ -956,6 +986,7 @@ export const STYLES: readonly Style[] = [
     great: ["burj"],
     trees: ["palm", "palm", "bush"],
     yard: "soil",
+    rail: "orient",
     green: 0.12,
     farms: {
       house: "oasis_farm",
@@ -998,6 +1029,7 @@ export const STYLES: readonly Style[] = [
     great: ["iwan"],
     trees: ["fir", "bush", "fir2"],
     yard: "soil",
+    rail: "orient",
     green: 0.16,
     farms: {
       house: "oasis_farm",
@@ -1039,6 +1071,7 @@ export const STYLES: readonly Style[] = [
     great: ["gerhall"],
     trees: ["bush", "bush", "fir2"],
     yard: "grass",
+    rail: "russia",
     green: 0.06,
     farms: {
       house: "ranch",
@@ -1080,6 +1113,7 @@ export const STYLES: readonly Style[] = [
     great: ["grandmosque"],
     trees: ["tree", "palm", "tree2"],
     yard: "soil",
+    rail: "orient",
     green: 0.12,
     farms: {
       house: "ricefarm",
@@ -1119,6 +1153,7 @@ export const STYLES: readonly Style[] = [
     great: ["shikhara"],
     trees: ["palm", "tree2", "palm"],
     yard: "soil",
+    rail: "orient",
     green: 0.2,
     farms: { house: "ricefarm", lay: Lay.Paddies, keeps: ["cows", "orchard"] },
     streets: { ...AXIS, main: ["soil", 2, Dress.Plain], side: EARTH },
@@ -1156,6 +1191,7 @@ export const STYLES: readonly Style[] = [
     great: ["himeji"],
     trees: ["bush", "fir2"],
     yard: "soil",
+    rail: "asia",
     green: 0.08,
     farms: { house: "ranch", lay: Lay.Paddies, keeps: ["sheep", "cows"] },
     streets: { ...SLOPE, main: ["soil", 2, Dress.Plain], side: EARTH },
@@ -1193,6 +1229,7 @@ export const STYLES: readonly Style[] = [
     great: ["stupa"],
     trees: ["palm", "tree2", "palm"],
     yard: "grass",
+    rail: "asia",
     green: 0.2,
     farms: { house: "ricefarm", lay: Lay.Paddies, keeps: ["cows", "orchard"] },
     streets: { ...RIBBON, arms: [3, 3], every: 2, side: CANAL },
@@ -1234,6 +1271,7 @@ export const STYLES: readonly Style[] = [
     great: ["stupa"],
     trees: ["palm", "palm", "tree2"],
     yard: "grass",
+    rail: "tropics",
     green: 0.26,
     farms: {
       house: "ricefarm",
@@ -1278,6 +1316,7 @@ export const STYLES: readonly Style[] = [
     great: ["gate"],
     trees: ["tree", "fir2", "tree2"],
     yard: "paving",
+    rail: "asia",
     green: 0.12,
     farms: {
       house: "ricefarm",
@@ -1314,6 +1353,7 @@ export const STYLES: readonly Style[] = [
     great: ["gate"],
     trees: ["fir2", "tree", "fir"],
     yard: "soil",
+    rail: "asia",
     green: 0.16,
     farms: {
       house: "ricefarm",
@@ -1353,6 +1393,7 @@ export const STYLES: readonly Style[] = [
     great: ["himeji"],
     trees: ["tree", "tree2", "fir2"],
     yard: "grass",
+    rail: "asia",
     green: 0.18,
     farms: {
       house: "ricefarm",
@@ -1395,6 +1436,7 @@ export const STYLES: readonly Style[] = [
     great: ["djenne"],
     trees: ["tree2", "bush", "palm"],
     yard: "soil",
+    rail: "tropics",
     green: 0.12,
     farms: { house: "kraal", lay: Lay.Strips, keeps: ["cows", "sheep"] },
     streets: { ...PATHS, side: EARTH },
@@ -1436,6 +1478,7 @@ export const STYLES: readonly Style[] = [
     great: ["kraal"],
     trees: ["tree2", "bush", "tree2"],
     yard: "soil",
+    rail: "tropics",
     green: 0.14,
     farms: { house: "kraal", lay: Lay.Strips, keeps: ["cows", "orchard"] },
     streets: PATHS,
@@ -1474,6 +1517,7 @@ export const STYLES: readonly Style[] = [
     great: ["basilica"],
     trees: ["palm", "tree2", "palm"],
     yard: "soil",
+    rail: "tropics",
     green: 0.2,
     farms: { house: "kraal", lay: Lay.Strips, keeps: ["orchard", "cows"] },
     streets: { ...RIBBON, arms: [3, 4], main: TRACK },
@@ -1508,6 +1552,7 @@ export const STYLES: readonly Style[] = [
     great: ["belfry"],
     trees: ["tree2", "fir2", "bush"],
     yard: "grass",
+    rail: "europe",
     green: 0.16,
     farms: { house: "farm", lay: Lay.Strips, keeps: ["orchard", "sheep"] },
     streets: { ...GRID, main: TAR, side: ["soil", 2, Dress.Plain] },
@@ -1548,6 +1593,7 @@ export const STYLES: readonly Style[] = [
     great: ["clocktower"],
     trees: ["tree2", "tree", "bush"],
     yard: "grass",
+    rail: "europe",
     green: 0.2,
     farms: {
       house: "farm",
@@ -1589,6 +1635,7 @@ export const STYLES: readonly Style[] = [
     great: ["meeting"],
     trees: ["palm", "palm", "tree2"],
     yard: "grass",
+    rail: "tropics",
     green: 0.3,
     farms: { house: "ricefarm", lay: Lay.Strips, keeps: ["orchard", "bushes"] },
     streets: { ...OASIS, arms: [2, 3] },
@@ -1627,6 +1674,7 @@ export const STYLES: readonly Style[] = [
     great: ["deco"],
     trees: ["tree", "tree2", "tree2"],
     yard: "paving",
+    rail: "america",
     green: 0.1,
     farms: {
       house: "farm",
@@ -1672,6 +1720,7 @@ export const STYLES: readonly Style[] = [
     great: ["capitol"],
     trees: ["palm", "tree", "bush"],
     yard: "grass",
+    rail: "america",
     green: 0.14,
     farms: { house: "farm", lay: Lay.Circles, keeps: ["cows", "bales"] },
     streets: { ...GRID, step: 15, every: 2 },
@@ -1712,6 +1761,7 @@ export const STYLES: readonly Style[] = [
     great: ["chateau"],
     trees: ["fir", "fir", "tree", "fir2"],
     yard: "grass",
+    rail: "america",
     green: 0.24,
     farms: { house: "farm", lay: Lay.Squares, keeps: ["bales", "cows"] },
     streets: { ...GRID, main: TAR, side: ["soil", 2, Dress.Plain], often: 0.7 },
@@ -1751,6 +1801,7 @@ export const STYLES: readonly Style[] = [
     great: ["steppyramid"],
     trees: ["palm", "bush", "tree"],
     yard: "soil",
+    rail: "america",
     green: 0.12,
     farms: { house: "hacienda", lay: Lay.Strips, keeps: ["orchard", "cows"] },
     streets: PLAZA_GRID,
@@ -1790,6 +1841,7 @@ export const STYLES: readonly Style[] = [
     great: ["capitol"],
     trees: ["palm", "palm", "tree2"],
     yard: "flat",
+    rail: "america",
     green: 0.22,
     farms: { house: "hacienda", lay: Lay.Strips, keeps: ["orchard", "bushes"] },
     streets: { ...PLAZA_GRID, main: SAND, side: SAND },
@@ -1828,6 +1880,7 @@ export const STYLES: readonly Style[] = [
     great: ["citadel"],
     trees: ["bush", "fir2", "tree"],
     yard: "soil",
+    rail: "america",
     green: 0.12,
     farms: { house: "hacienda", lay: Lay.Paddies, keeps: ["sheep", "bushes"] },
     streets: SLOPE,
@@ -1867,6 +1920,7 @@ export const STYLES: readonly Style[] = [
     great: ["basilica"],
     trees: ["tree2", "palm", "tree2"],
     yard: "soil",
+    rail: "tropics",
     green: 0.34,
     farms: { house: "hacienda", lay: Lay.Strips, keeps: ["cows", "logs"] },
     streets: JUNGLE,
@@ -1906,6 +1960,7 @@ export const STYLES: readonly Style[] = [
     great: ["stadium"],
     trees: ["palm", "tree2", "palm"],
     yard: "soil",
+    rail: "america",
     green: 0.2,
     farms: { house: "hacienda", lay: Lay.Squares, keeps: ["cows", "orchard"] },
     streets: { ...OLD, wander: 0.55, main: TAR },
@@ -1944,6 +1999,7 @@ export const STYLES: readonly Style[] = [
     great: ["obelisk"],
     trees: ["tree", "tree2", "tree"],
     yard: "grass",
+    rail: "america",
     green: 0.14,
     farms: { house: "hacienda", lay: Lay.Squares, keeps: ["cows", "bales"] },
     streets: { ...GRID, main: ["paving", 3, Dress.Plain], side: COBBLE },

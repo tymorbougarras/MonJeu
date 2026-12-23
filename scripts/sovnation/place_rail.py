@@ -178,10 +178,10 @@ def roundhouse(f=0):
 
 
 RAIL = [
-    ("halt", halt, 4),
-    ("station", station, 4),
-    ("terminus", terminus, 4),
+    ("europe_halt", halt, 4),
+    ("europe_station", station, 4),
+    ("europe_terminus", terminus, 4),
     ("signalbox", signalbox, 1),
-    ("watertower", watertower, 1),
+    ("railwater", watertower, 1),
     ("roundhouse", roundhouse, 1),
 ]
