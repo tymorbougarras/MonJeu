@@ -16,6 +16,7 @@ uniform usampler2D uWalking;
 uniform sampler2D uCensus;
 uniform sampler2D uGround;
 uniform sampler2D uCrowd;
+uniform sampler2D uDrift;
 uniform vec4 uWindow;  // tiles
 uniform float uCell;
 uniform float uAlpha;  // from the last step of the troops to this one
@@ -133,18 +134,12 @@ Fight fightAt(vec2 p, uint owner) {
   return r;
 }
 
-// Patches of the ground, 0..1, that shift slowly.
-float patches(vec2 p) {
-  p += vec2(uNow * 0.012, -uNow * 0.009);
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  ivec2 n = ivec2(i) + 4096;
-  float a = part(scramble(uint(n.x) * 7919u ^ uint(n.y) * 104729u));
-  float b = part(scramble(uint(n.x + 1) * 7919u ^ uint(n.y) * 104729u));
-  float c = part(scramble(uint(n.x) * 7919u ^ uint(n.y + 1) * 104729u));
-  float d = part(scramble(uint(n.x + 1) * 7919u ^ uint(n.y + 1) * 104729u));
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+// The shapes a resting army takes, 0..1: hollows that open, slide, part it
+// and close again.
+float shapes(vec2 p) {
+  float a = texture(uDrift, (p + uNow * vec2(0.031, -0.017)) / 56.0).r;
+  float b = texture(uDrift, (p.yx + uNow * vec2(-0.023, 0.027)) / 47.0).g;
+  return 0.5 * (a + b);
 }
 
 // How good it looks to go to `p`.
@@ -155,7 +150,7 @@ float lures(vec2 p, uint owner, bool walks) {
   float man = min(1.0, 2.0 * texelFetch(uCrowd, b, 0).r);
   // Tracks draw them, but not into the thick of it.
   float tracks = g.r * (1.0 - 0.75 * g.r);
-  return walks ? 2.4 * tracks - 1.4 * g.b : 1.8 * tracks - 0.3 * man - 0.2 * g.b;
+  return walks ? 2.4 * tracks - 1.4 * g.b : 1.2 * tracks + 2.2 * shapes(p) - 0.3 * man - 0.2 * g.b;
 }
 
 void callUp(inout Soldier s) {
@@ -174,6 +169,11 @@ void callUp(inout Soldier s) {
     float due = s.walks ? here.due.y : here.due.x;
     float near = s.walks ? a.c.due.y : a.c.due.x;
     if (dice() * 1.25 > near / max(1.0, due)) continue;
+    if (!s.walks) {
+      // They fill the shapes first: as much of them as there are soldiers.
+      float full = here.due.x * uBlock * uBlock / (uCell * uCell);
+      if (dice() > 0.04 + (shapes(p) - 0.75 + 0.6 * full) * 5.0) continue;
+    }
     float each = m / max(1.0, uTries * float(looks) * 0.6);
     if (dice() > each * (uAtOnce ? 1.0 : 0.35)) continue;
     s.at = p;
@@ -233,7 +233,7 @@ void main() {
     } else {
       // Too many for the troops that are there. They don't fall one here and
       // one there: holes open.
-      float hole = uAtOnce ? 1.0 : 2.4 * smoothstep(0.42, 0.75, patches(s.at / 2.5));
+      float hole = uAtOnce ? 1.0 : 2.4 * smoothstep(0.62, 0.3, shapes(s.at));
       if (dice() < (mine - max(0.0, other)) / count * hole * (uAtOnce ? 1.0 : 0.25 * uTicks)) {
         s.gone = true;
         if (uAtOnce) s.owner = 0u;

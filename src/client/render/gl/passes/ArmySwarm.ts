@@ -47,6 +47,8 @@ const STEP = 0.32;
 /** Floats a clash takes: place, way, heat, edge. */
 const CLASH = 6;
 const CLASHES_MOST = 64;
+/** Side of the picture of the shapes a resting army takes. */
+const DRIFT = 64;
 
 interface Texture2 {
   tex: WebGLTexture;
@@ -92,6 +94,7 @@ export class ArmySwarm {
   private readonly clashVao: WebGLVertexArrayObject;
   private readonly clashBuf: WebGLBuffer;
   private clashesSent = -1;
+  private readonly driftTex: WebGLTexture;
   /** The ground in view, once there is one. */
   private grounds: [Texture2, Texture2] | null = null;
   private crowdTex: Texture2 | null = null;
@@ -152,6 +155,17 @@ export class ArmySwarm {
     this.walkingTex = this.target(cw, ch, gl.RGBA16UI, gl.RGBA_INTEGER);
     this.censusTex = this.target(cw, ch, gl.RGBA8, gl.RGBA);
     this.clashTex = this.target(cw, ch, gl.RGBA8, gl.RGBA);
+
+    this.driftTex = createTexture2D(gl, {
+      width: DRIFT,
+      height: DRIFT,
+      internalFormat: gl.RG8,
+      format: gl.RG,
+      type: gl.UNSIGNED_BYTE,
+      data: drift(),
+      filter: gl.LINEAR,
+      wrap: gl.REPEAT,
+    });
 
     this.clashVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.clashVao);
@@ -426,6 +440,7 @@ export class ArmySwarm {
     this.bind(u, "uClashes", 5, this.clashTex.tex);
     this.bind(u, "uGround", 6, this.grounds![0].tex);
     this.bind(u, "uCrowd", 7, this.crowdTex!.tex);
+    this.bind(u, "uDrift", 8, this.driftTex);
     this.setWindow(u);
     gl.uniform1f(u("uAlpha"), alpha);
     gl.uniform1f(u("uTicks"), ticks);
@@ -499,6 +514,7 @@ export class ArmySwarm {
     ]) {
       gl.deleteProgram(p.program);
     }
+    gl.deleteTexture(this.driftTex);
     gl.deleteVertexArray(this.empty);
     gl.deleteVertexArray(this.clashVao);
     gl.deleteBuffer(this.clashBuf);
@@ -509,4 +525,49 @@ function pow2(n: number): number {
   let p = 64;
   while (p < n) p *= 2;
   return p;
+}
+
+/**
+ * Hills and hollows that repeat without a seam, two pictures of them: slid
+ * over each other they make shapes that part, meet and change. As much of
+ * each height as of any other.
+ */
+function drift(): Uint8Array {
+  const n = DRIFT * DRIFT;
+  const out = new Uint8Array(n * 2);
+  let seed = 20261223;
+  const dice = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (const channel of [0, 1]) {
+    const high = new Float32Array(n);
+    for (const [step, much] of [
+      [8, 1],
+      [4, 0.45],
+    ]) {
+      const side = DRIFT / step;
+      const knots = Float32Array.from({ length: side * side }, dice);
+      const knot = (x: number, y: number) =>
+        knots[(y % side) * side + (x % side)];
+      for (let y = 0; y < DRIFT; y++) {
+        for (let x = 0; x < DRIFT; x++) {
+          const i = Math.floor(x / step);
+          const j = Math.floor(y / step);
+          const u = ease(x / step - i);
+          const v = ease(y / step - j);
+          const top = knot(i, j) * (1 - u) + knot(i + 1, j) * u;
+          const low = knot(i, j + 1) * (1 - u) + knot(i + 1, j + 1) * u;
+          high[y * DRIFT + x] += much * (top * (1 - v) + low * v);
+        }
+      }
+    }
+    const order = Array.from(high.keys()).sort((a, b) => high[a] - high[b]);
+    order.forEach((k, rank) => (out[k * 2 + channel] = (rank * 256) / n));
+  }
+  return out;
+}
+
+function ease(t: number): number {
+  return t * t * (3 - 2 * t);
 }
