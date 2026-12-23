@@ -260,7 +260,7 @@ const ArmyFieldExecStateSchema = z.object({
         columns: z.array(ColumnSchema).optional(),
         lost: z
           .array(
-            z.object({ id: z.string(), by: zInt(), cells: z.array(zInt()) }),
+            z.object({ id: z.string(), by: zInt(), tiles: z.array(zInt()) }),
           )
           .optional(),
         owed: z.number().optional(),

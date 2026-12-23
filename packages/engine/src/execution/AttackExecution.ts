@@ -756,13 +756,13 @@ export class AttackExecution implements Execution {
       !this._owner.isAlive() ||
       this._owner.isPeacefulWith(foe)
     ) {
-      field.lostGround(foe, { ...told, cells: [] });
+      field.lostGround(foe, { ...told, tiles: [] });
       this.active = false;
       return;
     }
     if (battle.counts(ticks)) {
       battle.count(this.attack!, null, ticks);
-      field.lostGround(foe, { ...told, cells: battle.cells() });
+      field.lostGround(foe, { ...told, tiles: battle.front() });
     }
     battle.advance(this.attack!);
   }

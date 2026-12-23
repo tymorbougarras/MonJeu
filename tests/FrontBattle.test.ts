@@ -13,7 +13,9 @@ import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { ArmyField, armyField, CELL } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { heldAt, ratioAt } from "@sovnation/engine/game/PlaceForecast";
+import { snapshotGame } from "@sovnation/engine/snapshot/GameSnapshot";
 import { setup } from "./util/Setup";
+import { diffSnapshots, roundTrip } from "./util/Snapshot";
 import { UseRealAttackLogic } from "./util/TestConfig";
 
 /**
@@ -295,5 +297,103 @@ describe("who wins at the front", () => {
     // Two thirds of them live.
     expect(me.troops()).toBeGreaterThan(100_000);
     expect(taken().lost).toBe(0);
+  });
+});
+
+describe("the guard of a player who touches nothing", () => {
+  const SOLDIERS = 6_000_000;
+  /** The strong one's army on all of its border, 25 cells of it. */
+  const guarded = async () => {
+    await start(PlayerType.Human);
+    line(enemy, 100, SOLDIERS / 25);
+  };
+  /** The weak one sends everybody at one point. */
+  const rush = (troops: number) => {
+    line(me, 96, troops / 4, 80, 112);
+    return click(troops);
+  };
+  const walkers = () =>
+    field
+      .field(enemy)
+      .orders.reduce((n, o) => n + [...o.carried.values()].length, 0);
+
+  test("sets out as soon as the enemy column does", async () => {
+    await guarded();
+    line(me, 0, 1_500_000 / 4, 80, 112);
+    click(1_500_000);
+    run(2);
+    // A look of the guard's falls before they get there.
+    let set = false;
+    while (field.field(me).columns[0].arrived.size === 0) {
+      run(1);
+      set ||= walkers() > 0;
+    }
+    expect(set).toBe(true);
+  });
+
+  test("throws a weaker neighbour's whole army back and takes all back", async () => {
+    await guarded();
+    rush(1_500_000);
+    let most = 0;
+    for (let s = 0; s < 90; s++) {
+      run(10);
+      most = Math.max(most, taken().won);
+      // Never beyond the old border.
+      expect(taken().lost).toBe(0);
+    }
+    expect(most).toBeGreaterThan(0);
+    expect(most).toBeLessThan(250);
+    expect(taken().won).toBe(0);
+  });
+
+  test("goes on once the attack is over, then lets the matter rest", async () => {
+    await guarded();
+    const attack = rush(1_500_000);
+    run(40);
+    expect(taken().won).toBeGreaterThan(0);
+    me.outgoingAttacks()[0].orderRetreat();
+    me.outgoingAttacks()[0].executeRetreat();
+    run(10);
+    expect(me.outgoingAttacks()).toHaveLength(0);
+    expect(field.field(enemy).lost).toHaveLength(1);
+    run(600);
+    expect(taken()).toEqual({ won: 0, lost: 0 });
+    expect(attack.isActive()).toBe(false);
+    expect(field.field(enemy).lost).toHaveLength(0);
+  });
+
+  test("comes more numerous, and wins, where the attackers have a fort", async () => {
+    const come = async (fort: boolean) => {
+      await guarded();
+      if (fort) {
+        me.addGold(1_000_000_000n);
+        me.buildUnit(UnitType.DefensePost, game.ref(96, 100), {});
+      }
+      rush(1_500_000);
+      run(150);
+      return field.standingNear(enemy, field.cellOf(game.ref(104, 96)), 2);
+    };
+    const plain = await come(false);
+    expect(await come(true)).toBeGreaterThan(plain);
+    run(900);
+    expect(taken().won).toBe(0);
+  });
+
+  test("a game saved while it takes its land back goes on the same", async () => {
+    await guarded();
+    rush(1_500_000);
+    run(40);
+    me.outgoingAttacks()[0].orderRetreat();
+    me.outgoingAttacks()[0].executeRetreat();
+    run(11);
+    expect(field.field(enemy).lost).toHaveLength(1);
+    const { restored } = await roundTrip(game, "big_plains");
+    for (let i = 0; i < 100; i++) {
+      game.executeNextTick();
+      restored.executeNextTick();
+    }
+    expect(diffSnapshots(snapshotGame(game), snapshotGame(restored))).toEqual(
+      [],
+    );
   });
 });
