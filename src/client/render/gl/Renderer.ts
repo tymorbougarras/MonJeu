@@ -64,6 +64,7 @@ import { Convoys } from "./influence/convoy";
 import { type Area, InfluenceBoard } from "./influence/InfluenceBoard";
 import { GLUnavailableError, initGL } from "./initGL";
 import { natureAt, type NatureSeen } from "./nature/NatureAt";
+import { Sights } from "./nature/Sights";
 import type { ArmyTintState } from "./passes/ArmyTint";
 import { ArmyTintPass } from "./passes/ArmyTintPass";
 import { BarPass } from "./passes/BarPass";
@@ -260,6 +261,7 @@ export class GPURenderer {
   private placesPass: PlacesPass;
   /** What grows; of the Earth only. */
   private naturePass: NaturePass | null = null;
+  private readonly sights: Sights;
   private armies: ArmyTintState | null = null;
   private beastsPass: BeastsPass;
   private bridgePass: BridgePass;
@@ -603,6 +605,7 @@ export class GPURenderer {
       land,
     );
     const { claims } = this.placesPass;
+    this.sights = new Sights(this.placesPass.soil(), mapW, mapH);
     this.beastsPass = new BeastsPass(gl, mapW, mapH, land, claims, {
       fronts: () => this.effects.director.stretches,
       torn: () => this.tracesPass.torn(),
@@ -1405,7 +1408,7 @@ export class GPURenderer {
   /** What grows at that point (tiles, and parts of them). */
   natureAt(x: number, y: number): NatureSeen | null {
     const flora = this.naturePass?.living;
-    return flora ? natureAt(flora, x, y) : null;
+    return flora ? natureAt(flora, x, y, this.sights) : null;
   }
 
   /** What lives or lies at that point of the water. */
@@ -2633,9 +2636,16 @@ export class GPURenderer {
   private plant(): void {
     if (this.naturePass !== null) return;
     const { gl, mapW, mapH, placesPass } = this;
-    const soil = placesPass.soil();
-    const nature = new NaturePass(gl, this.res.tileTex, mapW, mapH, soil);
+    const nature = new NaturePass(
+      gl,
+      this.res.tileTex,
+      mapW,
+      mapH,
+      placesPass.soil(),
+      this.sights,
+    );
     nature.setLevel(this.effectLevel);
+    nature.setStill(prefersReducedMotion());
     if (this.armies !== null) nature.setArmy(this.armies);
     this.naturePass = nature;
     void nature.load().then((woods) => {

@@ -19,6 +19,7 @@ import {
   withInfluence,
 } from "../influence/InfluenceBoard";
 import type { Flora, Soil } from "../nature/Flora";
+import type { Keeper } from "../nature/Sights";
 import { HEM } from "../places/Estate";
 import { inDepth } from "../places/order";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
@@ -448,11 +449,12 @@ export class PlacesPass {
   }
 
   /** All that plants have to make room for (NaturePass). */
-  soil(): Soil {
+  soil(): Soil & Keeper {
     const { map, land } = this;
     return {
       land,
       claims: map.claims,
+      clear: (wild) => map.clear(wild),
       get ravages() {
         return map.ravages;
       },

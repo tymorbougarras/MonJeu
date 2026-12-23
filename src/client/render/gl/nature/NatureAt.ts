@@ -5,6 +5,7 @@
 
 import type { Flora, Found } from "./Flora";
 import { type PlantName, Years } from "./NatureAtlas";
+import type { Sights } from "./Sights";
 
 export type NatureKind = "tree" | "plant" | "stone" | "ground" | "sight";
 export type NatureState =
@@ -21,7 +22,8 @@ export type NatureState =
 
 export interface NatureSeen {
   kind: NatureKind;
-  /** Key of its name: `nature.plant.oak`, `nature.land.taiga`. */
+  /** Key of its name: `nature.plant.oak`, `nature.land.taiga`,
+   *  `nature.sight.uluru`. */
   name: string;
   /** Key of the wood it stands in (`nature.wood.taiga`), or null. */
   wood: string | null;
@@ -81,7 +83,13 @@ export function natureAt(
   flora: Flora,
   x: number,
   y: number,
+  sights: Sights | null = null,
 ): NatureSeen | null {
+  const sight = sights?.at(x, y);
+  if (sight) {
+    const name = `nature.sight.${sight.name}`;
+    return { kind: "sight", name, wood: null, state: null };
+  }
   const land = flora.landAt(x, y);
   if (land === "") return null;
   const found = flora.plantAt(x, y);
