@@ -79,7 +79,11 @@ export class FleetExecution implements Execution {
 
   tick(ticks: number): void {
     const { mg, owner } = this;
-    if ((ticks + owner.smallID()) % CHECK_INTERVAL !== 0) return;
+    if ((ticks + owner.smallID()) % CHECK_INTERVAL !== 0) {
+      // A game that is resumed may stand still after its first tick.
+      if (this.shownStatus === "") this.publish();
+      return;
+    }
     if (owner.fleetMissions.length > 0) {
       manMissions(mg, owner);
       for (const mission of [...owner.fleetMissions]) this.run(mission, ticks);

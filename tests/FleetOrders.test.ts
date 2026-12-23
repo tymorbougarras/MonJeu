@@ -7,6 +7,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { SEA_FIRE_RANGE } from "@sovnation/engine-lib/game/SeaRules";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { CoastalBatteryExecution } from "@sovnation/engine/execution/CoastalBatteryExecution";
@@ -22,7 +23,7 @@ import { fightingFront } from "@sovnation/engine/game/FightingFront";
 import type { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { setup } from "./util/Setup";
-import { expectSnapshotRoundTrip } from "./util/Snapshot";
+import { expectSnapshotRoundTrip, roundTrip } from "./util/Snapshot";
 import { declareWar, executeTicks } from "./util/utils";
 
 let game: Game;
@@ -336,4 +337,16 @@ test("a save in the middle of it all goes on the same", async () => {
     new SinkShipExecution(me, enemy.id()),
   );
   await expectSnapshotRoundTrip(game, "world", 120);
+});
+
+test("a saved game shows its missions from its first tick", async () => {
+  fleet(2);
+  give("send", at(700, 360), [2, 0, 0]);
+  executeTicks(game, 20);
+  // Between two looks at the missions.
+  while ((game.ticks() + me.smallID()) % 5 !== 1) game.executeNextTick();
+  const { restored } = await roundTrip(game, "world");
+  const updates = restored.executeNextTick()[GameUpdateType.Player];
+  const mine = updates.find((u) => u.id === "me_id");
+  expect(mine?.fleet).toMatchObject([{ order: "send", wanted: [2, 0, 0] }]);
 });
