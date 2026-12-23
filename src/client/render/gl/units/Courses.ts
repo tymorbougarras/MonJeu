@@ -6,7 +6,8 @@
  * stairs and its bow swings at every step. Here its place is the mean of its
  * last few tiles, and its heading the way from the few before those: on any
  * steady slant both are exact, so it goes straight; at a bend it takes the
- * curve. Once it stops, it comes to rest on its very tile.
+ * curve. Once it stops, it comes to rest on its very tile. Ships are heavier:
+ * they have a helm of their own (Helm.ts).
  *
  * Whatever is drawn on or around a unit (its wake, its fire, its health, its
  * selection) goes by its course too, or it would dance around it.
@@ -24,6 +25,8 @@ import {
   UT_WARSHIP,
   type UnitState,
 } from "../../types";
+import { Helm, type Hull } from "./Helm";
+import { SeaLanes } from "./SeaLanes";
 import { smoothHeading } from "./UnitLooks";
 
 /** Tiles; between two ticks a unit glides from its last place to its next. */
@@ -35,6 +38,8 @@ export interface Course {
   /** Radians, y down. */
   heading: number;
   lastHeading: number;
+  /** What steers it: ships only. */
+  helm?: Helm;
 }
 
 interface Gait {
@@ -43,18 +48,29 @@ interface Gait {
   over: number;
   /** Radians it turns by in a tick, at the most. */
   turn: number;
+  hull?: Hull;
 }
 
-const AFLOAT = 4;
-/** These only move every other tick. */
-const SLOW = 8;
+const afloat = (
+  length: number,
+  width: number,
+  radius: number,
+  top: number,
+  heavy: number,
+  lane = 0,
+): Gait => ({
+  over: 0,
+  turn: 0,
+  hull: { length, width, radius, top, heavy, lane },
+});
+
 const ALOFT = 3;
 const GAITS: Readonly<Record<string, Gait>> = {
-  [UT_TRANSPORT]: { over: AFLOAT, turn: 0.6 },
-  [UT_TRADE_SHIP]: { over: AFLOAT, turn: 0.5 },
-  [UT_WARSHIP]: { over: AFLOAT, turn: 0.42 },
-  [UT_SUBMARINE]: { over: SLOW, turn: 0.36 },
-  [UT_AIRCRAFT_CARRIER]: { over: SLOW, turn: 0.24 },
+  [UT_TRANSPORT]: afloat(7.4, 2, 5, 1.2, 6),
+  [UT_TRADE_SHIP]: afloat(6.4, 1.7, 7, 1.2, 12, 1.8),
+  [UT_WARSHIP]: afloat(14.2, 3.7, 13, 3, 11),
+  [UT_SUBMARINE]: afloat(11.7, 3.1, 8, 3, 9),
+  [UT_AIRCRAFT_CARRIER]: afloat(24.2, 8.9, 24, 2, 22),
   [UT_CARGO_PLANE]: { over: ALOFT, turn: 0.5 },
   [UT_TRANSPORT_PLANE]: { over: ALOFT, turn: 0.5 },
   [UT_BOMBER]: { over: ALOFT, turn: 0.5 },
@@ -68,8 +84,9 @@ const EASE = 0.4;
 const UNDER_WAY = 2.2;
 /** Any move at all tells which way it leaves. */
 const LEAVES = 0.01;
-/** A unit that is further than this from its last tile didn't travel. */
-const LEAP = 60;
+/** A unit that is further than this from its last tile didn't travel: a ship
+ *  sent back at full speed is up to 70 behind while it turns round. */
+const LEAP = 90;
 /** Ticks out of sight after which where it was tells nothing. */
 const LOST = 10;
 /** Ticks between two sweeps of what is known of units that are gone. */
@@ -104,8 +121,13 @@ class Track implements Course {
   private newY = 0;
   /** Ticks it has been on its last tile. */
   private still = 0;
+  readonly helm?: Helm;
 
-  constructor(readonly gait: Gait | undefined) {
+  constructor(
+    readonly gait: Gait | undefined,
+    lanes: SeaLanes,
+  ) {
+    if (gait?.hull !== undefined) this.helm = new Helm(gait.hull, lanes);
     const kept = gait === undefined ? 0 : gait.over * 2;
     this.xs = new Float32Array(kept);
     this.ys = new Float32Array(kept);
@@ -117,6 +139,7 @@ class Track implements Course {
     this.ys.fill(y);
     this.x = this.lastX = x;
     this.y = this.lastY = y;
+    this.helm?.rest(x, y);
     const over = this.xs.length / 2;
     this.oldX = this.newX = x * over;
     this.oldY = this.newY = y * over;
@@ -129,6 +152,16 @@ class Track implements Course {
     this.lastX = this.x;
     this.lastY = this.y;
     this.lastHeading = this.heading;
+    const { helm } = this;
+    if (helm !== undefined) {
+      const wasAimed = helm.isAimed;
+      helm.steer(x, y, this.tick);
+      this.x = helm.x;
+      this.y = helm.y;
+      this.heading = helm.heading;
+      if (!wasAimed) this.lastHeading = this.heading;
+      return;
+    }
     // In port or at anchor, as most are: the whole ring is this very tile.
     const before = (at + kept - 1) % kept;
     this.still = xs[before] === x && ys[before] === y ? this.still + 1 : 0;
@@ -185,15 +218,21 @@ class Track implements Course {
 export class Courses {
   private readonly tracks = new Map<number, Track>();
   private tick = -1;
+  private readonly lanes = new SeaLanes();
 
   constructor(private readonly mapW: number) {}
+
+  /** Where the land is, that no ship is drawn sailing over. */
+  setShores(isLand: (x: number, y: number) => boolean): void {
+    this.lanes.setShores(isLand);
+  }
 
   /** How this unit is drawn during the tick that begins; once a tick. */
   step(u: UnitState, tick: number): Course {
     let t = this.tracks.get(u.id);
     const isNew = t === undefined;
     if (t === undefined) {
-      t = new Track(GAITS[u.unitType]);
+      t = new Track(GAITS[u.unitType], this.lanes);
       this.tracks.set(u.id, t);
     } else if (t.tick === tick) return t;
     const lost = tick - t.tick > LOST;

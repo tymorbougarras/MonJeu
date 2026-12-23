@@ -34,6 +34,8 @@ flat out float vGone;    // a wreck: 0..1, how far gone it is
 flat out vec2 vAxis;     // the way its hull points
 flat out float vWear;    // how hurt it is, 0..3 (units/Wear.ts)
 flat out float vScars;   // 0..3, which set of scars it wears
+flat out vec2 vBend;     // a ship: from its picture's heading to its own (cos, sin)
+flat out float vLean;    // a ship that turns leans out of its curve: -1..1, to the right
 
 void main() {
   float col = aInstFlags.x;
@@ -89,6 +91,13 @@ void main() {
   ivec3 b = BLOCKS[block];
   int row = int(way * float(HEADINGS) / 256.0 + 0.5) % HEADINGS;
   vCell = b.yz + ivec2(c, row) * b.x;
+  // A ship turns by smaller steps than its pictures, a quarter of one each.
+  bool ship = !medal && c < SHIP_COLS;
+  float step_ = 256.0 / float(HEADINGS);
+  float bend = way - floor(way / step_ + 0.5) * step_;
+  bend = ship ? floor(bend / step_ * 4.0 + 0.5) * step_ / 4.0 / 256.0 * 6.2831853 : 0.0;
+  vBend = vec2(cos(bend), sin(bend));
+  vLean = ship && !wreck ? clamp(-swing / float(FULL_LEAN), -1.0, 1.0) : 0.0;
   vSide = float(b.x);
 
   vGlow = col > float(GLOW_FIRST_COL) - 0.5 && col < float(GLOW_LAST_COL) + 0.5

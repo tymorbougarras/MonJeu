@@ -49,7 +49,7 @@ import type { Guest } from "../influence/convoy";
 import type { RenderSettings } from "../RenderSettings";
 import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
-import { type Course, Courses, shortWay } from "../units/Courses";
+import { type Course, Courses } from "../units/Courses";
 import { drawnSize, headingByte, UNIT_LOOKS } from "../units/UnitLooks";
 import { healthLeft, wearOf } from "../units/Wear";
 import { Ending, type Wreck, Wrecks } from "../units/Wrecks";
@@ -351,6 +351,8 @@ export class UnitPass {
         MEDAL_PX,
         GLOW_FIRST_COL,
         GLOW_LAST_COL,
+        SHIP_COLS: SHIPS.size,
+        FULL_LEAN: 9,
         ...FLAGS,
       }),
       shaderSrc(unitFragSrc, {
@@ -360,6 +362,7 @@ export class UnitPass {
         TRAIN_FIRST_COL,
         TRAIN_EFFECT_ROW_BASE: TRAIN_EFFECT_BLOCK * MAX_TRAIL_COLORS,
         GLOW_CELLS,
+        HEELS: 1,
         ...FLAGS,
       }),
       "UnitPass",
@@ -602,7 +605,7 @@ export class UnitPass {
    */
   private wake(
     unit: UnitState,
-    { x, y, lastX, lastY, heading, lastHeading }: Course,
+    { x, y, lastX, lastY, heading, helm }: Course,
     zoom: number,
     into: Wake[],
   ): void {
@@ -619,7 +622,7 @@ export class UnitPass {
     const { length, width } = drawnSize(unit.unitType, zoom);
     into.push({
       ...{ x, y, lastX, lastY, heading, length, width },
-      swing: shortWay(heading - lastHeading),
+      path: helm?.wake() ?? [],
       // Traffic stays discreet.
       power: medal > 0 ? power : power * 0.5,
     });
@@ -710,6 +713,11 @@ export class UnitPass {
     return this.isFriendly(unit.ownerID) || this.isFriendly(port.ownerID)
       ? FLAGS.FLAG_TRADE_FRIENDLY
       : FLAGS.FLAG_NORMAL;
+  }
+
+  /** Where the land is: no ship is drawn sailing over it. */
+  setShores(isLand: (x: number, y: number) => boolean): void {
+    this.courses.setShores(isLand);
   }
 
   setAltView(active: boolean): void {

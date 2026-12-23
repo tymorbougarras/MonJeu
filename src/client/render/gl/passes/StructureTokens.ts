@@ -143,7 +143,8 @@ export function tokenBox(
   const pinned = smoothstep(from, to, zoom);
   const grown =
     1 +
-    (col === 0 ? 0.3 : 0.15) * (1 - 1 / (1 + Math.max(level - 1, 0) * 0.22));
+    (col === 0 ? 0.3 : 0.15) *
+      (1 - 1 / (1 + Math.max(level - 1, 0) * 0.22));
   const pin =
     ss.pinScale * mix(1, scale, 0.6) * (1 + 0.3 * smoothstep(8, 16, zoom));
   const size = ss.iconSize * grown * mix(ss.pipScale * scale, pin, pinned);

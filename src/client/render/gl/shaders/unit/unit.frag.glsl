@@ -39,6 +39,10 @@ flat in float vGone;
 flat in vec2 vAxis;
 flat in float vWear;
 flat in float vScars;
+#ifdef HEELS
+flat in vec2 vBend;
+flat in float vLean;
+#endif
 
 out vec4 fragColor;
 
@@ -82,6 +86,14 @@ bool flagged(int flag) {
 
 // Material and light of the picture's pixel under `uv`; 0 outside it.
 vec2 atlas(vec2 uv) {
+#ifdef HEELS
+  // Turned a little further than its picture was taken, pixel by pixel: they
+  // stay square. A hull that leans is seen narrower.
+  vec2 c = (floor(uv * vSide) + 0.5) / vSide - 0.5;
+  vec2 right = vec2(-vAxis.y, vAxis.x);
+  c += right * dot(c, right) * abs(vLean) * 0.14;
+  uv = vec2(c.x * vBend.x + c.y * vBend.y, c.y * vBend.x - c.x * vBend.y) + 0.5;
+#endif
   if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) return vec2(0.0);
   return texelFetch(uAtlas, vCell + ivec2(uv * vSide), 0).rg;
 }
@@ -394,6 +406,12 @@ void main() {
     discard;
   }
   vec3 color = sum.rgb / sum.a;
+#ifdef HEELS
+  // The side that goes down is in the shade, the other one in the light.
+  vec2 onHull = (floor(vCellUV * vSide) + 0.5) / vSide - 0.5;
+  float right = dot(onHull, vec2(-vAxis.y, vAxis.x));
+  color *= 1.0 - 0.08 * floor(vLean * clamp(right * 8.0, -1.0, 1.0) * 3.0 + 0.5);
+#endif
 
   // Alt-view: solid affiliation color
   if (uAltView != 0) {

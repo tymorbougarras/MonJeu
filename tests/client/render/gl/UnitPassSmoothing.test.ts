@@ -150,9 +150,11 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("UnitPass", () => {
   it("sends where a unit is and where it was", () => {
-    expect(send([unit("Warship")])).toEqual([
-      { type: "Warship", flags: 0, x: 9.25, y: 20, lastX: 9, lastY: 20 },
-    ]);
+    const [ship] = send([unit("Warship")]);
+    expect(ship).toMatchObject({ type: "Warship", flags: 0, y: 20, lastX: 9 });
+    // Heavy, it is still gathering way.
+    expect(ship.x).toBeGreaterThan(9);
+    expect(ship.x).toBeLessThan(9.5);
     // What flies straight goes from tile to tile.
     expect(send([unit("Atom Bomb")])[0]).toMatchObject({ x: 10, lastX: 9 });
   });
@@ -230,9 +232,15 @@ describe("wakes", () => {
   const wakes = (u: UnitState, zoom = 6) => play([u], [], 10, zoom).wakes;
 
   it("follow ships under way, and grow with their speed", () => {
-    const [first] = play([unit("Warship")]).wakes;
+    // None before it has gathered way.
+    expect(play([unit("Warship")]).wakes).toEqual([]);
+    const [first] = play([unit("Warship")], [], 5).wakes;
     const [later] = wakes(unit("Warship"));
-    expect(later).toMatchObject({ x: 8.5, y: 20, lastX: 7.5, lastY: 20 });
+    expect(later).toMatchObject({ y: 20, lastY: 20 });
+    expect(later.x).toBeGreaterThan(later.lastX);
+    // Along the way it came, the latest first.
+    expect(later.path.length).toBeGreaterThan(0);
+    expect(later.path[0]).toBeLessThanOrEqual(later.x);
     expect(later.power).toBeGreaterThan(first.power);
     expect(later.power).toBeLessThanOrEqual(1);
     expect(wakes(unit("Warship", { lastPos: at(10, 20) }))).toEqual([]);

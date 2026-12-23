@@ -914,6 +914,7 @@ export class GPURenderer {
       config,
       this.terrainBytesTex,
     );
+    this.unitPass.setShores((x, y) => this.isLand(x, y));
     this.namePass = new NamePass(
       gl,
       header,
