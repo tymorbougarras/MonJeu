@@ -479,8 +479,16 @@ describe("Grace for a person", () => {
     const [attack] = attacksOn(spy, human);
     expect(attack).toBeDefined();
     expect(attack["startTroops"]).toBeLessThanOrEqual(
-      nation.troops() * DIFFICULTY_DIALS[Difficulty.Medium].firstStrike + 1,
+      nation.troops() * DIFFICULTY_DIALS[Difficulty.Medium].atPerson + 1,
     );
+    // What is out already counts: no more than that share of the army at once.
+    const army = nation.troops();
+    const out = Math.round(army * 0.2);
+    nation.createAttack(human, out, null, new Set());
+    nation.setTroops(army - out);
+    const later = behaviorOf(nation);
+    expect(later["leftFor"](human)).toBeCloseTo(army * 0.1, -2);
+    expect(later["leftFor"](nation)).toBe(Infinity);
   });
 });
 

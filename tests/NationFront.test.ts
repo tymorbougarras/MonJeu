@@ -208,6 +208,37 @@ describe("Sending more", () => {
   });
 });
 
+describe("Striking back", () => {
+  it("sends no more while its answer goes well", () => {
+    borderWar(Difficulty.Hard, 64, 8, PlayerType.Nation, 100_000);
+    const strike = (from: Player, on: Player, y: number, troops: number) =>
+      game.addExecution(
+        new AttackExecution(
+          troops,
+          from,
+          on.id(),
+          null,
+          true,
+          game.ref(BORDER, y),
+        ),
+      );
+    strike(enemy, nation, 8, 30_000);
+    game.executeNextTick();
+    game.executeNextTick();
+    const sent = () =>
+      nation.outgoingAttacks().reduce((sum, a) => sum + a.troops(), 0);
+    expect(behavior["retaliate"]()).toBe(true);
+    for (let i = 0; i < 3; i++) game.executeNextTick();
+    const first = sent();
+    expect(first).toBeGreaterThan(0);
+    for (let i = 0; i < 10; i++) {
+      expect(behavior["retaliate"]()).toBe(false);
+      game.executeNextTick();
+    }
+    expect(sent()).toBeLessThanOrEqual(first);
+  });
+});
+
 describe("Calling an attack back", () => {
   /** An attack of the nation at y = 64, down to `left` troops, the enemy's army right there. */
   function attackDownTo(left: number) {
