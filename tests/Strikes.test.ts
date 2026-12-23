@@ -202,11 +202,13 @@ describe("strikes and landings", () => {
       expect(city.level()).toBe(1);
       expect(port.level()).toBe(1);
       executeTicks(game, STRIKE_KNOCKOUT_TICKS + 100);
-      expect(port.isUnderConstruction()).toBe(false);
+      // Repaired, and no more than held by the submarine that is still there.
+      expect(port.isDisabled()).toBe(true);
+      expect(port.heldBy()).toBe(me);
       game.addExecution(new CoastalStrikeExecution(me, city.tile()));
       executeTicks(game, SALVO_NOTICE_TICKS + 60);
-      // Back in service lately: left alone.
-      expect(port.isUnderConstruction()).toBe(false);
+      // Back in one piece lately: left alone.
+      expect(port.heldBy()).toBe(me);
       expect(port.isActive()).toBe(true);
       executeTicks(game, STRIKE_SHELTER_TICKS);
       game.addExecution(new CoastalStrikeExecution(me, city.tile()));
