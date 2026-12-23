@@ -93,6 +93,27 @@
 .sn-back:active {
   transform: var(--da-press);
 }
+/* The cross of the panel beside the map. */
+.sn-side-x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--da-sub);
+  border-radius: var(--da-round-radius);
+  transition:
+    transform var(--da-t-fast) var(--da-spring),
+    color var(--da-t-fast) var(--da-ease),
+    background var(--da-t-fast) var(--da-ease);
+}
+.sn-side-x:hover {
+  color: var(--da-acc);
+  background: var(--da-ctl-hover-bg);
+}
+.sn-side-x:active {
+  transform: var(--da-press);
+}
 /* The arrow leans the way it leads. */
 .sn-back > of-icon {
   transition: transform var(--da-t-fast) var(--da-spring);
@@ -135,7 +156,16 @@
 
 /* The way back is DaFold.ts's. */
 .da-fold {
+  /* Scrolled to, it leaves the button that opened it in view above it. */
+  scroll-margin-block: 100px 20px;
   animation: var(--sn-fold-in);
+}
+/* As wide as its page, that button would tilt or grow past it. */
+[data-advanced-settings-toggle].da-card:hover {
+  transform: none;
+}
+[data-advanced-settings-toggle].da-card:active {
+  transform: var(--sn-press-wide);
 }
 @keyframes sn-fold-atlas {
   from {
@@ -263,10 +293,15 @@ button.sn-obtn::after {
 
 /* Its work is not over: it stays lit, and something goes on in it. */
 button.sn-obtn[aria-busy="true"] {
-  opacity: 0.85;
+  opacity: 0.9;
+}
+button.sn-obtn-primary[aria-busy="true"] {
+  color: var(--da-pri-ink) !important;
+  background: var(--da-pri-bg) !important;
+  box-shadow: var(--da-pri-shadow) !important;
 }
 :root[data-da] button.sn-obtn[aria-busy="true"]::after {
-  opacity: 0.6;
+  opacity: 0.35;
   background: linear-gradient(90deg, transparent, currentColor, transparent);
   transition: none;
   animation: sn-busy 1.1s ease-in-out infinite;
@@ -353,6 +388,14 @@ o-modal
 /* The keys named in the help and the settings. */
 :is(.page-content, o-modal) :is(.da-key, kbd) {
   color: var(--sn-small-acc);
+}
+/* Two lines of words keep off the rules above and under them, and what is
+   dragged keeps off the key that is held. */
+.sov-help-hotkeys > div {
+  padding-block: 6px;
+}
+.sov-help-hotkeys .da-key + .sov-help-mouse {
+  margin-inline-start: 6px;
 }
 /* A hint, a reason, a warning: an icon in the signal's colour, words in ink. */
 .sn-why {
@@ -484,6 +527,18 @@ input[type="range"].da-range::-webkit-slider-thumb {
 input[type="range"].da-range:hover:not(:disabled)::-webkit-slider-thumb {
   transform: scale(1.07);
 }
+/* From the keyboard, the ring is on what moves and not on a box around it. */
+input[type="range"].da-range:focus-visible {
+  outline: none;
+}
+input[type="range"].da-range:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--da-acc);
+  outline-offset: 3px;
+}
+input[type="range"].da-range:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--da-acc);
+  outline-offset: 3px;
+}
 :root[data-da="atlas"]
   input[type="range"].da-range:active::-webkit-slider-thumb {
   transform: scale(1.12);
@@ -530,10 +585,45 @@ input[type="range"].da-range:hover:not(:disabled)::-webkit-slider-thumb {
 
 /* ------------------------------------------------- rows of the settings */
 
+/* One line around a row: the border Tailwind gave it drew a second one. */
+setting-toggle > label,
+:is(
+    setting-select,
+    setting-slider,
+    setting-color,
+    setting-number,
+    setting-keybind
+  )
+  > div,
+.graphics-preset-card,
+graphics-preset-tools > div {
+  border: 0;
+}
+.sov-build-keys {
+  box-shadow: var(--da-ctl-shadow);
+}
+/* Each style on its own ground: see-through, the glass and the smoked glass
+   took the colour of the page they are shown on. */
+.da-setting-key {
+  background: var(--da-surface-solid);
+  background-size: var(--da-surface-size);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 graphics-preset-tools {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+/* Beside the map: the name of a setting stands out from what it does. */
+.graphics-settings-panel .text-base {
+  font-weight: 700;
+}
+.graphics-settings-panel [class~="text-white/50"] {
+  font-size: 14.5px;
+}
+.graphics-settings-panel graphics-advanced-settings > .da-lab {
+  padding: 1rem 0 0.25rem;
 }
 .graphics-settings-panel graphics-preset-tools {
   gap: 0;
@@ -771,7 +861,7 @@ input:focus-visible + .da-switch {
     color var(--da-t-fast) var(--da-ease),
     rotate var(--da-t-med) var(--da-spring);
 }
-:root[data-da="atlas"] .da-card:hover:not(.is-disabled, .is-sel) {
+:root[data-da="atlas"] .da-card:hover:not(.is-disabled, .is-sel, .is-on) {
   box-shadow:
     var(--da-ctl-shadow),
     0 0 0 2px rgb(var(--da-acc-rgb) / 0.32);
@@ -781,13 +871,13 @@ input:focus-visible + .da-switch {
   > :is(of-icon:not(.rotate-90), difficulty-display) {
   transform: translateY(-2px) scale(1.08);
 }
-:root[data-da="dossier"] .da-card:hover:not(.is-disabled, .is-sel) {
+:root[data-da="dossier"] .da-card:hover:not(.is-disabled, .is-sel, .is-on) {
   box-shadow:
     var(--da-ctl-shadow),
     0 0 0 2.5px var(--da-surface-color),
     0 0 0 4px rgb(var(--da-acc-rgb) / 0.75);
 }
-:root[data-da="crise"] .da-card:hover:not(.is-disabled, .is-sel) {
+:root[data-da="crise"] .da-card:hover:not(.is-disabled, .is-sel, .is-on) {
   box-shadow:
     inset 0 0 0 1px rgb(var(--da-acc-rgb) / 0.75),
     0 0 18px rgb(var(--da-acc-rgb) / 0.16);
@@ -800,6 +890,15 @@ input:focus-visible + .da-switch {
 /* Greyed, it is still read: the line above says why it can't be chosen. */
 .da-card.is-disabled {
   opacity: 0.5;
+}
+/* A card that holds a slider or a field stays still under the hand that sets
+   it: shrunk or tilted, it moved the thumb away from the mouse. */
+.da-card:has(input[type="range"], input:hover):is(:hover, :active) {
+  transform: none;
+}
+/* The words of a card go to the next line whole. */
+:is(.page-content, o-modal) button [class~="hyphens-auto"] {
+  hyphens: manual;
 }
 
 /* -------------------------------------------------- lobbies (le salon) */
@@ -1027,6 +1126,11 @@ lobby-player-view .host-badge {
 .sn-copy.is-done .sn-copy-btn > of-icon {
   color: var(--da-good);
   animation: var(--da-anim-stamp);
+}
+
+/* Over the result of "Test my PC", which covers everything else. */
+body:has(sov-pc-test) heads-up-message .sov-flash {
+  z-index: 100001;
 }
 
 .sn-tip {

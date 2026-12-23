@@ -66,11 +66,16 @@ export class DaFold {
     // Opened again while it folded away: it stays.
     for (const motion of this.block()?.getAnimations?.() ?? []) motion.cancel();
     this.host.requestUpdate();
-    // Under the last button of a page, what opens is out of sight.
+    // Under the last button of a page, what opens is out of sight. Its height
+    // is known a frame later, when what it holds is drawn too; the button
+    // stays in view above it (scroll-margin of .da-fold).
     void this.host.updateComplete.then(() =>
-      this.block()?.scrollIntoView?.({
-        block: "nearest",
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
+      requestAnimationFrame(() => {
+        if (!this.open) return;
+        this.block()?.scrollIntoView?.({
+          block: "nearest",
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+        });
       }),
     );
   }

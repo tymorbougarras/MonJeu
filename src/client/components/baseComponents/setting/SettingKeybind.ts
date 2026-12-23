@@ -163,6 +163,8 @@ export class SettingKeybind extends LitElement {
 
     // Prevent default only for keys we're actually capturing
     e.preventDefault();
+    // Still the press that asked for a new key (Enter held a little long).
+    if (e.repeat) return;
 
     const code = isModifier ? e.code : e.shiftKey ? `Shift+${e.code}` : e.code;
     const displayKey = isModifier

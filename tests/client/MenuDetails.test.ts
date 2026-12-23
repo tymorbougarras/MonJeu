@@ -186,4 +186,27 @@ describe("controls of the settings", () => {
     await press("KeyJ");
     expect(cap().classList).toContain("is-taken");
   });
+
+  it("does not take the Enter that asked for a new key, held a little long", async () => {
+    const key = document.createElement("setting-keybind") as SettingKeybind;
+    key.defaultKey = "Space";
+    key.value = "Space";
+    document.body.append(key);
+    await key.updateComplete;
+    const changed = vi.fn();
+    key.addEventListener("change", changed);
+    const cap = () => key.querySelector<HTMLElement>(".sn-keycap")!;
+    const enter = async (repeat: boolean) => {
+      cap().dispatchEvent(
+        new KeyboardEvent("keydown", { code: "Enter", key: "Enter", repeat }),
+      );
+      await key.updateComplete;
+    };
+    await enter(false);
+    await enter(true);
+    expect(changed).not.toHaveBeenCalled();
+    expect(cap().classList).toContain("is-listening");
+    await enter(false);
+    expect(key.value).toBe("Enter");
+  });
 });
