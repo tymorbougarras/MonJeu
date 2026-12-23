@@ -248,6 +248,8 @@ export class WorkerClient {
         editor: this.editorMap !== undefined,
       };
       worker.postMessage(init, mapFilesTransfer(map));
+      // The engine has it: ten megabytes the page need not keep all game.
+      this.snapshotToRestore = undefined;
 
       setTimeout(() => {
         if (!this.isInitialized) {

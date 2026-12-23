@@ -14,6 +14,7 @@ import {
 } from "../snapshot/SnapshotType";
 import { TileMarks } from "./TileMarks";
 import { TileSet } from "./TileSet";
+import { WalkMarks } from "./WalkMarks";
 
 /** Squares of the map 32 tiles wide, for waterVersionIn(). */
 const STAMP_SHIFT = 5;
@@ -21,9 +22,8 @@ const NO_CROSSING: readonly TileRef[] = [];
 
 export class GameMapImpl implements GameMap {
   private _numTilesWithFallout = 0;
-  private bfsVisited: Uint16Array | null = null;
+  private walks: WalkMarks | null = null;
   private bfsQueue: TileRef[] = [];
-  private bfsGen = 0;
   private inBfs = false;
 
   private readonly terrain: Uint8Array; // Immutable terrain data
@@ -654,43 +654,37 @@ export class GameMapImpl implements GameMap {
     }
     return tiles;
   }
-  private bumpBfsGeneration(): number {
-    const totalTiles = this.width_ * this.height_;
-    if (!this.bfsVisited || this.bfsVisited.length < totalTiles) {
-      this.bfsVisited = new Uint16Array(totalTiles);
-      this.bfsGen = 0;
-    }
-    this.bfsGen++;
-    if (this.bfsGen === 0xffff) {
-      this.bfsVisited.fill(0);
-      this.bfsGen = 1;
-    }
-    return this.bfsGen;
+
+  /** The marks its walks share, bfs() and the engine's own. */
+  walkMarks(): WalkMarks {
+    return (this.walks ??= new WalkMarks(this.width_ * this.height_));
   }
 
   private tryPushNeighbor(
     n: TileRef,
+    seen: Uint16Array,
     gen: number,
     filter: (gm: GameMap, tile: TileRef) => boolean,
   ): void {
-    if (this.bfsVisited![n] !== gen && filter(this, n)) {
-      this.bfsVisited![n] = gen;
+    if (seen[n] !== gen && filter(this, n)) {
+      seen[n] = gen;
       this.bfsQueue.push(n);
     }
   }
 
   private expandNeighbors(
     curr: TileRef,
+    seen: Uint16Array,
     gen: number,
     filter: (gm: GameMap, tile: TileRef) => boolean,
   ): void {
     const w = this.width_;
     const x = curr % w;
-    if (curr >= w) this.tryPushNeighbor(curr - w, gen, filter);
+    if (curr >= w) this.tryPushNeighbor(curr - w, seen, gen, filter);
     if (curr < (this.height_ - 1) * w)
-      this.tryPushNeighbor(curr + w, gen, filter);
-    if (x !== 0) this.tryPushNeighbor(curr - 1, gen, filter);
-    if (x !== w - 1) this.tryPushNeighbor(curr + 1, gen, filter);
+      this.tryPushNeighbor(curr + w, seen, gen, filter);
+    if (x !== 0) this.tryPushNeighbor(curr - 1, seen, gen, filter);
+    if (x !== w - 1) this.tryPushNeighbor(curr + 1, seen, gen, filter);
   }
 
   bfsSearch(
@@ -704,17 +698,19 @@ export class GameMapImpl implements GameMap {
     this.inBfs = true;
     try {
       if (!filter(this, tile)) return true;
-      const gen = this.bumpBfsGeneration();
+      const marks = this.walkMarks();
+      const { seen } = marks;
+      const gen = marks.next();
       const q = this.bfsQueue;
       q.length = 0;
-      this.bfsVisited![tile] = gen;
+      seen[tile] = gen;
       q.push(tile);
 
       let head = 0;
       while (head < q.length) {
         const curr = q[head++];
         if (onVisit && onVisit(curr) === false) return false;
-        this.expandNeighbors(curr, gen, filter);
+        this.expandNeighbors(curr, seen, gen, filter);
       }
       return true;
     } finally {
