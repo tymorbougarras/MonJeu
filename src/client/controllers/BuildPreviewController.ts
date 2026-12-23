@@ -363,6 +363,8 @@ export class BuildPreviewController implements Controller {
   private readonly teammateIds: Set<number> = new Set();
   private readonly allyIds: Set<number> = new Set();
   private readonly mousePos = { x: 0, y: 0 };
+  /** The pointer is on a panel: nothing in hand shows behind it. */
+  private overHud = false;
   private lastGhostQueryAt: number = 0;
   private lastQueriedTileRef: TileRef | undefined = undefined;
   private isQueryInFlight: boolean = false;
@@ -473,6 +475,7 @@ export class BuildPreviewController implements Controller {
     );
     this.eventBus.on(TouchGhostPlacementSelectEvent, () => {
       this.touchPlacementMode = true;
+      this.overHud = false;
       this.syncGhostState();
       this.renderGhost();
     });
@@ -495,6 +498,8 @@ export class BuildPreviewController implements Controller {
         );
         return;
       }
+      // Nothing shows behind a panel, so a key places nothing there either.
+      if (this.overHud) return;
       this.requestConfirmStructure(
         new MouseUpEvent(this.mousePos.x, this.mousePos.y),
         e.endsPlacement,
@@ -662,6 +667,16 @@ export class BuildPreviewController implements Controller {
             this.mousePos.y,
           );
     if (!Number.isFinite(w.x) || !Number.isFinite(w.y)) {
+      this.resetRangeWarningCache();
+      this.resetRenderedWarningState();
+      return;
+    }
+    if (this.overHud) {
+      this.hideDrawn();
+      if (this.prevTrajRef !== null) {
+        this.prevTrajRef = null;
+        this.view.updateNukeTrajectory(null);
+      }
       this.resetRangeWarningCache();
       this.resetRenderedWarningState();
       return;
@@ -2066,6 +2081,7 @@ export class BuildPreviewController implements Controller {
   private moveGhost(e: MouseMoveEvent): void {
     this.touchPlacementMode = false;
     this.touchPreviewTile = null;
+    this.overHud = e.overHud;
     this.mousePos.x = e.x;
     this.mousePos.y = e.y;
     this.syncGhostState();
@@ -2087,6 +2103,7 @@ export class BuildPreviewController implements Controller {
 
   private handleTouchPlacement(e: TouchGhostPlacementEvent): void {
     this.touchPlacementMode = true;
+    this.overHud = false;
     if (this.syncGhostState()) return;
     if (this.touchPreviewTile !== null && this.isNearTouchPreview(e.x, e.y)) {
       const preview = this.touchPreviewScreenPosition();
@@ -2107,6 +2124,7 @@ export class BuildPreviewController implements Controller {
 
   private moveTouchPreview(x: number, y: number, dragged = false): void {
     this.touchPlacementMode = true;
+    this.overHud = false;
     this.touchPreviewDragged = dragged;
     if (this.syncGhostState()) return;
     if (!this.ghostUnit) {

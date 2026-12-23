@@ -1631,6 +1631,28 @@ describe("BuildPreviewController Single-Flight Coalescing Guard with Tile-Change
     }
   });
 
+  test("shows nothing behind a panel, and a key places nothing there", async () => {
+    const fixture = createCoalescingFixture();
+    const drawn = () => {
+      fixture.controller["cursorLoop"]();
+      return fixture.view.updateGhostPreview.mock.lastCall?.[0];
+    };
+    fixture.setMousePos(1, 1);
+    fixture.eventBus.emit(new MouseMoveEvent(10, 10));
+    await fixture.resolveNextQuery(true);
+    expect(drawn()).toMatchObject({ ghostType: UnitType.City });
+
+    fixture.eventBus.emit(new MouseMoveEvent(12, 12, true));
+    expect(drawn()).toBeNull();
+    fixture.eventBus.emit(new ConfirmGhostStructureEvent());
+    expect(fixture.emitted).toHaveLength(0);
+
+    fixture.eventBus.emit(new MouseMoveEvent(14, 14));
+    expect(drawn()).toMatchObject({ ghostType: UnitType.City });
+    fixture.eventBus.emit(new ConfirmGhostStructureEvent());
+    expect(fixture.emitted).toHaveLength(1);
+  });
+
   test("switching ghost structure mid-flight drops stale response and continues tracking new ghost", async () => {
     const fixture = createCoalescingFixture();
     fixture.setMousePos(1, 1);

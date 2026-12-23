@@ -137,6 +137,28 @@ describe("InputHandler AutoUpgrade", () => {
     );
   });
 
+  test("a move says whether the pointer is over a panel", () => {
+    const overlay = document.createElement("div");
+    overlay.id = "game-input-overlay";
+    const panel = document.createElement("button");
+    document.body.append(overlay, panel);
+    const moves: boolean[] = [];
+    eventBus.on(MouseMoveEvent, (e) => moves.push(e.overHud));
+    const move = (target: Element, buttons: number) => {
+      const event = new PointerEvent("pointermove", {});
+      inputHandler["onPointerMove"](
+        Object.assign(event, { buttons, target, movementX: 4 }),
+      );
+    };
+    move(overlay, 0);
+    move(panel, 0);
+    // A drag begun on the map goes on over the panel.
+    move(panel, 1);
+    expect(moves).toEqual([false, true, false]);
+    overlay.remove();
+    panel.remove();
+  });
+
   const beginTrackedPointer = (x: number, y: number, pointerId = 1) => {
     inputHandler["onPointerDown"](
       new PointerEvent("pointerdown", {
