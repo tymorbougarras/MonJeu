@@ -20,7 +20,7 @@ import {
 import { translateText } from "../../Utils";
 import type { GunSquare } from "../frame/derive/GunWaters";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
-import { unitsOfType } from "../frame/UnitStates";
+import { unitsOfType, worksAt } from "../frame/UnitStates";
 import type {
   AttackRingInput,
   BonusEvent,
@@ -1323,7 +1323,11 @@ export class GPURenderer {
       this.globePass?.tick(units);
     }
     this.samRadiusPass.setTick(gameTick);
-    const switched = this.structurePass.turnRings(units, gameTick);
+    const { switched, served } = this.structurePass.turnRings(units, gameTick);
+    if (served) {
+      this.samRadiusPass.updateStructures(units);
+      this.stampPosts(units, gameTick);
+    }
     if (switched || this.placesPass.isLevyNews(gameTick)) {
       this.placesPass.update(units, gameTick);
     }
@@ -1374,10 +1378,15 @@ export class GPURenderer {
     this.samRadiusPass.updateStructures(units);
     this.seaPass.updateStructures(units);
     this.unitPass.setStructures(units);
+    this.stampPosts(units, this.sunTick);
+  }
+
+  /** The borders the defence posts hold: those that work. */
+  private stampPosts(units: Map<number, UnitState>, tick: number): void {
     const posts: { x: number; y: number; ownerID: number }[] = [];
     const w = this.mapW;
     for (const u of unitsOfType(units, UT_DEFENSE_POST)) {
-      if (!u.underConstruction && u.isActive) {
+      if (worksAt(u, tick)) {
         posts.push({
           x: u.pos % w,
           y: (u.pos - (u.pos % w)) / w,

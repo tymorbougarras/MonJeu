@@ -859,6 +859,20 @@ export class Config {
     return unitType === UnitType.HydrogenBomb ? 1000 : 150;
   }
 
+  /** Tiles a bomb flies in a tick. */
+  nukeSpeed(unitType: UnitType): number {
+    switch (unitType) {
+      case UnitType.AtomBomb:
+      case UnitType.HydrogenBomb:
+        return 10;
+      case UnitType.MIRV:
+        return 15;
+      case UnitType.MIRVWarhead:
+        return 22;
+    }
+    throw new Error(`Unknown nuke type: ${unitType}`);
+  }
+
   samRange(level: number): number {
     // rational growth function (level 1 = 70, level 5 just above hydro range, asymptotically approaches 150)
     return this.maxSamRange() - 480 / (level + 5);

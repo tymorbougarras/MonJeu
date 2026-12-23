@@ -78,7 +78,7 @@ import {
 import { UIState } from "../UIState";
 import { UserSettings } from "../UserSettings";
 import { translateText } from "../Utils";
-import { GameView, type PlayerView } from "../view";
+import { GameView, type PlayerView, type UnitView } from "../view";
 import { AIM_WARNING_EVENT } from "./AimWarning";
 import {
   bridgeableWater,
@@ -299,12 +299,28 @@ function samThreatens(
   );
 }
 
+/** Whether a launcher that is off now stays so until a bomb gets by: the arc
+ *  is longer than the way on the ground, and one tick is enough to fire. */
+function offForThatLong(
+  game: GameView,
+  sam: UnitView,
+  from: TileRef,
+  to: TileRef,
+): boolean {
+  const off = sam.secondsOff() * 10;
+  if (off === 0) return false;
+  const way = Math.sqrt(game.euclideanDistSquared(from, to)) * 1.4;
+  return off > way / game.config().nukeSpeed(UnitType.AtomBomb) + 20;
+}
+
 function collectThreateningSams(
   game: GameView,
   myPlayer: NonNullable<ReturnType<GameView["myPlayer"]>>,
   teammateIds: ReadonlySet<number>,
   allyIds: ReadonlySet<number>,
   betrayedIds: ReadonlySet<number>,
+  from: TileRef,
+  to: TileRef,
 ): SAMInfo[] {
   const sams: SAMInfo[] = [];
   const samUnits = game.units(UnitType.SAMLauncher);
@@ -313,6 +329,7 @@ function collectThreateningSams(
     if (!samThreatens(s, myPlayer, teammateIds, allyIds, betrayedIds)) {
       continue;
     }
+    if (offForThatLong(game, s, from, to)) continue;
     sams.push({
       x: game.x(s.tile()),
       y: game.y(s.tile()),
@@ -1207,6 +1224,8 @@ export class BuildPreviewController implements Controller {
       this.teammateIds,
       this.allyIds,
       betrayedIds,
+      bestSilo.tile(),
+      tileRef,
     );
     return {
       srcX: this.game.x(bestSilo.tile()),

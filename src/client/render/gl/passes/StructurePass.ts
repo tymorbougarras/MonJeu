@@ -13,7 +13,7 @@
  *   FrameSnapshot.units → filter structures → instance VBO → GPU
  */
 
-import { buildingsOf } from "../../frame/UnitStates";
+import { buildingsOf, worksAt } from "../../frame/UnitStates";
 import type { GhostPreviewData, RendererConfig, UnitState } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import type { RenderSettings } from "../RenderSettings";
@@ -286,7 +286,7 @@ export class StructurePass {
   /** Which building each place in the buffer holds. */
   private ids: number[] = [];
   /** Places where an EMP missile struck, dark or already coming back. */
-  private readonly outages = new Map<number, { dark: boolean }>();
+  private readonly outages = new Map<number, { dark: boolean; off: boolean }>();
 
   updateStructures(units: Map<number, UnitState>, tick = 0): void {
     this.outages.clear();
@@ -398,18 +398,23 @@ export class StructurePass {
 
   /**
    * Once a tick: rings turn, start and end between two updates, and nothing
-   * else tells. True when a building was switched off or on again.
+   * else tells. `switched`: a building was switched off or on again;
+   * `served`: one stopped working, or works again, whatever the reason.
    */
-  turnRings(units: ReadonlyMap<number, UnitState>, tick: number): boolean {
+  turnRings(
+    units: ReadonlyMap<number, UnitState>,
+    tick: number,
+  ): { switched: boolean; served: boolean } {
     const d = this.instanceBuf.float32;
     let from = Infinity;
     let to = -1;
     let switched = false;
+    let served = false;
     for (let slot = 0; slot < this.instanceCount; slot++) {
       const off = slot * FLOATS_PER_INSTANCE;
-      const dark = this.outages.get(slot)?.dark;
+      const was = this.outages.get(slot);
       const idle =
-        d[off + 3] === Ring.None && d[off + 5] < 2 && dark === undefined;
+        d[off + 3] === Ring.None && d[off + 5] < 2 && was === undefined;
       if (idle && (slot + tick) % LOOKS_EVERY !== 0) continue;
       const unit = units.get(this.ids[slot]);
       if (unit === undefined) continue;
@@ -417,12 +422,12 @@ export class StructurePass {
         from = Math.min(from, slot);
         to = slot;
       }
-      if ((this.outages.get(slot)?.dark ?? false) !== (dark ?? false)) {
-        switched = true;
-      }
+      const is = this.outages.get(slot);
+      if ((is?.dark ?? false) !== (was?.dark ?? false)) switched = true;
+      if ((is?.off ?? false) !== (was?.off ?? false)) served = true;
     }
     this.send(from, to);
-    return switched;
+    return { switched, served };
   }
 
   /** Writes what of a building changes by itself; false when nothing did. */
@@ -430,7 +435,10 @@ export class StructurePass {
     const d = this.instanceBuf.float32;
     const off = slot * FLOATS_PER_INSTANCE;
     if (hasOutage(unit, tick)) {
-      this.outages.set(slot, { dark: tick < (unit.disabledEnd ?? 0) });
+      this.outages.set(slot, {
+        dark: tick < (unit.disabledEnd ?? 0),
+        off: !worksAt(unit, tick),
+      });
     } else this.outages.delete(slot);
     const [owner, ring, mark] = [d[off + 2], d[off + 3], d[off + 5]];
     // SovNation: a captured structure keeps its old owner's colour while

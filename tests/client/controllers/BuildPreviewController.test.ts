@@ -651,7 +651,11 @@ describe("BuildPreviewController idle diffing optimization", () => {
         nukeAllianceBreakThreshold: () => 100,
         trainStationMaxRange: () => 10,
         defensePostRange: () => 10,
+        nukeSpeed: () => 10,
       }),
+      euclideanDistSquared: (a: number, b: number) =>
+        ((a % 20) - (b % 20)) ** 2 +
+        (Math.floor(a / 20) - Math.floor(b / 20)) ** 2,
     };
 
     const transformHandler = {
@@ -807,7 +811,9 @@ describe("BuildPreviewController idle diffing optimization", () => {
       owner: () => ({ smallID: () => 99 }),
       tile: () => 50,
       level: () => 1,
+      secondsOff: () => off,
     });
+    let off = 0;
     (controller as any).updateNukeTrajectoryPreview(101);
     const traj4 = (controller as any).nukeTrajectoryStatic;
     expect(traj4).not.toBe(traj3);
@@ -817,6 +823,14 @@ describe("BuildPreviewController idle diffing optimization", () => {
     (controller as any).updateNukeTrajectoryPreview(101);
     const traj5 = (controller as any).nukeTrajectoryStatic;
     expect(traj5).toBe(traj4);
+
+    // Off until the bomb is through, it stops nothing; back before, it does.
+    off = 30;
+    (controller as any).updateNukeTrajectoryPreview(101);
+    expect((controller as any).nukeTrajectoryStatic.sams).toEqual([]);
+    off = 1;
+    (controller as any).updateNukeTrajectoryPreview(101);
+    expect((controller as any).nukeTrajectoryStatic.sams).toHaveLength(1);
   });
 
   test.each([UnitType.AtomBomb, UnitType.HydrogenBomb, UnitType.MIRV])(
@@ -958,6 +972,7 @@ describe("BuildPreviewController idle diffing optimization", () => {
       owner: () => ({ smallID: () => 42 }),
       tile: () => 25,
       level: () => 1,
+      secondsOff: () => 0,
     });
     (controller as any).updateNukeTrajectoryPreview(100);
 
@@ -1143,7 +1158,11 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
         nukeAllianceBreakThreshold: () => 100,
         trainStationMaxRange: () => 10,
         defensePostRange: () => 10,
+        nukeSpeed: () => 10,
       }),
+      euclideanDistSquared: (a: number, b: number) =>
+        ((a % 20) - (b % 20)) ** 2 +
+        (Math.floor(a / 20) - Math.floor(b / 20)) ** 2,
     };
 
     const transformHandler = {
