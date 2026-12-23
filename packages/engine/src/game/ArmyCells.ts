@@ -82,6 +82,189 @@ export class HeldCells {
   }
 }
 
+/** Rows of room left on each side when a CellMap's grid grows. */
+const ROW_GROWTH = 2;
+
+/**
+ * A number for each of some cells: a Map from cell to number, in the order
+ * they were put in too, that finds one without hashing. The armies ask it
+ * tens of thousands of times a tick, cell after neighbouring cell.
+ *
+ * Its grid says where each cell stands in the lists; it covers whole rows of
+ * the map, from the first to the last that has one.
+ */
+export class CellMap {
+  /** The cells in order, -1 for one taken out, up to `length`. */
+  cells = new Int32Array(8);
+  /** What each of `cells` is given. */
+  amounts = new Float64Array(8);
+  length = 0;
+  size = 0;
+  /** By cell from `first` on: its place in the lists plus one, 0 for none. */
+  private slots: Uint16Array | Int32Array = new Uint16Array(0);
+  private first = 0;
+  /** Loops under way: the lists are not packed meanwhile. */
+  loops = 0;
+
+  /** @param across how many cells wide the map is */
+  constructor(private readonly across: number) {}
+
+  get(cell: number): number | undefined {
+    const i = cell - this.first;
+    if (i < 0 || i >= this.slots.length) return undefined;
+    const slot = this.slots[i];
+    return slot === 0 ? undefined : this.amounts[slot - 1];
+  }
+
+  has(cell: number): boolean {
+    const i = cell - this.first;
+    return i >= 0 && i < this.slots.length && this.slots[i] !== 0;
+  }
+
+  set(cell: number, amount: number): this {
+    let i = cell - this.first;
+    if (i < 0 || i >= this.slots.length) {
+      this.cover(cell);
+      i = cell - this.first;
+    }
+    const slot = this.slots[i];
+    if (slot !== 0) {
+      this.amounts[slot - 1] = amount;
+      return this;
+    }
+    if (this.length === this.cells.length) this.makeRoom();
+    this.cells[this.length] = cell;
+    this.amounts[this.length] = amount;
+    this.slots[i] = ++this.length;
+    this.size++;
+    return this;
+  }
+
+  delete(cell: number): boolean {
+    const i = cell - this.first;
+    if (i < 0 || i >= this.slots.length) return false;
+    const slot = this.slots[i];
+    if (slot === 0) return false;
+    this.cells[slot - 1] = -1;
+    this.slots[i] = 0;
+    this.size--;
+    return true;
+  }
+
+  clear(): void {
+    for (let k = 0; k < this.length; k++) {
+      const cell = this.cells[k];
+      if (cell >= 0) this.slots[cell - this.first] = 0;
+    }
+    this.length = 0;
+    this.size = 0;
+  }
+
+  forEach(fn: (amount: number, cell: number) => void): void {
+    this.loops++;
+    try {
+      for (let k = 0; k < this.length; k++) {
+        const cell = this.cells[k];
+        if (cell >= 0) fn(this.amounts[k], cell);
+      }
+    } finally {
+      this.loops--;
+    }
+  }
+
+  entries(): CellLoop<[number, number]> {
+    return new CellLoop(this, (k) => [this.cells[k], this.amounts[k]]);
+  }
+
+  keys(): CellLoop<number> {
+    return new CellLoop(this, (k) => this.cells[k]);
+  }
+
+  values(): CellLoop<number> {
+    return new CellLoop(this, (k) => this.amounts[k]);
+  }
+
+  [Symbol.iterator](): CellLoop<[number, number]> {
+    return this.entries();
+  }
+
+  /** Packs the lists when half of them is empty, else doubles them. */
+  private makeRoom(): void {
+    if (this.loops > 0 || this.size * 2 > this.length) {
+      const cells = new Int32Array(this.cells.length * 2);
+      cells.set(this.cells);
+      this.cells = cells;
+      const amounts = new Float64Array(this.amounts.length * 2);
+      amounts.set(this.amounts);
+      this.amounts = amounts;
+      if (cells.length > 0xffff && this.slots instanceof Uint16Array) {
+        this.slots = Int32Array.from(this.slots);
+      }
+      return;
+    }
+    let n = 0;
+    for (let k = 0; k < this.length; k++) {
+      const cell = this.cells[k];
+      if (cell < 0) continue;
+      this.cells[n] = cell;
+      this.amounts[n] = this.amounts[k];
+      this.slots[cell - this.first] = ++n;
+    }
+    this.length = n;
+  }
+
+  /** Grows the grid until it has the row of `cell`. */
+  private cover(cell: number): void {
+    const { across, slots, first } = this;
+    const row = Math.floor(cell / across);
+    let top = Math.max(0, row - ROW_GROWTH);
+    let bottom = row + ROW_GROWTH;
+    if (slots.length > 0) {
+      top = Math.min(top, first / across);
+      bottom = Math.max(bottom, (first + slots.length) / across - 1);
+    }
+    const size = (bottom - top + 1) * across;
+    const grown =
+      slots instanceof Uint16Array
+        ? new Uint16Array(size)
+        : new Int32Array(size);
+    this.first = top * across;
+    if (slots.length > 0) grown.set(slots, first - this.first);
+    this.slots = grown;
+  }
+}
+
+/** One pass over a CellMap, as over a Map: it sees what changes on the way. */
+class CellLoop<T> implements IterableIterator<T, undefined> {
+  private k = 0;
+  private over = false;
+
+  constructor(
+    private readonly map: CellMap,
+    private readonly at: (k: number) => T,
+  ) {
+    map.loops++;
+  }
+
+  next(): IteratorResult<T, undefined> {
+    while (!this.over && this.k < this.map.length) {
+      const k = this.k++;
+      if (this.map.cells[k] >= 0) return { value: this.at(k), done: false };
+    }
+    return this.return();
+  }
+
+  return(): IteratorReturnResult<undefined> {
+    if (!this.over) this.map.loops--;
+    this.over = true;
+    return { value: undefined, done: true };
+  }
+
+  [Symbol.iterator](): this {
+    return this;
+  }
+}
+
 /** Shared by every search: they never overlap. */
 let queue = new Int32Array(4096);
 

@@ -4,7 +4,7 @@ import { GROUND_RULES, marchCost } from "@sovnation/engine-lib/game/Climate";
 import { nearestSharedBorderTile } from "@sovnation/engine-lib/game/Front";
 import type { Ground } from "@sovnation/engine-lib/game/Seasons";
 import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
-import { CellDistances, CellLandmasses, HeldCells } from "./ArmyCells";
+import { CellDistances, CellLandmasses, CellMap, HeldCells } from "./ArmyCells";
 import { ArmyPull, type PullState } from "./ArmyPull";
 import { bridges } from "./Bridges";
 import type { Game, Player } from "./Game";
@@ -90,6 +90,7 @@ export const LOCAL_RADIUS = 3;
 export const ATTACK_FOLLOW_RADIUS = 6;
 /** Cells around a tile whose mass defends it. */
 export const DEFENSE_RADIUS = 2;
+const DEFENSE_CELLS = (2 * DEFENSE_RADIUS + 1) ** 2;
 /**
  * Undefended land still resists like this share of the country average: a
  * militia levied from the whole country (its losses are paid by all the
@@ -221,16 +222,16 @@ export interface FieldOrder {
 
 export class PlayerField {
   /** Owned land tiles per cell. */
-  land = new Map<number, number>();
+  readonly land: CellMap;
   /** Not stored: the same cells as a grid, for the searches. */
   held = new HeldCells();
   /** Mass at rest per cell. */
-  rest = new Map<number, number>();
+  readonly rest: CellMap;
   /**
    * Of the mass at rest, what a G stationed there (never more than the
    * rest of the cell): the guard leaves it alone. H frees it all.
    */
-  stay = new Map<number, number>();
+  readonly stay: CellMap;
   orders: FieldOrder[] = [];
   /** Bumped when a cell is gained or lost entirely. */
   cellVersion = 0;
@@ -256,11 +257,20 @@ export class PlayerField {
   /** Not stored: the landmass of each cell, as of `landmassVersion`. */
   landmasses: CellLandmasses | null = null;
   landmassVersion = -1;
-  constructor(readonly smallID: number) {}
+
+  /** @param across how many cells wide the map is */
+  constructor(
+    readonly smallID: number,
+    across: number,
+  ) {
+    this.land = new CellMap(across);
+    this.rest = new CellMap(across);
+    this.stay = new CellMap(across);
+  }
 
   total(): number {
     let s = 0;
-    for (const v of this.rest.values()) s += v;
+    this.rest.forEach((v) => (s += v));
     for (const o of this.orders) for (const v of o.carried.values()) s += v;
     return s;
   }
@@ -301,10 +311,16 @@ export class ArmyField {
   private stepCount = 0;
   nextOrderId = 1;
   /** What the client was last told, per owner. */
-  private sent = new Map<number, Map<number, number>>();
+  private sent = new Map<number, CellMap>();
   /** Local defence cache: (smallID * cells + cell) → per-tile density. */
+  /** Used by deltaOf alone, kept from one player to the next. */
+  private readonly moving: CellMap;
   private defenseCache = new Map<number, number>();
   private defenseTick = -1;
+  /** By cell: the country first asked about this tick, and its density. */
+  private readonly densityTick: Int32Array;
+  private readonly densityOf: Uint16Array;
+  private readonly density: Float64Array;
   /** borderCells' scratch, all zeros between two calls. */
   private facing: Uint8Array | null = null;
   /** The troops G holds under the cursor, or has just let go. */
@@ -313,6 +329,10 @@ export class ArmyField {
   constructor(private mg: Game) {
     this.cw = Math.ceil(mg.width() / CELL);
     this.ch = Math.ceil(mg.height() / CELL);
+    this.moving = new CellMap(this.cw);
+    this.densityTick = new Int32Array(this.cw * this.ch).fill(-1);
+    this.densityOf = new Uint16Array(this.cw * this.ch);
+    this.density = new Float64Array(this.cw * this.ch);
     this.pull = new ArmyPull(mg, this);
     store.set(mg, this);
     mg.setTileOwnerListener((tile, prev, next) =>
@@ -351,7 +371,7 @@ export class ArmyField {
   field(p: Player): PlayerField {
     let f = this.players.get(p.smallID());
     if (f === undefined) {
-      f = new PlayerField(p.smallID());
+      f = new PlayerField(p.smallID(), this.cw);
       this.players.set(p.smallID(), f);
     }
     return f;
@@ -373,7 +393,7 @@ export class ArmyField {
    */
   hash(): number {
     let hash = 0;
-    const add = (weight: number, cells: ReadonlyMap<number, number>) => {
+    const add = (weight: number, cells: Iterable<[number, number]>) => {
       for (const [cell, mass] of cells) {
         const m = Math.round(mass * 16);
         if (m === 0) continue;
@@ -533,10 +553,30 @@ export class ArmyField {
       this.defenseTick = tick;
     }
     const c0 = this.cellOf(tile);
-    const key = p.smallID() * this.cw * this.ch + c0;
-    const cached = this.defenseCache.get(key);
-    if (cached !== undefined) return cached;
+    // Asked for every tile an attack takes: the first country asked about in
+    // a cell this tick has its answer in the arrays, any other in the map.
+    const id = p.smallID();
+    const first = this.densityTick[c0] !== tick;
+    if (!first && this.densityOf[c0] === id) return this.density[c0];
+    const key = id * this.cw * this.ch + c0;
+    if (!first) {
+      const cached = this.defenseCache.get(key);
+      if (cached !== undefined) return cached;
+    }
+    const d = this.measureDensity(p, c0);
+    if (first) {
+      this.densityTick[c0] = tick;
+      this.densityOf[c0] = id;
+      this.density[c0] = d;
+    } else {
+      this.defenseCache.set(key, d);
+    }
+    return d;
+  }
+
+  private measureDensity(p: Player, c0: number): number {
     const f = this.field(p);
+    const marching = f.orders.filter((o) => this.passesBy(o, c0));
     let mass = 0;
     let land = 0;
     this.forCellsAround(c0, DEFENSE_RADIUS, (c) => {
@@ -544,13 +584,21 @@ export class ArmyField {
       if (l === undefined) return;
       land += l;
       mass += f.rest.get(c) ?? 0;
-      for (const o of f.orders) mass += o.carried.get(c) ?? 0;
+      for (const o of marching) mass += o.carried.get(c) ?? 0;
     });
     const average = p.troops() / Math.max(1, p.numTilesOwned());
     const local = land > 0 ? mass / land : 0;
-    const d = Math.max(local, average * MILITIA_SHARE);
-    this.defenseCache.set(key, d);
-    return d;
+    return Math.max(local, average * MILITIA_SHARE);
+  }
+
+  /** Whether `o` may have troops within DEFENSE_RADIUS cells of `c0`. */
+  private passesBy(o: FieldOrder, c0: number): boolean {
+    // A long column is not worth going through: its cells are looked up.
+    if (o.carried.size > DEFENSE_CELLS) return true;
+    for (const c of o.carried.keys()) {
+      if (this.cheb(c, c0) <= DEFENSE_RADIUS) return true;
+    }
+    return false;
   }
 
   // ---- taking and giving mass ----------------------------------------
@@ -572,11 +620,9 @@ export class ArmyField {
         if ((f.rest.get(c) ?? 0) > 0) cells.push(c);
       });
     } else {
-      for (const [c, m] of f.rest) {
-        if (m <= 0) continue;
-        if (r !== Infinity && this.cheb(c, c0) > r) continue;
-        cells.push(c);
-      }
+      f.rest.forEach((m, c) => {
+        if (m > 0 && (r === Infinity || this.cheb(c, c0) <= r)) cells.push(c);
+      });
     }
     const x0 = this.cellX(c0);
     const y0 = this.cellY(c0);
@@ -856,7 +902,7 @@ export class ArmyField {
     const factor = this.borderFactors(b);
     this.setPosture(f, border, true, factor);
     let rest = 0;
-    for (const m of f.rest.values()) rest += m;
+    f.rest.forEach((m) => (rest += m));
     // Nothing at rest: the posture alone changes (new troops go there).
     if (!(rest > 0) || !(amount > 0)) return true;
     const lifted = this.lift(f, amount / rest);
@@ -1995,7 +2041,9 @@ export class ArmyField {
       put(to, m * (1 - FALLBACK_LOSS));
     };
     const orphanRest: [number, number][] = [];
-    for (const [c, m] of f.rest) if (!f.land.has(c)) orphanRest.push([c, m]);
+    f.rest.forEach((m, c) => {
+      if (!f.land.has(c)) orphanRest.push([c, m]);
+    });
     for (const [c, m] of orphanRest) {
       f.rest.delete(c);
       f.stay.delete(c);
@@ -2400,7 +2448,7 @@ export class ArmyField {
     }
     let need = -delta;
     let rest = 0;
-    for (const v of f.rest.values()) rest += v;
+    f.rest.forEach((v) => (rest += v));
     if (rest > 0) {
       const k = Math.min(1, need / rest);
       for (const [c, v] of [...f.rest]) this.setRest(f, c, v * (1 - k));
@@ -2484,12 +2532,14 @@ export class ArmyField {
       this.sent.delete(id);
       return;
     }
-    if (sent === undefined) this.sent.set(id, (sent = new Map()));
+    if (sent === undefined) this.sent.set(id, (sent = new CellMap(this.cw)));
     /** All the mass of the cells where some doesn't stand at rest. */
-    const moving = new Map<number, number>();
+    const moving = this.moving;
+    moving.clear();
     const add = (c: number, v: number) =>
       moving.set(c, (moving.get(c) ?? f.rest.get(c) ?? 0) + v);
-    const pulled = new Map<number, number>();
+    /** Of it, what G holds: only asked for with `left`. */
+    const pulled = left === undefined ? null : new Map<number, number>();
     for (const o of f.orders) {
       for (const [c, v] of o.carried) {
         // Marching mass shows part-way into the cell it walks into,
@@ -2498,7 +2548,7 @@ export class ArmyField {
         const q = n !== undefined && f.land.has(n) ? (o.prog.get(c) ?? 0) : 0;
         add(c, v * (1 - q));
         if (q > 0) add(n!, v * q);
-        if (left === undefined || o.pull === null) continue;
+        if (pulled === null || o.pull === null) continue;
         pulled.set(c, (pulled.get(c) ?? 0) + v * (1 - q));
         if (q > 0) pulled.set(n!, (pulled.get(n!) ?? 0) + v * q);
       }
@@ -2539,13 +2589,16 @@ export class ArmyField {
       } else if (sent.delete(c)) {
         tell(c, 0);
       }
-      const gone = pulled.get(c);
+      const gone = pulled?.get(c);
       if (gone === undefined) return;
       const stays = Math.round((255 * ((m - gone) / land)) / full);
       left!.push(c, Math.min(255, Math.max(0, stays)));
     };
-    for (const [c, m] of f.rest) show(c, moving.get(c) ?? m);
-    for (const [c, m] of moving) if (!f.rest.has(c)) show(c, m);
+    if (moving.size === 0) f.rest.forEach((m, c) => show(c, m));
+    else f.rest.forEach((m, c) => show(c, moving.get(c) ?? m));
+    moving.forEach((m, c) => {
+      if (!f.rest.has(c)) show(c, m);
+    });
     // The cells it left, or lost.
     if (sent.size > shown) {
       for (const c of [...sent.keys()]) {
@@ -2628,7 +2681,7 @@ export class ArmyField {
     this.nextOrderId = s.nextOrderId;
     this.stepCount = s.stepCount;
     for (const ps of s.players) {
-      const f = new PlayerField(ps.id);
+      const f = new PlayerField(ps.id, this.cw);
       for (let i = 0; i < ps.restCells.length; i++) {
         f.rest.set(ps.restCells[i], ps.restMass[i]);
       }

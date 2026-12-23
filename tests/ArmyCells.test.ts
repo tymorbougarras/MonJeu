@@ -2,6 +2,7 @@ import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   CellDistances,
   CellLandmasses,
+  CellMap,
   HeldCells,
 } from "@sovnation/engine/game/ArmyCells";
 import { describe, expect, test } from "vitest";
@@ -148,5 +149,65 @@ describe("army cells", () => {
     expect(b.get(9)).toBe(0);
     expect(b.get(0)).toBe(9);
     expect(a.get(0)).toBe(0);
+  });
+
+  test("numbers by cell come and go as in a Map, their order too", () => {
+    const random = new PseudoRandom(17);
+    for (let round = 0; round < 20; round++) {
+      const cells = new CellMap(ACROSS);
+      const want = new Map<number, number>();
+      // Many deletions in some rounds: the lists are packed on the way.
+      const drop = random.nextInt(2, 5);
+      for (let i = 0; i < 2000; i++) {
+        const c = random.nextInt(0, ACROSS * DOWN);
+        if (random.chance(drop)) {
+          expect(cells.delete(c)).toBe(want.delete(c));
+        } else {
+          cells.set(c, i / 7);
+          want.set(c, i / 7);
+        }
+        if (random.chance(700)) {
+          cells.clear();
+          want.clear();
+        }
+        expect(cells.size).toBe(want.size);
+      }
+      expect([...cells]).toEqual([...want]);
+      expect([...cells.keys()]).toEqual([...want.keys()]);
+      expect([...cells.values()]).toEqual([...want.values()]);
+      for (let c = -3; c < ACROSS * DOWN + 3; c++) {
+        expect(cells.get(c)).toBe(want.get(c));
+        expect(cells.has(c)).toBe(want.has(c));
+      }
+    }
+  });
+
+  test("a loop over them sees what it changes on its way", () => {
+    const walk = (m: CellMap | Map<number, number>) => {
+      const seen: number[] = [];
+      for (let c = 0; c < 9; c++) m.set(c * 7, c);
+      for (const [c, v] of m) {
+        seen.push(c, v);
+        // Cells that go and come back, behind and ahead, and new ones.
+        m.delete(c);
+        if (c % 2 === 0 && seen.length < 200) m.set(c, v + 1);
+        if (seen.length < 100) m.set(c + 1, v);
+      }
+      m.set(500, 1);
+      m.set(501, 2);
+      // Left before its end.
+      for (const c of m.keys()) {
+        seen.push(c);
+        break;
+      }
+      m.forEach((v, c) => {
+        seen.push(c, v);
+        m.delete(501);
+      });
+      return [...seen, ...m.keys()];
+    };
+    const seen = walk(new CellMap(ACROSS));
+    expect(seen).toEqual(walk(new Map()));
+    expect(seen.length).toBeGreaterThan(200);
   });
 });

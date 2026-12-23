@@ -9,8 +9,11 @@ import {
   CONTINENTS,
   continentOf,
   shoresOf,
+  ShoresKept,
   shoresUnder,
 } from "@sovnation/engine-lib/game/Continents";
+import { TileSet } from "@sovnation/engine-lib/game/TileSet";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { AirliftExecution } from "@sovnation/engine/execution/air/AirliftExecution";
 import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
@@ -284,6 +287,29 @@ describe("continents", () => {
       expect(bits & (1 << CONTINENTS.indexOf(c))).not.toBe(0);
     }
     expect(bits).toBe(shoresUnder(game, me.borderTiles()));
+  });
+
+  test("a country's shores are kept up to date as its land comes and goes", () => {
+    const random = new PseudoRandom(5);
+    const tiles = new TileSet();
+    const kept = new ShoresKept(game, tiles);
+    expect(kept.read()).toBe(0);
+    for (let round = 0; round < 60; round++) {
+      // It loses most of its land at times, whole continents of it.
+      const left = random.chance(4) ? 3 : tiles.size;
+      for (const tile of [...tiles].slice(left)) tiles.delete(tile);
+      for (let i = random.nextInt(0, 6); i > 0; i--) {
+        const tile = game.ref(
+          random.nextInt(0, game.width()),
+          random.nextInt(0, game.height()),
+        );
+        tiles.add(tile);
+        kept.gained(tile);
+      }
+      const [first] = tiles;
+      if (first !== undefined && random.chance(2)) tiles.delete(first);
+      expect(kept.read()).toBe(shoresUnder(game, tiles));
+    }
   });
 
   /** Me around Freetown, them around Recife: the narrowest of the Atlantic. */

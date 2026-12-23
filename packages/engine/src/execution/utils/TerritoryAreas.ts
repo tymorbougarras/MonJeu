@@ -65,10 +65,26 @@ export function territoryAreas(
   // The border from north to south, west to east. Where a row runs into the
   // edge of the map there is no border tile to end it: that edge counts.
   let n = 0;
+  let north = Infinity;
+  let south = -1;
   for (const cluster of clusters) {
-    for (let j = 0; j < cluster.length; j++) edge[n++] = cluster[j];
+    for (let j = 0; j < cluster.length; j++) {
+      const t = cluster[j];
+      edge[n++] = t;
+      if (t < north) north = t;
+      if (t > south) south = t;
+    }
   }
-  for (let west = 0; west < w * h; west += w) {
+  // Only its own rows: those of its border, and the whole rows of the map it
+  // may hold beyond them.
+  let top = n === 0 ? 0 : Math.floor(north / w);
+  let bottom = n === 0 ? -1 : Math.floor(south / w);
+  while (top > 0 && n > 0 && map.ownerID((top - 1) * w) === smallID) top--;
+  while (n > 0 && bottom < h - 1 && map.ownerID((bottom + 1) * w) === smallID) {
+    bottom++;
+  }
+  for (let row = top; row <= bottom; row++) {
+    const west = row * w;
     const east = west + w - 1;
     if (map.ownerID(west) === smallID && !map.isBorder(west)) {
       edge[n++] = west;
