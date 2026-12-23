@@ -5517,9 +5517,12 @@
       "map_redrawn": "Map redrawn",
       "rank": "#{rank} / {total} · {pct}% of the land",
       "ranking": "Ranking",
+      "ranking_columns": "Columns",
       "ranking_land": "land",
       "ranking_page_bounty": "Bounties",
       "ranking_page_land": "Land",
+      "ranking_page_table": "Table",
+      "ranking_relief": "Terrain",
       "send_attack": "Send to attack",
       "traitor_for": "Traitor · {time}"
     },
