@@ -1982,7 +1982,7 @@ describe("events-display", () => {
       under([attack("a1")]);
       await advanceTo(1);
 
-      const row = rowSaying("is attacking you");
+      const row = rowSaying("are attacking you");
       expect(row.dataset.tier).toBe("important");
       expect(row.dataset.threat).toBeDefined();
       expect(strong(row)).toContain("Player2");
@@ -2002,7 +2002,7 @@ describe("events-display", () => {
       );
       under([{ ...attack("a1"), troops: 500 }]);
       await advanceTo(2);
-      expect(rowSaying("is attacking you")).toBeDefined();
+      expect(rowSaying("are attacking you")).toBeDefined();
     });
 
     it("tells of each attack once, and of one attacker once in 15 s", async () => {

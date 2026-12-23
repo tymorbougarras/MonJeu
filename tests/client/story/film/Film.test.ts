@@ -199,7 +199,7 @@ describe("the words of the film", () => {
     ).stars;
     expect(said.map((s) => s.title)).toEqual([
       "La première bombe atomique",
-      "Bombe hydrogène sur Tymor",
+      "Bombe à hydrogène sur Tymor",
       "Un MIRV se divise dans le ciel",
     ]);
     expect(said[1].line).toBe("Lancée par la France");

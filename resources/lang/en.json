@@ -212,7 +212,7 @@
     "move": "Move there",
     "sail": "Board the boats",
     "spread": "The whole army to the borders · {troops}",
-    "spread_defend": "The whole army to the borders · {troops} · and against {count} attack(s) under way",
+    "spread_defend": "{count, plural, one {The whole army to the borders · {troops} · and against the attack under way} other {The whole army to the borders · {troops} · and against # attacks under way}}",
     "take": "Take this free land"
   },
   "ban_notice": {
@@ -2047,7 +2047,7 @@
     "army_massing": "{name} is massing troops on your border. Bring your army there ({g}) or strike first.",
     "army_no_border": "You have no border to spread your army on.",
     "army_unreachable": "Your army can't reach that spot.",
-    "assault_incoming": "Airborne assault by {name}: {count} planes full of troops in {seconds} s. Missile launchers and fighters can shoot them down.",
+    "assault_incoming": "Airborne assault by {name}: {count} planes full of troops in {seconds} s. SAM launchers and fighters can shoot them down.",
     "assault_no_base": "No airport or carrier close enough for this assault.",
     "assault_under_way": "An airborne assault is already under way.",
     "atom_bomb_detonated": "{name} - atom bomb detonated",
@@ -2170,7 +2170,7 @@
     "mirv_inbound_alarm": "{name} - MIRV INBOUND",
     "mirv_inbound_alarm_count": "{name} - {count, plural, other {# MIRVS}} INBOUND",
     "mirv_warhead_shot_down": "{count, plural, one {# bomb of your MIRV was shot down by {name}.} other {# bombs of your MIRV were shot down by {name}.}}",
-    "missile_intercepted": "Your SAM intercepted {unit}",
+    "missile_intercepted": "Your defenses shot down: {unit}",
     "mobilization_over": "Mobilization over: your people go home, your land earns again.",
     "monsoon": "The monsoon is here: the great rivers flood their banks. Nobody attacks across them, except by landing, and marches slow down.",
     "monsoon_ends": "The rains are over: the river banks are dry again, attacks go through.",
@@ -2226,9 +2226,9 @@
     "trade_ship_captured": "Your trade ship was captured by {name}",
     "trade_ships_captured": "Lost {count, plural, other {# trade ships}} to {names}",
     "transport_plane_shot_down": "Your transport plane was shot down by {name}.",
-    "under_attack": "{name} is attacking you with {troops} troops",
+    "under_attack": "{name}: {troops} troops are attacking you",
     "unit_destroyed": "Your {unit} was destroyed",
-    "unit_voluntarily_deleted": "Unit voluntarily deleted",
+    "unit_voluntarily_deleted": "Demolition complete",
     "wants_to_renew_alliance": "{name} wants to renew your alliance",
     "warship_driven_back": "Your warship was driven back by a coastal battery: it is under repair and waits for your orders at its port.",
     "warship_kept_back": "Coastal batteries would sink your warship on its way to its post: it stays on this side. Order it there again to send it all the same.",
@@ -2530,7 +2530,7 @@
     "max_timer": "Game length (minutes)",
     "mins_placeholder": "Mins",
     "nations": "Nations: ",
-    "overtime": "Overtime after (minutes)",
+    "overtime": "Finale from minute",
     "random_spawn": "Random spawn",
     "seasons": "Seasons: ice, monsoons, storms",
     "start": "Start Game",
@@ -2701,7 +2701,7 @@
     "bombs": {
       "emp": "An EMP missile needs no silo: any building launches it, up to {range} tiles away. It breaks nothing, but the building it hits stops for {seconds} seconds.",
       "own": "The blast spares nobody, you included: a warning shows when your own land is in it.",
-      "sam": "Anti-missile batteries shoot them down, one at a time: bombs sent together get through. Place yours by your cities before minute {minute}.",
+      "sam": "SAM launchers shoot them down, one at a time: bombs sent together get through. Place yours by your cities before minute {minute}.",
       "silo": "Nuclear bombs need a missile silo. It takes {seconds} seconds to reload.",
       "title": "Bombs",
       "use": "An atom bomb opens a hole to rush into: attack right behind it. A hydrogen bomb cripples a big country."
@@ -2781,7 +2781,7 @@
     "seasons": {
       "ground": "Snow makes attacks cost more soldiers, mud slows everybody down.",
       "harvest": "Once a year, at the end of the summer, each farm brings in {gold} gold per level. A drought, a flood or a fire can ruin its harvest.",
-      "ice": "In winter the northern seas and rivers freeze: ships are caught and ports shut, but armies walk over the ice wherever it is less than {tiles} squares wide. You are told 30 seconds before the thaw, which turns them back.",
+      "ice": "In winter the northern seas and rivers freeze: ships are caught and ports shut, but armies walk over the ice wherever it is less than {tiles} tiles wide. You are told 30 seconds before the thaw, which turns them back.",
       "monsoon": "The monsoon drowns the banks of the great rivers, in Asia from June to September, in the Amazon from March to June, never in the first year. Nobody attacks across them on foot: you have to land.",
       "open": "To open the ice, bomb it, or send an aircraft carrier (a wide channel, at full speed) or a warship (a narrow one, slowly). It stays open until the next winter.",
       "title": "The seasons",
@@ -3055,7 +3055,7 @@
       "ally": "A friend: no attack",
       "at_peace": "Peace signed: no attack",
       "coast_frozen": "Frozen coast: no boat can land",
-      "impassable": "Nobody can cross here",
+      "impassable": "No attack possible here",
       "needs_carrier": "Bring your carrier close to here",
       "needs_carrier_none": "Overseas: it takes a carrier",
       "no_troops": "You have no soldiers left",
@@ -3232,7 +3232,7 @@
     "contract_stop": "Send away",
     "desc": {
       "bounty": "Put gold on a country's head. Everybody sees it, and whoever takes its land gets their share. The more you put, the more countries go for it. What nobody has claimed after 5 minutes comes back to you.",
-      "cyberattack": "Everything that runs on electricity stops: silos, missile launchers, ports, airports, factories, farms and cities. Its soldiers still defend. Get your bombs or your attack ready first: it only lasts {seconds} seconds.",
+      "cyberattack": "Everything that runs on electricity stops: silos, SAM launchers, ports, airports, factories, farms and cities. Its soldiers still defend. Get your bombs or your attack ready first: it only lasts {seconds} seconds.",
       "embargo": "The whole world stops trading with this country: no ship, no plane, no foreign train. Without oil, its warships and bombers stay home. A single oil well keeps its fleet going. The richer it is from trade, the more it hurts.",
       "guerrilla": "Fighters rise on land taken from you less than 3 minutes ago, behind the enemy front. If nobody drives them off within 60 seconds, that land is yours again. Soldiers left on the spot drive them off, and a peace ends it.",
       "mercenaries": "They land on a border or a coast you pick and push inland. You pay to hire them, then every second they fight. The country is warned 10 seconds ahead. The land they take belongs to nobody: be the first to walk in.",
@@ -3558,7 +3558,7 @@
     "group_military": "Military",
     "group_rows": "Rows",
     "group_units": "Units",
-    "launchers": "Launchers",
+    "launchers": "Silos",
     "mark_ally": "Allied with you",
     "mark_attacking_you": "Attacking you",
     "mark_disconnected": "Disconnected",
@@ -5940,8 +5940,8 @@
       "defend_now": "One click: ships and soldiers go there now.",
       "fleet": "Pick your ships, then where they go.",
       "landing": "Carrier and boats leave together to take a coast.",
-      "salvo": "Your submarines strike a coast. No launcher stops their missiles.",
-      "saturation": "Several atom bombs land together, to get past the launchers."
+      "salvo": "Your submarines strike a coast. No SAM launcher stops their missiles.",
+      "saturation": "Several atom bombs land together, to get past the SAM launchers."
     },
     "landing": {
       "ashore": "The boats reach the beach",
@@ -6172,7 +6172,7 @@
     "message": "A new version of SovNation is available. The page will now refresh to update."
   },
   "user_setting": {
-    "alert_frame_desc": "A coloured frame lights up around the screen in serious danger: a big attack, a landing, bombs, a blockade or a betrayal.",
+    "alert_frame_desc": "A colored frame lights up around the screen in serious danger: a big attack, a landing, bombs, a blockade or a betrayal.",
     "alert_frame_label": "Alert Frame",
     "ally_keybinds": "Ally Keybinds",
     "anonymize_cosmetics_disable": "Disable all",
@@ -6649,7 +6649,7 @@
     },
     "resource_boom": {
       "ended": "The boom in {region} is over.",
-      "warning": "Boom in {region}: resource sites there pay double for a while."
+      "warning": "Boom in {region}: resource sites there pay 50% more for a while."
     },
     "sandstorm": {
       "ended": "The sandstorm over {region} has died down.",
