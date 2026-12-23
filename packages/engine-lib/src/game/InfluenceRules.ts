@@ -7,7 +7,10 @@ import type {
   InfluenceKind,
   InfluenceTick,
 } from "@sovnation/engine-api/game/Influences";
-import type { PlayerLike } from "@sovnation/engine-api/game/ReadViews";
+import type {
+  PlayerLike,
+  UnitLike,
+} from "@sovnation/engine-api/game/ReadViews";
 
 // SovNation "Influence": every number of the six (what each one is, and why
 // nobody knows who pays, is in engine-api/game/Influences.ts). The client
@@ -160,11 +163,19 @@ export const LEVY_POUR_TICKS = 150;
 /** ...and go home over the last moments. */
 export const LEVY_HOME_TICKS = 50;
 
-/** Levels of its towns in service: what its levy and its price follow. */
+/**
+ * Whether people live in `city`: without power it still does, unlike one being
+ * built or just captured.
+ */
+export function isPeopled(city: UnitLike): boolean {
+  return !city.isUnderConstruction() || city.isDisabled();
+}
+
+/** Levels of its peopled towns: what its levy and its price follow. */
 export function townLevels(player: PlayerLike): number {
   let levels = 0;
   for (const city of player.units(UnitType.City)) {
-    if (!city.isUnderConstruction()) levels += city.level();
+    if (isPeopled(city)) levels += city.level();
   }
   return levels;
 }

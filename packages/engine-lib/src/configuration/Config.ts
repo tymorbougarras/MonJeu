@@ -710,7 +710,12 @@ export class Config {
 
   /** maxTroops without what cities add */
   maxTroopsWithoutCities(player: PlayerLike): number {
-    return this.troopCap(player, 0);
+    return this.maxTroopsWith(player, 0);
+  }
+
+  /** maxTroops with cities of `cityLevels` in all, no levy and no cheat. */
+  maxTroopsWith(player: PlayerLike, cityLevels: number): number {
+    return this.troopCap(player, cityLevels);
   }
 
   /** Levels of its built cities, with or without those out of service. */
