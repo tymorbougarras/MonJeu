@@ -65,13 +65,16 @@ const HUNT_INTERVAL = 5;
 const STALK_REPLAN_TICKS = 5;
 /** It fires from this far: inside its range, outside their sonar. */
 const FIRING_DISTANCE = TORPEDO_RANGE - 4;
-/** It lets no warship come closer than that. */
+/** It lets no warship come closer than that... */
 const KEEP_OFF = WARSHIP_SONAR_RANGE + 5;
+/** ...nor any of a pack than this: it takes a while to come about, and they
+ *  close in meanwhile. */
+const PACK_KEEP_OFF = WARSHIP_SONAR_RANGE + 16;
 /** From one it hunts, it backs off this long (ticks) before it aims again... */
 const BACK_OFF_TICKS = 10;
 /** ...from those too many for it, for this long, or until this far. */
 const EVADE_TICKS = 120;
-const EVADE_CLEARANCE = 45;
+const EVADE_CLEARANCE = 50;
 /** It leaves alone a warship with this many beside it, itself included. */
 const PACK = 3;
 const PACK_RANGE = 60;
@@ -595,13 +598,16 @@ export class SubmarineExecution implements Execution {
     const station = sub.warshipState().patrolTile;
     if (station === undefined || this.refuge !== null) return false;
     const d2 = this.mg.euclideanDistSquared(sub.tile(), station);
-    if (d2 > SUBMARINE_LEASH * SUBMARINE_LEASH || d2 <= KEEP_OFF * KEEP_OFF) {
+    if (
+      d2 > SUBMARINE_LEASH * SUBMARINE_LEASH ||
+      d2 <= ARRIVED_DIST * ARRIVED_DIST
+    ) {
       return false;
     }
     if (ticks % HUNT_INTERVAL !== 0) return this.isWaiting;
     this.isWaiting = this.mg.anyUnitNearby(
       station,
-      KEEP_OFF,
+      PACK_KEEP_OFF,
       [UnitType.Warship],
       (w) => this.hostile(sub, w) && this.isInPack(sub, w),
     );
@@ -645,12 +651,18 @@ export class SubmarineExecution implements Execution {
     let bestD = Infinity;
     for (const { unit, distSquared } of this.mg.nearbyUnits(
       sub.tile(),
-      KEEP_OFF,
+      PACK_KEEP_OFF,
       UnitType.Warship,
     )) {
       // Tied up at the quay, it neither listens nor fires.
       if (unit.warshipState().state === "docked") continue;
       if (!this.hostile(sub, unit)) continue;
+      if (
+        distSquared > KEEP_OFF * KEEP_OFF &&
+        (unit === this.prey || !this.isInPack(sub, unit))
+      ) {
+        continue;
+      }
       if (
         distSquared < bestD ||
         (distSquared === bestD && best !== null && unit.id() < best.id())
