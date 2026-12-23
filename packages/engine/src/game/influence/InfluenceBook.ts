@@ -8,7 +8,10 @@ import {
   OwnInfluence,
   PlayerInfluence,
 } from "@sovnation/engine-api/game/Influences";
-import { INFLUENCE_REPEAT_TICKS } from "@sovnation/engine-lib/game/InfluenceRules";
+import {
+  INFLUENCE_AT_ONCE,
+  INFLUENCE_REPEAT_TICKS,
+} from "@sovnation/engine-lib/game/InfluenceRules";
 import {
   snapshotType,
   zFinite,
@@ -153,6 +156,17 @@ const SealedSchema = z.object({
 });
 export type SealedBounty = z.infer<typeof SealedSchema>;
 
+/** One of the things done to a country lately, over or not. */
+const BlowSchema = z.object({
+  kind: z.enum(INFLUENCE_KINDS),
+  author: zPlayerRef(),
+  target: zPlayerRef(),
+  tick: zInt(),
+  /** Until when it holds one of the places on that country. */
+  until: zInt(),
+});
+export type Blow = z.infer<typeof BlowSchema>;
+
 const KIND_SPAN = 8;
 
 /** How often a veil wears thin, and by how much: half of it in 40 s. */
@@ -182,6 +196,8 @@ export class InfluenceBook {
   private uses = new Map<number, Tick[]>();
   /** slot(target, kind) → until when it is left alone by it. */
   private safe = new Map<number, Tick>();
+  /** What was done to countries lately: it raises prices and takes places. */
+  private blows: Blow[] = [];
   /** Person → gold spent here that the others' screens still show them. */
   private veils = new Map<number, number>();
   readonly lostLand: LostLand;
@@ -250,6 +266,7 @@ export class InfluenceBook {
       this.sealed.length === 0 &&
       this.uses.size === 0 &&
       this.safe.size === 0 &&
+      this.blows.length === 0 &&
       this.veils.size === 0 &&
       this.lostLand.isEmpty()
     );
@@ -273,6 +290,43 @@ export class InfluenceBook {
       }
     }
     return out;
+  }
+
+  noteBlow(blow: Blow): void {
+    this.blows.push(blow);
+  }
+
+  /**
+   * How many orders make the next one of `kind`, by `author` on `target`,
+   * dearer: theirs of that kind, and anyone's on that country.
+   */
+  recentAgainst(
+    author: number,
+    target: number,
+    kind: InfluenceKind,
+    now: Tick,
+  ): number {
+    const since = now - INFLUENCE_REPEAT_TICKS;
+    let recent = 0;
+    for (const tick of this.uses.get(slot(author, kind)) ?? []) {
+      if (tick > since) recent++;
+    }
+    for (const b of this.blows) {
+      if (b.target !== target || b.tick <= since) continue;
+      // Counted above already.
+      if (b.author !== author || b.kind !== kind) recent++;
+    }
+    return recent;
+  }
+
+  /** Tick a place on `target` is free from; 0 when there is one now. */
+  placeFrom(target: number, now: Tick): Tick {
+    const taken: Tick[] = [];
+    for (const b of this.blows) {
+      if (b.target === target && b.until > now) taken.push(b.until);
+    }
+    if (taken.length < INFLUENCE_AT_ONCE) return 0;
+    return taken.sort((a, b) => b - a)[INFLUENCE_AT_ONCE - 1];
   }
 
   leaveAlone(target: number, kind: InfluenceKind, until: Tick): void {
@@ -321,6 +375,13 @@ export class InfluenceBook {
       if (until > now) continue;
       this.safe.delete(key);
       this.shownMemo.delete(Math.floor(key / KIND_SPAN));
+    }
+    if (this.blows.length > 0) {
+      const since = now - INFLUENCE_REPEAT_TICKS;
+      const over = (b: Blow) => b.until <= now && b.tick <= since;
+      if (this.blows.some(over)) {
+        this.blows = this.blows.filter((b) => !over(b));
+      }
     }
     for (const [key, ticks] of this.uses) {
       if (now - ticks[0] < INFLUENCE_REPEAT_TICKS) continue;
@@ -404,6 +465,7 @@ export class InfluenceBook {
       sealed: this.sealed.map((s) => ({ ...s })),
       uses: [...this.uses].map(([key, ticks]) => ({ key, ticks: [...ticks] })),
       safe: [...this.safe].map(([key, until]) => ({ key, until })),
+      blows: this.blows.map((b) => ({ ...b })),
       veils: [...this.veils].map(([author, gold]) => ({ author, gold })),
       lostLand: this.lostLand.snapshot(),
     };
@@ -417,6 +479,7 @@ export class InfluenceBook {
     this.sealed = s.sealed;
     this.uses = new Map(s.uses.map(({ key, ticks }) => [key, ticks]));
     this.safe = new Map(s.safe.map(({ key, until }) => [key, until]));
+    this.blows = s.blows;
     this.veils = new Map(s.veils.map(({ author, gold }) => [author, gold]));
     this.lostLand.restoreSnapshot(s.lostLand);
     this.shownMemo.clear();
@@ -494,6 +557,7 @@ const InfluenceBookStateSchema = z.object({
   sealed: z.array(SealedSchema),
   uses: z.array(z.object({ key: zInt(), ticks: z.array(zInt()) })),
   safe: z.array(z.object({ key: zInt(), until: zInt() })),
+  blows: z.array(BlowSchema),
   veils: z.array(z.object({ author: zPlayerRef(), gold: zFinite() })),
   lostLand: LostLandStateSchema,
 });
@@ -501,10 +565,12 @@ export type InfluenceBookState = z.infer<typeof InfluenceBookStateSchema>;
 
 export const InfluenceBookSnapshot = snapshotType({
   name: "InfluenceBook",
-  version: 2,
+  version: 3,
   migrations: {
     // Before the veils: every purse was shown as it is.
     1: (state) => ({ ...(state as object), veils: [] }),
+    // Before the two places: what was done to a country was forgotten.
+    2: (state) => ({ ...(state as object), blows: [] }),
   },
   schema: InfluenceBookStateSchema,
 });

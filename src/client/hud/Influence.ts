@@ -13,7 +13,6 @@ import {
   bountyPot,
   INFLUENCE_TICKS,
   influenceFloor,
-  MERCENARY_PAY_PER_1000,
   repeatFactor,
 } from "@sovnation/engine-lib/game/InfluenceRules";
 import { SendInfluenceIntentEvent } from "../Transport";
@@ -336,6 +335,7 @@ export function influenceRefusal(
       };
     case "running":
     case "sheltered":
+    case "crowded":
       return {
         key: `inf_${aim.block}`,
         params: { time: renderClock(seconds) },
@@ -431,7 +431,7 @@ export function aimDetail(
   switch (kind) {
     case "mercenaries":
       params.troops = renderTroops(aim.size);
-      params.pay = renderNumber((aim.size / 1000) * MERCENARY_PAY_PER_1000);
+      params.pay = renderNumber(aim.perSecond);
       break;
     case "mobilization":
       params.troops = renderTroops(aim.size);

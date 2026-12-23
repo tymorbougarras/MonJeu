@@ -2139,6 +2139,7 @@
     "idle_prey": "You have stopped taking land: the nations now see you as prey. Attack, or hold your borders.",
     "ignore": "Ignore",
     "influence_refused_gold": "Not enough gold left for that.",
+    "influence_refused_crowded": "This country is already under two influences, or has just been.",
     "influence_refused_no_city": "You have no city left to call people from.",
     "influence_refused_no_target": "That country can no longer be aimed at.",
     "influence_refused_not_a_border": "The border has moved: the mercenaries were not sent.",
@@ -3271,6 +3272,7 @@
     "seen_own": "Everybody sees it on you.",
     "short": {
       "no_city": "Needs a city",
+      "crowded": "In {time}",
       "nothing_lost": "No land lost",
       "peace": "At peace",
       "running": "Under way",
@@ -4950,6 +4952,7 @@
     "gold": "Not enough gold: {missing} short.",
     "impassable": "Nobody can cross this land.",
     "inf_no_city": "You need a city to call people up.",
+    "inf_crowded": "Two influences at most on one country: next place in {time}.",
     "inf_no_target": "Aim at a country: not a tribe, nor one of your own.",
     "inf_not_a_border": "Click next to one of its borders or coasts.",
     "inf_nothing_lost": "You lost no land here in the last 3 minutes.",
