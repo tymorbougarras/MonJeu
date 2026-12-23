@@ -116,6 +116,9 @@ function requiresMissileSilo(unitType: UnitType | null | undefined): boolean {
 const T_BLOCKED_DST = 0.9999;
 /** The reason of a refusal is looked for again after this (explain). */
 const EXPLAIN_MS = 200;
+/** How long the next one leaves the spot to the works, and what is moving. */
+const ASIDE_MS = 1500;
+const ASIDE_PX = 14;
 /** What falls on a target: its circle or its cross shows where already. */
 const BOMB_TYPES: ReadonlySet<string> = new Set([
   UnitType.AtomBomb,
@@ -392,6 +395,8 @@ export class BuildPreviewController implements Controller {
   /** What surrounds the thing in hand on the screen, and signs each click. */
   private mark: PlacingMark | null = null;
   private explainedAt = -Infinity;
+  /** Where a click just counted, while the next one leaves the spot alone. */
+  private aside: { x: number; y: number; until: number } | null = null;
 
   /** SovNation: the coast a battery being placed would defend. */
   private ghostGuns: {
@@ -689,6 +694,10 @@ export class BuildPreviewController implements Controller {
       this.renderedGhostBuffer = null;
       return;
     }
+    if (this.isAside(ghost)) {
+      this.hideDrawn();
+      return;
+    }
     if (!posChanged && ghost === this.prevGhostDataRef) return;
     let buf = this.renderedGhostBuffer;
     if (ghost !== this.prevGhostDataRef || buf === null) {
@@ -712,6 +721,33 @@ export class BuildPreviewController implements Controller {
       held: buf.snapToPlacement === true,
     });
     this.prevGhostDataRef = ghost;
+  }
+
+  /**
+   * The next one steps aside from the spot that was just clicked, with its
+   * price: the works that begin there are what there is to see. It comes back
+   * with the pointer, or by itself where one more click would count.
+   */
+  private isAside(ghost: GhostPreviewData): boolean {
+    const { aside } = this;
+    if (aside === null) return false;
+    const moved =
+      Math.hypot(this.mousePos.x - aside.x, this.mousePos.y - aside.y) >
+      ASIDE_PX;
+    const rested = performance.now() >= aside.until;
+    if (moved || (rested && (ghost.canBuild || ghost.canUpgrade))) {
+      this.aside = null;
+      return false;
+    }
+    return true;
+  }
+
+  /** Off the map until the next frame that draws it. */
+  private hideDrawn(): void {
+    if (this.prevGhostDataRef === null) return;
+    this.prevGhostDataRef = null;
+    this.view.updateGhostPreview(null);
+    this.mark?.aim(null);
   }
 
   private updateTrajectoryFrame(
@@ -1890,6 +1926,17 @@ export class BuildPreviewController implements Controller {
     );
   }
 
+  /** After a click that counted: put down, or one more in hand (isAside). */
+  private goOn(unitType: UnitType, endsPlacement: boolean): void {
+    if (endsPlacement || !this.keepsTool(unitType)) {
+      this.removeGhostStructure();
+    } else if (!BOMB_TYPES.has(unitType) && !this.touchPlacementMode) {
+      const { x, y } = this.mousePos;
+      this.aside = { x, y, until: performance.now() + ASIDE_MS };
+      this.hideDrawn();
+    }
+  }
+
   private createStructure(
     targetTile: TileRef,
     preventStacking = this.uiState.preventStacking,
@@ -1909,9 +1956,7 @@ export class BuildPreviewController implements Controller {
           this.orderAmount(unit, preventStacking),
         ),
       );
-      if (endsPlacement || !this.keepsTool(unit.type)) {
-        this.removeGhostStructure();
-      }
+      this.goOn(unit.type, endsPlacement);
     } else if (unit.canBuild !== false) {
       const unitType = unit.type;
       const resolvedAllowBetrayal =
@@ -1951,9 +1996,7 @@ export class BuildPreviewController implements Controller {
           resolvedAllowBetrayal,
         ),
       );
-      if (endsPlacement || !this.keepsTool(unitType)) {
-        this.removeGhostStructure();
-      }
+      this.goOn(unitType, endsPlacement);
     } else {
       this.removeGhostStructure();
     }
@@ -2201,6 +2244,7 @@ export class BuildPreviewController implements Controller {
     this.ghostUnit = null;
     this.lastGhostData = null;
     this.renderedGhostBuffer = null;
+    this.aside = null;
     this.resetCursorCaches();
     this.view.updateGhostPreview(null);
     this.mark?.aim(null);

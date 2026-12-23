@@ -38,7 +38,7 @@ export interface PlacingWord {
 /** The pointer must stay on ground that won't do before it is told why. */
 const REST_MS = 170;
 /** A sign is gone after this; its style is done before. */
-const SIGN_MS = 720;
+const SIGN_MS = 600;
 /** The mark takes this long to leave (placing.css). */
 const LEAVE_MS = 170;
 /** How fast a held mark reaches its spot (the time to cover most of it). */

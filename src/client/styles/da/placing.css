@@ -180,6 +180,9 @@
 
 /* ------------------------------------------------------------ it counted */
 
+/* Half a second at most: the works begin under it, and the pin that comes
+   with the finished building must never meet the red of the wax. */
+
 /* Atlas: the two arcs close into a circle, which goes like a drop. */
 :root[data-da="atlas"] .sov-sign.is-placed > div {
   animation: spot-fade 460ms ease-in forwards;
@@ -206,7 +209,7 @@
   height: 66px;
   color: #ffe3d0;
   filter: drop-shadow(0 2px 2px rgb(20 8 4 / 0.6));
-  animation: spot-seal 640ms linear forwards;
+  animation: spot-seal 500ms linear forwards;
 }
 .sov-seal > * {
   grid-area: 1 / 1;
@@ -279,12 +282,12 @@
     opacity: 0;
     transform: scale(1.9) rotate(-14deg);
   }
-  17% {
+  22% {
     opacity: 1;
     transform: scale(0.9) rotate(-6deg);
   }
-  28%,
-  66% {
+  34%,
+  68% {
     opacity: 1;
     transform: scale(1) rotate(-6deg);
   }
@@ -396,7 +399,7 @@
 /* Without movement the mark and the signs still show: they come and go. */
 :root.reduce-motion .sov-sign > div,
 :root.reduce-motion .sov-seal {
-  animation: spot-still 700ms steps(1) forwards !important;
+  animation: spot-still 500ms steps(1) forwards !important;
 }
 :root.reduce-motion .sov-sign .is-ripple,
 :root.reduce-motion .sov-scan {

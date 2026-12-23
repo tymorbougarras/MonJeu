@@ -1372,6 +1372,66 @@ describe("BuildPreviewController 0-allocation mutable render buffer", () => {
     stepFrame();
     expect(updateGhostPreview).toHaveBeenCalledTimes(2);
   });
+
+  describe("the next one, after a click that counted", () => {
+    const drawn = (canBuild: boolean) => ({
+      ghostType: UnitType.City,
+      tileX: 5,
+      tileY: 5,
+      radiusTileX: 5,
+      radiusTileY: 5,
+      canBuild,
+      canUpgrade: false,
+      upgradeTargetTile: null,
+      rangeWarning: "none",
+    });
+    function placed(canBuildAfter: boolean, type = UnitType.City) {
+      vi.useFakeTimers();
+      const f = createFixture(5, 5);
+      const c = f.controller as any;
+      c.uiState.buildCategory = "economy";
+      c.lastGhostData = drawn(true);
+      f.stepFrame();
+      c.goOn(type, false);
+      c.lastGhostData = drawn(canBuildAfter);
+      f.stepFrame();
+      return { ...f, c };
+    }
+    const last = (f: { updateGhostPreview: ReturnType<typeof vi.fn> }) =>
+      f.updateGhostPreview.mock.lastCall?.[0];
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    test("leaves the spot to the works, and its price with it", () => {
+      const f = placed(false);
+      expect(last(f)).toBeNull();
+      vi.advanceTimersByTime(5_000);
+      f.stepFrame();
+      expect(last(f)).toBeNull();
+      expect(f.updateGhostPreview).toHaveBeenCalledTimes(2);
+    });
+
+    test("comes back as soon as the pointer goes on", () => {
+      const f = placed(false);
+      f.c.mousePos = { x: f.c.mousePos.x + 40, y: f.c.mousePos.y };
+      f.stepFrame();
+      expect(last(f)).not.toBeNull();
+    });
+
+    test("comes back by itself where one more click would count", () => {
+      const f = placed(true);
+      expect(last(f)).toBeNull();
+      vi.advanceTimersByTime(1_600);
+      f.stepFrame();
+      expect(last(f)).not.toBeNull();
+    });
+
+    test("a bomb's circle stays on its target", () => {
+      const f = placed(true, UnitType.AtomBomb);
+      expect(last(f)).not.toBeNull();
+    });
+  });
 });
 
 describe("BuildPreviewController Single-Flight Coalescing Guard with Tile-Change Triggering", () => {
