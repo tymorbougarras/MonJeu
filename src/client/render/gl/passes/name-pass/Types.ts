@@ -68,6 +68,7 @@ export interface PlayerSlot {
   crownLayerIdx: number;
   emojiAtlasIdx: number;
   nameHalfWidth: number;
+  troopHalfWidth: number;
 
   // Status flags (individual booleans, written as 1.0/0.0 to GPU)
   crown: boolean;

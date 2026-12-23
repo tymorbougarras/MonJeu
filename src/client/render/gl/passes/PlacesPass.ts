@@ -23,6 +23,7 @@ import type { Keeper } from "../nature/Sights";
 import { HEM } from "../places/Estate";
 import { inDepth } from "../places/order";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
+import type { Pins } from "../places/Pins";
 import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";
 import {
   type Bounds,
@@ -383,6 +384,11 @@ export class PlacesPass {
   /** Who holds which ground: for those who look for some that is free. */
   get claims(): Claims {
     return this.map.claims;
+  }
+
+  /** Where the icon of each building hangs, out of the way of all that. */
+  get pins(): Pins {
+    return this.map.pins;
   }
 
   /** The ground of all that people have built in that rectangle: buildings,

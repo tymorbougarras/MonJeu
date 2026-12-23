@@ -16,12 +16,14 @@ import { Influences } from "./Influences";
 import { Landmarks } from "./Landmarks";
 import { Memorials } from "./Memorials";
 import { material } from "./Paints";
+import { Pins } from "./Pins";
 import { brokenOf, PX, picture } from "./PlaceAtlas";
 import {
   type Bundle,
   bundleOf,
   type Claim,
   Claims,
+  CORE_H,
   Dress,
   Ground,
   grown,
@@ -88,6 +90,8 @@ const SEEN = 5;
 const WISPS = 3;
 const WISPS_FROM_ZOOM = 3;
 const HOT = 12;
+/** What the icons may take of the time to lay places out. */
+const HANGS = 0.25;
 /** A view that stays still is looked over again after this, seconds. */
 const LOOK_AGAIN = 0.25;
 const CITY = "City";
@@ -165,6 +169,8 @@ export interface Bounds {
 
 export class PlaceMap implements Stage, Wilderness {
   readonly claims = new Claims();
+  /** Where the icons hang. */
+  readonly pins = new Pins(this.claims);
   /** What grows (nature/Flora.ts); null on a map that is not the Earth. */
   woods: { wooded(x: number, y: number): boolean } | null = null;
   /** What war has done where: kept when the map is drawn anew. */
@@ -173,6 +179,10 @@ export class PlaceMap implements Stage, Wilderness {
   private readonly known = new Map<number, Known>();
   /** The places to be tended, and the same by square. */
   private readonly stale = new Set<number>();
+  /** Those that have just been, whose icon may have to hang elsewhere, and
+   *  those whose icon was in their way. */
+  private readonly changing = new Set<number>();
+  private readonly crowded = new Set<number>();
   private readonly waiting = new Map<number, Set<number>>();
   private readonly wide: number;
   private readonly tall: number;
@@ -287,6 +297,7 @@ export class PlaceMap implements Stage, Wilderness {
         if (known.site.type === CITY) cities.push(known.site);
         this.fall(known, now);
         this.known.delete(id);
+        this.pins.forget(id);
         this.tended(known.site);
       }
     }
@@ -1008,10 +1019,14 @@ export class PlaceMap implements Stage, Wilderness {
     if (zoom >= HOUSES_FROM_ZOOM) this.weatherTowns(view, now);
     // Nothing else in it is due to the tenth: a still view can wait its turn.
     const moved = this.moved(view, zoom);
-    if (now < this.lookAt && !moved) return;
+    if (now < this.lookAt && !moved) {
+      this.hang(budget * HANGS);
+      return;
+    }
     if (moved) this.nextDue = -Infinity;
     const until = performance.now() + budget;
     const more = this.lookOver(view, zoom, wildFrom, now, until);
+    this.hang(budget * HANGS);
     this.lookAt = more ? now : now + LOOK_AGAIN;
   }
 
@@ -1104,6 +1119,7 @@ export class PlaceMap implements Stage, Wilderness {
       } else return;
     }
     known.place.tend(site, this.rankOf(known), now);
+    this.changing.add(site.id);
     if (known.place instanceof Town) known.pride = known.place.pride();
     // Seen for a moment only, they are looked at all the same next time.
     for (const b of known.place.homes()) known.harmed ||= b.harmed;
@@ -1113,6 +1129,42 @@ export class PlaceMap implements Stage, Wilderness {
       known.sinceAt = this.clock + AGAIN;
       this.wants(site);
     }
+  }
+
+  /** Moves the icons of the places that have changed, then those in the way,
+   *  for at most `budget` milliseconds. */
+  private hang(budget: number): void {
+    const { changing, crowded, pins } = this;
+    if (changing.size + crowded.size === 0) return;
+    const until = performance.now() + budget;
+    const reach = REACH * PX;
+    for (const id of changing) {
+      changing.delete(id);
+      crowded.delete(id);
+      const known = this.known.get(id);
+      if (known === undefined) continue;
+      this.hangOne(known);
+      const { x, y } = known.site;
+      const all = grown({ x: x * PX, y: y * PX, w: PX, h: PX }, reach);
+      for (const other of pins.covering(all)) {
+        if (!changing.has(other)) crowded.add(other);
+      }
+      if (performance.now() > until) return;
+    }
+    for (const id of crowded) {
+      crowded.delete(id);
+      const known = this.known.get(id);
+      if (known !== undefined) this.hangOne(known);
+      if (performance.now() > until) return;
+    }
+  }
+
+  private hangOne({ site, place, ground }: Known): void {
+    if (place === null) return;
+    const main = place.bundles().find((b) => b.main);
+    const tall = main?.things[0]?.picture.foot[1] ?? CORE_H;
+    const tile = { x: (site.x + 0.5) * PX, y: (site.y + 0.5) * PX };
+    this.pins.put(site.id, tile, spotOf(this.land, site), tall, ground);
   }
 
   private rankOf(known: Known): Rank {

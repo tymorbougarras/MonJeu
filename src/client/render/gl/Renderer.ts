@@ -172,6 +172,7 @@ import {
 
 /** In a terrain byte (GameMapImpl). */
 const LAND_BIT = 128;
+const NOTHING = new Float32Array(0);
 const MAGNITUDE_MASK = 31;
 
 /** Ghost types that trigger SAM radius overlay (matches upstream SAMRadiusLayer). */
@@ -368,6 +369,7 @@ export class GPURenderer {
     [];
   private readonly textBoundsScratch = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   private readonly effectBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  private readonly namesBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   private effectLevel: EffectLevel = "full";
   private readonly offReducedMotion = onReducedMotionChange(() =>
     this.setEffects(this.effectLevel),
@@ -892,6 +894,7 @@ export class GPURenderer {
       this.settings,
       config,
     );
+    this.structurePass.setPins(this.placesPass.pins);
     this.structurePass.setUnder((country, tick) =>
       this.influences.under(country, tick / 10),
     );
@@ -899,7 +902,7 @@ export class GPURenderer {
       gl,
       header,
       this.settings,
-      (id) => this.structurePass.roomOf(id),
+      this.structurePass,
     );
     this.unitPass = new UnitPass(
       gl,
@@ -2548,7 +2551,12 @@ export class GPURenderer {
     this.rangeCirclePass.draw(cam);
     this.nukeTrajectoryPass.draw(cam);
     this.crosshairPass.draw(cam);
-    if (pe.structure) this.structurePass.draw(cam, zoom);
+    if (pe.structure) {
+      const names = pe.name && !this.altView;
+      const view = this.camera.getWorldBounds(0, this.namesBounds);
+      const covered = names ? this.namePass.covered(cam, view) : NOTHING;
+      this.structurePass.draw(cam, zoom, covered);
+    }
     if (pe.structure) this.structureLevelPass.draw(cam, zoom);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);

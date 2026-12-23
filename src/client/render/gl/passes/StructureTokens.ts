@@ -16,6 +16,8 @@ import {
   UT_PORT,
   UT_SAM_LAUNCHER,
 } from "../../types";
+import type { Hang } from "../places/Pins";
+import { STAGE_LEVELS, stageOf } from "../places/Stages";
 import type { RenderSettings } from "../RenderSettings";
 import tokenSrc from "../shaders/structure/token.glsl?raw";
 import { displayDpr } from "../utils/Dpr";
@@ -68,7 +70,8 @@ export function atlasColumns(unitTypes: readonly string[]) {
 
 /** Puts token.glsl in the place its shader keeps for it. */
 export function withToken(source: string): string {
-  return source.replace("//#token", tokenSrc);
+  const stages = `#define STAGE_2 ${STAGE_LEVELS[1]}.0\n#define STAGE_3 ${STAGE_LEVELS[2]}.0\n`;
+  return source.replace("//#token", stages + tokenSrc);
 }
 
 /** Who is looking at the tokens, and how. */
@@ -101,6 +104,7 @@ export function tokenUniforms(
     if (ss.crowdControl) {
       gl.uniform2f(at("uPinZooms"), ss.pinFromZoom, ss.pinAtZoom);
     } else gl.uniform2f(at("uPinZooms"), -2, -1);
+    gl.uniform1f(at("uPinMine"), ss.pinMine);
     gl.uniform1f(at("uQuiet"), ss.quiet);
     gl.uniform1fv(at("uTokenScales"), scales);
     gl.uniform1f(at("uLocalPlayerID"), mine);
@@ -109,7 +113,6 @@ export function tokenUniforms(
   };
 }
 
-const TOKEN_FOOT = 1.7;
 const smoothstep = (from: number, to: number, at: number): number => {
   const t = Math.min(1, Math.max(0, (at - from) / (to - from)));
   return t * t * (3 - 2 * t);
@@ -119,43 +122,53 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 /** One building, as the token of it is drawn. */
 export interface TokenOf {
   column: number;
+  /** Plus how new it is, 0 to just under 1 (token.glsl). */
   level: number;
   owner: number;
   /** Tiles to the nearest that matters more (TokenRoom.ts). */
   room: number;
+  hang: Readonly<Hang>;
 }
 
 /**
  * token.glsl's sums, for whoever asks what is under the pointer: how wide the
- * token is, in CSS pixels, how far below the building's tile its middle lies,
+ * token is, in CSS pixels, how far from the building's tile its middle lies,
  * in tiles, and whether it is there at all. `zoom` is in CSS pixels a tile.
  */
 export function tokenBox(
   ss: RenderSettings["structure"],
   { zoom, mine, hovered, every }: TokenView,
-  { column: col, level, owner, room }: TokenOf,
-): { size: number; down: number; shown: boolean } {
+  { column: col, level, owner, room, hang }: TokenOf,
+): { size: number; across: number; down: number; shown: boolean } {
   const type = STRUCTURE_ORDER[col];
   const scale = (ss.shapes[type] ?? ss.shapes.Resource).scale;
   const [from, to] = ss.crowdControl
     ? [ss.pinFromZoom, ss.pinAtZoom]
     : [-2, -1];
-  const pinned = smoothstep(from, to, zoom);
+  const fresh = level % 1;
+  const sooner = owner === mine ? ss.pinMine : 1;
+  const pinned = Math.max(
+    smoothstep(from, to, zoom / sooner),
+    smoothstep(0, 0.25, fresh),
+  );
+  const more = Math.max(Math.floor(level) - 1, 0);
   const grown =
-    1 +
-    (col === 0 ? 0.3 : 0.15) *
-      (1 - 1 / (1 + Math.max(level - 1, 0) * 0.22));
+    (1 + (col === 0 ? 0.3 : 0.15) * (1 - 1 / (1 + more * 0.22))) *
+    (1 + 0.5 * fresh);
   const pin =
     ss.pinScale * mix(1, scale, 0.6) * (1 + 0.3 * smoothstep(8, 16, zoom));
-  const size = ss.iconSize * grown * mix(ss.pipScale * scale, pin, pinned);
-  const down = pinned * (TOKEN_FOOT + (size * 0.5 + 1) / zoom);
+  const pip = ss.pipScale * scale * (0.75 + 0.25 * stageOf(level));
+  const size = ss.iconSize * grown * mix(pip, pin, pinned);
+  const way = hang.y < 0 ? -1 : 1;
+  const across = pinned * hang.x;
+  const down = pinned * (hang.y + (way * (size * 0.5 + 1)) / zoom);
   const all = every || !ss.crowdControl;
   const watched = owner === mine || (hovered > 0 && owner === hovered);
-  if (all) return { size, down, shown: true };
+  if (all || fresh > 0) return { size, across, down, shown: true };
   if (zoom < ss.worldZoom && !watched && mine !== 0) {
-    return { size, down, shown: false };
+    return { size, across, down, shown: false };
   }
   const quiet = watched ? 1 : mix(ss.quiet, 3, smoothstep(1.2, 4, zoom));
   // Half there is there.
-  return { size, down, shown: room * zoom >= size + quiet };
+  return { size, across, down, shown: room * zoom >= size + quiet };
 }
