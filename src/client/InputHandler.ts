@@ -88,6 +88,9 @@ export class ContextMenuEvent implements GameEvent {
   ) {}
 }
 
+/** A press of the study view's key that leaves it open. */
+export const SHORT_PRESS_MS = 260;
+
 /** Zoom sensitivity: scale is divided by `1 + delta / ZOOM_DELTA_DIVISOR`. */
 export const ZOOM_DELTA_DIVISOR = 600;
 
@@ -106,6 +109,7 @@ export class DragEvent implements GameEvent {
   ) {}
 }
 
+/** The study view (every country in its colour, with all it owns), on or off. */
 export class AlternateViewEvent implements GameEvent {
   constructor(public readonly alternateView: boolean) {}
 }
@@ -448,6 +452,8 @@ export class InputHandler {
   private lastPointerType: string | null = null;
 
   private alternateView = false;
+  /** While its key is down: since when, and whether it is what opened it. */
+  private viewKey: { since: number; opened: boolean } | null = null;
 
   // Warship selection box state
   private selectionBoxActive: boolean = false;
@@ -515,8 +521,20 @@ export class InputHandler {
     this.eventBus.on(UnitSelectionEvent, this.onUnitSelection);
     this.eventBus.off(EmojiTableVisibleEvent, this.onEmojiTableVisible);
     this.eventBus.on(EmojiTableVisibleEvent, this.onEmojiTableVisible);
+    this.eventBus.off(AlternateViewEvent, this.onStudyView);
+    this.eventBus.on(AlternateViewEvent, this.onStudyView);
 
     this.initializePointerAndKeyboardEvents();
+  }
+
+  /** A button may open or close it too. */
+  private onStudyView = (e: AlternateViewEvent) => {
+    this.alternateView = e.alternateView;
+  };
+
+  private showStudyView(shown: boolean): void {
+    if (shown === this.alternateView) return;
+    this.eventBus.emit(new AlternateViewEvent(shown));
   }
 
   private onEmojiTableVisible = (e: EmojiTableVisibleEvent) => {
@@ -729,8 +747,13 @@ export class InputHandler {
       this.userSettings.setShowStats(!this.userSettings.showStats());
     });
     this.addKeybindAndEvent(this.keybinds.toggleView, () => {
-      this.alternateView = false;
-      this.eventBus.emit(new AlternateViewEvent(false));
+      // A short press leaves the study view open until the next one, a long
+      // one shows it for as long as it lasts.
+      const key = this.viewKey;
+      this.viewKey = null;
+      if (key === null) return;
+      const short = performance.now() - key.since < SHORT_PRESS_MS;
+      if (!key.opened || !short) this.showStudyView(false);
     });
     const resetKey = this.keybinds.resetGfx ?? "KeyR";
     const ignoreShift =
@@ -903,10 +926,8 @@ export class InputHandler {
         this.letArmyGo();
         this.zoomKeysHeldBeforeControl.clear();
         this.shiftHeld = false;
-        if (this.alternateView) {
-          this.alternateView = false;
-          this.eventBus.emit(new AlternateViewEvent(false));
-        }
+        if (this.viewKey?.opened === true) this.showStudyView(false);
+        this.viewKey = null;
         const hadSelection =
           this.selectionBoxActive || this.multiSelectionActive;
         this.resetPointerState();
@@ -1038,9 +1059,10 @@ export class InputHandler {
         }
         if (this.keybindMatchesEvent(e, this.keybinds.toggleView)) {
           e.preventDefault();
-          if (!this.alternateView) {
-            this.alternateView = true;
-            this.eventBus.emit(new AlternateViewEvent(true));
+          if (this.viewKey === null && !e.repeat) {
+            const opened = !this.alternateView;
+            this.viewKey = { since: performance.now(), opened };
+            this.showStudyView(true);
           }
         }
 
@@ -1068,6 +1090,11 @@ export class InputHandler {
           if (this.selectionBoxActive) {
             this.selectionBoxActive = false;
             this.eventBus.emit(new WarshipSelectionBoxCancelEvent());
+            closedUI = true;
+          }
+
+          if (!closedUI && this.alternateView && this.viewKey === null) {
+            this.showStudyView(false);
             closedUI = true;
           }
 
@@ -2243,6 +2270,7 @@ export class InputHandler {
     this.listenerAbort?.abort();
     this.listenerAbort = null;
     this.eventBus.off(EmojiTableVisibleEvent, this.onEmojiTableVisible);
+    this.eventBus.off(AlternateViewEvent, this.onStudyView);
     this.eventBus.off(UnitSelectionEvent, this.onUnitSelection);
     // Includes the 800ms long-press timer a touch pointerdown arms: aborting
     // the listeners does not cancel it, so without this it can still fire

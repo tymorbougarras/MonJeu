@@ -360,6 +360,7 @@ export function createRenderer(
     console.error("heads-up message not found");
   }
   headsUpMessage.game = game;
+  headsUpMessage.eventBus = eventBus;
 
   const performanceOverlay = document.querySelector(
     "performance-overlay",

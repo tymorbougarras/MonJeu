@@ -145,6 +145,10 @@ export class Estate implements Place {
     return [];
   }
 
+  get core(): Bundle | null {
+    return this.main?.standing ? this.main : null;
+  }
+
   bundles(): Bundle[] {
     const all = [this.main, this.acres, ...this.slots.map((s) => s.built)];
     return all.filter((b): b is Bundle => b !== null && b.standing);

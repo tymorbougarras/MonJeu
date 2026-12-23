@@ -132,10 +132,12 @@ import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
 import type { SeaSeen } from "./sea/SeaAt";
 import type { SeasonPicture } from "./seasons/Picture";
-import type { Laid } from "./seasons/Soil";
+import { Laid } from "./seasons/Soil";
 import type { CalledSky } from "./sky/Called";
 import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
 import { isSeasons } from "./storms/Storms";
+import { StudyMap } from "./study/StudyMap";
+import { StudyMarks } from "./study/StudyMarks";
 import type { Trace } from "./traces/WarScars";
 import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
@@ -174,6 +176,7 @@ import {
 
 /** In a terrain byte (GameMapImpl). */
 const LAND_BIT = 128;
+const NOTHING = new Float32Array(0);
 const MAGNITUDE_MASK = 31;
 
 /** Ghost types that trigger SAM radius overlay (matches upstream SAMRadiusLayer). */
@@ -237,6 +240,9 @@ export class GPURenderer {
   private lightmapPass: LightmapPass;
   private nightCompositePass: NightCompositePass;
   private structurePass: StructurePass;
+  /** The map to study the countries on (Space). */
+  private studyMap: StudyMap;
+  private studyMarks: StudyMarks;
   private structureLevelPass: StructureLevelPass;
   private unitPass: UnitPass;
   private namePass: NamePass;
@@ -373,6 +379,7 @@ export class GPURenderer {
     [];
   private readonly textBoundsScratch = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   private readonly effectBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  private readonly namesBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   private effectLevel: EffectLevel = "full";
   private readonly offReducedMotion = onReducedMotionChange(() =>
     this.setEffects(this.effectLevel),
@@ -923,14 +930,27 @@ export class GPURenderer {
       this.settings,
       config,
     );
+    this.structurePass.setPins(this.placesPass.pins);
+    this.studyMap = new StudyMap(
+      ...([gl, this.res.tileTex, this.paletteTex] as const),
+      ...([() => this.terrainBytesTex, mapW, mapH] as const),
+      () => this.terrainPass.paint.land,
+    );
+    this.studyMarks = new StudyMarks(
+      ...([gl, this.paletteTex, () => this.structurePass.icons] as const),
+      (x, y) => this.territoryPass.ownerAt(x, y),
+    );
     this.structurePass.setUnder((country, tick) =>
       this.influences.under(country, tick / 10),
+    );
+    this.structurePass.setBurning(
+      (x, y) => this.seasonsPass.at(x, y) === Laid.Fire,
     );
     this.structureLevelPass = new StructureLevelPass(
       gl,
       header,
       this.settings,
-      (id) => this.structurePass.roomOf(id),
+      this.structurePass,
     );
     this.unitPass = new UnitPass(
       gl,
@@ -1399,7 +1419,12 @@ export class GPURenderer {
 
   updateRelations(data: Uint8Array, size: number): void {
     this.borderPass.updateRelations(data, size);
-    this.affiliationPalette.updateRelations(data, size);
+    this.studyMap.setRelations(data, size);
+  }
+
+  /** The countries the player is at war with. */
+  setWars(wars: ReadonlySet<number>): void {
+    this.studyMap.setWars(wars);
   }
 
   updateStructures(units: Map<number, UnitState>): void {
@@ -1426,6 +1451,10 @@ export class GPURenderer {
       }
     }
     this.defenseCoveragePass.updateDefensePosts(posts);
+  }
+
+  spreadPins(): void {
+    this.structurePass.spread();
   }
 
   /** What grows around the buildings, on the ground. */
@@ -1846,6 +1875,7 @@ export class GPURenderer {
   }
 
   setHighlightOwner(ownerID: number): void {
+    this.studyMap.look(ownerID);
     this.borderPass.setHighlightOwner(ownerID);
     this.borderStampPass.setHighlightOwner(ownerID);
     this.territoryPass.setHighlightOwner(ownerID);
@@ -1877,7 +1907,8 @@ export class GPURenderer {
     this.samRadiusPass.setLocalPlayer(id);
     this.structurePass.setLocalPlayer(id);
     this.structureLevelPass.setLocalPlayer(id);
-    this.affiliationPalette.setLocalPlayer(id);
+    this.studyMap.setLocalPlayer(id);
+    this.namePass.setLocalPlayer(id);
     this.unitPass.setLocalPlayer(id);
     this.effects.setLocalPlayer(id);
     this.influencePass.setLocalPlayer(id);
@@ -1897,13 +1928,10 @@ export class GPURenderer {
     this.samRadiusPass.setAllianceClusters(clusters);
   }
 
+  /** The map to study the countries on, in the place of the game's own. */
   setAltView(active: boolean): void {
     this.altView = active;
-    this.territoryPass.setAltView(active);
-    this.borderStampPass.setAltView(active);
-    this.unitPass.setAltView(active);
-    this.structurePass.setAltView(active);
-    this.trailPass.setAltView(active);
+    this.studyMap.forget();
   }
 
   setGridView(active: boolean): void {
@@ -2115,7 +2143,6 @@ export class GPURenderer {
   }
 
   private uploadTextures(): void {
-    if (this.altView) this.affiliationPalette.flush();
     if (this.inSpawnPhase) {
       this.territoryPass.flushAllDripBuckets();
     } else {
@@ -2237,7 +2264,63 @@ export class GPURenderer {
     if (pose.sheet > 0) this.renderGlobe(pose);
   }
 
+  /** Who has what, and nothing else (Space): flat land, borders, names, and
+   *  the pins of everybody's buildings. */
+  private renderStudy(): void {
+    const { gl } = this;
+    const cam = this.camera.getMatrix();
+    const zoom = this.screenZoom();
+    const pe = this.settings.passEnabled;
+    this.placesPass.hide();
+    this.naturePass?.hide();
+    this.beastsPass.hide();
+    this.skyPass.hide();
+    this.resizeSceneTargetIfNeeded(this.canvas.width, this.canvas.height);
+    this.studyMap.show(cam, zoom / displayDpr(), this.sceneTarget);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    this.spawnOverlayPass.draw(cam);
+    this.unitPass.setZoom(zoom);
+    if (pe.unit) this.unitPass.drawGround(cam, true);
+    // What an order in hand shows.
+    this.samRadiusPass.draw(cam);
+    this.rangeCirclePass.draw(cam);
+    this.nukeTrajectoryPass.draw(cam);
+    this.crosshairPass.draw(cam);
+    if (pe.structure) this.structurePass.draw(cam, zoom, null);
+    this.updateSelectionBox();
+    this.selectionBoxPass.draw(cam, this.frameTick);
+    this.moveIndicatorPass.draw(cam, zoom);
+    // Bombs are never hidden.
+    this.nukeTelegraphPass.draw(cam);
+    if (pe.trail) this.trailPass.draw(cam);
+    if (pe.unit) this.unitPass.drawMissiles(cam, true);
+    if (pe.fx) {
+      this.fxPass.tick();
+      this.fxPass.draw(cam, zoom);
+    }
+    if (this.gridView) this.coordinateGridPass.draw(cam, zoom);
+    if (pe.name) this.namePass.draw(cam, 1, true);
+    // Over the names: the line under each says all that the country owns.
+    const css = zoom / displayDpr();
+    this.studyMarks.draw(
+      cam,
+      { zoom: css, mine: this.localPlayerID, ...this.studyMap.focus() },
+      this.structurePass,
+      (at) => {
+        const view = this.camera.getWorldBounds(0, this.namesBounds);
+        const scale = Math.hypot(cam[0], cam[3]);
+        return [...this.namePass.plates((scale * at) / css, view)];
+      },
+    );
+    gl.disable(gl.BLEND);
+  }
+
   private renderFlat(): void {
+    if (this.altView) {
+      this.renderStudy();
+      return;
+    }
     const cam = this.camera.getMatrix();
     const cw = this.canvas.width;
     const ch = this.canvas.height;
@@ -2353,8 +2436,11 @@ export class GPURenderer {
     globe.refresh(scene, {
       skin: (whole, w) => {
         this.skinZoom = w / this.mapW;
-        this.drawBaseLayer(whole);
-        this.renderLand(whole);
+        if (this.altView) this.studyMap.draw(whole, this.skinZoom);
+        else {
+          this.drawBaseLayer(whole);
+          this.renderLand(whole);
+        }
         this.skinZoom = null;
       },
       lights: (whole, w, h) =>
@@ -2614,6 +2700,14 @@ export class GPURenderer {
     }
     this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
+    // Under ships and trains, over the armies.
+    if (pe.structure) {
+      const names = pe.name && !this.altView;
+      const view = this.camera.getWorldBounds(0, this.namesBounds);
+      const covered = names ? this.namePass.covered(cam, view) : NOTHING;
+      this.structurePass.draw(cam, zoom, covered);
+      this.structureLevelPass.draw(cam, zoom);
+    }
     if (pe.unit) this.unitPass.drawGround(cam);
     this.bridgePass.draw(
       cam,
@@ -2627,8 +2721,6 @@ export class GPURenderer {
     this.rangeCirclePass.draw(cam);
     this.nukeTrajectoryPass.draw(cam);
     this.crosshairPass.draw(cam);
-    if (pe.structure) this.structurePass.draw(cam, zoom);
-    if (pe.structure) this.structureLevelPass.draw(cam, zoom);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
     if (pe.bar) this.barPass.draw(cam, zoom, this.unitPass.along());
@@ -2832,6 +2924,8 @@ export class GPURenderer {
     window.removeEventListener("sov-day-night", this.onDayNight);
     this.heatManager.dispose();
     this.affiliationPalette.dispose();
+    this.studyMap.dispose();
+    this.studyMarks.dispose();
     this.coordinateGridPass.dispose();
     this.spawnOverlayPass.dispose();
     this.smallPlayerGlowPass.dispose();

@@ -27,6 +27,7 @@ import {
 import { Controller } from "../../Controller";
 import { fetchCosmetics, getCachedCosmetics } from "../../Cosmetics";
 import {
+  AlternateViewEvent,
   ContextMenuEvent,
   DoBoatAttackEvent,
   DoBreakAllianceEvent,
@@ -58,6 +59,7 @@ import { hereLines, sheetCard, shownLines } from "../here/HereCard";
 import { HereLog } from "../here/HereLog";
 import type { HereView, Look } from "../here/Look";
 import { isSecret } from "../here/Movers";
+import { isListed, ownedList } from "../here/Owned";
 import { cardBadgeRow, influenceBadges } from "../InfluenceBadges";
 import { nationAttitude, type NationAttitude } from "../NationAttitude";
 import {
@@ -143,6 +145,14 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   /** The cursor stays: the card says all it knows. */
   @state()
   private rested = false;
+  /** The study view is on (Space): only the countries, and all they own. */
+  @state()
+  private studied = false;
+  /** ...and it does not fit under the build bar, for the country and in the
+   *  window of `tightFor`. */
+  @state()
+  private tight = false;
+  private tightFor = "";
   /** What this game's card remembers. */
   private notes: {
     of: GameView;
@@ -214,6 +224,10 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     );
     this.onBus(TouchEvent, (e: TouchEvent) => this.maybeShow(e.x, e.y));
     this.onBus(CloseRadialMenuEvent, () => this.hide());
+    this.onBus(AlternateViewEvent, (e) => {
+      this.studied = e.alternateView;
+      if (this._isInfoVisible) this.lookAgain();
+    });
     // The pointer left the window (to another app, the browser bar): the
     // card goes with it rather than stay over the map.
     const onOut = (e: MouseEvent) => {
@@ -257,6 +271,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     this.pointerOnPanel = false;
     this.spawnBarVisible = false;
     this.immunityBarVisible = false;
+    this.studied = false;
     this.player = null;
     this.tile = null;
     this.playerActions = null;
@@ -470,8 +485,8 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     const look: Look = {
       ...{ game, tile, log, forecasts, x: at.x, y: at.y },
       me: game.myPlayer(),
-      // From space only the countries show.
-      scale: transform.onGlobe() ? 0 : transform.scale,
+      // From space and in the study view only the countries show.
+      scale: transform.onGlobe() || this.studied ? 0 : transform.scale,
       view: this.view,
       before: this.told?.subject?.key ?? null,
       wide: PlayerInfoOverlay.cornerMode(),
@@ -623,6 +638,22 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     }
     this._isInfoVisible = visible;
     this.requestUpdate();
+  }
+
+  /** Every country tries the full names again, then the short list. */
+  protected willUpdate() {
+    const what = `${this.studied} ${this.player?.smallID()} ${this.room}`;
+    if (what === this.tightFor) return;
+    this.tightFor = what;
+    this.tight = false;
+  }
+
+  private fitOwned() {
+    if (!this.studied || this.tight || !this._isInfoVisible) return;
+    const body = this.querySelector(".sov-hc-body");
+    if (body !== null && body.scrollHeight > body.clientHeight) {
+      this.tight = true;
+    }
   }
 
   /**
@@ -1227,6 +1258,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
   updated() {
     if (this.troopGlide.check(this.troopFills())) this.requestUpdate();
     this.fitLines();
+    this.fitOwned();
   }
 
   /** Under a tall country block, only the lines there is room for, whole. */
@@ -1495,14 +1527,16 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       }
     }
 
-    // Everything a country can own, in the build bar's order. Not the enemy
-    // submarines under water: the map keeps them secret too.
+    // Everything a country can own, in the build bar's order; the study view
+    // tells its buildings by name. Not the enemy submarines under water: the
+    // map keeps them secret too.
     const secret = player
       .units(UnitType.Submarine)
       .filter((u) => !u.isUnderConstruction() && isSecret(u, me))
       .reduce((n, u) => n + u.level(), 0);
     const chips = BUILD_CATEGORIES.flatMap((c) => c.items)
       .filter((i) => i.counted && !this.game.config().isUnitDisabled(i.type))
+      .filter((i) => !this.studied || !isListed(i.type))
       .map(
         ({ type: t, icon }) =>
           [
@@ -1539,7 +1573,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
     const flag = player.cosmetics.flag;
     return html`
       <div
-        class="sov-hc-player ${friendly ? "is-friend" : ""}"
+        class="sov-hc-player ${friendly ? "is-friend" : ""} ${
+          this.tight ? "is-tight" : ""
+        }"
         style="--nation:${player.territoryColor().toRgbString()}"
       >
         <div class="sov-hc-head">
@@ -1562,7 +1598,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           ${tag}
         </div>
         ${
-          stance
+          stance && !this.studied
             ? html`<div class="sov-hc-mood ${stance.tone}">${stance.why}</div>`
             : ""
         }
@@ -1604,6 +1640,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
             style="width:${Math.min(100, (out / maxTroops) * 100)}%"
           ></i>
         </div>
+        ${this.studied ? ownedList(player, this.tight) : ""}
         ${
           chips.length > 0
             ? html`<div class="sov-hc-units" translate="no">
@@ -1617,7 +1654,7 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
             : ""
         }
         ${
-          keys.length > 0
+          keys.length > 0 && !this.studied
             ? html`<div class="sov-hc-keys">
                 ${keys.map(
                   ([key, label]) =>

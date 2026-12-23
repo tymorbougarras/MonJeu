@@ -41,6 +41,7 @@ import {
   WarshipSelectionBoxCompleteEvent,
   WarshipSelectionBoxUpdateEvent,
   ZoomEvent,
+  SHORT_PRESS_MS,
 } from "../src/client/InputHandler";
 import { Platform } from "../src/client/Platform";
 import { armOrder, UIState } from "../src/client/UIState";
@@ -2849,6 +2850,71 @@ describe("InputHandler teardown (OPE-411)", () => {
         (c: unknown[]) => c[0] instanceof AlternateViewEvent,
       ),
     ).toBe(true);
+  });
+
+  describe("the study view", () => {
+    let clock: number;
+    let seen: boolean[];
+    const key = (type: "keydown" | "keyup", of: KeyboardEventInit = {}) =>
+      window.dispatchEvent(new KeyboardEvent(type, { code: "Space", ...of }));
+    const press = (ms: number) => {
+      key("keydown");
+      clock += ms;
+      key("keyup");
+    };
+
+    beforeEach(() => {
+      clock = 5000;
+      vi.spyOn(performance, "now").mockImplementation(() => clock);
+      seen = [];
+      eventBus.on(AlternateViewEvent, (e) => seen.push(e.alternateView));
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it("lasts as long as a long press", () => {
+      press(SHORT_PRESS_MS);
+      expect(seen).toEqual([true, false]);
+    });
+
+    it("stays after a short press, until the next one", () => {
+      press(80);
+      expect(seen).toEqual([true]);
+      press(80);
+      expect(seen).toEqual([true, false]);
+      press(80);
+      expect(seen).toEqual([true, false, true]);
+    });
+
+    it("closes with a long press too once it stays", () => {
+      press(80);
+      press(900);
+      expect(seen).toEqual([true, false]);
+    });
+
+    it("does not flicker while the key repeats", () => {
+      key("keydown");
+      for (let i = 0; i < 5; i++) key("keydown", { repeat: true });
+      expect(seen).toEqual([true]);
+    });
+
+    it("lets go of a key held when the window loses focus, not of a view that stays", () => {
+      key("keydown");
+      window.dispatchEvent(new Event("blur"));
+      expect(seen).toEqual([true, false]);
+      key("keyup");
+      press(80);
+      window.dispatchEvent(new Event("blur"));
+      expect(seen).toEqual([true, false, true]);
+    });
+
+    it("closes with Escape, or with what a button has opened", () => {
+      press(80);
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape" }));
+      expect(seen).toEqual([true, false]);
+      eventBus.emit(new AlternateViewEvent(true));
+      press(80);
+      expect(seen).toEqual([true, false, true, false]);
+    });
   });
 
   it("emits CloseViewEvent on Escape while alive", () => {

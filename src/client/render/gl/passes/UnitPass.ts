@@ -185,6 +185,7 @@ const UNIFORMS = [
   "uFlickerSpeed",
   "uAngryColor",
   "uAltView",
+  "uPassing",
   "uSelfColor",
   "uAllyColor",
   "uGlowScale",
@@ -747,6 +748,7 @@ export class UnitPass {
     gl.uniform1f(u.uFlickerSpeed, us.flickerSpeed);
     gl.uniform3f(u.uAngryColor, us.angryR, us.angryG, us.angryB);
     gl.uniform1i(u.uAltView, this.altView ? 1 : 0);
+    gl.uniform1i(u.uPassing, 1);
     const af = this.settings.affiliation;
     gl.uniform3f(u.uSelfColor, af.selfR, af.selfG, af.selfB);
     gl.uniform3f(u.uAllyColor, af.allyR, af.allyG, af.allyB);
@@ -778,11 +780,12 @@ export class UnitPass {
     this.wrecks.add(wreck);
   }
 
-  /** Draw ground/sea units (boats, trains). Render below structures. */
-  drawGround(cameraMatrix: Float32Array): void {
+  /** Draw ground/sea units (boats, trains). `studied`: for the study view, with
+   *  no wakes and none of those that only pass. */
+  drawGround(cameraMatrix: Float32Array, studied = false): void {
     const wrecks = this.uploadWrecks();
     if (this.groundCount === 0 && wrecks === 0) return;
-    if (!this.altView) {
+    if (!this.altView && !studied) {
       const now = performance.now();
       this.wakes.draw(
         cameraMatrix,
@@ -793,6 +796,7 @@ export class UnitPass {
     }
     this.bindProgram(cameraMatrix);
     const gl = this.gl;
+    gl.uniform1i(this.u.uPassing, studied ? 0 : 1);
     if (this.groundCount > 0) {
       gl.bindVertexArray(this.groundVao);
       this.drawWithShadow(this.groundCount);
@@ -842,10 +846,11 @@ export class UnitPass {
   }
 
   /** Draw missiles/projectiles (nukes, shells, SAM, MIRV warheads). Render above structures. */
-  drawMissiles(cameraMatrix: Float32Array): void {
+  drawMissiles(cameraMatrix: Float32Array, studied = false): void {
     if (this.missileCount === 0) return;
     this.bindProgram(cameraMatrix);
     const gl = this.gl;
+    gl.uniform1i(this.u.uPassing, studied ? 0 : 1);
     gl.bindVertexArray(this.missileVao);
     this.drawWithShadow(this.missileCount);
   }

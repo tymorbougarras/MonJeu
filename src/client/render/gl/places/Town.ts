@@ -250,6 +250,10 @@ export class Town implements Place {
     }
   }
 
+  get core(): Bundle | null {
+    return this.heart?.standing ? this.heart : null;
+  }
+
   bundles(): Bundle[] {
     const all = [this.heart, ...this.plots.map((p) => p.built), ...this.roads];
     return all.filter((b): b is Bundle => b !== null && b.standing);

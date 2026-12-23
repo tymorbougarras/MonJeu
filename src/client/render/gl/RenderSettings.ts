@@ -200,6 +200,8 @@ export interface RenderSettings {
     /** Between these two zooms (CSS pixels a tile). */
     pinFromZoom: number;
     pinAtZoom: number;
+    /** The player's own are pins sooner: at this share of these zooms. */
+    pinMine: number;
     /** Empty space round another country's pip seen from afar, CSS pixels. */
     quiet: number;
     /** By unit type; "Resource" for all the resource sites. */

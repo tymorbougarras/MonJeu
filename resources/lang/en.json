@@ -2659,8 +2659,6 @@
   "graphics_setting": {
     "advanced_desc": "Fine-tune individual graphics options.",
     "advanced_label": "Advanced settings",
-    "alt_view_fill_alpha_desc": "How opaque the relation-colored territory fill is while holding the alt-view key (Space)",
-    "alt_view_fill_alpha_label": "Alt-view fill opacity",
     "background_color_desc": "Color of the area outside the map and impassable terrain.",
     "background_color_label": "Background color",
     "classic_bot_colors_desc": "Give each bot its own shade, instead of the same gray for all",
@@ -2792,6 +2790,7 @@
     "random_spawn": "Random spawn is enabled. Selecting starting location for you...",
     "random_spawn_spectator": "Random spawn is enabled",
     "singleplayer_game_paused": "Game paused. Orders you give now leave when it resumes.",
+    "study_view": "Country view. {key} to go back.",
     "truce_over": "The truce is over: countries can now attack each other."
   },
   "help_modal": {
@@ -2866,7 +2865,7 @@
       "right": "Right click",
       "ships": "Select all your warships",
       "speed": "Slower or faster",
-      "view": "See the terrain without the countries",
+      "view": "Study the countries and all they own; press once to stay, hold to look",
       "zoom": "Zoom out or in"
     },
     "nations": {
@@ -4516,6 +4515,51 @@
     "title": "Finale",
     "to_win": "Hold > {pct}% to win",
     "you": "You {pct}%"
+  },
+  "owned": {
+    "airport": {
+      "1": "{n, plural, one {airport} other {airports}}",
+      "2": "{n, plural, one {large airport} other {large airports}}",
+      "3": "{n, plural, one {international airport} other {international airports}}"
+    },
+    "city": {
+      "1": "{n, plural, one {city} other {cities}}",
+      "2": "{n, plural, one {large city} other {large cities}}",
+      "3": "{n, plural, one {metropolis} other {metropolises}}"
+    },
+    "coastal_battery": {
+      "1": "{n, plural, one {coastal gun} other {coastal guns}}",
+      "2": "{n, plural, one {coastal fort} other {coastal forts}}",
+      "3": "{n, plural, one {coastal fortress} other {coastal fortresses}}"
+    },
+    "defense_post": {
+      "1": "{n, plural, one {fort} other {forts}}"
+    },
+    "factory": {
+      "1": "{n, plural, one {station} other {stations}}",
+      "2": "{n, plural, one {large station} other {large stations}}",
+      "3": "{n, plural, one {central station} other {central stations}}"
+    },
+    "farm": {
+      "1": "{n, plural, one {farm} other {farms}}",
+      "2": "{n, plural, one {large farm} other {large farms}}",
+      "3": "{n, plural, one {farming estate} other {farming estates}}"
+    },
+    "missile_silo": {
+      "1": "{n, plural, one {silo} other {silos}}",
+      "2": "{n, plural, one {missile base} other {missile bases}}",
+      "3": "{n, plural, one {strategic base} other {strategic bases}}"
+    },
+    "port": {
+      "1": "{n, plural, one {port} other {ports}}",
+      "2": "{n, plural, one {large port} other {large ports}}",
+      "3": "{n, plural, one {international port} other {international ports}}"
+    },
+    "sam_launcher": {
+      "1": "{n, plural, one {SAM launcher} other {SAM launchers}}",
+      "2": "{n, plural, one {SAM site} other {SAM sites}}",
+      "3": "{n, plural, one {missile shield} other {missile shields}}"
+    }
   },
   "peace_reason": {
     "ambition": "they want to grow",
@@ -6584,9 +6628,9 @@
     "target_player": "Target Player",
     "target_player_desc": "Mark the player whose tile is under your cursor as a target for you and your allies.",
     "title": "Settings",
-    "toggle_terrain": "Toggle Terrain",
-    "toggle_view": "Toggle View",
-    "toggle_view_desc": "Alternate view (terrain/countries).",
+    "toggle_terrain": "Country view",
+    "toggle_view": "Country view",
+    "toggle_view_desc": "Each country in its color with all it owns. Hold the key to look, press it once to stay.",
     "toggle_visibility": "Toggle Visibility",
     "unbind": "Unbind",
     "unlocked_fps_desc": "The map follows your screen's speed (120 FPS on a 120 Hz screen) instead of stopping near 60. It asks more of the PC and of its battery.",

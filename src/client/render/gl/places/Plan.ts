@@ -372,6 +372,8 @@ export interface Place {
   tend(site: Site, rank: Rank, now: number): void;
   /** Everything of it that stands. */
   bundles(): Bundle[];
+  /** ...the building itself first of all, if it does. */
+  readonly core: Bundle | null;
   /** ...and those of them that war may break: the houses of a town. */
   homes(): Iterable<Bundle>;
   /** Something it wants had no room: worth another look later. */

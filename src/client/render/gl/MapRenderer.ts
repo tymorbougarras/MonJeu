@@ -529,8 +529,15 @@ export class MapRenderer {
   updateRelations(data: Uint8Array, size: number): void {
     this.renderer?.updateRelations(data, size);
   }
+  setWars(wars: ReadonlySet<number>): void {
+    this.renderer?.setWars(wars);
+  }
+
   updateStructures(units: Map<number, UnitState>): void {
     this.renderer?.updateStructures(units);
+  }
+  spreadPins(): void {
+    this.renderer?.spreadPins();
   }
   updatePlaces(units: Map<number, UnitState>): void {
     this.renderer?.updatePlaces(units);
