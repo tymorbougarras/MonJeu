@@ -856,6 +856,7 @@ export class GPURenderer {
       courseOf: (id) => this.unitPass.courseOf(id),
       dayAt: (x, y) => this.dayAt(x, y),
       isUnpaid: (smallID) => this.unpaid.has(smallID),
+      isLand: (x, y) => this.isLand(x, y),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
     });
     this.barPass = new BarPass(gl, this.settings, config, (id) =>
