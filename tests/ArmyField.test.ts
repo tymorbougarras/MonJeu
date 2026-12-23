@@ -529,6 +529,28 @@ describe("living army", () => {
     expect(avg(facing) / avg(wild)).toBeLessThan(2.05);
   });
 
+  test("a border at peace keeps few men, until shortly before its end", () => {
+    run(600);
+    const f = field.field(me);
+    const east = field.borderCells(me).enemy;
+    expect(east.length).toBeGreaterThan(5);
+    const share = () =>
+      east.reduce((s2, c) => s2 + (massByCell(me).get(c) ?? 0), 0) / f.total();
+    const armed = share();
+    const now = game.ticks();
+    game.wars().sign(me, enemy, now, now + 2400);
+    // Not an ally's: some still stand there.
+    expect(field.borderCells(me).enemy).toHaveLength(0);
+    expect(field.borderCells(me).wild).toEqual(expect.arrayContaining(east));
+    run(1800);
+    expect(share()).toBeLessThan(armed * 0.75);
+    expect(share()).toBeGreaterThan(armed * 0.4);
+    run(305);
+    expect(field.borderCells(me).enemy).toEqual(east);
+    run(290);
+    expect(share()).toBeGreaterThan(armed * 0.85);
+  });
+
   test("H meets an attack under way where it hits, with as many troops as it has", () => {
     parkAt(me, 28, 28);
     const f = field.field(me);
