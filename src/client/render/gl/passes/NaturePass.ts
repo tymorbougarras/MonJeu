@@ -164,7 +164,7 @@ export class NaturePass {
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    /** Any picture, for a season without frost. */
+    /** A picture of colours (setSeasons), until the frost is there. */
     private readonly spare: WebGLTexture,
     private readonly mapW: number,
     private readonly mapH: number,

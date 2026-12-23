@@ -2640,7 +2640,7 @@ export class GPURenderer {
     const { gl, mapW, mapH, placesPass } = this;
     const nature = new NaturePass(
       gl,
-      this.res.tileTex,
+      placesPass.materials(),
       mapW,
       mapH,
       placesPass.soil(),
