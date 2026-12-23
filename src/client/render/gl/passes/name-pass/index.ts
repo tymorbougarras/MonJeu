@@ -952,6 +952,7 @@ export class NamePass {
     if (this.slots.size === 0) return;
 
     const gl = this.gl;
+    // The rows past the last slot in use never hold anything.
     if (this.stringDataDirty) {
       gl.bindTexture(gl.TEXTURE_2D, this.stringTex);
       gl.texSubImage2D(
@@ -960,7 +961,7 @@ export class NamePass {
         0,
         0,
         MAX_CHARS,
-        this.maxPlayers * LINES_PER_PLAYER,
+        this.slotsUsed * LINES_PER_PLAYER,
         gl.RED_INTEGER,
         gl.UNSIGNED_BYTE,
         this.cpuStringData,
@@ -975,7 +976,7 @@ export class NamePass {
         0,
         0,
         MAX_CHARS,
-        this.maxPlayers * LINES_PER_PLAYER,
+        this.slotsUsed * LINES_PER_PLAYER,
         gl.RED,
         gl.FLOAT,
         this.cpuCursorData,
@@ -990,7 +991,7 @@ export class NamePass {
         0,
         0,
         PLAYER_DATA_COLS,
-        this.maxPlayers,
+        this.slotsUsed,
         gl.RGBA,
         gl.FLOAT,
         this.cpuPlayerData,
