@@ -374,7 +374,8 @@
     "sam_launcher": {
       "2": "SAM Site",
       "3": "Missile Shield"
-    }
+    },
+    "tip": "Your city can grow: hover over it, then click the golden arrow."
   },
   "card_preview": {
     "sample_name": "Your Name"

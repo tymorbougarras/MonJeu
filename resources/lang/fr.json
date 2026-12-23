@@ -5891,7 +5891,8 @@
     "coastal_battery": {
       "2": "Batterie côtière",
       "3": "Forteresse côtière"
-    }
+    },
+    "tip": "Votre ville peut s'agrandir : survolez-la, puis cliquez sur la flèche dorée."
   },
   "owned": {
     "airport": {
