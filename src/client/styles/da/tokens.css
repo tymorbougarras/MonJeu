@@ -104,7 +104,8 @@
 
   --da-ink: #0b1120;
   --da-ink-rgb: 11 17 32;
-  --da-sub: rgb(16 24 40 / 0.62);
+  /* Small text reads at 4.5 to 1 on the glass and on the paper alike. */
+  --da-sub: rgb(16 24 40 / 0.7);
   --da-faint: rgb(16 24 40 / 0.36);
   --da-line: rgb(16 24 40 / 0.1);
   --da-acc: #0a84ff;
@@ -202,7 +203,7 @@
     inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 16px rgb(24 150 70 / 0.32);
   --da-sel-bg: var(--da-ctl-bg);
   --da-sel-shadow: var(--da-ctl-shadow), inset 0 0 0 2px var(--da-acc);
-  --da-sel-ink: var(--da-acc);
+  --da-sel-ink: #0060cc;
   --da-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath fill='none' stroke='%23667085' stroke-width='24' stroke-linecap='round' stroke-linejoin='round' d='M208 96l-80 80-80-80'/%3E%3C/svg%3E");
   --da-field-bg: rgb(255 255 255 / 0.66);
   --da-field-shadow: inset 0 1px 0 #fff, 0 1px 3px rgb(0 0 0 / 0.06);
@@ -297,7 +298,7 @@
 
   --da-ink: #2a1c0e;
   --da-ink-rgb: 42 28 14;
-  --da-sub: #6a5232;
+  --da-sub: #574122;
   --da-faint: rgb(90 60 20 / 0.45);
   --da-line: rgb(90 60 20 / 0.28);
   --da-acc: #7a1c2c;
