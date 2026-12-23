@@ -4,10 +4,11 @@ import {
   migrateLegacyGraphicsSettings,
   parseGraphicsOverridesJson,
 } from "../GraphicsPresets";
+import { playCue } from "../sound/CuePlayer";
 import { DoneMark } from "../sovnation/DoneMark";
 import { UserSettings } from "../UserSettings";
-import { copyToClipboard, showToast, translateText } from "../Utils";
 import "./OfIcon";
+import { copyToClipboard, showToast, translateText } from "../Utils";
 
 /**
  * Save / copy / import for the whole graphics configuration.
@@ -65,6 +66,7 @@ export class GraphicsPresetTools extends LitElement {
       return;
     }
     this.copied.show();
+    playCue("ui/confirm");
   }
 
   private onImportTextInput(event: Event) {
@@ -133,6 +135,7 @@ export class GraphicsPresetTools extends LitElement {
         id="graphics-copy-json"
         type="button"
         class="sn-row-btn flex flex-row items-center justify-between w-full p-4 gap-4 text-left"
+        data-sound="none"
         @click=${this.onCopyJson}
       >
         <div class="flex flex-col flex-1 min-w-0 mr-4">

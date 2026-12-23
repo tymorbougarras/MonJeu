@@ -92,6 +92,21 @@ describe("the desk under the hand", () => {
     expect(heard.cues).toEqual(["ui/open"]);
   });
 
+  it("leaves the word to an order that closes the window", () => {
+    const button = put("<button>x</button>");
+    button.addEventListener("click", () => {
+      cueAsked();
+      drawerCue("close");
+    });
+    press(button);
+    expect(heard.cues).toEqual([]);
+    // The next touch is another matter.
+    const other = put("<button>x</button>");
+    other.addEventListener("click", () => drawerCue("close"));
+    press(other);
+    expect(heard.cues).toEqual(["ui/close"]);
+  });
+
   it("leaves in silence a window nobody opened", () => {
     vi.advanceTimersByTime(5_000);
     drawerCue("open");

@@ -68,6 +68,8 @@ const NOTCH_GAP_MS = 70;
 const BY_HAND_MS = 1_500;
 
 let touchedAt = -Infinity;
+/** Cues asked for before the touch. */
+let askedBefore = 0;
 let tickedAt = -Infinity;
 let keyedAt = -Infinity;
 let hoveredAt = -Infinity;
@@ -114,18 +116,22 @@ let drawer: "open" | "close" | null = null;
 let heardFor = { touch: -Infinity, which: "" };
 
 /**
- * A window the player has just opened or closed. One that opens by itself (a
- * link followed, the end of the game) makes no noise of its own, and one that
- * takes the place of another is only heard opening.
+ * A window, a card or a fold the player has just opened or closed, with a
+ * button, a key or a click beside it. One that opens by itself (a link
+ * followed, the end of the game) makes no noise of its own; one that takes the
+ * place of another is only heard opening; and one that comes or goes with an
+ * order, or with a slice of the wheel, leaves the word to them.
  */
 export function drawerCue(which: "open" | "close"): void {
   if (!byHand()) return;
   if (heardFor.touch === touchedAt && heardFor.which === which) return;
   if (drawer === null) {
     setTimeout(() => {
-      heardFor = { touch: touchedAt, which: drawer! };
-      playCue(`ui/${drawer!}`);
+      const heard = drawer!;
       drawer = null;
+      if (cuesAsked() !== askedBefore) return;
+      heardFor = { touch: touchedAt, which: heard };
+      playCue(`ui/${heard}`);
     }, 0);
   }
   if (drawer !== "open") drawer = which;
@@ -151,6 +157,7 @@ function scrolls(path: readonly EventTarget[], dy: number): boolean {
 export function installDeskSounds(): () => void {
   const touch = () => {
     touchedAt = performance.now();
+    askedBefore = cuesAsked();
   };
   const click = (e: MouseEvent) => {
     const el = pressed(e.composedPath());

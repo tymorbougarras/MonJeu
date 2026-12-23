@@ -1,5 +1,6 @@
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { playCue } from "../sound/CuePlayer";
 import {
   copyToClipboard,
   exitGame,
@@ -57,12 +58,16 @@ export class SovPcTest extends LitElement {
           translateText("sovnation.pc_test.copied_head", { verdict }),
           ...lines,
         ].join("\n"),
-        () => (this.copied = "yes"),
+        () => {
+          this.copied = "yes";
+          playCue("ui/confirm");
+        },
         () => (this.copied = null),
       );
     } catch {
       // Refused by the browser: the figures can still be read on screen.
       this.copied = "failed";
+      playCue("ui/refuse");
       window.clearTimeout(this.forget);
       this.forget = window.setTimeout(() => (this.copied = null), 2500);
     }
@@ -71,6 +76,11 @@ export class SovPcTest extends LitElement {
   disconnectedCallback(): void {
     window.clearTimeout(this.forget);
     super.disconnectedCallback();
+  }
+
+  protected updated(changed: Map<string, unknown>): void {
+    // It ends by itself: who went to do something else hears it.
+    if (changed.has("result") && this.result !== null) playCue("ui/done");
   }
 
   private renderCopy() {
@@ -83,6 +93,7 @@ export class SovPcTest extends LitElement {
     return html`<button
       type="button"
       class="da-btn"
+      data-sound="none"
       data-copied=${this.copied ?? nothing}
       @click=${this.copy}
     >

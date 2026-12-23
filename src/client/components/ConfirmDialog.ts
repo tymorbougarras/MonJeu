@@ -1,8 +1,10 @@
 import { html, LitElement, render as litRender } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { cuesAsked, playCue } from "../sound/CuePlayer";
+import { byHand, drawerCue } from "../sound/DeskSounds";
+import "./OfIcon";
 import { daLeave, playDaLeave } from "../sovnation/Da";
 import { translateText } from "../Utils";
-import "./OfIcon";
 
 /** How long the veil takes to clear once the card has started to leave. */
 const VEIL_OUT_MS = 200;
@@ -98,6 +100,8 @@ export class ConfirmDialog extends LitElement {
     this.portal = document.createElement("div");
     document.body.appendChild(this.portal);
     this.sawKey = false;
+    if (byHand()) drawerCue("open");
+    else playCue("ui/note");
     watchReleases();
     window.addEventListener("keydown", this.onKeyDown, { capture: true });
     window.addEventListener("keypress", this.onKeyPress, { capture: true });
@@ -109,6 +113,7 @@ export class ConfirmDialog extends LitElement {
     window.removeEventListener("keypress", this.onKeyPress, { capture: true });
     if (this.portal) this.clear(this.portal);
     this.portal = null;
+    drawerCue("close");
     if (
       this.focusBefore instanceof HTMLElement &&
       this.focusBefore.isConnected
@@ -296,9 +301,12 @@ export class ConfirmDialog extends LitElement {
   }
 
   private handleConfirm() {
+    const before = cuesAsked();
     this.dispatchEvent(
       new CustomEvent("confirm", { detail: { text: this.text } }),
     );
+    // What was agreed to speaks for itself, when it has something to say.
+    if (cuesAsked() === before) playCue("ui/confirm");
     this.text = "";
   }
 

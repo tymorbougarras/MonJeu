@@ -8,6 +8,7 @@ import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import quickChatData from "resources/QuickChat.json";
 import { CloseViewEvent, ShowChatMenuEvent } from "../../InputHandler";
 import "../../components/OfIcon";
+import { drawerCue } from "../../sound/DeskSounds";
 import { TransformHandler } from "../../TransformHandler";
 import { SendQuickChatEvent } from "../../Transport";
 import { hasOwnTranslation, translateText } from "../../Utils";
@@ -472,10 +473,12 @@ export class ChatModal extends LitElement {
     this.search = "";
     this.phraseSearch = "";
     this.isOpen = true;
+    drawerCue("open");
   }
 
   public close() {
     if (this.isOpen) {
+      drawerCue("close");
       veilLeave(this.querySelector(".sov-veil"));
       ghostLeave(this.querySelector(".hud-modal"));
     }

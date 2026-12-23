@@ -105,6 +105,7 @@ import {
   reconcileXp,
 } from "../../ProvisionalXpAtDeath";
 import { requeueModeForGame } from "../../RequeueUrl";
+import { drawerCue } from "../../sound/DeskSounds";
 import { PlaySoundEffectEvent } from "../../sound/Sounds";
 import { finalePlays, onStage, playFinale } from "../../sovnation/Finale";
 import { localNationName } from "../../sovnation/NationNames";
@@ -1622,7 +1623,10 @@ export class WinModal extends LitElement implements Controller {
   }
 
   hide() {
-    if (this.isVisible) ghostLeave(this.querySelector(".hud-modal"));
+    if (this.isVisible) {
+      drawerCue("close");
+      ghostLeave(this.querySelector(".hud-modal"));
+    }
     this.isVisible = false;
     this.storeTracker?.flush();
     this.requestUpdate();

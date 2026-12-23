@@ -1,4 +1,5 @@
 import type { ReactiveControllerHost } from "lit";
+import { drawerCue } from "../sound/DeskSounds";
 import { prefersReducedMotion } from "../utilities/ReducedMotion";
 import { currentDa, daLeave, type Da, type DaMotion } from "./Da";
 
@@ -49,6 +50,7 @@ export class DaFold {
   ) {}
 
   toggle(): void {
+    drawerCue(this.open ? "close" : "open");
     if (this.open) void this.fold();
     else this.unfold();
   }

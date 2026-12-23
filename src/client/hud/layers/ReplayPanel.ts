@@ -3,6 +3,7 @@ import { html, LitElement } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { ReplaySpeedChangeEvent } from "../../InputHandler";
+import { drawerCue } from "../../sound/DeskSounds";
 import {
   defaultReplaySpeedMultiplier,
   ReplaySpeedMultiplier,
@@ -57,6 +58,9 @@ export class ReplayPanel extends LitElement implements Controller {
       this.eventBus.on(ShowReplayPanelEvent, (event: ShowReplayPanelEvent) => {
         if (this.visible && !event.visible) {
           ghostLeave(this.querySelector(".sov-speed"));
+        }
+        if (event.visible !== this.visible) {
+          drawerCue(event.visible ? "open" : "close");
         }
         this.visible = event.visible;
         this.isSingleplayer = event.isSingleplayer;

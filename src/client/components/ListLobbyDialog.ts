@@ -8,10 +8,11 @@ import {
 } from "@sovnation/shared/WireSchemas";
 import { html, LitElement, render as litRender, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { drawerCue } from "../sound/DeskSounds";
 import { daLeave, playDaLeave } from "../sovnation/Da";
-import { translateText } from "../Utils";
 import "./FluentSlider";
 import "./OfIcon";
+import { translateText } from "../Utils";
 
 export interface ListLobbyOptions {
   autoStartMs: number;
@@ -68,6 +69,7 @@ export class ListLobbyDialog extends LitElement {
     super.connectedCallback();
     this.portal = document.createElement("div");
     document.body.appendChild(this.portal);
+    drawerCue("open");
     window.addEventListener("keydown", this.onKeyDown, { capture: true });
   }
 
@@ -76,6 +78,7 @@ export class ListLobbyDialog extends LitElement {
     window.removeEventListener("keydown", this.onKeyDown, { capture: true });
     if (this.portal) this.clear(this.portal);
     this.portal = null;
+    drawerCue("close");
   }
 
   /** The answer is given at once; what is seen leaves the theme's way. */
@@ -196,6 +199,7 @@ export class ListLobbyDialog extends LitElement {
             <button
               type="button"
               class="da-btn is-pri"
+              data-sound="confirm"
               @click=${() =>
                 this.handleConfirm(
                   this.scenarioPlayers !== undefined ? undefined : maxPlayers,
