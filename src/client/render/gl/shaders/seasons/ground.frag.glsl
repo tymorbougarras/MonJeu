@@ -134,8 +134,12 @@ vec4 flood(ivec2 q, vec2 at) {
   // cells. Three cells at the most (Soil.ts, STRAYS).
   vec2 to = river ? at : at + (vec2(cloud(at / 7.0 + 11.0), cloud(at / 7.0 + 71.0)) - 0.5) * 9.0;
   float much = smoothAt(to, FLOOD) + (cloud(at / 3.3) - 0.5) * 0.6 - 0.45;
-  // The way over a military bridge stays dry, and no water strays over it.
-  if (!river) much -= 1.3 * wayAt(at);
+  // The way over a military bridge stays dry: no water strays over it, and it
+  // has no straight edge either.
+  if (!river) {
+    vec2 bent = at + (vec2(cloud(at / 4.0 + 31.0), cloud(at / 4.0 + 57.0)) - 0.5) * 6.0;
+    much -= 1.3 * max(wayAt(at), wayAt(bent));
+  }
   if (much <= 0.0) return vec4(0.0);
   if (!river && much < 0.09 && uPixel < 0.75) {
     // The silt along its edge, seen from near only, with gaps: it must never
