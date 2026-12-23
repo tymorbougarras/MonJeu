@@ -225,6 +225,11 @@ export class TerritoryPass {
     this.tilesDirty = true;
   }
 
+  /** The state of each tile as the map shows it, row by row. Not to write. */
+  shownTiles(): Uint16Array {
+    return this.cpuTileState;
+  }
+
   /** smallID of a tile's owner as the map shows it, 0 for nobody's. */
   ownerAt(x: number, y: number): number {
     if (x < 0 || y < 0 || x >= this.mapW || y >= this.mapH) return 0;

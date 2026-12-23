@@ -19,30 +19,39 @@ export class MapChunks {
   /**
    * @param margin tiles around a tile of the overlay that its shader may
    *   paint too (a rail's line spills over its neighbours)
+   * @param bits log2 of a square's side, for squares of another size
    */
   constructor(
     private readonly mapW: number,
     private readonly mapH: number,
-    private readonly margin = 0,
+    private margin = 0,
+    private readonly bits = BITS,
   ) {
-    this.across = Math.ceil(mapW / CHUNK_TILES);
-    this.down = Math.ceil(mapH / CHUNK_TILES);
+    this.across = Math.ceil(mapW / (1 << bits));
+    this.down = Math.ceil(mapH / (1 << bits));
     this.held = new Uint8Array(this.across * this.down);
   }
 
   /** The tile at (x, y) holds something. */
   mark(x: number, y: number): void {
-    const m = this.margin;
-    const x1 = Math.min(this.mapW - 1, x + m) >> BITS;
-    const y1 = Math.min(this.mapH - 1, y + m) >> BITS;
-    for (let cy = Math.max(0, y - m) >> BITS; cy <= y1; cy++) {
-      for (let cx = Math.max(0, x - m) >> BITS; cx <= x1; cx++) {
+    const { margin: m, bits } = this;
+    const x1 = Math.min(this.mapW - 1, x + m) >> bits;
+    const y1 = Math.min(this.mapH - 1, y + m) >> bits;
+    for (let cy = Math.max(0, y - m) >> bits; cy <= y1; cy++) {
+      for (let cx = Math.max(0, x - m) >> bits; cx <= x1; cx++) {
         const i = cy * this.across + cx;
         if (this.held[i] === 1) continue;
         this.held[i] = 1;
         this.version++;
       }
     }
+  }
+
+  /** Nothing anywhere, and from now on another margin. */
+  restart(margin: number): void {
+    this.margin = margin;
+    this.held.fill(0);
+    this.version++;
   }
 
   /** Anything may be anywhere. */
@@ -60,14 +69,14 @@ export class MapChunks {
     fromRow = 0,
     toRow = this.mapH - 1,
   ): void {
-    const { mapW, mapH, margin, across, held } = this;
-    const c0 = Math.max(0, fromRow - margin) >> BITS;
-    const c1 = Math.min(mapH - 1, toRow + margin) >> BITS;
+    const { mapW, mapH, margin, across, held, bits } = this;
+    const c0 = Math.max(0, fromRow - margin) >> bits;
+    const c1 = Math.min(mapH - 1, toRow + margin) >> bits;
     if (c1 < c0) return;
     // Rows of the neighbouring squares can only reach in by the margin.
     const next = new Uint8Array((c1 - c0 + 1) * across);
-    const y0 = Math.max(0, (c0 << BITS) - margin);
-    const y1 = Math.min(mapH - 1, ((c1 + 1) << BITS) - 1 + margin);
+    const y0 = Math.max(0, (c0 << bits) - margin);
+    const y1 = Math.min(mapH - 1, ((c1 + 1) << bits) - 1 + margin);
     // Nearly all of it is empty: gone over four bytes at a time.
     const at = 4 / state.BYTES_PER_ELEMENT;
     const words =
@@ -76,17 +85,17 @@ export class MapChunks {
         : null;
     for (let y = y0; y <= y1; y++) {
       const row = y * mapW;
-      const cyFrom = Math.max(c0, Math.max(0, y - margin) >> BITS);
-      const cyTo = Math.min(c1, (y + margin) >> BITS);
+      const cyFrom = Math.max(c0, Math.max(0, y - margin) >> bits);
+      const cyTo = Math.min(c1, (y + margin) >> bits);
       for (let x = 0; x < mapW; x++) {
         if (words !== null && x % at === 0 && words[(row + x) / at] === 0) {
           x += at - 1;
           continue;
         }
         if (state[row + x] === 0) continue;
-        const cxTo = Math.min(mapW - 1, x + margin) >> BITS;
+        const cxTo = Math.min(mapW - 1, x + margin) >> bits;
         for (let cy = cyFrom; cy <= cyTo; cy++) {
-          for (let cx = Math.max(0, x - margin) >> BITS; cx <= cxTo; cx++) {
+          for (let cx = Math.max(0, x - margin) >> bits; cx <= cxTo; cx++) {
             next[(cy - c0) * across + cx] = 1;
           }
         }
@@ -106,14 +115,26 @@ export class MapChunks {
     }
   }
 
+  /** Whether the square `chunk`, counted by rows, holds something. */
+  holds(chunk: number): boolean {
+    return this.held[chunk] === 1;
+  }
+
+  /** It holds nothing any more. */
+  release(chunk: number): void {
+    if (this.held[chunk] === 0) return;
+    this.held[chunk] = 0;
+    this.version++;
+  }
+
   private isEmpty(state: Uint8Array | Uint16Array, chunk: number): boolean {
-    const { mapW, mapH, margin, across } = this;
+    const { mapW, mapH, margin, across, bits } = this;
     const cx = chunk % across;
     const cy = (chunk - cx) / across;
-    const x0 = Math.max(0, (cx << BITS) - margin);
-    const x1 = Math.min(mapW, ((cx + 1) << BITS) + margin);
-    const y1 = Math.min(mapH, ((cy + 1) << BITS) + margin);
-    for (let y = Math.max(0, (cy << BITS) - margin); y < y1; y++) {
+    const x0 = Math.max(0, (cx << bits) - margin);
+    const x1 = Math.min(mapW, ((cx + 1) << bits) + margin);
+    const y1 = Math.min(mapH, ((cy + 1) << bits) + margin);
+    for (let y = Math.max(0, (cy << bits) - margin); y < y1; y++) {
       const row = y * mapW;
       for (let t = row + x0; t < row + x1; t++)
         if (state[t] !== 0) return false;
@@ -128,6 +149,7 @@ export class MapChunks {
    */
   rects(): number[] {
     const out: number[] = [];
+    const { bits } = this;
     for (let cy = 0; cy < this.down; cy++) {
       for (let cx = 0; cx < this.across; cx++) {
         if (this.held[cy * this.across + cx] === 0) continue;
@@ -139,10 +161,10 @@ export class MapChunks {
           cx++;
         }
         out.push(
-          from << BITS,
-          cy << BITS,
-          Math.min(this.mapW, (cx + 1) << BITS),
-          Math.min(this.mapH, (cy + 1) << BITS),
+          from << bits,
+          cy << bits,
+          Math.min(this.mapW, (cx + 1) << bits),
+          Math.min(this.mapH, (cy + 1) << bits),
         );
       }
     }

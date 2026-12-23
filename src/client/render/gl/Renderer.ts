@@ -139,6 +139,7 @@ import { isSeasons } from "./storms/Storms";
 import type { Trace } from "./traces/WarScars";
 import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
+import { BorderSquares } from "./utils/BorderSquares";
 import {
   EFFECT_PALETTE_BLOCKS,
   getPaletteSize,
@@ -223,6 +224,7 @@ export class GPURenderer {
   private territoryPass: TerritoryPass;
   private trailPass: TrailPass;
   private spiralRibbonPass: SpiralRibbonPass;
+  private borderSquares: BorderSquares;
   private borderStampPass: BorderStampPass;
   private borderPass: BorderComputePass;
   private defenseCoveragePass: DefenseCoveragePass;
@@ -670,6 +672,7 @@ export class GPURenderer {
     // so mark the coverage stale too — one coalesced re-stamp happens per frame.
     this.territoryPass.setBorderPatchConsumer((x, y, prevOwner, newOwner) => {
       this.borderPass.patchTile(x, y, prevOwner, newOwner);
+      this.borderSquares.tileTaken(x, y);
       this.defenseCoveragePass.markTileDirty(x, y);
       this.effects.tileTaken(x, y, prevOwner, newOwner);
       this.placesPass.tileTaken(x, y, prevOwner);
@@ -764,6 +767,12 @@ export class GPURenderer {
     this.spiralRibbonPass = new SpiralRibbonPass(gl, this.settings);
 
     // --- Border stamp (needs tileTex, paletteTex, borderTex) ---
+    this.borderSquares = new BorderSquares(
+      mapW,
+      mapH,
+      () => this.territoryPass.shownTiles(),
+      Math.floor(this.settings.mapOverlay.highlightThicken),
+    );
     this.borderStampPass = new BorderStampPass(
       gl,
       mapW,
@@ -771,6 +780,7 @@ export class GPURenderer {
       this.res.tileTex,
       this.paletteTex,
       this.res.borderTex,
+      this.borderSquares,
       this.settings,
     );
     this.borderStampPass.setDefenseCoverageTex(
@@ -2080,6 +2090,7 @@ export class GPURenderer {
     if (sent !== "none") this.armyTintPass.landTaken();
     if (sent === "full") {
       this.borderPass.markGlobalDirty();
+      this.borderSquares.recount();
       this.defenseCoveragePass.markDirty();
     }
     this.trailPass.flushTexture();
