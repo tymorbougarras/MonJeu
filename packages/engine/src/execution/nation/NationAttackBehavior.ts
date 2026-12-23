@@ -90,16 +90,23 @@ const IDLE_SPAWN_WATCH_SECONDS = 30;
 /**
  * Share of the troops it would send that a nation sends at a person, keyed by
  * difficulty. Since nations' boats carry a real army and each war counts once
- * in their weariness, a person took almost twice the troops on Hard, and up to
- * five times as many past minute 20 on Impossible. One who idles (isPrey) gets
- * them all.
+ * in their weariness, a person took almost twice the troops on Hard and
+ * Impossible. One who idles (isPrey) gets them all.
  */
 const TROOPS_AT_PERSON: Record<Difficulty, number> = {
   [Difficulty.Easy]: 1,
   [Difficulty.Medium]: 1,
   [Difficulty.Hard]: 0.8,
-  [Difficulty.Impossible]: 0.5,
+  [Difficulty.Impossible]: 0.8,
 };
+
+/**
+ * The same on Impossible once the armies are grown: a person then took up to
+ * five times the troops they used to, for as many attacks. Not before: the
+ * first minutes are meant to be that hard.
+ */
+const TROOPS_AT_PERSON_LATER = 0.5;
+const LATER_SECONDS = 20 * 60;
 
 /** Players already pressing a target that keep us from joining a crown, victim or rich-target attack on it */
 const MAX_PILE_ON_ATTACKERS = 2;
@@ -1962,7 +1969,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
       target.type() === PlayerType.Human &&
       preyBoldness(this.game, target) === 1
     ) {
-      troops *= TROOPS_AT_PERSON[this.game.config().gameConfig().difficulty];
+      troops *= this.shareAtPerson();
     }
 
     if (troops < 1) {
@@ -1995,6 +2002,14 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     return troops;
+  }
+
+  private shareAtPerson(): number {
+    const { difficulty } = this.game.config().gameConfig();
+    return difficulty === Difficulty.Impossible &&
+      this.game.elapsedGameSeconds() >= LATER_SECONDS
+      ? TROOPS_AT_PERSON_LATER
+      : TROOPS_AT_PERSON[difficulty];
   }
 
   // The share of the land the war should bring that falls to `troops`: one boat takes its part

@@ -494,7 +494,7 @@ describe("The troops sent at a person", () => {
     [Difficulty.Easy, 1],
     [Difficulty.Medium, 1],
     [Difficulty.Hard, 0.8],
-    [Difficulty.Impossible, 0.5],
+    [Difficulty.Impossible, 0.8],
   ])("on %s are %f of those sent at a nation", async (difficulty, share) => {
     const [nation, human, other] = await stripes(difficulty, [
       ["nation", PlayerType.Nation, 100],
@@ -515,6 +515,34 @@ describe("The troops sent at a person", () => {
     clock.mockReturnValue(15 * 60);
     expect(at(human)).toBe(at(other));
   });
+
+  it.each([
+    [Difficulty.Medium, 1, 1],
+    [Difficulty.Hard, 0.8, 0.8],
+    [Difficulty.Impossible, 0.8, 0.5],
+  ])(
+    "on %s they go from %f to %f of them at minute 20",
+    async (difficulty, before, share) => {
+      const [nation, human, other] = await stripes(difficulty, [
+        ["nation", PlayerType.Nation, 100],
+        ["human", PlayerType.Human, 50],
+        ["other", PlayerType.Nation, 50],
+      ]);
+      nation.setTroops(500_000);
+      human.setTroops(10_000);
+      other.setTroops(10_000);
+      const behavior = behaviorOf(nation);
+      // Someone who takes land is no prey, whatever the minute
+      vi.spyOn(game.conquests(), "recentSeized").mockReturnValue(10_000);
+      const at = (target: Player) =>
+        behavior["calculateAttackTroops"](target, () => 100_000)!;
+      const clock = vi.spyOn(game, "elapsedGameSeconds");
+      clock.mockReturnValue(20 * 60 - 1);
+      expect(at(human) / at(other)).toBeCloseTo(before);
+      clock.mockReturnValue(20 * 60);
+      expect(at(human) / at(other)).toBeCloseTo(share);
+    },
+  );
 });
 
 describe("A person who just made peace", () => {
