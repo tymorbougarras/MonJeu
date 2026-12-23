@@ -2106,7 +2106,8 @@ export class ArmyField {
    * One step of soldiers on their way: each cell's walk on towards the goals
    * of `dist` (straight for `aim` where the way allows it), into the next
    * cell and the one after if they have time. `there` for those who get
-   * within `reach` of the goals, `cut` for those with no way to go.
+   * within `reach` of the goals, `cut` for those with no way to go. `hold`:
+   * they leave no ground, whatever happens there.
    */
   walk(
     f: PlayerField,
@@ -2116,6 +2117,7 @@ export class ArmyField {
     there: (cell: number, soldiers: number) => void,
     cut: (cell: number, soldiers: number) => void,
     reach = 0,
+    hold = false,
   ): void {
     this.keepCosts();
     // Built anew, so a cell that leaves and one that arrives never mix up.
@@ -2131,11 +2133,11 @@ export class ArmyField {
       let left = MARCH_CELLS;
       let arrived = false;
       while (d !== undefined) {
-        arrived = d <= reach && !(peril && this.perils.flees(f, c));
+        arrived = d <= reach && (hold || !peril || !this.perils.flees(f, c));
         if (arrived) break;
         let n = this.nextCell(c, d, dist, aim);
         if (peril) {
-          n = this.perils.towards(f, c, n);
+          if (!hold) n = this.perils.towards(f, c, n);
           if (this.perils.waits(c, n)) {
             next.set(c, n);
             break;
@@ -2316,10 +2318,11 @@ export class ArmyField {
 
   /**
    * Breadth-first cell distances to the goals over the player's cells, round
-   * those in peril wherever there is a way.
+   * those in peril wherever there is a way; to the nearest safe land when the
+   * goals are in peril too, unless they `hold` them.
    */
-  distances(f: PlayerField, goals: number[]): CellDistances {
-    const to = this.perils.safe(f, goals);
+  distances(f: PlayerField, goals: number[], hold = false): CellDistances {
+    const to = hold ? goals : this.perils.safe(f, goals);
     const { cells } = this.perils.threat(f);
     return CellDistances.from(f.held, to, this.cw, cells);
   }

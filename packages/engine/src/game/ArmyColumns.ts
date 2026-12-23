@@ -552,7 +552,8 @@ export class ArmyColumns {
         if (col.gone) continue;
       }
       this.way(f, col);
-      this.leaveBehind(p, f, col);
+      const landed = this.landed(col);
+      this.leaveBehind(p, f, col, landed);
       this.af.walk(
         f,
         col,
@@ -561,8 +562,9 @@ export class ArmyColumns {
         (c, m) => this.stand(col, c, m),
         (c, m) => this.cutOff(p, f, col, c, m),
         reachOf(col),
+        landed,
       );
-      if (col.target !== 0) this.evenOut(f, col);
+      if (col.target !== 0) this.evenOut(f, col, landed);
       col.changed();
     }
   }
@@ -590,21 +592,39 @@ export class ArmyColumns {
   /** Keeps the way to its stretch up to date with its land. */
   private way(f: PlayerField, col: Column): void {
     if (col.dist === null || this.af.waysLost(f, col)) {
-      this.know(f, col, this.af.distances(f, col.stretch));
+      const landed = this.landed(col);
+      this.know(f, col, this.af.distances(f, col.stretch, landed));
     } else if (col.distVersion !== f.cellVersion) {
       col.dist.extend(f.held, f.gained);
       col.distVersion = f.cellVersion;
     }
   }
 
+  /**
+   * Whether they came by boat or from the sky: a flood doesn't stop them
+   * (AttackExecution.isShut), so nothing drives them off the land they hold.
+   */
+  private landed(col: Column): boolean {
+    const p = this.mg.playerBySmallID(col.owner);
+    if (!p.isPlayer()) return false;
+    const attack = (p as Player)
+      .outgoingAttacks()
+      .find((a) => a.id() === col.attack);
+    return attack !== undefined && attack.sourceTile() !== null;
+  }
+
   /** The line has moved on, or nobody stays there for now: they walk again. */
-  private leaveBehind(p: Player, f: PlayerField, col: Column): void {
+  private leaveBehind(
+    p: Player,
+    f: PlayerField,
+    col: Column,
+    landed: boolean,
+  ): void {
     const reach = reachOf(col);
     for (const [c, m] of [...col.arrived]) {
       const d = col.dist!.get(c);
-      if (d !== undefined && d <= reach && !this.af.perils.flees(f, c)) {
-        continue;
-      }
+      const stays = landed || !this.af.perils.flees(f, c);
+      if (d !== undefined && d <= reach && stays) continue;
       col.arrived.delete(c);
       if (d === undefined) this.cutOff(p, f, col, c, m);
       else this.put(col, c, m, 0);
@@ -657,10 +677,10 @@ export class ArmyColumns {
    * cell has as many: over a tree of the cells that touch, so nobody goes
    * further than needed.
    */
-  private evenOut(f: PlayerField, col: Column): void {
+  private evenOut(f: PlayerField, col: Column, landed: boolean): void {
     const { cw } = this.af;
     const { arrived } = col;
-    const stretch = this.af.perils.safe(f, col.stretch);
+    const stretch = landed ? col.stretch : this.af.perils.safe(f, col.stretch);
     const at = new Map<number, number>();
     stretch.forEach((c, i) => at.set(c, i));
     const parent = new Int32Array(stretch.length).fill(-2);

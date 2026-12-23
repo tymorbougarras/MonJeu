@@ -22,6 +22,7 @@ import {
 } from "@sovnation/engine-lib/game/Rivers";
 import {
   type ActiveWorldEvent,
+  ClosedBy,
   eventCentre,
   FLOOD_RANK,
   scaledRadius,
@@ -749,6 +750,47 @@ describe("a flood", () => {
     expect(count((c) => wet.includes(c))).toBeLessThan(1);
     expect(count((c) => dry.includes(c))).toBeGreaterThan(before * 1.1);
     expect(me.troops()).toBe(n);
+  });
+
+  test("doesn't drive off those who came by boat, who alone cross it", async () => {
+    const at = await earth(...MISSISSIPPI, 48);
+    const [x0, y0] = [game.x(at), game.y(at)];
+    const rivers = riversOf(game.map());
+    // The enemy holds the other side of the river.
+    for (let y = y0 - 40; y <= y0 + 40; y++) {
+      const row = Array.from({ length: 89 }, (_, i) =>
+        game.ref(x0 - 40 + i, y),
+      );
+      const river = row.findIndex(
+        (t) => !game.isLand(t) && rivers.isRiver(rivers.cellOf(t)),
+      );
+      for (const t of row.slice(river < 0 ? 40 : river)) {
+        if (game.isLand(t) && !game.isImpassable(t)) enemy.conquer(t);
+      }
+    }
+    enemy.addTroops(200_000);
+    const e = begin(WorldEventKind.Flood, at);
+    e.startAt = e.warnAt;
+    run(30);
+    const shore = [...enemy.tiles()].filter(
+      (t) =>
+        within(at, 22)(field.cellOf(t)) &&
+        rivers.rank(rivers.cellOf(t)) > 0 &&
+        game.neighbors(t).some((n) => !game.isLand(n)),
+    );
+    const beach = shore[shore.length >> 1];
+    expect(game.closedGround(beach)).toBe(ClosedBy.Flood);
+    const n = me.troops() / 4;
+    me.removeTroops(n);
+    me.conquer(beach);
+    game.addExecution(new AttackExecution(n, me, enemy.id(), beach, false));
+    const before = me.numTilesOwned();
+    for (let i = 0; i < 10; i++) {
+      run(10);
+      const [landing] = me.outgoingAttacks();
+      expect(landing.atFront()).toBeGreaterThan(landing.troops() / 2);
+    }
+    expect(me.numTilesOwned() - before).toBeGreaterThan(100);
   });
 
   test("of the monsoon empties its banks as it rises, then they fill again", async () => {
