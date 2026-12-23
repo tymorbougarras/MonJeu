@@ -11,6 +11,7 @@ import "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { renderDecimal, translateText } from "../../Utils";
 import { GameView } from "../../view";
+import { FleetWatch } from "../FleetWatch";
 import { TICKS_PER_SECOND } from "../GameTicks";
 import {
   badgesKey,
@@ -56,6 +57,7 @@ export class TopStats extends LitElement implements Controller {
   @state() private highlight: TutorialHighlight | null = null;
   @state() private lowTroops = false;
 
+  private fleet = new FleetWatch();
   private unsubscribe: (() => void)[] = [];
   private earned: { tick: number; gold: number }[] = [];
 
@@ -105,6 +107,8 @@ export class TopStats extends LitElement implements Controller {
     this.gold = me.gold();
 
     const under = influenceBadges(game, me);
+    const fleet = this.fleet.badge(game, me);
+    if (fleet !== null) under.push(fleet);
     if (badgesKey(under) !== badgesKey(this.under)) this.under = under;
 
     const mine = me.numTilesOwned();

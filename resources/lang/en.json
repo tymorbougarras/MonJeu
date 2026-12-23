@@ -3298,6 +3298,7 @@
       "bounty": "Guard your borders. The sum goes down as it is earned.",
       "cyberattack": "Your soldiers still defend. Everything comes back on at the end.",
       "embargo": "A single oil well is enough to send them out again. Submarines still sail.",
+      "fleet": "Build a port, or take one: your fleet is safe at once.",
       "guerrilla": "Send soldiers there before the end, or that land goes back to the country it was taken from.",
       "mercenaries": "Beat it, or hold: it leaves as soon as nobody pays it.",
       "mobilization": "At the end, the survivors go home and the gold comes back."
@@ -3331,6 +3332,7 @@
       "bounty": "Bounty",
       "cyberattack": "Cyberattack",
       "embargo": "Embargo",
+      "fleet": "No port left",
       "guerrilla": "Guerrilla",
       "mercenaries": "Mercenaries",
       "mobilization": "General mobilization"
@@ -3358,10 +3360,12 @@
       "sheltered": "In {time}",
       "truce": "After the truce"
     },
+    "todo_fleet": "Build a port",
     "under": {
       "bounty": "There is {gold} gold on your head: any country that takes your land earns a share of it.",
       "cyberattack": "Your buildings are off: cities, farms, factories, ports, airports, silos and missile defences.",
       "embargo": "Nobody trades with you any more. Without an oil well, your warships and bombers stay at their base.",
+      "fleet": "Your warships have no port to return to. At the end of the countdown, their crews scuttle them.",
       "guerrilla": "Fighters rose on land you have just taken.",
       "mercenaries": "An army without a flag attacks you. The land it takes belongs to nobody.",
       "mobilization": "Your cities lend you soldiers, but your land and your trains earn no gold."

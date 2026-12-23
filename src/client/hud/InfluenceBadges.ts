@@ -15,7 +15,8 @@ import { influenceIcon } from "./BuildCategories";
  */
 export interface InfluenceBadge {
   id: number;
-  kind: InfluenceView["kind"];
+  /** An influence, or one's own fleet without a port (FleetWatch). */
+  kind: InfluenceView["kind"] | "fleet";
   icon: OfIconName;
   /** Chosen for oneself, or suffered. */
   tone: "good" | "bad";
@@ -25,6 +26,8 @@ export interface InfluenceBadge {
   /** What stands under the icon: the time left, or the gold on its head. */
   said: string;
   name: string;
+  /** Said beside it without being asked: what to do before the time is up. */
+  todo?: string;
 }
 
 export function influenceBadges(
@@ -93,6 +96,7 @@ export function ownBadgeRow(
           tabindex="0"
         >
           ${badge(b, "bar")}
+          ${b.todo ? html`<span class="sov-under-todo">${b.todo}</span>` : nothing}
           <span class="sov-under-tip" role="tooltip">
             <span class="sov-under-head">
               <b>${b.name}</b>

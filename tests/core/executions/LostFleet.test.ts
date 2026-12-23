@@ -3,7 +3,10 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  type DisplayMessageUpdate,
+  GameUpdateType,
+} from "@sovnation/engine-api/game/GameUpdates";
 import { PORTLESS_FLEET_TICKS } from "@sovnation/engine/execution/LostFleet";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
@@ -15,7 +18,7 @@ let game: Game;
 let owner: Player;
 let invader: Player;
 let port: Unit;
-let told: { message: string; playerID: number | null }[];
+let told: DisplayMessageUpdate[];
 
 function rect(p: Player, x0: number, y0: number, x1: number, y1: number) {
   for (let x = x0; x <= x1; x++) {
@@ -72,7 +75,17 @@ describe("the fleet of an invaded country without a port", () => {
 
     run(PORTLESS_FLEET_TICKS);
     expect(fleet()).toHaveLength(0);
-    expect(said(owner)).toEqual(["fleet_without_port", "fleet_scuttled"]);
+    expect(said(owner)).toEqual([
+      "fleet_without_port",
+      "fleet_without_port",
+      "fleet_scuttled",
+    ]);
+    // Told at once, and again with half a minute left.
+    expect(
+      told
+        .filter((m) => m.message.endsWith("fleet_without_port"))
+        .map((m) => m.params?.seconds),
+    ).toEqual([90, 30]);
     expect(said(invader)).toEqual(["enemy_fleet_scuttled"]);
     expect(owner.isAlive()).toBe(true);
   });

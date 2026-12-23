@@ -149,6 +149,26 @@ body.in-game .sov-under {
   border-radius: 15px;
   outline-offset: 2px;
 }
+/* What to do, hung under the badge: the bubble takes its place. */
+body.in-game .sov-under-todo {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 1;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--da-ink);
+  white-space: nowrap;
+  background: var(--da-surface-solid);
+  box-shadow: var(--da-surface-shadow);
+  border-radius: var(--da-radius-sm, 8px);
+  pointer-events: none;
+}
+body.in-game .sov-under:is(:hover, :focus-visible) .sov-under-todo {
+  display: none;
+}
 body.in-game .sov-under-tip {
   position: absolute;
   top: calc(100% + 8px);

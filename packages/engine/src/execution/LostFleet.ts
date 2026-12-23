@@ -3,7 +3,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import { Game, Player } from "../game/Game";
+import { Game, Player, Unit } from "../game/Game";
 
 /**
  * SovNation: a country invaded down to its last port has nowhere to bring its
@@ -15,11 +15,26 @@ import { Game, Player } from "../game/Game";
 /** How long a fleet lasts without a port. */
 export const PORTLESS_FLEET_TICKS = 900;
 
+/** Its owner is told once more when this is left (also after a save). */
+const LAST_CALL_TICKS = 300;
+
 const FLEET = [
   UnitType.Warship,
   UnitType.AircraftCarrier,
   UnitType.Submarine,
 ] as const;
+
+function warn(game: Game, player: Player, left: number, ship: Unit) {
+  if (player.type() !== PlayerType.Human) return;
+  game.displayMessage(
+    "events_display.fleet_without_port",
+    MessageType.UNIT_DESTROYED,
+    player.id(),
+    undefined,
+    { seconds: left / 10 },
+    ship.id(),
+  );
+}
 
 /**
  * One look at `player`'s fleet, `since` being the tick it was found without a
@@ -38,19 +53,12 @@ export function checkLostFleet(
   if (since === null) {
     // Ports go down in peacetime too: only an invasion dooms a fleet.
     if (invader === null) return null;
-    if (player.type() === PlayerType.Human) {
-      game.displayMessage(
-        "events_display.fleet_without_port",
-        MessageType.UNIT_DESTROYED,
-        player.id(),
-        undefined,
-        { seconds: PORTLESS_FLEET_TICKS / 10 },
-        ships[0].id(),
-      );
-    }
+    warn(game, player, PORTLESS_FLEET_TICKS, ships[0]);
     return tick;
   }
-  if (tick - since < PORTLESS_FLEET_TICKS) return since;
+  const left = since + PORTLESS_FLEET_TICKS - tick;
+  if (left === LAST_CALL_TICKS) warn(game, player, left, ships[0]);
+  if (left > 0) return since;
 
   const flagship = ships[0].tile();
   for (const ship of ships) ship.delete(false);
