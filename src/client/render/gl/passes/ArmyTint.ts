@@ -10,6 +10,7 @@
  *                   B = owner B, A = prevB << 8 | nextB.
  */
 import { ArmyMarch, type Gathering, type March } from "./ArmyMarch";
+import type { ArmyPlaces } from "./ArmyPlaces";
 
 export class ArmyTintState {
   readonly cw: number;
@@ -21,6 +22,8 @@ export class ArmyTintState {
   private prevB: Uint8Array;
   private nextB: Uint8Array;
   private texelData: Uint16Array;
+  /** Where the soldiers are, when they are known one by one. */
+  places: ArmyPlaces | null = null;
   /** Bumped whenever the texels change. */
   version = 0;
   /** My smallID (0: none): my army reads stronger than the others'. */
@@ -146,23 +149,6 @@ export class ArmyTintState {
     this.stepTick = tick;
     this.stepTicks = Math.max(1, stepTicks);
     this.version++;
-  }
-
-  /** Ticks from one step of the field to the next. */
-  get stepLength(): number {
-    return this.stepTicks;
-  }
-
-  /** About how many of those cells the armies would fill, packed as they go. */
-  thickness(x0: number, y0: number, w: number, h: number): number {
-    let sum = 0;
-    for (let y = y0; y < y0 + h; y++) {
-      for (let c = y * this.cw + x0; c < y * this.cw + x0 + w; c++) {
-        const most = Math.max(this.nextA[c], this.nextB[c]);
-        if (most > 0) sum += tintCurve(most / 255);
-      }
-    }
-    return sum;
   }
 
   /** How dark (0..255) `owner`'s army is around a tile: the darkest of its

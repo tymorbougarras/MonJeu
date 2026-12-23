@@ -27,7 +27,8 @@ void main() {
   if (uint(g.a * 255.0 + 0.5) != (owner & 255u)) discard;
   float man = 2.0 * texelFetch(uCrowd, b, 0).r;
   float dark = min(MOST, DARK * man);
-  float mass = MASS * g.g;
+  // The mass they are part of, and the dust behind those that walk.
+  float mass = MASS * g.r;
   float a = 1.0 - (1.0 - dark) * (1.0 - mass);
   if (a <= 0.0) discard;
   bool mine = owner == uMine && uMine != 0u;
@@ -37,5 +38,5 @@ void main() {
     fragColor = vec4(lit * uFocus, a * (1.0 + 0.4 * uFocus));
     return;
   }
-  fragColor = vec4(0.0, 0.0, 0.0, a * (0.8 - 0.5 * uFocus));
+  fragColor = vec4(0.0, 0.0, 0.0, a * (1.0 - 0.5 * uFocus));
 }

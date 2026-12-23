@@ -2,9 +2,10 @@
 precision highp float;
 precision highp usampler2D;
 
-// Counts the soldiers of each cell: owner A's in red, B's in green.
+// Counts the soldiers of each cell: owner A's that stand and that walk in
+// red and green, B's in blue and alpha.
 uniform highp usampler2D uSoldiers;
-uniform usampler2D uField;
+uniform usampler2D uStanding;
 uniform float uCell;
 
 flat out vec4 vOne;
@@ -17,10 +18,11 @@ void main() {
   gl_Position = vec4(-2.0, -2.0, 0.0, 1.0);
   vOne = vec4(0.0);
   if (s.owner == 0u || s.gone) return;
-  ivec2 size = textureSize(uField, 0);
+  ivec2 size = textureSize(uStanding, 0);
   ivec2 c = ivec2(s.at / uCell);
   if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return;
-  uvec4 v = texelFetch(uField, c, 0);
-  vOne = vec4(v.r == s.owner ? 1.0 : 0.0, v.b == s.owner ? 1.0 : 0.0, 0.0, 0.0) / 255.0;
+  uvec4 v = texelFetch(uStanding, c, 0);
+  vec2 one = (s.walks ? vec2(0.0, 1.0) : vec2(1.0, 0.0)) / 255.0;
+  vOne = v.r == s.owner ? vec4(one, 0.0, 0.0) : v.b == s.owner ? vec4(0.0, 0.0, one) : vec4(0.0);
   gl_Position = vec4((vec2(c) + 0.5) / vec2(size) * 2.0 - 1.0, 0.0, 1.0);
 }

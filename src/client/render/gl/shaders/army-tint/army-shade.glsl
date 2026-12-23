@@ -49,8 +49,8 @@ float bayer4(ivec2 p) {
   return (float(m[y * 4 + x]) + 0.5) / 16.0;
 }
 
-// How thick (0..1) `owner`'s troops stand on its tile `t`.
-float thickAt(ivec2 t, uint owner) {
+// How dark (0..1.25, times uMax) `owner`'s troops make its tile `t`.
+float shadeAt(ivec2 t, uint owner) {
   // Bilinear over the four nearest cell centres; a cell where this owner
   // has nothing (another country, the sea) borrows this pixel's own cell,
   // so the shade runs right up to the border instead of fading out.
@@ -82,12 +82,8 @@ float thickAt(ivec2 t, uint owner) {
   bool mine = uMine != 0u && owner == uMine;
   if (d <= 0.004) return 0.0;
 
-  // Contrast: a country spread thin stays light, a packed army reads dark.
-  return smoothstep(mine ? 0.02 : 0.04, 0.7, d);
-}
-
-// How dark (0..1.25, times uMax) they make it: 5 dithered steps.
-float shadeAt(ivec2 t, uint owner) {
-  float g = thickAt(t, owner);
-  return g <= 0.0 ? 0.0 : min(1.25, floor(g * 4.0 + bayer4(t)) / 4.0);
+  // Contrast: a country spread thin stays light, a packed army reads dark;
+  // then 5 dithered steps.
+  float g = smoothstep(mine ? 0.02 : 0.04, 0.7, d);
+  return min(1.25, floor(g * 4.0 + bayer4(t)) / 4.0);
 }

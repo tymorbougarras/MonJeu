@@ -2,31 +2,31 @@
 precision highp float;
 precision highp int;
 precision highp usampler2D;
-precision highp isampler2D;
 
-// One step of every soldier of the armies in view. Where the troops are and
-// how many is the engine's business: soldiers are called up where a cell
-// shows too few of them and leave where it shows too many. In between they
-// walk the way their army goes, fall in behind each other, part before what
-// they can't cross and come together behind it; at rest they mill about.
+// One step of every soldier of the armies in view. Where the troops are, how
+// many, and which way they go comes from ArmyPlaces: each cell shows as many
+// soldiers as it has troops, standing and walking. When some set off, it is
+// soldiers that stood there who do, and they stand again where the troops
+// stop. In between they fall in behind each other, part before what they
+// can't cross and come together behind it; at rest they mill about.
 uniform highp usampler2D uSoldiers;
 uniform usampler2D uTiles;
-uniform usampler2D uField;
-uniform isampler2D uWays;
+uniform usampler2D uStanding;
+uniform usampler2D uWalking;
 uniform sampler2D uCensus;
-uniform sampler2D uRolls;
 uniform sampler2D uGround;
 uniform sampler2D uCrowd;
 uniform vec4 uWindow;  // tiles
 uniform float uCell;
+uniform float uAlpha;  // from the last step of the troops to this one
 uniform float uTicks;  // how long this step is
 uniform float uNow;    // ticks
-uniform float uStepTicks; // ticks of a step of the field
 uniform uint uTurn;
 uniform float uShare;  // of the soldiers called for that there are
 uniform float uTries;  // soldiers waiting, per cell in view
 uniform bool uAtOnce;  // the view just changed: everybody in place
 //#window
+//#clash
 //#soldier
 
 layout(location = 0) out uvec4 fragSoldier;
@@ -50,59 +50,112 @@ bool inWindow(vec2 p) {
   return p.x >= uWindow.x && p.y >= uWindow.y && p.x < uWindow.z && p.y < uWindow.w;
 }
 
-// Which of the cell's two armies is `owner`'s: 0, 1, or -1.
-int slotOf(ivec2 c, uint owner) {
-  ivec2 size = textureSize(uField, 0);
-  if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return -1;
-  uvec4 v = texelFetch(uField, c, 0);
-  return v.r == owner ? 0 : v.b == owner ? 1 : -1;
-}
-
-// The way the army goes at `p`, tiles a tick.
-vec2 wayAt(vec2 p, uint owner) {
-  vec2 q = p / uCell - 0.5;
-  ivec2 c0 = ivec2(floor(q));
-  vec2 f = fract(q);
-  vec2 sum = vec2(0.0);
-  float all = 0.0;
-  for (int k = 0; k < 4; k++) {
-    ivec2 o = ivec2(k & 1, k >> 1);
-    int slot = slotOf(c0 + o, owner);
-    if (slot < 0) continue;
-    float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
-    ivec4 v = texelFetch(uWays, c0 + o, 0);
-    sum += w * vec2(slot == 0 ? v.rg : v.ba);
-    all += w;
-  }
-  return all <= 0.0 ? vec2(0.0) : sum / all / 4096.0 * uCell / uStepTicks;
-}
-
-// How many soldiers of `owner` a cell shows, and how many it should.
-vec2 muster(vec2 p, uint owner) {
-  ivec2 c = ivec2(p / uCell);
-  int slot = slotOf(c, owner);
-  if (slot < 0) return vec2(0.0);
-  vec2 are = texelFetch(uCensus, c, 0).rg;
-  vec2 due = texelFetch(uRolls, c, 0).rg;
-  float pixels = uCell / uBlock;
-  return vec2(slot == 0 ? are.x : are.y, 0.0) * 255.0 +
-    vec2(0.0, (slot == 0 ? due.x : due.y) * pixels * pixels * uShare);
-}
-
 vec2 dir(float a) {
   return vec2(cos(a), sin(a));
 }
 
+// What an army has in a cell: soldiers there are and soldiers due, those
+// that stand (x) and those that walk (y); and the way of these.
+struct Cell {
+  vec2 are;
+  vec2 due;
+  vec2 way;
+};
+
+float amount(uint pn) {
+  return mix(float(pn >> 8u), float(pn & 255u), uAlpha) / 255.0;
+}
+
+Cell cellOf(ivec2 c, uint owner) {
+  Cell r = Cell(vec2(0.0), vec2(0.0), vec2(0.0));
+  ivec2 size = textureSize(uStanding, 0);
+  if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return r;
+  uvec4 st = texelFetch(uStanding, c, 0);
+  bool a = st.r == owner;
+  if (!a && st.b != owner) return r;
+  uvec4 wk = texelFetch(uWalking, c, 0);
+  vec4 n = texelFetch(uCensus, c, 0) * 255.0;
+  r.are = a ? n.rg : n.ba;
+  float pixels = uCell / uBlock;
+  r.due = vec2(amount(a ? st.g : st.a), amount(a ? wk.r : wk.b)) * pixels * pixels * uShare;
+  uint way = a ? wk.g : wk.a;
+  r.way = dir(float(way >> 8u) / 256.0 * TURN) * float(way & 255u) / 255.0 * float(FASTEST);
+  return r;
+}
+
+// The same around `p`, between the four nearest cells: `pull`, the way to
+// where soldiers that stand (xy) and that walk (zw) are missing.
+struct Around {
+  Cell c;
+  vec4 pull;
+};
+
+Around around(vec2 p, uint owner) {
+  vec2 q = p / uCell - 0.5;
+  ivec2 c0 = ivec2(floor(q));
+  vec2 f = fract(q);
+  Cell c00 = cellOf(c0, owner);
+  Cell c10 = cellOf(c0 + ivec2(1, 0), owner);
+  Cell c01 = cellOf(c0 + ivec2(0, 1), owner);
+  Cell c11 = cellOf(c0 + ivec2(1, 1), owner);
+  float w00 = (1.0 - f.x) * (1.0 - f.y);
+  float w10 = f.x * (1.0 - f.y);
+  float w01 = (1.0 - f.x) * f.y;
+  float w11 = f.x * f.y;
+  Around r;
+  r.c.are = w00 * c00.are + w10 * c10.are + w01 * c01.are + w11 * c11.are;
+  r.c.due = w00 * c00.due + w10 * c10.due + w01 * c01.due + w11 * c11.due;
+  float walk = w00 * c00.due.y + w10 * c10.due.y + w01 * c01.due.y + w11 * c11.due.y;
+  r.c.way = walk <= 0.0 ? vec2(0.0) : (
+    w00 * c00.due.y * c00.way + w10 * c10.due.y * c10.way +
+    w01 * c01.due.y * c01.way + w11 * c11.due.y * c11.way) / walk;
+  vec2 m00 = c00.due - c00.are;
+  vec2 m10 = c10.due - c10.are;
+  vec2 m01 = c01.due - c01.are;
+  vec2 m11 = c11.due - c11.are;
+  vec2 px = mix(m10 - m00, m11 - m01, f.y);
+  vec2 py = mix(m01 - m00, m11 - m10, f.x);
+  vec2 full = max(r.c.due, vec2(4.0));
+  r.pull = vec4(px.x / full.x, py.x / full.x, px.y / full.y, py.y / full.y);
+  return r;
+}
+
+Fight fightAt(vec2 p, uint owner) {
+  Fight r = Fight(vec2(0.0), 0.0, 0.0);
+  ivec2 size = textureSize(uClashes, 0);
+  vec4 f = texelFetch(uClashes, clamp(ivec2(p / uCell), ivec2(0), size - 1), 0);
+  if (f.b < 0.02) return r;
+  r = Fight(f.rg * 2.0 - 1.0, f.b, f.a * 2.0 - 1.0);
+  if (ownerAt(p + r.toward * 6.0) == owner && ownerAt(p - r.toward * 6.0) != owner) {
+    r.toward = -r.toward;
+    r.edge = -r.edge;
+  }
+  return r;
+}
+
+// Patches of the ground, 0..1, that shift slowly.
+float patches(vec2 p) {
+  p += vec2(uNow * 0.012, -uNow * 0.009);
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  ivec2 n = ivec2(i) + 4096;
+  float a = part(scramble(uint(n.x) * 7919u ^ uint(n.y) * 104729u));
+  float b = part(scramble(uint(n.x + 1) * 7919u ^ uint(n.y) * 104729u));
+  float c = part(scramble(uint(n.x) * 7919u ^ uint(n.y + 1) * 104729u));
+  float d = part(scramble(uint(n.x + 1) * 7919u ^ uint(n.y + 1) * 104729u));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
 // How good it looks to go to `p`.
-float lures(vec2 p, uint owner, float marching) {
+float lures(vec2 p, uint owner, bool walks) {
   if (ownerAt(p) != owner) return -1.0;
   ivec2 b = blockOf(p);
   vec4 g = texelFetch(uGround, b, 0);
-  float crowd = texelFetch(uCrowd, b, 0).r;
+  float man = min(1.0, 2.0 * texelFetch(uCrowd, b, 0).r);
   // Tracks draw them, but not into the thick of it.
-  float tracks = g.r * (1.0 - 0.7 * g.r);
-  return tracks * mix(1.6, 2.2, marching) + 0.5 * g.g - g.b * mix(0.3, 1.2, marching)
-    - 0.35 * min(1.0, 2.0 * crowd) * (1.0 - marching);
+  float tracks = g.r * (1.0 - 0.75 * g.r);
+  return walks ? 2.4 * tracks - 1.4 * g.b : 1.8 * tracks - 0.3 * man - 0.2 * g.b;
 }
 
 void callUp(inout Soldier s) {
@@ -111,19 +164,22 @@ void callUp(inout Soldier s) {
     vec2 p = mix(uWindow.xy, uWindow.zw, vec2(dice(), dice()));
     uint owner = ownerAt(p);
     if (owner == 0u || owner > 4095u) continue;
-    vec2 m = muster(p, owner);
-    float missing = m.y - m.x;
-    if (missing < 0.5) continue;
-    // They come where the army is thickest in the cell.
-    float thick = texelFetch(uGround, blockOf(p), 0).g;
-    if (dice() > thick * 1.6 + 0.02) continue;
-    float each = missing / max(1.0, uTries * float(looks) * 0.6);
+    Cell here = cellOf(ivec2(p / uCell), owner);
+    vec2 missing = here.due - here.are;
+    s.walks = missing.y > max(0.5, missing.x);
+    float m = s.walks ? missing.y : missing.x;
+    if (m < 0.5) continue;
+    // Not evenly over the cell: more on the side of its fuller neighbours.
+    Around a = around(p, owner);
+    float due = s.walks ? here.due.y : here.due.x;
+    float near = s.walks ? a.c.due.y : a.c.due.x;
+    if (dice() * 1.25 > near / max(1.0, due)) continue;
+    float each = m / max(1.0, uTries * float(looks) * 0.6);
     if (dice() > each * (uAtOnce ? 1.0 : 0.35)) continue;
     s.at = p;
     s.owner = owner;
-    vec2 v = wayAt(p, owner);
-    s.way = dot(v, v) > 0.0004 ? atan(v.y, v.x) : dice() * TURN;
-    s.pace = 0.0;
+    s.way = s.walks ? atan(here.way.y, here.way.x) : dice() * TURN;
+    s.pace = s.walks ? length(here.way) : 0.0;
     s.life = uAtOnce ? 1.0 : 0.02;
     s.gone = false;
     s.wades = false;
@@ -133,8 +189,7 @@ void callUp(inout Soldier s) {
 
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
-  uvec4 was = texelFetch(uSoldiers, at, 0);
-  Soldier s = soldierOf(was);
+  Soldier s = soldierOf(texelFetch(uSoldiers, at, 0));
   uint id = uint(at.y * textureSize(uSoldiers, 0).x + at.x);
   seed = scramble(id * 0x9e3779b9u ^ scramble(uTurn));
 
@@ -165,63 +220,84 @@ void main() {
     return;
   }
 
-  // Too many for the troops that are there: some leave.
-  vec2 m = muster(s.at, s.owner);
-  float over = m.x - (m.y * 1.12 + 1.0);
-  if (over > 0.0 && dice() < over / m.x * (uAtOnce ? 1.0 : 0.22 * uTicks)) {
-    s.gone = true;
-    if (uAtOnce) s.owner = 0u;
-    fragSoldier = packed(s);
-    return;
+  Around a = around(s.at, s.owner);
+  vec2 over = a.c.are - (a.c.due * 1.08 + 0.7);
+  float mine = s.walks ? over.y : over.x;
+  if (mine > 0.0) {
+    float count = max(1.0, s.walks ? a.c.are.y : a.c.are.x);
+    // Too many stand and too few walk: some set off. Or they are there.
+    float other = -(s.walks ? over.x : over.y);
+    if (other > 0.0 && dice() < min(mine, other) / count * min(1.0, 0.9 * uTicks)) {
+      s.walks = !s.walks;
+      if (s.walks) s.way = atan(a.c.way.y, a.c.way.x) + (dice() - 0.5);
+    } else {
+      // Too many for the troops that are there. They don't fall one here and
+      // one there: holes open.
+      float hole = uAtOnce ? 1.0 : 2.4 * smoothstep(0.42, 0.75, patches(s.at / 2.5));
+      if (dice() < (mine - max(0.0, other)) / count * hole * (uAtOnce ? 1.0 : 0.25 * uTicks)) {
+        s.gone = true;
+        if (uAtOnce) s.owner = 0u;
+        fragSoldier = packed(s);
+        return;
+      }
+    }
   }
 
-  vec2 v = wayAt(s.at, s.owner);
-  float fast = length(v);
-  float marching = smoothstep(0.03, 0.16, fast);
+  Fight fight = Fight(vec2(0.0), 0.0, 0.0);
+  if (!s.walks) fight = fightAt(s.at, s.owner);
 
-  // The way of the army, then what it sees ahead.
-  if (marching > 0.0) {
-    float want = atan(v.y, v.x);
-    float off = mod(want - s.way + 0.5 * TURN, TURN) - 0.5 * TURN;
-    s.way += off * min(1.0, 0.45 * uTicks * marching);
+  // The way of the army, or to where soldiers are missing; then what it sees
+  // ahead.
+  vec2 want = s.walks ? a.c.way + 0.25 * length(a.c.way) * clamp(a.pull.zw, -1.0, 1.0)
+    : clamp(a.pull.xy, -1.0, 1.0) * 0.3 + fight.toward * fight.heat * (0.35 + 0.4 * fight.edge);
+  float drawn = s.walks ? 0.5 : min(0.35, length(want));
+  if (length(want) > 0.02) {
+    float off = mod(atan(want.y, want.x) - s.way + 0.5 * TURN, TURN) - 0.5 * TURN;
+    s.way += off * min(1.0, drawn * uTicks);
   }
-  float far = mix(3.0, 6.0, marching) * uBlock;
-  float wide = 0.7;
-  float ahead = lures(s.at + dir(s.way) * far, s.owner, marching);
-  float left = lures(s.at + dir(s.way - wide) * far, s.owner, marching);
-  float right = lures(s.at + dir(s.way + wide) * far, s.owner, marching);
+  float far = (s.walks ? 6.0 : 3.0) * uBlock;
+  const float WIDE = 0.7;
+  float ahead = lures(s.at + dir(s.way) * far, s.owner, s.walks);
+  float left = lures(s.at + dir(s.way - WIDE) * far, s.owner, s.walks);
+  float right = lures(s.at + dir(s.way + WIDE) * far, s.owner, s.walks);
   float bend = 0.0;
   if (ahead < left || ahead < right) {
     bend = left > right ? -1.0 : right > left ? 1.0 : (dice() < 0.5 ? -1.0 : 1.0);
   }
-  s.way += (bend * mix(0.5, 0.4, marching) + (dice() - 0.5) * mix(0.9, 0.35, marching)) * min(1.5, uTicks);
+  s.way += (bend * 0.45 + (dice() - 0.5) * (s.walks ? 0.35 : 0.9)) * min(1.5, uTicks);
 
   // Each at its own pace, and not always the same: they string out, and
   // catch up.
-  float gait = 0.95 + 0.4 * sin(uNow * (0.05 + 0.06 * rank) + rank * 40.0);
-  float still = uBlock * 0.16 * max(0.0, 0.6 + 0.9 * sin(uNow * 0.021 + rank * 90.0));
-  float pace = max(still, fast * gait);
+  float pace;
+  if (s.walks) {
+    float gait = 0.95 + 0.4 * sin(uNow * (0.05 + 0.06 * rank) + rank * 40.0);
+    float ahead = dot(a.pull.zw, dir(s.way));
+    pace = length(a.c.way) * (gait + 0.35 * clamp(ahead, -1.0, 1.0));
+  } else {
+    // At rest, now and then a few steps.
+    float idle = max(0.0, 0.6 + 0.9 * sin(uNow * 0.021 + rank * 90.0));
+    pace = uBlock * (0.13 * idle + 0.5 * min(1.0, length(want)));
+  }
   s.pace += (pace - s.pace) * min(1.0, 0.5 * uTicks);
   vec2 to = s.at + dir(s.way) * s.pace * uTicks;
 
   uint there = ownerAt(to);
   if (there == s.owner) {
-    ivec2 b0 = blockOf(s.at);
     ivec2 b1 = blockOf(to);
     // Not on another's feet, when there is room elsewhere.
-    if (b0 != b1 && texelFetch(uCrowd, b1, 0).r > 0.3 && dice() < 0.55) {
-      s.way += (dice() - 0.5) * 2.0;
+    if (blockOf(s.at) != b1 && texelFetch(uCrowd, b1, 0).r > 0.3 && dice() < 0.55) {
+      s.way += (dice() - 0.5) * (s.walks ? 1.0 : 2.0);
       s.pace *= 0.6;
     } else {
       s.at = to;
     }
-  } else if (there == 0u && marching > 0.3) {
+  } else if (there == 0u && s.walks) {
     // A stream doesn't stop an army: is its own land near on the other side?
-    bool ford = false;
+    bool ford = s.wades;
     for (int k = 1; k <= 5; k++) {
       if (ownerAt(to + dir(s.way) * float(k)) == s.owner) ford = true;
     }
-    if (ford || s.wades) s.at = to;
+    if (ford) s.at = to;
     else s.way += (rank < 0.5 ? -1.0 : 1.0) * 0.9;
   } else {
     s.way += (rank < 0.5 ? -1.0 : 1.0) * (0.7 + dice());

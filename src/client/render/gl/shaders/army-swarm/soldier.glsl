@@ -8,6 +8,7 @@ struct Soldier {
   float life; // 0..1: how plain it shows
   bool gone;  // on its way out
   bool wades; // over water that its army crosses
+  bool walks; // with the troops on the move, not with those that stand
 };
 
 const float TURN = 6.2831853;
@@ -22,6 +23,7 @@ Soldier soldierOf(uvec4 v) {
   s.life = float((v.a >> 12u) & 255u) / 255.0;
   s.gone = ((v.a >> 20u) & 1u) == 1u;
   s.wades = ((v.a >> 21u) & 1u) == 1u;
+  s.walks = ((v.a >> 22u) & 1u) == 1u;
   return s;
 }
 
@@ -29,10 +31,11 @@ uvec4 packed(Soldier s) {
   uint way = uint(fract(s.way / TURN) * 65536.0) & 65535u;
   uint pace = uint(clamp(s.pace / PACE_MOST, 0.0, 1.0) * 65535.0);
   uint life = uint(clamp(s.life, 0.0, 1.0) * 255.0 + 0.5);
+  uint what = (s.gone ? 1u : 0u) | (s.wades ? 2u : 0u) | (s.walks ? 4u : 0u);
   return uvec4(
     floatBitsToUint(s.at),
     way << 16u | pace,
-    s.owner | life << 12u | (s.gone ? 1u << 20u : 0u) | (s.wades ? 1u << 21u : 0u)
+    s.owner | life << 12u | what << 20u
   );
 }
 

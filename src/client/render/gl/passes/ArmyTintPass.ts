@@ -233,7 +233,7 @@ export class ArmyTintPass {
     const s = this.ready();
     if (s === null) return;
     const css = (zoom * renderScale()) / renderDpr();
-    this.near = css >= SOLDIERS_FROM;
+    this.near = css >= SOLDIERS_FROM && s.places !== null;
     if (this.near) {
       this.swarm ??= new ArmySwarm(
         this.gl,
@@ -241,11 +241,9 @@ export class ArmyTintPass {
         this.terrainTex,
         this.mapW,
         this.mapH,
-        s.cw,
-        s.ch,
-        s.cell,
+        s.places!,
       );
-      this.swarm.prepare(s, this.fieldTex!, view, css, nowMs);
+      this.swarm.prepare(view, css, nowMs);
       return;
     }
     const rings = s.rings(nowMs, 0).length > 0;
@@ -277,7 +275,7 @@ export class ArmyTintPass {
     const css = (zoom * renderScale()) / renderDpr();
     if (marching) s.walk(nowMs, css);
     if (kept && this.near && this.swarm !== null) {
-      this.swarm.draw(cameraMatrix, s, nowMs, this.vao);
+      this.swarm.draw(cameraMatrix, this.vao, s.mine, s.focus(nowMs));
     } else if (!kept || !this.kept.draw(cameraMatrix)) {
       this.drawShade(s, cameraMatrix, zoom, nowMs);
     }

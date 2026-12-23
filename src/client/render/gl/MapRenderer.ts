@@ -49,6 +49,7 @@ import type { CrossingNews } from "./effects/iceMarch";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import type { NatureSeen } from "./nature/NatureAt";
+import { ArmyPlaces } from "./passes/ArmyPlaces";
 import { ArmyTintState } from "./passes/ArmyTint";
 import type { EffectLevel } from "./passes/EffectsPass";
 import type { GunLayer } from "./passes/GunWatersPass";
@@ -894,8 +895,11 @@ export class MapRenderer {
       this.renderer?.setArmyTint(this.armyTint);
       // Dev builds: let in-game audits read the tint the GPU draws.
       if (import.meta.env.DEV) {
-        (globalThis as { __sovArmyTint?: ArmyTintState }).__sovArmyTint =
-          this.armyTint;
+        Object.assign(globalThis, {
+          __sovArmyTint: this.armyTint,
+          __sovMap: this,
+          __sovPlaces: ArmyPlaces,
+        });
       }
     }
     return this.armyTint;

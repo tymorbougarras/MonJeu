@@ -3,16 +3,17 @@ precision highp float;
 precision highp usampler2D;
 
 // The ground in view, a texel a pixel of the map: the tracks the soldiers
-// leave (r: they fade), how thick the army stands there (g), how hard the
-// ground is to walk (b) and whose it is (a: the low bits of the owner).
+// leave (r: they fade), how hard it is to walk (b) and whose it is (a: the
+// low bits of the owner).
 uniform sampler2D uGround;
 uniform sampler2D uCrowd;
+uniform usampler2D uTiles;
 uniform highp usampler2D uTerrain;
 uniform vec4 uWindow; // tiles
 uniform float uFade;
 //#window
-//#shade
 
+const uint OWNER = uint(OWNER_MASK);
 out vec4 fragColor;
 
 float tracks(ivec2 b) {
@@ -33,13 +34,12 @@ void main() {
   if (t.x < 0 || t.y < 0 || t.x >= size.x || t.y >= size.y) return;
   uint owner = texelFetch(uTiles, t, 0).r & OWNER;
   if (owner == 0u) return;
-  float thick = FULL * thickAt(t, owner);
   float old = 0.6 * tracks(b) + 0.1 * (
     tracks(b + ivec2(1, 0)) + tracks(b - ivec2(1, 0)) +
     tracks(b + ivec2(0, 1)) + tracks(b - ivec2(0, 1))
   );
-  float now = old * uFade + 0.22 * min(1.0, 2.0 * texelFetch(uCrowd, b, 0).r);
+  float now = mix(min(1.0, 2.0 * texelFetch(uCrowd, b, 0).r), old, uFade);
   float high = float(texelFetch(uTerrain, t, 0).r & 31u);
   float hard = smoothstep(14.0, 27.0, high);
-  fragColor = vec4(min(1.0, now), thick, hard, float(owner & 255u) / 255.0);
+  fragColor = vec4(now, 0.0, hard, float(owner & 255u) / 255.0);
 }
