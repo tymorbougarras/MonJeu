@@ -23,7 +23,7 @@ export interface TrainRun {
   readonly startTick: number;
   /** Tiles of the path a tick. */
   readonly speed: number;
-  /** Back to front, behind the engine. */
+  /** Back to front, behind the engine; 0: lost. */
   readonly carUnitIds: ArrayLike<number>;
   /** Where in the path each railroad but the first begins, then its length. */
   readonly stops: ArrayLike<number>;
@@ -158,19 +158,23 @@ export class MotionPlanResolver {
     }
   }
 
-  /** A unit went inactive: drop any plan it drives or rides on. */
+  /** A unit went inactive: drop the plan it drives. A train that lost one of
+   *  its cars goes on without it, as it does in the game. */
   unitRemoved(unitId: number): void {
     if (this.grid.delete(unitId)) this.idsDirty = true;
-    this.clearTrainPlan(unitId);
+    const engineId = this.trainUnitToEngine.get(unitId);
+    const plan = engineId === undefined ? undefined : this.trains.get(engineId);
+    if (plan === undefined || engineId === unitId) {
+      this.clearTrainPlan(unitId);
+      return;
+    }
+    plan.carUnitIds[plan.carUnitIds.indexOf(unitId)] = 0;
+    this.trainUnitToEngine.delete(unitId);
+    this.idsDirty = true;
   }
 
-  /** Drop the train plan a unit drives or rides on, if any. */
-  private clearTrainPlan(unitId: number): void {
-    const engineId =
-      this.trainUnitToEngine.get(unitId) ??
-      (this.trains.has(unitId) ? unitId : null);
-    if (engineId === null) return;
-    this.trainUnitToEngine.delete(unitId);
+  /** Drop the plan of the train this engine pulls, if any. */
+  private clearTrainPlan(engineId: number): void {
     const plan = this.trains.get(engineId);
     if (plan === undefined) return;
     this.trains.delete(engineId);

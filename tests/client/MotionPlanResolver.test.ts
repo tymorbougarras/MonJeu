@@ -88,10 +88,16 @@ describe("MotionPlanResolver", () => {
     expect(Math.max(car1, car2)).toBeLessThan(engine);
     expect(Math.abs(car1 - car2)).toBe(2);
 
-    // Removing any car drops the whole train's plan.
+    // The train goes on without a car it lost.
     r.unitRemoved(3);
-    expect(r.plannedUnitIds()).toEqual([]);
+    u.pos.delete(3);
+    expect(r.plannedUnitIds()).toEqual([1, 2]);
     r.advance(9, u.store);
-    expect(u.pos.get(1)).toBe(engine);
+    expect(u.pos.get(1)).toBeGreaterThan(engine);
+    expect(u.pos.get(2)).toBeGreaterThan(car1);
+
+    // Without its engine there is no train any more.
+    r.unitRemoved(1);
+    expect(r.plannedUnitIds()).toEqual([]);
   });
 });

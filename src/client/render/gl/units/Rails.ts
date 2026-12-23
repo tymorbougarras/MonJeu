@@ -133,9 +133,9 @@ export interface Vehicle {
 
 class Train {
   readonly legs: Leg[];
-  /** From the engine to the last car. */
+  /** From the engine to the last car; 0: one lost before it was seen. */
   readonly ids: readonly number[];
-  readonly lost = new Set<number>();
+  readonly lost = new Set<number>([0]);
   readonly long: number;
   owner = 0;
   /** When the game was done with it; and before its time, where it was. */
