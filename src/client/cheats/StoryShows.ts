@@ -6,6 +6,7 @@
  */
 
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { PlaySoundEffectEvent } from "../sound/Sounds";
 import type { Battle } from "../story/BattleWatch";
 import type { Hero } from "../story/Chronicle";
 import { Gazetteer } from "../story/Places";
@@ -78,6 +79,8 @@ export function playStory(show: StoryShow, desk: CheatDesk): void {
   if (show === "stone") {
     // Until the next battle of the game sets down its own.
     view.setMemorials([{ x: at.x, y: at.y, fresh: true }]);
+    // Not the news of a battle: the ones of this game would come back.
+    eventBus.emit(new PlaySoundEffectEvent("state/battle-remembered"));
     return;
   }
   if (show.startsWith("wonder")) {
