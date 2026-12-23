@@ -130,7 +130,7 @@ export class CrowdControlExecution implements Execution {
         this.player.removeGold(config.goldAdditionRate(this.player));
         break;
       case "adrenaline": {
-        const room = config.maxTroops(this.player) - this.player.troops();
+        const room = config.roomForTroops(this.player);
         const added = Math.min(config.troopIncreaseRate(this.player), room);
         if (added > 0) this.player.addTroops(added);
         break;
@@ -197,7 +197,7 @@ export class CrowdControlExecution implements Execution {
         p.removeGold(p.gold() / 4n);
         break;
       case "reinforcements": {
-        const room = config.maxTroops(p) - p.troops();
+        const room = config.roomForTroops(p);
         const added = Math.min(Math.floor(p.troops() / 4), room);
         if (added > 0) p.addTroops(added);
         break;

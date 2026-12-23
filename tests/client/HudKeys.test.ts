@@ -33,7 +33,6 @@ describe("the army's keys in texts", () => {
         l.operations.how_march,
         l.operations.armies_hint,
         l.events_display.army_massing,
-        l.events_display.attack_no_troops_here,
       ]) {
         expect(text).toContain("{g}");
         expect(text).not.toMatch(/\b[GH]\b/);

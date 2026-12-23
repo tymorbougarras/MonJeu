@@ -84,10 +84,13 @@ export class ArmyFieldExecution implements Execution {
       tile: TileRef,
       troops: number,
       from: TileRef,
+      ordered = false,
     ) => {
       if (!p.isAlive()) return;
       // The troops are on the coast: the boat leaves at once.
-      mg.addExecution(new TransportShipExecution(p, tile, troops, true, from));
+      mg.addExecution(
+        new TransportShipExecution(p, tile, troops, true, from, false, ordered),
+      );
     };
   }
 
@@ -112,8 +115,7 @@ export class ArmyFieldExecution implements Execution {
     this.gathered = { owners: [], cells: [], values: [] };
     const marching: number[] = [];
     for (const f of this.field.allFields()) {
-      let m = f.marching();
-      for (const col of f.columns) m += col.coming();
+      const m = f.marching();
       if (m >= 1) marching.push(f.smallID, Math.round(m));
     }
     const news = armyNews(this.mg, this.field);
@@ -249,6 +251,7 @@ const OrderSchema = z.object({
   prog: z.array(z.number()).optional(),
   embark: zInt().optional(),
   landed: z.number().optional(),
+  boat: z.object({ coast: zInt(), to: zInt(), by: zInt() }).optional(),
   pull: z
     .object({
       phase: zInt(),
@@ -273,6 +276,8 @@ const ColumnSchema = z.object({
   gone: z.boolean(),
   cut: z.number(),
   trapped: z.number(),
+  dead: z.number().optional(),
+  strong: z.number().optional(),
   cells: z.array(zInt()),
   mass: z.array(z.number()),
   prog: z.array(z.number()),

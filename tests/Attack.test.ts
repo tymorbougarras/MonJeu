@@ -4,10 +4,6 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
-import {
-  GameUpdateType,
-  UnitUpdate,
-} from "@sovnation/engine-api/game/GameUpdates";
 import { GameID } from "@sovnation/engine-api/Schemas";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { RetreatExecution } from "@sovnation/engine/execution/RetreatExecution";
@@ -112,7 +108,7 @@ describe("Attack", () => {
     expect(attacker.outgoingAttacks()[0].troops()).toBeLessThan(before - 3);
   });
 
-  test("Nuke reduce attacking boat troop count", async () => {
+  test("a nuke on land leaves a boat at sea alone", async () => {
     constructionExecution(game, defender, 1, 1, UnitType.MissileSilo);
     expect(defender.units(UnitType.MissileSilo)).toHaveLength(1);
 
@@ -125,24 +121,10 @@ describe("Attack", () => {
     const ship = defender.units(UnitType.TransportShip)[0];
     expect(ship.troops()).toBe(100);
 
-    const updates = game.executeNextTick();
-    const updatedShip = defender.units(UnitType.TransportShip)[0];
-    const shipUpdates = (updates[GameUpdateType.Unit] as UnitUpdate[]).filter(
-      (u) => u.id === ship.id(),
-    );
-
+    game.executeNextTick();
     expect(nuke.isActive()).toBe(false);
-    expect(updatedShip.troops()).toBeLessThan(93);
-    expect(shipUpdates).toContainEqual(
-      expect.objectContaining({
-        id: ship.id(),
-        unitType: UnitType.TransportShip,
-        troops: updatedShip.troops(),
-        transportShipState: expect.objectContaining({
-          troops: updatedShip.troops(),
-        }),
-      }),
-    );
+    // Nobody on that boat was anywhere near it.
+    expect(ship.troops()).toBe(100);
   });
 
   test("Boat penalty on retreat Transport Ship arrival", async () => {

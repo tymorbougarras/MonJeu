@@ -16,6 +16,7 @@ import {
   Team,
   Tick,
   UnitType,
+  TROOP_CARRIERS,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
   AllianceView,
@@ -653,6 +654,14 @@ export class PlayerView implements PlayerLike {
     return this.state.continents ?? ALL_SHORES;
   }
 
+  /** SovNation: where its boats that wait for their soldiers will land. */
+  boatsWaiting(): readonly TileRef[] {
+    const waiting = this.game.boatsWaiting.filter(
+      (b) => b.owner === this.smallID(),
+    );
+    return waiting.map((b) => b.to);
+  }
+
   /** SovNation: this person's landing under way, if any. */
   landing(): LandingStatus | null {
     return this.state.landing ?? null;
@@ -676,6 +685,7 @@ export class PlayerView implements PlayerLike {
   troopsSent(): number {
     let n = 0;
     for (const attack of this.state.outgoingAttacks) n += attack.troops;
+    for (const unit of this.units(...TROOP_CARRIERS)) n += unit.troops();
     return n;
   }
 

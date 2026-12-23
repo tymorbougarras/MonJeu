@@ -5,6 +5,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { ArmyField, armyField, CELL } from "@sovnation/engine/game/ArmyField";
@@ -52,10 +53,12 @@ function line(p: Player, x: number, each: number, y0 = 0, y1 = 200) {
   p.removeTroops(Math.max(0, p.troops() - total));
 }
 
-const click = (troops: number, y = 100) =>
-  game.addExecution(
-    new AttackExecution(troops, me, enemy.id(), null, true, game.ref(99, y)),
-  );
+const click = (troops: number, y = 100) => {
+  const front = game.ref(99, y);
+  const attack = new AttackExecution(troops, me, enemy.id(), null, true, front);
+  game.addExecution(attack);
+  return attack;
+};
 
 /** Tiles of the enemy's half that are now ours, and of ours now theirs. */
 function taken(): { won: number; lost: number } {
@@ -116,6 +119,32 @@ describe("who wins at the front", () => {
     expect(won).toBeLessThan(32 * 14);
   });
 
+  test("the line moves on: those who fight stay in the fight", () => {
+    // The order the tiles fall in is drawn at random: whatever the draw.
+    for (const draw of [1, 2, 3, 4, 5, 6]) {
+      const at = 100 + draw;
+      line(enemy, 104, 50_000);
+      line(me, 96, 400_000, 80, 112);
+      const attack = click(1_600_000);
+      Object.assign(attack, { random: new PseudoRandom(at) });
+      run(10);
+      const before = taken().won;
+      const col = field.field(me).columns[0];
+      let least = 1;
+      for (let i = 0; i < 150; i++) {
+        run(1);
+        least = Math.min(least, col.atFront() / col.total());
+      }
+      // Well past the cell they started from.
+      expect(taken().won - before).toBeGreaterThan(32 * 12);
+      expect(least).toBeGreaterThan(0.9);
+      me.outgoingAttacks()[0].delete();
+      rect(me, 0, 0, 100, 200);
+      rect(enemy, 100, 0, 200, 200);
+      run(250);
+    }
+  });
+
   test("three times as many go faster still", () => {
     meet(400_000, 50_000);
     run(100);
@@ -123,6 +152,36 @@ describe("who wins at the front", () => {
     meet(600_000, 50_000);
     run(100);
     expect(taken().won - twice).toBeGreaterThan(twice * 1.1);
+  });
+
+  test("over 4 against 1 those too many spill over: the front widens", () => {
+    /** Its width in cells and the land taken after 20 s. */
+    const after = (clicks: number) => {
+      line(enemy, 104, 5_000);
+      line(me, 96, 60_000);
+      for (let i = 0; i < clicks; i++) click(150_000);
+      run(200);
+      const { won } = taken();
+      const width = field.field(me).columns[0].stretch.length;
+      me.outgoingAttacks()[0].delete();
+      rect(me, 0, 0, 100, 200);
+      rect(enemy, 100, 0, 200, 200);
+      run(250);
+      return { won, width };
+    };
+    const one = after(1);
+    const three = after(3);
+    // It opens with 4 cells (5 with what it won): four times that at most.
+    expect(one.width).toBeGreaterThan(4);
+    expect(three.width).toBeGreaterThan(one.width);
+    expect(three.width).toBeLessThanOrEqual(20);
+    expect(three.won).toBeGreaterThan(one.won * 1.6);
+  });
+
+  test("2 against 1 stays as narrow as it opened", () => {
+    meet(400_000, 50_000);
+    run(100);
+    expect(field.field(me).columns[0].stretch.length).toBeLessThanOrEqual(5);
   });
 
   test("as many: it holds, nobody gains a tile", () => {

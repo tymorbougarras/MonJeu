@@ -329,11 +329,16 @@ export class CellLandmasses {
 
   /** The number of the landmass of `cell`, undefined where it holds none. */
   get(cell: number): number | undefined {
-    const gx = (cell % this.across) - this.x0;
-    const gy = Math.floor(cell / this.across) - this.y0;
-    if (gx < 0 || gy < 0 || gx >= this.w || gy >= this.h) return undefined;
-    const number = this.numbers[gy * this.w + gx];
-    return number === 0 ? undefined : number - 1;
+    const number = this.at(cell % this.across, Math.floor(cell / this.across));
+    return number < 0 ? undefined : number;
+  }
+
+  /** That of the cell at (x, y), -1 where it holds none. */
+  at(x: number, y: number): number {
+    const gx = x - this.x0;
+    const gy = y - this.y0;
+    if (gx < 0 || gy < 0 || gx >= this.w || gy >= this.h) return -1;
+    return this.numbers[gy * this.w + gx] - 1;
   }
 }
 

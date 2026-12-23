@@ -172,7 +172,7 @@ export function iceGaveWay(
     const share = Math.min(1, front / Math.max(1, attack.borderSize()));
     const dead = Math.floor(attack.atFront() * share * ON_THE_ICE);
     if (dead < 1) continue;
-    attack.setTroops(attack.troops() - dead);
+    attack.lose(dead / attack.troops());
     lose(attack.attacker(), dead);
   }
   for (const [player, troops] of lost) {

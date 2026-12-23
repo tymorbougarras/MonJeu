@@ -10,7 +10,7 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
-import { returnTroopsAt } from "../../game/ArmyField";
+import { returnTroopsAt, takeTroopsNear } from "../../game/ArmyField";
 import { Execution, Game, Player, Unit } from "../../game/Game";
 import { worldEvents } from "../../game/WorldEventState";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
@@ -111,7 +111,18 @@ export class AirliftExecution implements Execution {
       this.active = false;
       return;
     }
-    this.troops = this.owner_.removeTroops(troops);
+    // Those nearest the runway board.
+    this.troops = takeTroopsNear(
+      mg,
+      this.owner_,
+      base.tile(),
+      troops,
+      Infinity,
+    );
+    if (this.troops < 1) {
+      this.active = false;
+      return;
+    }
     this.plane = this.owner_.buildUnit(UnitType.TransportPlane, base.tile(), {
       troops: this.troops,
       targetTile: this.dst,

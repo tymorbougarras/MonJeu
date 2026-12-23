@@ -620,7 +620,8 @@ export interface ArmyFieldUpdate {
   values: number[];
   /**
    * Troops on the march, as [smallID, troops] pairs, for every player with
-   * any (the others have none). The rest of a player's troops are at rest.
+   * any (the others have none). The rest of a player's troops are at rest;
+   * those of its attacks are in `columns`.
    */
   marching: number[];
   /**
@@ -633,6 +634,8 @@ export interface ArmyFieldUpdate {
   walkers: Float32Array;
   /** Every attack under way or on its way, whole each time. */
   columns: ArmyColumn[];
+  /** Every boat that waits for its soldiers on a coast, whole each time. */
+  boats: ArmyBoat[];
   /**
    * Where they fight, whole each time, FIGHT_FIELDS numbers each: the cell
    * (of the land attacked), the attacker's and the defender's smallIDs, how
@@ -668,6 +671,19 @@ export interface ArmyColumn {
   state: ColumnState;
   /** The owner's side of the middle of the front. */
   at: TileRef;
+}
+
+/** A boat about to leave: its soldiers are among `walkers`, column 0. */
+export interface ArmyBoat {
+  owner: number;
+  /** The coast it leaves from, and where it goes. */
+  at: TileRef;
+  to: TileRef;
+  /** Soldiers there, and on their way there. */
+  there: number;
+  coming: number;
+  /** Ticks after which it leaves with those who are there. */
+  left: number;
 }
 
 /**

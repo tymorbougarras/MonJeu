@@ -74,6 +74,8 @@ const STALL_TICKS = STALL_SECONDS * 10;
 const CUT_OFF_SHARE = 0.05;
 /** Fewer than this share of an attack on the way: they are all there. */
 const STRAGGLERS = 0.05;
+/** A landing that got nowhere for so long can lose its beach. */
+const BEACH_TICKS = 50;
 
 /** How often the troops of an attack that crosses the ice are told (2 s). */
 const CROSSING_NEWS_TICKS = 20;
@@ -171,23 +173,11 @@ export class AttackExecution implements Execution {
       }
     }
 
-    // SovNation: before the embargo below. An attack the opening truce
-    // refuses is no attack: it must not cut the trade between the two.
+    // SovNation: before the embargo below, like every refusal. An attack that
+    // doesn't leave must not cut the trade between the two.
     if (this.target.isPlayer() && !this._owner.canAttackPlayer(this.target)) {
       this.active = false;
       return;
-    }
-
-    if (this.target && this.target.isPlayer()) {
-      const targetPlayer = this.target as Player;
-      if (
-        targetPlayer.type() !== PlayerType.Bot &&
-        this._owner.type() !== PlayerType.Bot
-      ) {
-        // Don't let bots embargo since they can't trade anyway.
-        targetPlayer.addEmbargo(this._owner, true);
-        this.rejectIncomingAllianceRequests(targetPlayer);
-      }
     }
 
     this.startTroops ??= this.mg
@@ -248,6 +238,18 @@ export class AttackExecution implements Execution {
         Math.min(this._owner.troops(), this.startTroops),
       );
     }
+    if (this.target && this.target.isPlayer()) {
+      const targetPlayer = this.target as Player;
+      if (
+        targetPlayer.type() !== PlayerType.Bot &&
+        this._owner.type() !== PlayerType.Bot
+      ) {
+        // Don't let bots embargo since they can't trade anyway.
+        targetPlayer.addEmbargo(this._owner, true);
+        this.rejectIncomingAllianceRequests(targetPlayer);
+      }
+    }
+
     if (this.active) {
       this.attack = this._owner.createAttack(
         this.target,
@@ -265,6 +267,7 @@ export class AttackExecution implements Execution {
               front,
               this.startTroops,
               this.attack.id(),
+              true,
             );
       if (column === null) {
         this.tellClosedGround();
@@ -661,11 +664,12 @@ export class AttackExecution implements Execution {
       return false;
     }
     const foe = this.target.isPlayer() ? (this.target as Player) : null;
-    if (
-      attack.retreated() ||
-      // An alliance or a peace was made after the attack started.
-      (foe !== null && this._owner.isPeacefulWith(foe))
-    ) {
+    // An alliance or a peace was made after the attack started.
+    const peace = foe !== null && this._owner.isPeacefulWith(foe);
+    if (attack.retreated() || peace) {
+      if (peace) {
+        this.tellEnd("events_display.attack_front_gone", attack.troops());
+      }
       this.retreat();
       return false;
     }
@@ -698,6 +702,7 @@ export class AttackExecution implements Execution {
       front,
       attack.troops(),
       attack.id(),
+      false,
     );
     return column !== null;
   }
@@ -712,7 +717,6 @@ export class AttackExecution implements Execution {
       this.battle.moved = ticks;
     }
     const { battle } = this;
-    battle.dead += column.trapped;
     battle.lost += column.trapped;
     column.trapped = 0;
     this.tellCutOff(column);
@@ -723,6 +727,9 @@ export class AttackExecution implements Execution {
       if (column.coming() > STRAGGLERS * column.total()) battle.moved = ticks;
     }
     if (column.total() < 1) {
+      // They fell, or stay on the land they took.
+      const key = battle.won.size > 0 ? "attack_spent" : "attack_crushed";
+      this.tell(`events_display.${key}`, 0, column.dead);
       this.end();
       return;
     }
@@ -737,8 +744,12 @@ export class AttackExecution implements Execution {
       return;
     }
     battle.advance(attack);
-    if (ticks - battle.moved < STALL_TICKS) return;
-    this.tellEnd("events_display.attack_stopped", column.total(), battle.dead);
+    const still = ticks - battle.moved;
+    if (this.sourceTile !== null && still === BEACH_TICKS) {
+      battle.exposeBeach(this.sourceTile);
+    }
+    if (still < STALL_TICKS) return;
+    this.tellEnd("events_display.attack_stopped", column.total(), column.dead);
     this.retreat();
   }
 
@@ -762,7 +773,11 @@ export class AttackExecution implements Execution {
 
   /** Tells the player how their attack ended. */
   private tellEnd(key: string, troops: number, dead = 0): void {
-    if (this._owner.type() !== PlayerType.Human || troops < 1) return;
+    if (troops >= 1) this.tell(key, troops, dead);
+  }
+
+  private tell(key: string, troops: number, dead: number): void {
+    if (this._owner.type() !== PlayerType.Human) return;
     this.mg.displayMessage(
       key,
       MessageType.ATTACK_CANCELLED,
@@ -786,6 +801,11 @@ export class AttackExecution implements Execution {
   private expand(): void {
     const attack = this.attack!;
     const column = attack.column()!;
+    this.tellCutOff(column);
+    if (column.trapped >= Math.max(1, CUT_OFF_SHARE * column.total())) {
+      this.tell("events_display.troops_trapped", column.trapped, 0);
+      column.trapped = 0;
+    }
     const sent = column.atFront();
     if (sent < 1) {
       // Nobody there yet, or nobody left.
@@ -1132,7 +1152,6 @@ const AttackExecutionStateSchema = z.object({
     .object({
       looks: zInt(),
       moved: zInt(),
-      dead: zFinite(),
       closed: z.boolean(),
       places: z.array(
         z.object({

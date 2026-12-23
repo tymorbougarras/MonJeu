@@ -69,6 +69,8 @@ export class ArmyBorders {
    */
   private readonly stirred: Uint32Array;
   private changes = 1;
+  /** The last of them written there, whatever the cell. */
+  private lastStirred = 0;
   private readonly known = new Map<number, Known>();
   /** All zeros between two calls. */
   private readonly scratch: Uint8Array;
@@ -105,6 +107,7 @@ export class ArmyBorders {
   private stirAround(tile: TileRef): void {
     const { stirred, changes, cw } = this;
     const at = this.cellOf(tile) + cw;
+    this.lastStirred = changes;
     stirred[at] = changes;
     stirred[at - 1] = changes;
     stirred[at + 1] = changes;
@@ -196,6 +199,8 @@ export class ArmyBorders {
   private readAgain(known: Known, land: CellMap): void {
     const { stirred, cw } = this;
     const { since } = known;
+    // Asked again before anything moved anywhere.
+    if (this.lastStirred < since) return;
     const again: number[] = [];
     for (let k = 0; k < land.length; k++) {
       const c = land.cells[k];

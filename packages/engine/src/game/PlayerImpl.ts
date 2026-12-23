@@ -24,6 +24,7 @@ import {
   TerraNullius,
   Tick,
   UnitType,
+  TROOP_CARRIERS,
 } from "@sovnation/engine-api/game/GameTypes";
 import {
   AllianceView,
@@ -87,6 +88,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { armyField } from "./ArmyField";
 import { AttackImpl } from "./AttackImpl";
 import { bridgeAim } from "./Bridges";
 import { contactsOf } from "./Contacts";
@@ -518,6 +520,10 @@ export class PlayerImpl implements Player {
   }
 
   /** Every piece of its land has a border, so its borders say it all. */
+  boatsWaiting(): readonly TileRef[] {
+    return armyField(this.mg)?.boatsWaiting(this) ?? [];
+  }
+
   setLanding(landing: LandingStatus | null): void {
     this.landing = landing;
   }
@@ -525,6 +531,7 @@ export class PlayerImpl implements Player {
   troopsSent(): number {
     let n = 0;
     for (const attack of this._outgoingAttacks) n += attack.troops();
+    for (const unit of this.units(...TROOP_CARRIERS)) n += unit.troops();
     return n;
   }
 

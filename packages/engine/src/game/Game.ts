@@ -223,6 +223,8 @@ export interface Attack {
   /** Where they stand (null: a game without an army field). */
   column(): Column | null;
   setTroops(troops: number): void;
+  /** That share (0..1) of its soldiers dies, wherever they are. */
+  lose(share: number): void;
   isActive(): boolean;
   /** It is over; whoever it still had is lost. */
   delete(): void;
@@ -466,6 +468,8 @@ export interface Player extends PlayerLike {
   /** SovNation: its landing under way, for its owner's screen. */
   setLanding(landing: LandingStatus | null): void;
   readonly landing: LandingStatus | null;
+  /** SovNation: where its boats that wait for their soldiers will land. */
+  boatsWaiting(): readonly TileRef[];
   lastTileChange(): Tick;
   /** Has its land looked at again: an attack may find it walled in. */
   stirLand(): void;

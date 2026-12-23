@@ -86,6 +86,11 @@ export const POST_WEIGHT = 2;
 export const FRONT_CELLS_PER_ROOT = 1 / 32;
 export const FRONT_CELLS_LEAST = 4;
 export const FRONT_CELLS_MOST = 24;
+/** Over CRUSH_FROM against one, those too many spill over onto the border
+ *  beside: the front widens, up to so many times what the country opens with
+ *  a small attack, and so many cells every two seconds. */
+export const SPILL_MOST = 4;
+export const SPILL_STEP = 6;
 /** Tiles a second of any soldier on the way, on a plain: a click's, G's, H's,
  *  the guard's, everybody's. */
 export const MARCH_SPEED = 30;
@@ -107,6 +112,14 @@ export const STALL_SECONDS = 15;
 /** Seconds after an attack during which the land it took can still be taken
  *  back. */
 export const PUSH_BACK_SECONDS = 20;
+
+/** Ticks a boat waits at most for the soldiers called to its coast: those who
+ *  can walk there by then are called, nobody else. */
+export const BOAT_WAIT = 150;
+
+/** Over what the land feeds, this share of those too many leaves each tick:
+ *  half of them in 3 s. */
+export const OVER_CAP_LEAVE = 0.02;
 
 // ---- Combat --------------------------------------------------------------
 

@@ -1,10 +1,12 @@
 import {
+  type ArmyBoat,
   type ArmyColumn,
   type ArmyFieldUpdate,
   ColumnState,
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { Column } from "./ArmyColumns";
 import type { ArmyField, PlayerField, Walkers } from "./ArmyField";
+import { sum } from "./ArmyPull";
 import type { Game } from "./Game";
 
 /**
@@ -15,14 +17,27 @@ import type { Game } from "./Game";
 export function armyNews(
   mg: Game,
   field: ArmyField,
-): Pick<ArmyFieldUpdate, "walkers" | "columns" | "fights"> {
+): Pick<ArmyFieldUpdate, "walkers" | "columns" | "boats" | "fights"> {
   const walkers: number[] = [];
   const columns: ArmyColumn[] = [];
+  const boats: ArmyBoat[] = [];
   const fights: number[] = [];
   for (const f of field.allFields()) {
     const p = mg.playerBySmallID(f.smallID);
     if (!p.isPlayer() || !p.isAlive()) continue;
     walkersOf(field, f, walkers);
+    for (const o of f.orders) {
+      if (o.boat === null) continue;
+      const all = sum(o.carried);
+      boats.push({
+        owner: f.smallID,
+        at: o.boat.coast,
+        to: o.boat.to,
+        there: Math.round(o.landed),
+        coming: Math.round(Math.max(0, all - o.landed)),
+        left: field.boatLeavesIn(o),
+      });
+    }
     for (const col of f.columns) {
       if (col.gone || col.total() < 1) continue;
       columns.push({
@@ -42,7 +57,7 @@ export function armyNews(
       }
     }
   }
-  return { walkers: Float32Array.from(walkers), columns, fights };
+  return { walkers: Float32Array.from(walkers), columns, boats, fights };
 }
 
 /** Adds every group of one army on the move (ArmyFieldUpdate.walkers). */

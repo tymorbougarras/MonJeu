@@ -115,7 +115,7 @@ function heard(d: number): number {
 }
 
 /** Sum of a mass map. */
-function sum(m: ReadonlyMap<number, number>): number {
+export function sum(m: ReadonlyMap<number, number>): number {
   let s = 0;
   for (const v of m.values()) s += v;
   return s;

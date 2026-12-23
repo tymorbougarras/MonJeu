@@ -72,6 +72,14 @@ export class AttackImpl implements Attack {
     if (column !== null && now > 0) column.scale(this._troops / now);
   }
 
+  /** That share (0..1) of its soldiers dies, wherever they are. */
+  lose(share: number) {
+    const dead = this.troops() * share;
+    const column = this.column();
+    this.setTroops(this.troops() - dead);
+    if (column !== null) column.dead += dead;
+  }
+
   isActive() {
     return this._isActive;
   }
