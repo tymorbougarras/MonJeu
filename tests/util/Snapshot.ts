@@ -152,6 +152,7 @@ const DERIVED_FIELDS = new Set<string>([
   "unitsByTypeMemo",
   "borderNbuf",
   "turnedShore", // what changed since the batteries' strips were last read
+  "lastFound", // Cluster: the station that could be traded with last
   "_structureVersion", // keys the rail preview memo; a restore just bumps it
   "setsByType", // UnitGrid: the very sets of "grid", by type
   // RailNetworkImpl: the rail preview memo and the version that keys it

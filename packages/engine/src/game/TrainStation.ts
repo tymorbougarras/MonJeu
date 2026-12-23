@@ -225,6 +225,8 @@ export type TrainStationState = z.infer<typeof TrainStationSnapshot.schema>;
 export class Cluster {
   public stations: Set<TrainStation> = new Set();
   private tradeStations: Set<TrainStation> = new Set();
+  /** The one that hasAnyTradeDestination found last: mostly it still will do. */
+  private lastFound?: TrainStation;
 
   private isTradeStation(station: TrainStation): boolean {
     const type = station.unit.type();
@@ -261,8 +263,17 @@ export class Cluster {
   }
 
   hasAnyTradeDestination(player: Player): boolean {
+    const { lastFound } = this;
+    if (
+      lastFound !== undefined &&
+      this.tradeStations.has(lastFound) &&
+      lastFound.tradeAvailable(player)
+    ) {
+      return true;
+    }
     for (const station of this.tradeStations) {
       if (station.tradeAvailable(player)) {
+        this.lastFound = station;
         return true;
       }
     }
