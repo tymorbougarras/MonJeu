@@ -103,10 +103,29 @@ export function railLine(
   return line;
 }
 
-/** Works out how far along each point is. */
-export function measure({ xs, ys, at }: RailLine): void {
+/** The points of a line from `from` on, up to `to`, just where they are. */
+export function part(line: RailLine, from: number, to: number): RailLine {
+  const cut: RailLine = {
+    xs: line.xs.slice(from, to),
+    ys: line.ys.slice(from, to),
+    at: new Float32Array(Math.max(0, to - from)),
+  };
+  measure(cut);
+  return cut;
+}
+
+/** Works out how far along each point is. `breaks`: the points that nothing
+ *  leads to, as far along as those before them. */
+export function measure(
+  { xs, ys, at }: RailLine,
+  breaks: readonly number[] = [],
+): void {
   at[0] = 0;
+  let next = 0;
   for (let i = 1; i < xs.length; i++) {
-    at[i] = at[i - 1] + Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
+    const broken = breaks[next] === i;
+    if (broken) next++;
+    const far = Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
+    at[i] = at[i - 1] + (broken ? 0 : far);
   }
 }

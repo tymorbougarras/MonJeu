@@ -16,7 +16,7 @@ import {
   RailroadDestructionUpdate,
   RailroadSnapUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
-import { measure, type RailLine, railLine } from "./RailLine";
+import { measure, part, type RailLine, railLine } from "./RailLine";
 import { type TrainWay, trainWay } from "./TrainWay";
 
 /** A railroad as it is drawn. */
@@ -33,13 +33,13 @@ export interface LaidRail {
 
 const RAIL_INCREMENT = 3;
 
-/** A railroad all laid along these tiles. */
+/** A railroad all laid along these tiles, on this line if it has one. */
 export function laidRail(
   tiles: readonly number[],
   mapW: number,
   isWater?: (tile: number) => boolean,
+  line = railLine(tiles, mapW, isWater),
 ): LaidRail {
-  const line = railLine(tiles, mapW, isWater);
   const bridge = new Uint8Array(tiles.length);
   if (isWater !== undefined) {
     for (let i = 0; i < tiles.length; i++) {
@@ -56,8 +56,16 @@ export function laidRail(
 const tileAt = ({ xs, ys }: RailLine, i: number, mapW: number) =>
   Math.round(ys[i]) * mapW + Math.round(xs[i]);
 
+/** One name for a railroad whichever way it is gone. */
+function nameOf(tiles: ArrayLike<number>): string {
+  const [a, b] = [tiles[0], tiles[tiles.length - 1]];
+  return `${Math.min(a, b)} ${Math.max(a, b)} ${tiles.length}`;
+}
+
 export class RailroadCache {
   private readonly laid = new Map<number, LaidRail>();
+  /** By their name; of several with the same, any. */
+  private readonly named = new Map<string, LaidRail>();
   /** Those still being laid. */
   private readonly laying = new Set<LaidRail>();
 
@@ -97,9 +105,9 @@ export class RailroadCache {
   }
 
   /**
-   * The way of a train along the railroads it takes, one after the other.
-   * `path`: all their tiles; `stops`: where in it each but the first begins,
-   * then its length.
+   * The way of a train along the railroads it takes, one after the other, on
+   * the very lines they are laid on. `path`: all their tiles; `stops`: where
+   * in it each but the first begins, then its length.
    */
   lineOf(path: ArrayLike<number>, stops: ArrayLike<number>): TrainWay {
     const n = path.length;
@@ -113,13 +121,28 @@ export class RailroadCache {
     for (let k = 0; k <= stops.length && from < n; k++) {
       const to = k < stops.length ? Math.min(n, stops[k]) : n;
       if (to <= from) continue;
-      const leg = railLine(tiles.subarray(from, to), this.mapW, this.isWater);
-      line.xs.set(leg.xs, from);
-      line.ys.set(leg.ys, from);
+      this.follow(line, tiles.subarray(from, to), from);
       from = to;
     }
     measure(line);
     return trainWay(line, stops);
+  }
+
+  /** Puts these tiles' part of a line into `line`, from `from` on. */
+  private follow(line: RailLine, tiles: Uint32Array, from: number): void {
+    const n = tiles.length;
+    const rail = this.named.get(nameOf(tiles));
+    const back = rail !== undefined && rail.tiles[0] !== tiles[0];
+    const same = rail?.tiles.every(
+      (tile, i) => tile === tiles[back ? n - 1 - i : i],
+    );
+    const { xs, ys } =
+      rail && same ? rail.line : railLine(tiles, this.mapW, this.isWater);
+    for (let i = 0; i < n; i++) {
+      const k = back && same ? n - 1 - i : i;
+      line.xs[from + i] = xs[k];
+      line.ys[from + i] = ys[k];
+    }
   }
 
   /**
@@ -136,10 +159,17 @@ export class RailroadCache {
 
     const snaps = (gu.updates[GameUpdateType.RailroadSnapEvent] ??
       []) as RailroadSnapUpdate[];
-    for (const evt of snaps) {
-      this.removeRailroad(evt.originalId);
-      this.addRailroad(evt.newId1, evt.tiles1, true);
-      this.addRailroad(evt.newId2, evt.tiles2, true);
+    for (const { originalId, newId1, newId2, tiles1, tiles2 } of snaps) {
+      // Its tracks stay where they are: a station joined them, that is all.
+      const line = this.laid.get(originalId)?.line;
+      const n = tiles1.length;
+      const [one, two] =
+        line?.xs.length === n + tiles2.length
+          ? [part(line, 0, n), part(line, n, n + tiles2.length)]
+          : [];
+      this.removeRailroad(originalId);
+      this.addRailroad(newId1, tiles1, true, one);
+      this.addRailroad(newId2, tiles2, true, two);
     }
 
     const destructs = (gu.updates[GameUpdateType.RailroadDestructionEvent] ??
@@ -174,6 +204,7 @@ export class RailroadCache {
 
   reset(): void {
     this.laid.clear();
+    this.named.clear();
     this.laying.clear();
     this.tileRefCount.clear();
     this.railroadState.fill(0);
@@ -184,9 +215,15 @@ export class RailroadCache {
   // Private
   // -------------------------------------------------------------------------
 
-  private addRailroad(id: number, tiles: number[], complete: boolean): void {
-    const rail = laidRail(tiles, this.mapW, this.isWater);
+  private addRailroad(
+    id: number,
+    tiles: number[],
+    complete: boolean,
+    line?: RailLine,
+  ): void {
+    const rail = laidRail(tiles, this.mapW, this.isWater, line);
     this.laid.set(id, rail);
+    if (tiles.length > 0) this.named.set(nameOf(tiles), rail);
     for (let i = 0; i < tiles.length; i++) {
       const ref = tileAt(rail.line, i, this.mapW);
       this.tileRefCount.set(ref, (this.tileRefCount.get(ref) ?? 0) + 1);
@@ -225,6 +262,8 @@ export class RailroadCache {
 
     this.laid.delete(id);
     this.laying.delete(rail);
+    const name = nameOf(rail.tiles);
+    if (this.named.get(name) === rail) this.named.delete(name);
     this.railroadDirty = true;
   }
 

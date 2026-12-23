@@ -3,10 +3,11 @@
  * over, one after the other (RailLine.ts), driven rather than joined up.
  *
  * Two railroads meet in a station at any angle, and a train that came in by
- * one would turn on the spot to leave by the other. So its way is that of
- * something that steers for the point of the line a little ahead, and can't
- * turn tighter than so. Where it would all but turn back there is no such
- * way: it goes into the station, and comes out again on the other side.
+ * one would turn on the spot to leave by the other: there its way is a wide
+ * bend from the one to the other. Everywhere else it is on its rails to the
+ * hair. Where it would all but turn back there is no such bend: it goes into
+ * the station, and comes out again on the other side. The same where the next railroad doesn't begin where the last one ends, for a
+ * station that joined it a little further on: a train never leaves its rails.
  */
 
 import { measure, type RailLine } from "./RailLine";
@@ -18,102 +19,161 @@ export interface TrainWay extends RailLine {
   readonly doors: readonly number[];
 }
 
-/** Tiles: from one point of the way to the next, how far ahead it looks along
- *  the line, and its tightest bend. */
+/** Tiles from one point of the way to the next. */
 const STEP = 0.5;
-const AHEAD = 5;
-const TIGHTEST = 3;
-/** The points on both sides that each is the mean of, twice over: it eases
- *  into its bends. */
+/** Tiles before and after a station that it takes to go over to the next
+ *  railroad: straight on, and for the sharpest turn. */
+const EASY = 4;
+const SHARP = 8;
+/** The points on both sides that each is the mean of there, twice over: it
+ *  eases into its bends. */
 const EASE = 4;
 /** How far past where it sees a stop that stop may be, tiles. */
 const PAST = 9;
 /** Cosine of the turn from which it goes in and out, and over how many tiles
  *  that turn is taken. */
-const BACK = Math.cos((105 * Math.PI) / 180);
+const MOST = (105 * Math.PI) / 180;
+const BACK = Math.cos(MOST);
 const OVER = 6;
+/** Tiles from one railroad to the next that no train crosses in the open. */
+const GAP = 1.6;
 
-/** Walks along a line from one of its points to another, never back. */
-class Walk {
-  s: number;
-  x: number;
-  y: number;
-
-  constructor(
-    private readonly line: RailLine,
-    private i: number,
-    private readonly last: number,
-  ) {
-    this.s = line.at[i];
-    this.x = line.xs[i];
-    this.y = line.ys[i];
-  }
-
-  get end(): number {
-    return this.line.at[this.last];
-  }
-
-  go(tiles: number): void {
-    const { xs, ys, at } = this.line;
-    const s = (this.s = Math.min(this.end, this.s + tiles));
-    while (this.i < this.last && at[this.i] < s) this.i++;
-    const i = Math.max(1, this.i);
-    const gap = at[i] - at[i - 1];
-    const k = gap > 0 ? (s - at[i - 1]) / gap : 1;
-    this.x = xs[i - 1] + (xs[i] - xs[i - 1]) * k;
-    this.y = ys[i - 1] + (ys[i] - ys[i - 1]) * k;
-  }
+/** Between the points 1 and 2 of four, as round as the four are. */
+function round(p0: number, p1: number, p2: number, p3: number, k: number) {
+  const a = (p2 - p0) / 2;
+  const b = (p3 - p1) / 2;
+  const k2 = k * k;
+  const k3 = k2 * k;
+  return (
+    p1 * (2 * k3 - 3 * k2 + 1) +
+    a * (k3 - 2 * k2 + k) +
+    p2 * (3 * k2 - 2 * k3) +
+    b * (k3 - k2)
+  );
 }
 
-/** The mean of each value and its neighbours; the ends stay put. */
-function ease(v: number[]): number[] {
-  return v.map((_, i) => {
-    const r = Math.min(EASE, i, v.length - 1 - i);
+/** The place `s` tiles along a line, between its points `a` and `b`; `lo`:
+ *  the last of them before it. */
+function on(
+  { xs, ys, at }: RailLine,
+  s: number,
+  a: number,
+  b: number,
+  lo = before(at, s, a, b),
+) {
+  const hi = Math.min(b, lo + 1);
+  const gap = at[hi] - at[lo];
+  const k = gap > 0 ? Math.max(0, Math.min(1, (s - at[lo]) / gap)) : 0;
+  const o = Math.max(a, lo - 1);
+  const e = Math.min(b, hi + 1);
+  return {
+    x: round(xs[o], xs[lo], xs[hi], xs[e], k),
+    y: round(ys[o], ys[lo], ys[hi], ys[e], k),
+  };
+}
+
+function before(at: Float32Array, s: number, a: number, b: number): number {
+  let lo = a;
+  let hi = b;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (at[mid] <= s) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Which way a line goes from `s` to `t` tiles along it. */
+function wayOf(line: RailLine, s: number, t: number, a: number, b: number) {
+  const p = on(line, s, a, b);
+  const q = on(line, t, a, b);
+  return Math.atan2(q.y - p.y, q.x - p.x);
+}
+const turnOf = (from: number, to: number) =>
+  Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/** Makes each value from `from` to `to` the mean of those around it, as many
+ *  as `reach` says. */
+function ease(v: number[], from: number, to: number, reach: Uint8Array): void {
+  const was = v.slice(from, to + 1);
+  for (let i = from; i <= to; i++) {
+    const r = Math.min(reach[i], i - from, to - i);
+    if (r === 0) continue;
     let sum = 0;
-    for (let k = i - r; k <= i + r; k++) sum += v[k];
-    return sum / (2 * r + 1);
-  });
+    for (let k = i - r; k <= i + r; k++) sum += was[k - from];
+    v[i] = sum / (2 * r + 1);
+  }
 }
 
-/** From point `a` of a line to its point `b`; `looks`: how far along the line
- *  it looks, from each point. */
-function drive(line: RailLine, a: number, b: number) {
-  const ahead = new Walk(line, a, b);
-  const xs = [ahead.x];
-  const ys = [ahead.y];
-  const looks = [ahead.s];
-  let [x, y] = [ahead.x, ahead.y];
-  let heading = NaN;
-  for (let left = (3 * (ahead.end - ahead.s)) / STEP; left > 0; left--) {
-    let far = Math.hypot(ahead.x - x, ahead.y - y);
-    while (far < AHEAD && ahead.s < ahead.end) {
-      ahead.go(STEP / 2);
-      far = Math.hypot(ahead.x - x, ahead.y - y);
-    }
-    if (far <= AHEAD && ahead.s >= ahead.end) break;
-    const to = Math.atan2(ahead.y - y, ahead.x - x);
-    if (Number.isNaN(heading)) heading = to;
-    const off = Math.atan2(Math.sin(to - heading), Math.cos(to - heading));
-    const most = 1 / TIGHTEST;
-    const bend =
-      Math.cos(off) > 0 ? (2 * Math.sin(off)) / far : Math.sign(off) * most;
-    const turn = Math.max(-most, Math.min(most, bend)) * STEP;
-    x += Math.cos(heading + turn / 2) * STEP;
-    y += Math.sin(heading + turn / 2) * STEP;
-    heading += turn;
+/** From point `a` of a line to its point `b`, right on it but where one
+ *  railroad ends and the next begins, at the points `joins`. `looks`: how far
+ *  along the line each point is. */
+function drive(line: RailLine, a: number, b: number, joins: readonly number[]) {
+  const [begins, ends] = [line.at[a], line.at[b]];
+  const n = Math.max(1, Math.round((ends - begins) / STEP));
+  const step = (ends - begins) / n;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const looks: number[] = [];
+  let lo = a;
+  for (let i = 0; i <= n; i++) {
+    const s = begins + step * i;
+    while (lo < b - 1 && line.at[lo + 1] <= s) lo++;
+    const { x, y } = on(line, s, a, b, lo);
     xs.push(x);
     ys.push(y);
-    looks.push(ahead.s);
+    looks.push(s);
   }
-  // The last of it, straight in.
-  const [toX, toY] = [line.xs[b], line.ys[b]];
-  const steps = Math.max(1, Math.round(Math.hypot(toX - x, toY - y) / STEP));
-  for (let k = 1; k <= steps; k++) {
-    xs.push(x + ((toX - x) * k) / steps);
-    ys.push(y + ((toY - y) * k) / steps);
-    looks.push(ahead.end);
-  }
-  return { xs: ease(ease(xs)), ys: ease(ease(ys)), looks };
+  const reach = new Uint8Array(n + 1);
+  joins.forEach((i, k) => {
+    const s = line.at[i];
+    // Never as far as the next one.
+    const room = Math.min(
+      k > 0 ? (s - line.at[joins[k - 1]]) / 2 : s - begins,
+      k + 1 < joins.length ? (line.at[joins[k + 1]] - s) / 2 : ends - s,
+    );
+    const bend = turnOf(
+      wayOf(line, s - Math.min(OVER, room), s, a, b),
+      wayOf(line, s, s + Math.min(OVER, room), a, b),
+    );
+    const far = EASY + (SHARP - EASY) * Math.min(1, Math.abs(bend) / MOST);
+    const r = Math.min(far, room);
+    if (r < STEP) return;
+    // A bend that leaves one railroad and comes to the next along them.
+    const p = on(line, s - r, a, b);
+    const q = on(line, s + r, a, b);
+    const out = wayOf(line, s - r - 1, s - r + 1, a, b);
+    const into = wayOf(line, s + r - 1, s + r + 1, a, b);
+    const turn = Math.min(2.6, Math.abs(turnOf(out, into)));
+    const chord = Math.hypot(q.x - p.x, q.y - p.y);
+    const pull =
+      turn < 0.05
+        ? chord / 3
+        : (chord * (4 / 3) * Math.tan(turn / 4)) / (2 * Math.sin(turn / 2));
+    const [x1, y1] = [p.x + Math.cos(out) * pull, p.y + Math.sin(out) * pull];
+    const [x2, y2] = [q.x - Math.cos(into) * pull, q.y - Math.sin(into) * pull];
+    const from = Math.max(0, Math.ceil((s - r - begins) / step));
+    const to = Math.min(n, Math.floor((s + r - begins) / step));
+    for (let j = from; j <= to; j++) {
+      const t = (looks[j] - s + r) / (2 * r);
+      const u = 1 - t;
+      const [k0, k1] = [u * u * u, 3 * u * u * t];
+      const [k2, k3] = [3 * u * t * t, t * t * t];
+      xs[j] = k0 * p.x + k1 * x1 + k2 * x2 + k3 * q.x;
+      ys[j] = k0 * p.y + k1 * y1 + k2 * y2 + k3 * q.y;
+    }
+    const first = Math.max(0, from - 2 * EASE);
+    const end = Math.min(n, to + 2 * EASE);
+    for (let j = first; j <= end; j++) {
+      const inside = Math.min(j - from, to - j) + EASE;
+      reach[j] = Math.max(0, Math.min(EASE, inside));
+    }
+    for (let k = 0; k < 2; k++) {
+      ease(xs, first, end, reach);
+      ease(ys, first, end, reach);
+    }
+  });
+  return { xs, ys, looks };
 }
 
 /** Whether a line all but turns back at its point `i`. */
@@ -132,6 +192,11 @@ function turnsBack(line: RailLine, i: number, a: number, b: number): boolean {
   return ax * bx + ay * by < BACK * Math.hypot(ax, ay) * Math.hypot(bx, by);
 }
 
+/** Whether nothing leads to point `i` of a line: the last railroad ended
+ *  elsewhere. */
+const breaksAt = ({ xs, ys }: RailLine, i: number) =>
+  i > 0 && Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]) > GAP;
+
 /** `stops`: at which point of the line each railroad but the first begins,
  *  then how many points it has. */
 export function trainWay(line: RailLine, stops: ArrayLike<number>): TrainWay {
@@ -142,12 +207,23 @@ export function trainWay(line: RailLine, stops: ArrayLike<number>): TrainWay {
   const looks: number[] = [];
   const doors: number[] = [];
   let from = 0;
+  let joins: number[] = [];
   for (let k = 0; k < stops.length; k++) {
     const i = at(k);
     const ends = k === stops.length - 1;
-    if (!ends && !turnsBack(line, i, at(k - 1), at(k + 1))) continue;
-    if (i <= from) continue;
-    const part = drive(line, from, i);
+    const breaks = !ends && breaksAt(line, i);
+    if (!ends && !breaks && !turnsBack(line, i, at(k - 1), at(k + 1))) {
+      joins.push(i);
+      continue;
+    }
+    const to = ends ? i : i - 1;
+    if (to <= from) {
+      // The tile of the station alone, off the rails it is on.
+      if (breaks) from = i;
+      continue;
+    }
+    const part = drive(line, from, to, joins);
+    joins = [];
     if (xs.length > 0) doors.push(xs.length);
     xs.push(...part.xs);
     ys.push(...part.ys);
@@ -160,7 +236,7 @@ export function trainWay(line: RailLine, stops: ArrayLike<number>): TrainWay {
     ys: Float32Array.from(ys),
     at: new Float32Array(xs.length),
   };
-  measure(way);
+  measure(way, doors);
   // It passes a stop where it comes the nearest to it.
   const stands = new Float32Array(stops.length);
   let j = 0;
