@@ -459,10 +459,7 @@ body:not(.in-game, .page-open) heads-up-message .sov-flash {
 .da-play:active {
   transition-duration: 60ms;
 }
-/* White on this blue was read at 3 to 1; the line under the title is small. */
-:root[data-da="atlas"] .da-play {
-  background: linear-gradient(180deg, #2a8ff8, #0a66d6);
-}
+/* The line under the title is small. */
 :root[data-da="atlas"] .da-play-text span {
   font-weight: 650;
   opacity: 1;
@@ -676,10 +673,6 @@ sov-da-chooser.is-leaving {
 .da-chooser-card:not(:hover, :focus-visible, .is-current) .da-chooser-shot {
   filter: saturate(0.82) brightness(0.97);
 }
-/* White on the light end of Atlas's blue was read at 3 to 1. */
-.da-chooser-card[data-da="atlas"]:not(.is-current) .da-chooser-go {
-  background: linear-gradient(180deg, #1c7deb, #0a62ce);
-}
 /* The button drawn in the card answers for the whole card. */
 .da-chooser-card:hover .da-chooser-go {
   filter: brightness(1.07);
@@ -718,4 +711,212 @@ sov-da-chooser.is-leaving {
 }
 .da-setting-key[aria-checked="true"] {
   animation: var(--da-anim-stamp);
+}
+
+/* ------------------------------------------------ the world is preparing */
+
+/* The waiting screen (GameStartingModal.ts), over the home page and over the
+   solo setup: the same veil and panel as every window. */
+.sn-starting-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background: var(--da-veil);
+  -webkit-backdrop-filter: var(--da-veil-fx);
+  backdrop-filter: var(--da-veil-fx);
+  transition: opacity 200ms ease-out;
+}
+:root:not(.reduce-motion) .sn-starting-veil {
+  animation: da-fade 200ms ease-out backwards;
+}
+.sn-starting-veil.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+/* Held in the middle by its margins: its transform is the entrance's. */
+.sn-starting.da-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 420px;
+  max-width: 92vw;
+  height: fit-content;
+  margin: auto;
+  padding: 32px;
+  text-align: center;
+  background: var(--da-surface-solid);
+  background-size: var(--da-surface-size);
+  border-radius: var(--da-radius-lg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root:not(.reduce-motion) .sn-starting {
+  animation: var(--da-anim-panel);
+}
+.sn-starting-title {
+  margin: 0 0 14px;
+  font-size: 24px;
+  line-height: 32px;
+}
+.sn-legal {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--da-sub);
+}
+.sn-legal + .sn-legal {
+  margin-top: 4px;
+}
+.sn-legal a {
+  color: var(--da-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sn-legal a:hover {
+  color: var(--home-link, var(--da-acc));
+}
+:root[data-da="atlas"] .sn-legal {
+  --home-link: #0050ae;
+}
+
+/* What shows that it still works: nobody knows how long a world takes, so
+   it goes on and on. Only transforms and opacity: they keep moving while the
+   page is busy building the game. */
+.sn-ornament {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 16px;
+  margin: 0 auto 14px;
+}
+/* Atlas: a line being drawn, light running along it. */
+:root[data-da="atlas"] .sn-ornament {
+  width: 180px;
+  height: 4px;
+  margin-block: 6px 20px;
+  overflow: hidden;
+  background: var(--da-track);
+  border-radius: 4px;
+}
+:root[data-da="atlas"] .sn-ornament span {
+  display: none;
+}
+:root[data-da="atlas"] .sn-ornament i {
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, #58b2ff, var(--da-acc));
+  border-radius: inherit;
+}
+:root[data-da="atlas"]:not(.reduce-motion) .sn-ornament i {
+  animation: home-start-atlas 1.5s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+}
+@keyframes home-start-atlas {
+  from {
+    transform: translateX(-160%) scaleX(0.4);
+  }
+  50% {
+    transform: translateX(0) scaleX(1.3);
+  }
+  to {
+    transform: translateX(160%) scaleX(0.4);
+  }
+}
+/* Dossier: the pen rules a line on each side, then the seal is pressed. */
+:root[data-da="dossier"] .sn-ornament {
+  gap: 10px;
+}
+:root[data-da="dossier"] .sn-ornament span {
+  width: 84px;
+  height: 1.6px;
+  background: var(--da-ink);
+  opacity: 0.55;
+  transform-origin: 100% 50%;
+}
+:root[data-da="dossier"] .sn-ornament span:last-child {
+  transform-origin: 0 50%;
+}
+:root[data-da="dossier"] .sn-ornament i {
+  width: 14px;
+  height: 14px;
+  background: radial-gradient(circle at 35% 30%, #a83a4e, var(--da-acc) 60%);
+  border-radius: 50% 46% 52% 48%;
+  box-shadow: 0 1px 2px rgb(60 10 20 / 0.45);
+}
+:root[data-da="dossier"]:not(.reduce-motion) .sn-ornament span {
+  animation: home-start-rule 2.4s var(--da-ease) infinite;
+}
+:root[data-da="dossier"]:not(.reduce-motion) .sn-ornament i {
+  animation: home-start-seal 2.4s var(--da-ease) infinite;
+}
+@keyframes home-start-rule {
+  from {
+    transform: scaleX(0);
+  }
+  34%,
+  82% {
+    opacity: 0.55;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes home-start-seal {
+  from,
+  30% {
+    opacity: 0;
+    transform: scale(2) rotate(-30deg);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(0.88);
+  }
+  50%,
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: none;
+  }
+}
+/* Salle de crise: a gauge of small cells, read by a scanning head. */
+:root[data-da="crise"] .sn-ornament {
+  width: 180px;
+  height: 8px;
+  margin-block: 4px 18px;
+  overflow: hidden;
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(var(--da-acc-rgb) / 0.2) 0 6px,
+    transparent 6px 9px
+  );
+}
+:root[data-da="crise"] .sn-ornament span {
+  display: none;
+}
+:root[data-da="crise"] .sn-ornament i {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--da-acc) 0 6px,
+    transparent 6px 9px
+  );
+  clip-path: inset(0 65% 0 0);
+}
+:root[data-da="crise"]:not(.reduce-motion) .sn-ornament i {
+  animation: home-start-crise 1.6s steps(20) infinite;
+}
+/* Twenty cells of 9 px: each step lights the next one. */
+@keyframes home-start-crise {
+  from {
+    transform: translateX(-36px);
+  }
+  to {
+    transform: translateX(144px);
+  }
 }
