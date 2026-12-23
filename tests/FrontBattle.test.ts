@@ -116,6 +116,20 @@ describe("who wins at the front", () => {
     expect(won).toBeLessThan(32 * 14);
   });
 
+  test("the line moves on: those who fight stay in the fight", () => {
+    meet(1_600_000, 50_000);
+    run(10);
+    const col = field.field(me).columns[0];
+    let least = 1;
+    for (let i = 0; i < 150; i++) {
+      run(1);
+      least = Math.min(least, col.atFront() / col.total());
+    }
+    // Well past the cell they started from.
+    expect(taken().won).toBeGreaterThan(32 * 12);
+    expect(least).toBeGreaterThan(0.95);
+  });
+
   test("three times as many go faster still", () => {
     meet(400_000, 50_000);
     run(100);

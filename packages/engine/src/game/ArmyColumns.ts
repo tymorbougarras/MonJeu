@@ -575,6 +575,7 @@ export class ArmyColumns {
         cells.delete(c);
         const to = this.af.refuge(f, c);
         if (to === null) col.trapped += m;
+        else if (cells === col.arrived) this.stand(col, to, m);
         else this.put(col, to, m, 0);
       }
     }
@@ -597,15 +598,27 @@ export class ArmyColumns {
     }
   }
 
-  /** The line has moved on: those left behind walk again. */
+  /**
+   * The line has moved on: those right behind it are still in the fight and
+   * step up into the cells of the front beside theirs, whatever the ground;
+   * those left further back walk again.
+   */
   private leaveBehind(p: Player, f: PlayerField, col: Column): void {
     const reach = reachOf(col);
+    const on = new Set(col.stretch);
     for (const [c, m] of [...col.arrived]) {
       const d = col.dist!.get(c);
       if (d !== undefined && d <= reach) continue;
       col.arrived.delete(c);
+      const beside: number[] = [];
+      if (d === reach + 1) {
+        this.af.forCellsAround(c, 1, (n) => {
+          if (on.has(n)) beside.push(n);
+        });
+      }
       if (d === undefined) this.cutOff(p, f, col, c, m);
-      else this.put(col, c, m, 0);
+      else if (beside.length === 0) this.put(col, c, m, 0);
+      else for (const n of beside) this.stand(col, n, m / beside.length);
     }
   }
 
