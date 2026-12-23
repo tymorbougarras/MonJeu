@@ -16,18 +16,18 @@ uniform sampler2D uShares;
 uniform sampler2D uCensus;
 uniform sampler2D uGround;
 uniform sampler2D uCrowd;
-uniform sampler2D uDrift;
+uniform sampler2D uFront;
 uniform vec4 uWindow;  // tiles
 uniform float uCell;
 uniform float uTicks;  // how long this step is
-uniform float uNow;    // ticks
 uniform uint uTurn;
 uniform float uShare;  // of the soldiers called for that there are
+uniform float uRanks;  // whether those who stand are seen one by one (0, 1)
 uniform float uTries;  // soldiers waiting, per cell in view
 uniform bool uAtOnce;  // the view just changed: everybody in place
 //#window
 //#standing
-//#cover
+//#body
 //#clash
 //#soldier
 
@@ -57,19 +57,17 @@ vec2 dir(float a) {
 }
 
 // What an army has in a cell: soldiers there are and soldiers due, those
-// that stand (x) and those that walk (y); the way of these; how much of
-// the army's land there those who stand cover; and whether they face another
-// army (0..1): there they stand in ranks as thick as they are many.
+// that stand (x) and those that walk (y); the way of these; and how much of
+// the army's land there those who stand cover.
 struct Cell {
   vec2 are;
   vec2 due;
   vec2 way;
   float full;
-  float faces;
 };
 
 Cell cellOf(ivec2 c, uint owner) {
-  Cell r = Cell(vec2(0.0), vec2(0.0), vec2(0.0), 0.0, 0.0);
+  Cell r = Cell(vec2(0.0), vec2(0.0), vec2(0.0), 0.0);
   ivec2 size = textureSize(uStanding, 0);
   if (c.x < 0 || c.y < 0 || c.x >= size.x || c.y >= size.y) return r;
   uvec4 st = texelFetch(uStanding, c, 0);
@@ -78,10 +76,9 @@ Cell cellOf(ivec2 c, uint owner) {
   uvec4 wk = texelFetch(uWalking, c, 0);
   vec4 n = texelFetch(uCensus, c, 0) * 255.0;
   r.are = a ? n.rg : n.ba;
-  vec3 land = texelFetch(uShares, c, 0).rgb;
-  r.faces = land.b;
+  vec2 land = texelFetch(uShares, c, 0).rg;
   float pixels = uCell * uCell / (uBlock * uBlock);
-  r.full = covered(amount(a ? st.g : st.a)) * uShare;
+  r.full = float(COVER) * pow(amount(a ? st.g : st.a), float(COVER_BEND)) * uShare * uRanks;
   r.due = vec2(r.full * (a ? land.r : land.g), amount(a ? wk.r : wk.b) * uShare) * pixels;
   uint way = a ? wk.g : wk.a;
   r.way = dir(float(way >> 8u) / 256.0 * TURN) * float(way & 255u) / 255.0 * float(FASTEST);
@@ -110,7 +107,6 @@ Around around(vec2 p, uint owner) {
   Around r;
   r.c.are = w00 * c00.are + w10 * c10.are + w01 * c01.are + w11 * c11.are;
   r.c.due = w00 * c00.due + w10 * c10.due + w01 * c01.due + w11 * c11.due;
-  r.c.faces = w00 * c00.faces + w10 * c10.faces + w01 * c01.faces + w11 * c11.faces;
   r.c.full = w00 * c00.full + w10 * c10.full + w01 * c01.full + w11 * c11.full;
   float walk = w00 * c00.due.y + w10 * c10.due.y + w01 * c01.due.y + w11 * c11.due.y;
   r.c.way = walk <= 0.0 ? vec2(0.0) : (
@@ -140,30 +136,45 @@ Fight fightAt(vec2 p, uint owner) {
   return r;
 }
 
-// The shapes a resting army takes: hollows that open, slide, part it and
-// close again. 0..1, as much ground at each height.
-float shapes(vec2 p) {
-  float a = texture(uDrift, (p + uNow * vec2(0.031, -0.017)) / 56.0).r;
-  float b = texture(uDrift, (p.yx + uNow * vec2(-0.023, 0.027)) / 47.0).g;
-  float h = 0.5 * (a + b);
-  return h < 0.5 ? 2.0 * h * h : 1.0 - 2.0 * (1.0 - h) * (1.0 - h);
-}
-
-// How free they are to take these shapes: not where they face another army.
-float loose(Cell c) {
-  return 1.0 - 0.8 * c.faces;
-}
-
-// How good it looks to go to `p`. `free`: how much of a shape they take
-// there: a mass that fills the ground has none but its own.
-float lures(vec2 p, uint owner, bool walks, float free) {
+// How good it looks to those who walk to go to `p`: they fall in behind each
+// other, and round what is steep.
+float lures(vec2 p, uint owner) {
   if (ownerAt(p) != owner) return -1.0;
+  vec4 g = texelFetch(uGround, blockOf(p), 0);
+  return 2.4 * g.r * (1.0 - 0.75 * g.r) - 1.4 * g.b;
+}
+
+// Whether `p` is in one of the ranks an army draws up in along the border: 1,
+// or 0 between two of them. Less and less (`strict`) as it is further back.
+float rankAt(vec2 p, out float far, out float strict) {
+  vec4 front = texelFetch(uFront, blockOf(p), 0);
+  far = front.a > 0.5 ? length(front.rg * 255.0 - 128.0) : 1e3;
+  strict = 1.0 - smoothstep(6.0, 26.0, far);
+  float bent = far + 1.6 * texture(uDrift, p / 19.0).g;
+  return fract(bent / 3.0) < 0.62 ? 1.0 : 0.0;
+}
+
+// How much of a soldier is on that pixel.
+float menOn(ivec2 b) {
+  vec3 men = texelFetch(uCrowd, b & uRound, 0).rgb;
+  return men.r + men.g + men.b;
+}
+
+// How good a place `p` is to stand at: not taken, in the rank, and as long as
+// they are few, with room around. `self`: the soldier's own pixel.
+float suits(vec2 p, uint owner, float full, ivec2 self) {
+  if (ownerAt(p) != owner) return -9.0;
   ivec2 b = blockOf(p);
-  vec4 g = texelFetch(uGround, b, 0);
-  float man = min(1.0, 2.0 * texelFetch(uCrowd, b, 0).r);
-  // Tracks draw them, but not into the thick of it.
-  float tracks = g.r * (1.0 - 0.75 * g.r);
-  return walks ? 2.4 * tracks - 1.4 * g.b : (1.2 * tracks + 2.2 * shapes(p)) * free - 0.3 * man - 0.2 * g.b;
+  float far, strict;
+  float rank = rankAt(p, far, strict);
+  float taken = b == self ? 0.0 : step(0.2, menOn(b));
+  float near = 0.0;
+  for (int k = 0; k < 4; k++) {
+    ivec2 n = b + (k < 2 ? ivec2(k * 2 - 1, 0) : ivec2(0, k * 2 - 5));
+    if ((n & uRound) != self) near += step(0.2, menOn(n));
+  }
+  float sparse = 1.0 - smoothstep(0.2, 0.6, full);
+  return rank * strict - 3.0 * taken - 0.45 * sparse * near - 0.012 * min(far, 60.0);
 }
 
 void callUp(inout Soldier s) {
@@ -183,10 +194,11 @@ void callUp(inout Soldier s) {
     float near = s.walks ? a.c.due.y : a.c.due.x;
     if (dice() * 1.25 > near / max(1.0, due)) continue;
     if (!s.walks) {
-      // They fill the shapes first: as much of them as there are soldiers.
-      float full = max(here.full, a.c.full);
-      float fits = max(uAtOnce ? 0.02 : 0.12, 0.5 + (shapes(p) - 1.0 + 1.2 * full) * 5.0);
-      if (dice() > mix(1.0, fits, loose(a.c))) continue;
+      // In the ranks first, and more of them on the side of the enemy.
+      float far, strict;
+      float rank = rankAt(p, far, strict);
+      if (dice() < strict * (1.0 - rank) * 0.7) continue;
+      if (dice() < 0.5 * smoothstep(4.0, 34.0, far) && far < 100.0) continue;
     }
     float each = m / max(1.0, uTries * float(looks) * 0.6);
     if (dice() > each * (uAtOnce ? 1.0 : 0.35)) continue;
@@ -201,18 +213,22 @@ void callUp(inout Soldier s) {
   }
 }
 
-// Two on the same pixel would show as one: a step aside, where there is room.
-bool aside(inout Soldier s) {
-  if (texelFetch(uCrowd, blockOf(s.at), 0).r < 0.7 || dice() < 0.4) return false;
+// Those who stand look for a better place next to them, a step at a time.
+void settle(inout Soldier s, float full) {
+  ivec2 self = blockOf(s.at);
+  bool two = menOn(self) > 0.7;
+  if (!two && !uAtOnce && dice() > 0.3 * uTicks) return;
+  float best = suits(s.at, s.owner, full, self) + 0.12 - (two ? 2.0 : 0.0);
   float a = dice() * TURN;
+  vec2 to = s.at;
   for (int k = 0; k < 4; k++) {
-    vec2 p = s.at + dir(a + float(k) * 1.7) * uBlock * (1.0 + dice());
-    if (ownerAt(p) != s.owner) continue;
-    if (texelFetch(uCrowd, blockOf(p), 0).r > 0.2) continue;
-    s.at = p;
-    return true;
+    vec2 p = s.at + dir(a + float(k) * 0.25 * TURN) * uBlock * (1.0 + 0.8 * dice());
+    float v = suits(p, s.owner, full, self);
+    if (v <= best) continue;
+    best = v;
+    to = p;
   }
-  return false;
+  s.at = to;
 }
 
 void main() {
@@ -248,11 +264,6 @@ void main() {
     return;
   }
 
-  if (aside(s)) {
-    fragSoldier = packed(s);
-    return;
-  }
-
   Around a = around(s.at, s.owner);
   vec2 over = a.c.are - (a.c.due * 1.08 + 0.7);
   float mine = s.walks ? over.y : over.x;
@@ -266,7 +277,7 @@ void main() {
     } else {
       // Too many for the troops that are there. They don't fall one here and
       // one there: holes open.
-      float hole = uAtOnce ? 1.0 : mix(1.0, 2.4 * smoothstep(0.7, 0.2, shapes(s.at)), loose(a.c));
+      float hole = uAtOnce ? 1.0 : 2.4 * smoothstep(0.7, 0.2, shapes(s.at));
       if (dice() < (mine - max(0.0, other)) / count * hole * (uAtOnce ? 1.0 : 0.25 * uTicks)) {
         s.gone = true;
         if (uAtOnce) s.owner = 0u;
@@ -288,18 +299,20 @@ void main() {
     float off = mod(atan(want.y, want.x) - s.way + 0.5 * TURN, TURN) - 0.5 * TURN;
     s.way += off * min(1.0, drawn * uTicks);
   }
-  float far = (s.walks ? 6.0 : 3.0) * uBlock;
-  const float WIDE = 0.7;
-  float full = min(1.0, a.c.full);
-  float free = (1.0 - full) * loose(a.c);
-  float ahead = lures(s.at + dir(s.way) * far, s.owner, s.walks, free);
-  float left = lures(s.at + dir(s.way - WIDE) * far, s.owner, s.walks, free);
-  float right = lures(s.at + dir(s.way + WIDE) * far, s.owner, s.walks, free);
-  float bend = 0.0;
-  if (ahead < left || ahead < right) {
-    bend = left > right ? -1.0 : right > left ? 1.0 : (dice() < 0.5 ? -1.0 : 1.0);
+  if (s.walks) {
+    float far = 6.0 * uBlock;
+    const float WIDE = 0.7;
+    float ahead = lures(s.at + dir(s.way) * far, s.owner);
+    float left = lures(s.at + dir(s.way - WIDE) * far, s.owner);
+    float right = lures(s.at + dir(s.way + WIDE) * far, s.owner);
+    float bend = 0.0;
+    if (ahead < left || ahead < right) {
+      bend = left > right ? -1.0 : right > left ? 1.0 : (dice() < 0.5 ? -1.0 : 1.0);
+    }
+    s.way += (bend * 0.45 + (dice() - 0.5) * 0.35) * min(1.5, uTicks);
+  } else {
+    s.way += (dice() - 0.5) * 0.9 * min(1.5, uTicks);
   }
-  s.way += (bend * 0.45 + (dice() - 0.5) * (s.walks ? 0.35 : 0.9)) * min(1.5, uTicks);
 
   // Each at its own pace, and not always the same: they string out, and
   // catch up.
@@ -309,11 +322,10 @@ void main() {
     float ahead = dot(a.pull.zw, dir(s.way));
     pace = length(a.c.way) * (gait + 0.35 * clamp(ahead, -1.0, 1.0));
   } else {
-    // At rest most stand still. Some take a few steps, and those the hollows
-    // come to make for the others.
-    float idle = smoothstep(0.86, 1.0, sin(uNow * 0.03 + rank * 90.0));
-    float astray = loose(a.c) * (1.0 - smoothstep(-0.15, 0.1, shapes(s.at) - 1.0 + 1.2 * full));
-    pace = uBlock * (0.3 * idle + 0.35 * astray + 0.7 * clamp(length(want) - 0.12, 0.0, 0.6));
+    // At rest most stand still, and some take a few steps.
+    float idle = smoothstep(0.9, 1.0, sin(uNow * 0.03 + rank * 90.0));
+    pace = uBlock * (0.3 * idle + 0.7 * clamp(length(want) - 0.12, 0.0, 0.6));
+    if (length(want) < 0.3) settle(s, a.c.full);
   }
   s.pace += (pace - s.pace) * min(1.0, 0.5 * uTicks);
   vec2 to = s.at + dir(s.way) * s.pace * uTicks;
@@ -322,7 +334,7 @@ void main() {
   if (there == s.owner) {
     ivec2 b1 = blockOf(to);
     // Not on another's feet, when there is room elsewhere.
-    if (blockOf(s.at) != b1 && texelFetch(uCrowd, b1, 0).r > 0.3 && dice() < (s.walks ? 0.55 : 0.97)) {
+    if (blockOf(s.at) != b1 && menOn(b1) > 0.3 && dice() < (s.walks ? 0.55 : 0.97)) {
       s.way += (dice() - 0.5) * (s.walks ? 1.0 : 2.0);
       s.pace *= 0.6;
     } else {

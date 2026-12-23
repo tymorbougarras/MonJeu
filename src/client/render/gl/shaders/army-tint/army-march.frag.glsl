@@ -21,7 +21,7 @@ void main() {
   if (owner != uMine && (vShade > 0.0 || owner == 0u)) discard;
   float dark = vDust > 0.0 ? DUST * vDust : min(MOST, DARK * abs(vShade));
   float there =
-    uMax * shadeAt(t, owner) * (owner == uMine ? 1.0 : 0.8) * (1.0 - uFocus);
+    0.8 * shadeAt(t, owner) * (1.0 - uFocus);
   float more = 1.0 - (1.0 - dark) / (1.0 - there);
   if (more <= 0.0) discard;
   fragColor = vec4(0.0, 0.0, 0.0, more);

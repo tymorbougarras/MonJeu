@@ -1,21 +1,23 @@
 /**
- * ArmyTintPass — SovNation living army: each country's troops darken its
- * own colour where they stand (see ArmyTint.ts and the engine's ArmyField).
- * One quad over the map: black at most ARMY_TINT_MAX opaque over the
- * country, i.e. its own hue at most that much darker, never black.
- *
- * It is the same all over a tile, and up close painted once for each tile, not
- * for each pixel of the screen (KeptPicture).
+ * ArmyTintPass — SovNation living army: each country's troops, where they
+ * stand and as many as they are (ArmyTint, ArmyPlaces, the engine's
+ * ArmyField), in its own hue, never black (ArmyInk). Up close every soldier
+ * is seen (ArmySwarm); from afar, the body they make, painted once for each
+ * tile, not for each pixel of the screen (KeptPicture).
  */
 
 import { renderDpr, renderScale } from "../utils/Dpr";
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
 import { KeptPicture, type Sight } from "../utils/KeptPicture";
 import { TILE_DEFINES } from "../utils/TileCodec";
-import { ArmyInk } from "./ArmyInk";
+import { armyDrift } from "./ArmyDrift";
+import { ArmyInk, INK } from "./ArmyInk";
+import { COVER, COVER_BEND } from "./ArmyPlaces";
 import { ArmySwarm, type View } from "./ArmySwarm";
-import { ARMY_TINT_MAX, ArmyTintState, IMPACT_MAX, Rect } from "./ArmyTint";
+import { ArmyTintState, IMPACT_MAX, Rect } from "./ArmyTint";
 
+import bodySrc from "../shaders/army-tint/army-body.glsl?raw";
+import inkSrc from "../shaders/army-tint/army-ink.glsl?raw";
 import marchFragSrc from "../shaders/army-tint/army-march.frag.glsl?raw";
 import marchVertSrc from "../shaders/army-tint/army-march.vert.glsl?raw";
 import shadeSrc from "../shaders/army-tint/army-shade.glsl?raw";
@@ -49,7 +51,6 @@ const SHADE_UNIFORMS = [
   "uField",
   "uAlpha",
   "uCell",
-  "uMax",
   "uMine",
   "uFocus",
   "uMineAlpha",
@@ -70,7 +71,11 @@ function shadeUniforms(
   return out;
 }
 
-const withShade = (src: string) => src.replace("//#shade", () => shadeSrc);
+const withShade = (src: string) =>
+  src
+    .replace("//#shade", () => shadeSrc)
+    .replace("//#body", () => bodySrc)
+    .replace("//#ink", () => inkSrc);
 
 export class ArmyTintPass {
   private program: WebGLProgram;
@@ -81,6 +86,10 @@ export class ArmyTintPass {
   private uploaded = -1;
   private readonly kept: KeptPicture;
   private readonly ink: ArmyInk;
+  private readonly drift: WebGLTexture;
+  private uInk: WebGLUniformLocation | null;
+  private uDrift: WebGLUniformLocation | null;
+  private uNow: WebGLUniformLocation | null;
   /** Changes when any land changes hands. */
   private lands = 0;
   private uCamera: WebGLUniformLocation | null;
@@ -107,12 +116,16 @@ export class ArmyTintPass {
     palette: Float32Array,
   ) {
     this.ink = new ArmyInk(gl, palette);
+    this.drift = armyDrift(gl);
     this.program = createProgram(
       gl,
       vertSrc,
       shaderSrc(withShade(fragSrc), {
         OWNER_MASK: TILE_DEFINES.OWNER_MASK,
         RINGS: IMPACT_MAX,
+        COVER,
+        COVER_BEND,
+        ...INK,
       }),
       "ArmyTintPass",
     );
@@ -120,6 +133,9 @@ export class ArmyTintPass {
     this.uMapSize = gl.getUniformLocation(this.program, "uMapSize");
     this.shade = shadeUniforms(gl, this.program);
     this.uBlock = gl.getUniformLocation(this.program, "uBlock");
+    this.uInk = gl.getUniformLocation(this.program, "uInk");
+    this.uDrift = gl.getUniformLocation(this.program, "uDrift");
+    this.uNow = gl.getUniformLocation(this.program, "uNow");
     this.uRings = gl.getUniformLocation(this.program, "uRings");
     this.uRingCount = gl.getUniformLocation(this.program, "uRingCount");
     this.kept = new KeptPicture(gl, mapW, mapH, "ArmyTintPass.kept", STEP_MS);
@@ -252,9 +268,10 @@ export class ArmyTintPass {
         this.mapH,
         s.places!,
         this.ink,
+        this.drift,
       );
       this.swarm.prepare(view, css, this.lands, nowMs);
-      return;
+      if (this.swarm.paintsBody) return;
     }
     const rings = s.rings(nowMs, 0).length > 0;
     const key = [
@@ -284,11 +301,13 @@ export class ArmyTintPass {
     const marching = s.marching();
     const css = (zoom * renderScale()) / renderDpr();
     if (marching) s.walk(nowMs, css);
-    if (kept && this.near && this.swarm !== null) {
-      this.swarm.draw(cameraMatrix, this.vao, s.mine, s.focus(nowMs));
-    } else if (!kept || !this.kept.draw(cameraMatrix)) {
-      this.drawShade(s, cameraMatrix, zoom, nowMs);
+    const swarm = kept && this.near ? this.swarm : null;
+    if (swarm?.paintsBody !== true) {
+      if (!kept || !this.kept.draw(cameraMatrix)) {
+        this.drawShade(s, cameraMatrix, zoom, nowMs);
+      }
     }
+    swarm?.draw(cameraMatrix, this.vao, s.mine, s.focus(nowMs));
     if (marching) this.drawMarch(cameraMatrix, nowMs);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(null);
@@ -313,6 +332,13 @@ export class ArmyTintPass {
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
     gl.uniform2f(this.uMapSize, this.mapW, this.mapH);
     this.setShade(this.shade, s, nowMs);
+    gl.uniform1i(this.uInk, 2);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.ink.tex);
+    gl.uniform1i(this.uDrift, 3);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.drift);
+    gl.uniform1f(this.uNow, s.clock(nowMs) % 36000);
     gl.uniform1f(
       this.uBlock,
       Math.max(1, Math.ceil(BLOCK_PX / Math.max(0.01, zoom))),
@@ -323,9 +349,6 @@ export class ArmyTintPass {
       this.ringData.set(rings);
       gl.uniform4fv(this.uRings, this.ringData);
     }
-    // Black at up to uMax opacity over the country's colour: the colour
-    // times (1 - a), its own hue, darker (the overlays draw into a
-    // transparent target, so a multiply blend would have nothing to scale).
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
   }
@@ -334,7 +357,6 @@ export class ArmyTintPass {
     const gl = this.gl;
     gl.uniform1f(u.uAlpha, s.alpha(nowMs));
     gl.uniform1f(u.uCell, s.cell);
-    gl.uniform1f(u.uMax, ARMY_TINT_MAX);
     gl.uniform1ui(u.uMine, s.mine);
     gl.uniform1f(u.uFocus, s.focus(nowMs));
     gl.uniform1f(u.uMineAlpha, s.mineAlpha(nowMs));
@@ -369,6 +391,7 @@ export class ArmyTintPass {
     this.kept.dispose();
     this.swarm?.dispose();
     this.ink.dispose();
+    this.gl.deleteTexture(this.drift);
     this.gl.deleteProgram(this.program);
     this.gl.deleteVertexArray(this.vao);
     this.gl.deleteBuffer(this.quad);

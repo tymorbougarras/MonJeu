@@ -188,8 +188,9 @@ export class ArmyPlaces {
     return least;
   }
 
-  /** About how many dots those cells call for, in cells full of them. */
-  amount(x0: number, y0: number, w: number, h: number): number {
+  /** About how many dots those cells call for, in cells full of them; those
+   *  who stand too, or only those who walk. */
+  amount(x0: number, y0: number, w: number, h: number, all = true): number {
     let sum = 0;
     for (let y = y0; y < y0 + h; y++) {
       const end = (y * this.cw + x0 + w) * 4;
@@ -198,7 +199,8 @@ export class ArmyPlaces {
         const b = COVERED[this.standing[k + 3] & 255];
         const walk = (this.walking[k] & 255) + (this.walking[k + 2] & 255);
         // Two armies in a cell share its land.
-        sum += (a && b ? (a + b) / 2 : a + b) + walk;
+        if (all) sum += a && b ? (a + b) / 2 : a + b;
+        sum += walk;
       }
     }
     return sum / MOST;

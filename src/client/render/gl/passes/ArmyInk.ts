@@ -8,13 +8,18 @@
 import { createTexture2D } from "../utils/GlUtils";
 import { PALETTE_SIZE } from "../utils/PlayerPalette";
 
-/** How light (OKLab, 0..1) a soldier is, and the ground in the thick of them. */
-export const SOLDIER_LIGHT = 0.25;
-export const GROUND_LIGHT = 0.36;
+/** How light (OKLab, 0..1) they are: a soldier, the body of an army, and what
+ *  the light falls on. */
+export const LIGHTS = [0.23, 0.33, 0.58] as const;
 
+/**
+ * How an army is painted: from how dark on it has a body, in how many steps,
+ * and how much a soldier covers the land.
+ */
+export const INK = { THIN: 0.4, LEVELS: 4, SOLDIER: 0.9 };
 /** How much of its hue it keeps: the land shows through its country's own
  *  colour, and is not as vivid either. */
-const VIVID = 0.72;
+const VIVID = 0.82;
 
 type Rgb = readonly [number, number, number];
 
@@ -59,15 +64,14 @@ export function deepened(rgb: Rgb, light: number): [number, number, number] {
   return srgb([to, a * by, b * by]);
 }
 
-/** RGBA8, a texel a country: its soldiers' colour on row 0, its ground's on
- *  row 1. `palette`: RGBA32F, the land's colours on its first row. */
+/** RGBA8, a texel a country, a row for each of LIGHTS. `palette`: RGBA32F, the land's colours on its first row. */
 export function inksOf(palette: Float32Array, wide: number): Uint8Array {
-  const out = new Uint8Array(wide * 2 * 4);
+  const out = new Uint8Array(wide * LIGHTS.length * 4);
   for (let id = 0; id < wide; id++) {
     const k = id * 4;
     if (palette[k + 3] === 0 && palette[k] === 0) continue;
     const land: Rgb = [palette[k], palette[k + 1], palette[k + 2]];
-    [SOLDIER_LIGHT, GROUND_LIGHT].forEach((light, row) => {
+    LIGHTS.forEach((light, row) => {
       const at = (row * wide + id) * 4;
       deepened(land, light).forEach((c, i) => {
         out[at + i] = Math.round(c * 255);
@@ -87,7 +91,7 @@ export class ArmyInk {
   ) {
     this.tex = createTexture2D(gl, {
       width: PALETTE_SIZE,
-      height: 2,
+      height: LIGHTS.length,
       internalFormat: gl.RGBA8,
       format: gl.RGBA,
       type: gl.UNSIGNED_BYTE,
@@ -107,7 +111,7 @@ export class ArmyInk {
       0,
       0,
       wide,
-      2,
+      LIGHTS.length,
       gl.RGBA,
       gl.UNSIGNED_BYTE,
       inksOf(palette, wide),

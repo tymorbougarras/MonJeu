@@ -2,16 +2,17 @@
 precision highp float;
 precision highp usampler2D;
 
-// The armies on screen: each soldier a dot of its country's own hue, over the
-// ground that darkens as they thicken.
+// The armies on screen: the body they make, with its lit side and its shadow,
+// and their soldiers over it, dark, a few of them in the light.
 uniform usampler2D uTiles;
 uniform sampler2D uGround;
 uniform sampler2D uCrowd;
 uniform uint uMine;
 uniform float uFocus;
-uniform float uShare;
+uniform float uGrain; // how plain those who stand are seen, against their mass
+uniform bool uBody;   // the body too, not only those who walk
 //#window
-//#cover
+//#body
 //#ink
 
 in vec2 vTile;
@@ -28,8 +29,30 @@ void main() {
   ivec2 b = blockOf(vTile);
   vec4 g = texelFetch(uGround, b, 0);
   if (uint(g.a * 255.0 + 0.5) != (owner & 255u)) discard;
-  float man = 2.0 * texelFetch(uCrowd, b, 0).r;
-  vec4 c = inkOf(owner, g.g, man, float(DUST) * g.r * (1.0 - g.g), uShare);
+  vec3 man = min(vec3(1.0), 2.0 * texelFetch(uCrowd, b, 0).rgb);
+  float high = uBody ? g.g : 0.0;
+  float level = levelOf(high);
+  if (high + man.r + man.g + man.b + g.r <= 0.0) discard;
+
+  // The light comes from the upper left.
+  vec4 up = texelFetch(uGround, (b - 1) & uRound, 0);
+  vec4 low = texelFetch(uGround, (b + 1) & uRound, 0);
+  float lit = uBody && up.a == g.a ? level - levelOf(up.g) : 0.0;
+  float edge = uBody && low.a == g.a ? level - levelOf(low.g) : 0.0;
+
+  vec3 dark = inkOf(owner, 0);
+  vec3 body = inkOf(owner, 1);
+  vec3 light = inkOf(owner, 2);
+  float thick = thickOf(level);
+  vec4 c = vec4(body, thick);
+  // The dust behind those that walk.
+  c = laid(c, body, float(DUST) * g.r * (1.0 - thick));
+  if (lit > 0.0) c = laid(c, light, 0.22 * thick);
+  else if (edge > 0.0) c = laid(c, dark, 0.4 * thick);
+  // Too small to be told apart, they darken it all together.
+  c = laid(c, dark, float(SOLDIER) * float(COVER) * pow(high, float(COVER_BEND)) * (1.0 - uGrain));
+  c = laid(c, dark, float(SOLDIER) * max(man.b, man.r * uGrain));
+  c = laid(c, mix(dark, light, level > 0.0 ? 0.85 : 0.0), float(SOLDIER) * man.g * uGrain);
   if (c.a <= 0.0) discard;
   if (owner == uMine && uMine != 0u) {
     // Champagne light over my army for a moment after H.

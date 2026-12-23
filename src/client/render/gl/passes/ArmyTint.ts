@@ -525,16 +525,3 @@ const RISE_LEAST = 6;
 /** A landing's ring of dust: how long it runs (ms), and how many at once. */
 const IMPACT_MS = 650;
 export const IMPACT_MAX = 4;
-
-/**
- * How dark (0..1 of ARMY_TINT_MAX) a normalised density (0..1) shows (the
- * shader's smoothstep): a country spread thin stays light, a packed army
- * reads dark.
- */
-export function tintCurve(d: number): number {
-  const x = Math.min(1, Math.max(0, (d - 0.04) / (0.7 - 0.04)));
-  return x * x * (3 - 2 * x);
-}
-
-/** The darkest a country's colour gets under a packed army (40 % darker). */
-export const ARMY_TINT_MAX = 0.4;

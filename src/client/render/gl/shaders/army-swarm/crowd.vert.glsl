@@ -50,7 +50,9 @@ void main() {
     if (to.x > 0.0 && to.y > 0.0) at = to;
     tone *= 1.0 + 0.3 * f.b * max(0.0, w);
   }
-  vOne = vec4(0.5 * tone * shown, 0.0, 0.0, 0.0);
+  // Those who walk apart (b); a few of those who stand catch the light (g).
+  float man = 0.5 * tone * shown;
+  vOne = s.walks ? vec4(0.0, 0.0, man, 0.0) : part(scramble(uint(gl_VertexID) + 5u)) < 0.16 ? vec4(0.0, man, 0.0, 0.0) : vec4(man, 0.0, 0.0, 0.0);
   vec2 size = vec2(uRound + 1);
   gl_Position = vec4((vec2(blockOf(at)) + 0.5) / size * 2.0 - 1.0, 0.0, 1.0);
 }

@@ -20,7 +20,7 @@ import {
   uniformsOf,
 } from "../utils/GlUtils";
 import { TILE_DEFINES } from "../utils/TileCodec";
-import type { ArmyInk } from "./ArmyInk";
+import { type ArmyInk, INK } from "./ArmyInk";
 import { type ArmyPlaces, COVER, COVER_BEND, FASTEST } from "./ArmyPlaces";
 
 import censusVertSrc from "../shaders/army-swarm/census.vert.glsl?raw";
@@ -28,6 +28,7 @@ import clashFragSrc from "../shaders/army-swarm/clash.frag.glsl?raw";
 import clashSrc from "../shaders/army-swarm/clash.glsl?raw";
 import clashVertSrc from "../shaders/army-swarm/clash.vert.glsl?raw";
 import crowdVertSrc from "../shaders/army-swarm/crowd.vert.glsl?raw";
+import frontFragSrc from "../shaders/army-swarm/front.frag.glsl?raw";
 import groundFragSrc from "../shaders/army-swarm/ground.frag.glsl?raw";
 import layFragSrc from "../shaders/army-swarm/lay.frag.glsl?raw";
 import pointFragSrc from "../shaders/army-swarm/point.frag.glsl?raw";
@@ -37,7 +38,7 @@ import soldierSrc from "../shaders/army-swarm/soldier.glsl?raw";
 import standingSrc from "../shaders/army-swarm/standing.glsl?raw";
 import walkFragSrc from "../shaders/army-swarm/walk.frag.glsl?raw";
 import windowSrc from "../shaders/army-swarm/window.glsl?raw";
-import coverSrc from "../shaders/army-tint/army-cover.glsl?raw";
+import bodySrc from "../shaders/army-tint/army-body.glsl?raw";
 import inkSrc from "../shaders/army-tint/army-ink.glsl?raw";
 import tintVertSrc from "../shaders/army-tint/army-tint.vert.glsl?raw";
 
@@ -54,11 +55,12 @@ const SETTLE = 5;
 /** Floats a clash takes: place, way, heat, edge. */
 const CLASH = 6;
 const CLASHES_MOST = 64;
-/** Side of the picture of the shapes a resting army takes. */
-const DRIFT = 64;
 
-/** How much a soldier, and the ground in the thick of them, cover the land. */
-export const INK = { SOLDIER: 0.9, GROUND: 0.85 };
+/** Larger than that (tiles), the soldiers who stand are not seen one by one:
+ *  the body they make is, and only those who walk are dots. */
+const RANKS_MOST = 1;
+/** How far from a border armies draw up along it, in pixels of the map. */
+const JUMPS = [32, 16, 8, 4, 2, 1];
 
 interface Texture2 {
   tex: WebGLTexture;
@@ -94,6 +96,7 @@ export class ArmySwarm {
   private readonly crowd: Program;
   private readonly lay: Program;
   private readonly shares: Program;
+  private readonly front: Program;
   private readonly empty: WebGLVertexArrayObject;
 
   private soldiers: [Texture2, Texture2];
@@ -107,13 +110,17 @@ export class ArmySwarm {
   private readonly clashVao: WebGLVertexArrayObject;
   private readonly clashBuf: WebGLBuffer;
   private clashesSent = -1;
-  private readonly driftTex: WebGLTexture;
   /** The ground in view, once there is one. */
   private grounds: [Texture2, Texture2] | null = null;
   private crowdTex: Texture2 | null = null;
+  private fronts: [Texture2, Texture2] | null = null;
+  private frontsAt = "";
+  private landsSeen = -1;
+  private landsStep = 0;
   private round = { w: 0, h: 0 };
 
   private block = 0;
+  private zoom = 1;
   private window = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private clock = -1;
   private turn = 0;
@@ -129,6 +136,7 @@ export class ArmySwarm {
     private readonly mapH: number,
     private readonly places: ArmyPlaces,
     private readonly ink: ArmyInk,
+    private readonly driftTex: WebGLTexture,
   ) {
     const put = (src: string) =>
       src
@@ -136,7 +144,7 @@ export class ArmySwarm {
         .replace("//#soldier", () => soldierSrc)
         .replace("//#clash", () => clashSrc)
         .replace("//#standing", () => standingSrc)
-        .replace("//#cover", () => coverSrc)
+        .replace("//#body", () => bodySrc)
         .replace("//#ink", () => inkSrc);
     const constants = {
       OWNER_MASK: TILE_DEFINES.OWNER_MASK,
@@ -162,6 +170,7 @@ export class ArmySwarm {
     this.crowd = make(crowdVertSrc, pointFragSrc, "crowd");
     this.lay = make(tintVertSrc, layFragSrc, "lay");
     this.shares = make(quadVertSrc, shareFragSrc, "shares");
+    this.front = make(quadVertSrc, frontFragSrc, "front");
     this.empty = gl.createVertexArray()!;
 
     const nobody = new Uint32Array(SIDE * SIDE * 4);
@@ -175,17 +184,6 @@ export class ArmySwarm {
     this.censusTex = this.target(cw, ch, gl.RGBA8, gl.RGBA);
     this.clashTex = this.target(cw, ch, gl.RGBA8, gl.RGBA);
     this.sharesTex = this.target(cw, ch, gl.RGBA8, gl.RGBA);
-
-    this.driftTex = createTexture2D(gl, {
-      width: DRIFT,
-      height: DRIFT,
-      internalFormat: gl.RG8,
-      format: gl.RG,
-      type: gl.UNSIGNED_BYTE,
-      data: drift(),
-      filter: gl.LINEAR,
-      wrap: gl.REPEAT,
-    });
 
     this.clashVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.clashVao);
@@ -247,6 +245,7 @@ export class ArmySwarm {
     const { places } = this;
     const clock = places.clock(nowMs);
     const block = manSide(zoom);
+    this.zoom = zoom;
     const changed = !this.covers(view, block);
     let ticks = clock - this.clock;
     if (this.clock < 0 || ticks < 0 || ticks > 30) {
@@ -263,6 +262,7 @@ export class ArmySwarm {
     this.send();
     gl.bindVertexArray(this.empty);
     this.shareOut(lands);
+    this.findFronts(lands);
     this.paintGround(ticks, places.alpha(nowMs));
     // A view just come to: they get in place at once.
     for (let k = changed ? SETTLE : 1; k > 0; k--) {
@@ -349,6 +349,29 @@ export class ArmySwarm {
     gl.disable(gl.SCISSOR_TEST);
   }
 
+  /** Works out again how far the land in view is from the borders. */
+  private findFronts(lands: number): void {
+    const { gl, places, window: w, round } = this;
+    // The land is looked at again once a step of the armies.
+    if (lands !== this.landsSeen) {
+      this.landsSeen = lands;
+      this.landsStep = places.version;
+    }
+    const at = [this.landsStep, w.x0, w.y0, w.x1, w.y1, this.block].join();
+    if (at === this.frontsAt || this.fronts === null) return;
+    this.frontsAt = at;
+    const u = this.use(this.front);
+    this.setWindow(u);
+    this.bind(u, "uTiles", 0, this.tileTex);
+    for (const jump of [0, ...JUMPS]) {
+      this.bind(u, "uFront", 1, this.fronts[0].tex);
+      gl.uniform1i(u("uJump"), jump);
+      this.onto(this.fronts[1], round.w, round.h);
+      this.quad();
+      this.fronts = [this.fronts[1], this.fronts[0]];
+    }
+  }
+
   /** Whether the ground that is ready is all there is to see. */
   private covers(view: View, block: number): boolean {
     const w = this.window;
@@ -387,13 +410,20 @@ export class ArmySwarm {
         this.target(w, h, gl.RGBA8, gl.RGBA),
       ];
       this.crowdTex = this.target(w, h, gl.RGBA8, gl.RGBA);
+      this.fronts = [
+        this.target(w, h, gl.RGBA8, gl.RGBA),
+        this.target(w, h, gl.RGBA8, gl.RGBA),
+      ];
+      this.frontsAt = "";
     }
   }
 
   private dropGround(): void {
-    for (const t of this.grounds ?? []) this.free(t);
+    for (const t of [...(this.grounds ?? []), ...(this.fronts ?? [])]) {
+      this.free(t);
+    }
     if (this.crowdTex !== null) this.free(this.crowdTex);
-    this.grounds = this.crowdTex = null;
+    this.grounds = this.crowdTex = this.fronts = null;
   }
 
   /** About how many soldiers are called for, against those there are. */
@@ -407,7 +437,9 @@ export class ArmySwarm {
     const y0 = Math.floor(w.y0 / cell);
     const across = Math.min(cw, Math.ceil(w.x1 / cell)) - x0;
     const down = Math.min(ch, Math.ceil(w.y1 / cell)) - y0;
-    const due = places.amount(x0, y0, across, down) * (cell / block) ** 2;
+    const due =
+      places.amount(x0, y0, across, down, block <= RANKS_MOST) *
+      (cell / block) ** 2;
     const all = SIDE * SIDE;
     this.share = Math.min(1, (0.85 * all) / Math.max(1, due));
     this.tries = (all - due * this.share) / Math.max(1, across * down);
@@ -452,6 +484,9 @@ export class ArmySwarm {
     this.bind(u, "uCrowd", 2, this.crowdTex!.tex);
     this.bind(u, "uTerrain", 3, this.terrainTex);
     this.bind(u, "uStanding", 4, this.standingTex.tex);
+    this.bind(u, "uFront", 5, this.fronts![0].tex);
+    this.bind(u, "uDrift", 6, this.driftTex);
+    gl.uniform1f(u("uNow"), this.clock % 36000);
     gl.uniform1f(u("uAlpha"), alpha);
     gl.uniform1f(u("uFade"), Math.exp(-ticks * 0.16));
     this.onto(this.grounds![1], this.round.w, this.round.h);
@@ -493,12 +528,14 @@ export class ArmySwarm {
     this.bind(u, "uCrowd", 7, this.crowdTex!.tex);
     this.bind(u, "uDrift", 8, this.driftTex);
     this.bind(u, "uShares", 9, this.sharesTex.tex);
+    this.bind(u, "uFront", 10, this.fronts![0].tex);
     this.setWindow(u);
     gl.uniform1f(u("uAlpha"), alpha);
     gl.uniform1f(u("uTicks"), ticks);
     gl.uniform1f(u("uNow"), this.clock % 36000);
     gl.uniform1ui(u("uTurn"), this.turn++);
     gl.uniform1f(u("uShare"), this.share);
+    gl.uniform1f(u("uRanks"), this.block <= RANKS_MOST ? 1 : 0);
     gl.uniform1f(u("uTries"), this.tries);
     gl.uniform1i(u("uAtOnce"), atOnce ? 1 : 0);
     this.onto(this.soldiers[1], SIDE, SIDE);
@@ -517,6 +554,11 @@ export class ArmySwarm {
     this.setWindow(u);
     this.onto(this.crowdTex!, this.round.w, this.round.h);
     this.addUp();
+  }
+
+  /** Whether draw() paints the body of the armies too. */
+  get paintsBody(): boolean {
+    return this.block <= RANKS_MOST;
   }
 
   /**
@@ -539,7 +581,12 @@ export class ArmySwarm {
     this.bind(u, "uGround", 1, this.grounds[0].tex);
     this.bind(u, "uCrowd", 2, this.crowdTex!.tex);
     this.bind(u, "uInk", 3, this.ink.tex);
-    gl.uniform1f(u("uShare"), this.share);
+    const ranks = this.block <= RANKS_MOST;
+    gl.uniform1i(u("uBody"), ranks ? 1 : 0);
+    gl.uniform1f(
+      u("uGrain"),
+      ranks ? this.share * between(1.4, 3, this.zoom) : 0,
+    );
     gl.uniform1ui(u("uMine"), mine);
     gl.uniform1f(u("uFocus"), focus);
     gl.bindVertexArray(quad);
@@ -567,10 +614,10 @@ export class ArmySwarm {
       this.crowd,
       this.lay,
       this.shares,
+      this.front,
     ]) {
       gl.deleteProgram(p.program);
     }
-    gl.deleteTexture(this.driftTex);
     gl.deleteVertexArray(this.empty);
     gl.deleteVertexArray(this.clashVao);
     gl.deleteBuffer(this.clashBuf);
@@ -583,47 +630,7 @@ function pow2(n: number): number {
   return p;
 }
 
-/**
- * Hills and hollows that repeat without a seam, two pictures of them: slid
- * over each other they make shapes that part, meet and change. As much of
- * each height as of any other.
- */
-function drift(): Uint8Array {
-  const n = DRIFT * DRIFT;
-  const out = new Uint8Array(n * 2);
-  let seed = 20261223;
-  const dice = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  for (const channel of [0, 1]) {
-    const high = new Float32Array(n);
-    for (const [step, much] of [
-      [8, 1],
-      [4, 0.45],
-    ]) {
-      const side = DRIFT / step;
-      const knots = Float32Array.from({ length: side * side }, dice);
-      const knot = (x: number, y: number) =>
-        knots[(y % side) * side + (x % side)];
-      for (let y = 0; y < DRIFT; y++) {
-        for (let x = 0; x < DRIFT; x++) {
-          const i = Math.floor(x / step);
-          const j = Math.floor(y / step);
-          const u = ease(x / step - i);
-          const v = ease(y / step - j);
-          const top = knot(i, j) * (1 - u) + knot(i + 1, j) * u;
-          const low = knot(i, j + 1) * (1 - u) + knot(i + 1, j + 1) * u;
-          high[y * DRIFT + x] += much * (top * (1 - v) + low * v);
-        }
-      }
-    }
-    const order = Array.from(high.keys()).sort((a, b) => high[a] - high[b]);
-    order.forEach((k, rank) => (out[k * 2 + channel] = (rank * 256) / n));
-  }
-  return out;
-}
-
-function ease(t: number): number {
+function between(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 }

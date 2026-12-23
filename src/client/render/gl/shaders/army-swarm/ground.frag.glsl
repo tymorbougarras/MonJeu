@@ -3,17 +3,19 @@ precision highp float;
 precision highp usampler2D;
 
 // The ground in view, a texel a pixel of the map: the tracks the soldiers
-// leave (r: they fade), how dark the army that stands there makes it (g), how
+// leave (r: they fade), how high the body of the army stands (g), how
 // hard it is to walk (b) and whose it is (a: the low bits of the owner).
 uniform sampler2D uGround;
 uniform sampler2D uCrowd;
 uniform usampler2D uTiles;
 uniform highp usampler2D uTerrain;
+uniform sampler2D uFront;
 uniform vec4 uWindow; // tiles
 uniform float uFade;
 uniform float uCell;
 //#window
 //#standing
+//#body
 
 const uint OWNER = uint(OWNER_MASK);
 out vec4 fragColor;
@@ -70,8 +72,13 @@ void main() {
     tracks(b + ivec2(1, 0)) + tracks(b - ivec2(1, 0)) +
     tracks(b + ivec2(0, 1)) + tracks(b - ivec2(0, 1))
   );
-  float now = mix(min(1.0, 2.0 * texelFetch(uCrowd, b, 0).r), old, uFade);
+  vec3 men = texelFetch(uCrowd, b, 0).rgb;
+  float now = mix(min(1.0, 2.0 * (men.r + men.g + men.b)), old, uFade);
   float high = float(texelFetch(uTerrain, t, 0).r & 31u);
   float hard = smoothstep(14.0, 27.0, high);
-  fragColor = vec4(now, darkAt(at, owner), hard, float(owner & 255u) / 255.0);
+  // Those who face an enemy press toward the border.
+  vec4 front = texelFetch(uFront, b, 0);
+  float far = front.a > 0.5 ? length(front.rg * 255.0 - 128.0) * uBlock : 1e3;
+  float lean = 0.12 * (1.0 - smoothstep(3.0, 15.0, far)) - 0.04;
+  fragColor = vec4(now, bodyAt(at, darkAt(at, owner), lean), hard, float(owner & 255u) / 255.0);
 }

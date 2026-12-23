@@ -1,7 +1,4 @@
-import {
-  ArmyTintState,
-  ARMY_TINT_MAX,
-} from "../../src/client/render/gl/passes/ArmyTint";
+import { ArmyTintState } from "../../src/client/render/gl/passes/ArmyTint";
 
 describe("ArmyTintState", () => {
   test("blends from the last step to the new one with game ticks", () => {
@@ -38,10 +35,6 @@ describe("ArmyTintState", () => {
     s.applyStep(20, 5, [7], [4], [80]);
     expect(s.darkness(4, 7, 1)).toBe(80);
     expect(s.darkness(4, 2, 1)).toBe(120);
-  });
-
-  test("never darker than ARMY_TINT_MAX: never black", () => {
-    expect(ARMY_TINT_MAX).toBeLessThanOrEqual(0.45);
   });
 
   describe("the troops a G moves", () => {

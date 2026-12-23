@@ -2,20 +2,17 @@
 precision highp float;
 precision highp usampler2D;
 
-// SovNation living army: a country's troops darken its own colour where
-// they stand. The engine's troop field (cells of CELL tiles) is blended
-// between cells (no squares) and between two field steps (uAlpha follows
-// game ticks, so a paused game stands still). Pixel-art finish: an ordered
-// dither turns the darkness into a few steps of darker pixels, more of them
-// where the mass is denser. Black at most uMax opaque over the colour: the
-// country's own hue, at most that much darker, never black. Other
-// countries' armies read a little lighter than mine; for a moment after H
-// (uFocus), mine glows champagne and the others fade.
+// SovNation living army, seen from afar: the body each army makes, in its
+// country's own hue, and its soldiers too small to be told apart, as dark all
+// together as they are up close (lay.frag). It goes from one step of the
+// troops to the next with the game's ticks, so a paused game stands still.
 //
 // The troops key G moves are drawn over it as soldiers (army-march); dust
 // rises where they land (uRings).
 
 //#shade
+//#body
+//#ink
 
 uniform float uBlock; // side of a pixel of dust, in tiles
 uniform vec4 uRings[RINGS]; // x, y, radius (tiles), strength
@@ -36,6 +33,13 @@ float dustAt(vec2 t) {
   return light;
 }
 
+float bayer4(ivec2 p) {
+  int x = p.x & 3;
+  int y = p.y & 3;
+  int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  return (float(m[y * 4 + x]) + 0.5) / 16.0;
+}
+
 const vec3 DUST = vec3(0.86, 0.8, 0.68);
 
 void main() {
@@ -54,14 +58,15 @@ void main() {
     }
   }
 
-  float q = shadeAt(t, owner);
-
-  if (q <= 0.0) discard;
+  float dark = shadeAt(t, owner);
+  if (dark <= 0.004) discard;
+  float thick = thickOf(levelOf(bodyAt(vec2(t) + 0.5, dark, 0.0)));
+  vec4 c = vec4(inkOf(owner, 1), thick);
+  c = laid(c, inkOf(owner, 0), float(SOLDIER) * float(COVER) * pow(dark, float(COVER_BEND)));
   if (uMine != 0u && owner == uMine) {
-    // Champagne light over my army while G is held, dark otherwise.
-    vec3 lit = vec3(0.95, 0.86, 0.62);
-    fragColor = vec4(lit * uFocus, uMax * q * (1.0 + 0.4 * uFocus));
+    // Champagne light over my army for a moment after H.
+    fragColor = vec4(mix(c.rgb, vec3(0.95, 0.86, 0.62), uFocus), c.a);
     return;
   }
-  fragColor = vec4(0.0, 0.0, 0.0, uMax * q * (0.8 - 0.5 * uFocus));
+  fragColor = vec4(c.rgb, c.a * (1.0 - 0.5 * uFocus));
 }
