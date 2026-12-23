@@ -386,6 +386,29 @@ def _():
     return join(rim, hub, *spokes) - circ(24, 24, 1.9)
 
 
+@icon("pressure")
+def _():
+    # A warship holding right in front of a coast.
+    hull = path("M1.4 21.4 H31.4 L24.4 33.6 H1.4 Z", r=1.1)
+    tower = path("M1.4 6 H10.4 L14.4 18 H1.4 Z", r=1) - rr(4.4, 9.6, 4.6, 3.2, 0.8)
+    gun = line("M18 16.4 L25.6 12", 4.2)
+    cliff = path("M46.6 42.6 H31.4 C32.4 39.4 35.4 38 35.2 33.6 C35 29.4 38 27.4 37.2 22.6 C36.6 18.4 39 15 40.4 11 C41.2 8.6 42.6 7.6 46.6 7.6 Z", r=1)
+    sea = waves(1.8, 25.6, 40.4, 1.9, 2, 4.2)
+    return join(hull, tower, gun, cliff, sea)
+
+
+@icon("strait")
+def _():
+    # Two shores and the chain that bars the water between them.
+    shore = path("M1.2 3 H9.6 C12.4 7.6 9.4 11 10.8 15 C11.6 17.4 13.6 19 13.6 24 C13.6 29 11.6 30.4 10.6 33.4 C9.4 37.4 12.4 40.6 9.8 45 H1.2 Z", r=1.2)
+    links = join(
+        move(rr(0, 0, 17, 14.4, 7.2) - rr(5, 4.6, 7, 5.2, 2.6), 15.5, 16.8),
+        both(line("M7 24 H16.6", 5)),
+    )
+    shores = both(shore) - rr(5, 18.4, 38, 11.2, 3)
+    return join(shores, links)
+
+
 # ---- nuclear --------------------------------------------------------------------
 @icon("missile-silo")
 def _():
