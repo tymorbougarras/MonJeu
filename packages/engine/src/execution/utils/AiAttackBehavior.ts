@@ -279,7 +279,6 @@ export abstract class AiAttackBehavior {
         null,
         true,
         null,
-        true,
         muster ?? null,
       ),
       troops,

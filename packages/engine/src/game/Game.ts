@@ -54,6 +54,7 @@ import type { Bridgehead } from "../execution/Bridgehead";
 import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
+import type { Column } from "./ArmyColumns";
 import type { ConquestLedger } from "./ConquestLedger";
 import type { InfluenceBook } from "./influence/InfluenceBook";
 import { RailNetwork } from "./RailNetwork";
@@ -215,9 +216,15 @@ export interface Attack {
   executeRetreat(): void;
   target(): Player | TerraNullius;
   attacker(): Player;
+  /** Its soldiers, those on the way there and those who fight. */
   troops(): number;
+  /** Those who fight. */
+  atFront(): number;
+  /** Where they stand (null: a game without an army field). */
+  column(): Column | null;
   setTroops(troops: number): void;
   isActive(): boolean;
+  /** It is over; whoever it still had is lost. */
   delete(): void;
   // The tile the attack originated from, mostly used for boat attacks.
   sourceTile(): TileRef | null;

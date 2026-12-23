@@ -655,7 +655,7 @@ export enum ColumnState {
 /** The soldiers sent to one front: those who fight there, those who come. */
 export interface ArmyColumn {
   id: number;
-  /** AttackUpdate.id, "" as long as the attack hasn't opened. */
+  /** AttackUpdate.id. */
   attack: string;
   owner: number;
   /** The smallID of whom they attack, 0 for free land. */

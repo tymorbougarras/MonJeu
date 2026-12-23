@@ -53,9 +53,8 @@ export class ArmyFieldExecution implements Execution {
     ) => {
       const target = mg.playerBySmallID(targetSmallID);
       if (target.isPlayer() && !p.canAttackPlayer(target as Player)) return;
-      // The troops that arrived open the attack; no new reinforcements.
       mg.addExecution(
-        new AttackExecution(troops, p, target.id(), null, true, front, false),
+        new AttackExecution(troops, p, target.id(), null, true, front),
       );
     };
     // G beyond the sea: the army gathered on the coast sails on.
@@ -92,7 +91,8 @@ export class ArmyFieldExecution implements Execution {
     this.gathered = { owners: [], cells: [], values: [] };
     const marching: number[] = [];
     for (const f of this.field.allFields()) {
-      const m = f.marching();
+      let m = f.marching();
+      for (const col of f.columns) m += col.coming();
       if (m >= 1) marching.push(f.smallID, Math.round(m));
     }
     const news = armyNews(this.mg, this.field);
@@ -185,9 +185,6 @@ const OrderSchema = z.object({
   id: zInt(),
   kind: zInt(),
   target: zInt(),
-  targetSmallID: zInt(),
-  launch: z.boolean(),
-  speed: z.number(),
   goals: z.array(zInt()),
   spreadGoals: z.boolean(),
   cells: z.array(zInt()),
@@ -208,6 +205,23 @@ const OrderSchema = z.object({
     .optional(),
 });
 
+const ColumnSchema = z.object({
+  id: zInt(),
+  target: zInt(),
+  front: zInt(),
+  attack: z.string(),
+  stretch: z.array(zInt()),
+  looks: zInt(),
+  gone: z.boolean(),
+  cut: z.number(),
+  trapped: z.number(),
+  cells: z.array(zInt()),
+  mass: z.array(z.number()),
+  prog: z.array(z.number()),
+  frontCells: z.array(zInt()),
+  frontMass: z.array(z.number()),
+});
+
 const ArmyFieldExecStateSchema = z.object({
   initialized: z.boolean(),
   state: z.object({
@@ -225,6 +239,8 @@ const ArmyFieldExecStateSchema = z.object({
         postureEnemy: z.array(zInt()).optional(),
         postureBank: z.array(zInt()).optional(),
         orders: z.array(OrderSchema),
+        columns: z.array(ColumnSchema).optional(),
+        owed: z.number().optional(),
       }),
     ),
   }),

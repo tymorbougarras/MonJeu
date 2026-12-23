@@ -75,6 +75,23 @@ export const POST_WEIGHT = 2;
 export const FRONT_CELLS_PER_ROOT = 1 / 32;
 export const FRONT_CELLS_LEAST = 4;
 export const FRONT_CELLS_MOST = 24;
+/** Tiles a second of any soldier on the way, on a plain: a click's, G's, H's,
+ *  the guard's, everybody's. */
+export const MARCH_SPEED = 30;
+/** A click first takes this share of each place, the nearest first: the
+ *  border next to it thins, it isn't left empty. */
+export const TAKE_FIRST = 0.8;
+/** Columns a country may have on the way to others, or at grips with them. */
+export const FRONTS_MOST = 6;
+/** Cells from a running front within which a click strengthens it. */
+export const JOIN_REACH = 5;
+/** Cells within which a column finds the border again once it has moved. */
+export const FRONT_REACH = 12;
+/** Seconds without a tile nor a newcomer after which an attack stops. */
+export const STALL_SECONDS = 15;
+/** Seconds after an attack during which the land it took can still be taken
+ *  back. */
+export const PUSH_BACK_SECONDS = 20;
 
 // ---- Combat --------------------------------------------------------------
 

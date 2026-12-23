@@ -162,8 +162,6 @@ const NAMES_ARMY_KEYS: ReadonlySet<string> = new Set([
 
 /** What an order to attack answers while part of the troops is on its way. */
 const MARCHING_KEYS: ReadonlySet<string> = new Set([
-  "events_display.attack_troops_marching",
-  "events_display.attack_reinforcements_coming",
   "events_display.boat_troops_marching",
 ]);
 /** A land attack smaller than this share of my troops raises no alert. */
