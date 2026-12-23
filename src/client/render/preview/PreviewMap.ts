@@ -8,7 +8,7 @@
  * consume in a match.
  */
 
-import { computeRailTiles } from "../frame/RailroadCache";
+import { type LaidRail, laidRail } from "../frame/RailroadCache";
 
 /** Dimensions of resources/maps/australia/map4x.bin (checked at load). */
 export const PREVIEW_MAP_W = 1000;
@@ -65,15 +65,17 @@ export const PREVIEW_RAIL_STATIONS = {
 export interface PreviewRailLoop {
   /** Ordered, closed path of tile refs the train follows. */
   path: number[];
-  /** Per-tile rail orientation (0 = none, RailType + 1) for RailroadPass. */
+  /** The tracks along it, for RailroadPass. */
+  rails: ReadonlyMap<number, LaidRail>;
+  /** Whether tracks run over a tile. */
   railroadState: Uint8Array;
 }
 
 let railLoop: PreviewRailLoop | undefined;
 
 /**
- * Closed rectangular rail loop through both stations, encoded the way
- * RailroadCache encodes live rails for the GPU. Built once and shared.
+ * Closed rectangular rail loop through both stations, laid as RailroadCache
+ * lays live rails. Built once and shared.
  */
 export function getPreviewRailLoop(): PreviewRailLoop {
   if (railLoop) return railLoop;
@@ -87,15 +89,18 @@ export function getPreviewRailLoop(): PreviewRailLoop {
   for (let y = top; y < bottom; y++) path.push(y * w + right); // southbound
   for (let x = right; x > left; x--) path.push(bottom * w + x); // westbound
   for (let y = bottom; y > top; y--) path.push(y * w + left); // northbound
-  // Orientation needs a neighbor on both sides; wrap the loop so the corners
-  // resolve instead of being treated as line ends.
-  const n = path.length;
-  const tiles = computeRailTiles([path[n - 1], ...path, path[0]], w).slice(
-    1,
-    n + 1,
-  );
   const railroadState = new Uint8Array(w * PREVIEW_MAP_H);
-  for (const rt of tiles) railroadState[rt.ref] = rt.type + 1;
-  railLoop = { path, railroadState };
+  for (const ref of path) railroadState[ref] = 1;
+  // The train of the preview goes from tile to tile, square corners and all:
+  // so do its tracks, a railroad for each side.
+  const corners = [0, right - left, right - left + bottom - top];
+  corners.push(corners[1] + corners[2], path.length);
+  const loop = [...path, path[0]];
+  const rails = new Map(
+    corners
+      .slice(1)
+      .map((to, i) => [i, laidRail(loop.slice(corners[i], to + 1), w)]),
+  );
+  railLoop = { path, rails, railroadState };
   return railLoop;
 }

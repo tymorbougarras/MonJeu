@@ -141,6 +141,9 @@ export interface HeldGround {
   fallout: number;
   /** Times easier when a traitor holds it (1: it isn't one). */
   traitor: number;
+  /** Times easier, or harder, for the ships off that coast (SeaRules'
+   *  seaFirePercent; 1 or left out: none counts). */
+  ships?: number;
 }
 
 const TERRAIN_WEIGHT: Partial<Record<TerrainType, number>> = {
@@ -160,7 +163,8 @@ export function groundWeight(g: HeldGround): number {
       (g.post ? POST_WEIGHT : 1) *
       GROUND_RULES[g.ground ?? Ground.Firm].loss *
       g.fallout *
-      g.traitor,
+      g.traitor *
+      (g.ships ?? 1),
   );
 }
 

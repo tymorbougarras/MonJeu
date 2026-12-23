@@ -38,6 +38,7 @@ import {
   Ground,
   Held,
   type Land,
+  overlap,
   type Patch,
   ROAM,
   type Rect,
@@ -73,6 +74,7 @@ import groundFragSrc from "../shaders/places/ground.frag.glsl?raw";
 import groundVertSrc from "../shaders/places/ground.vert.glsl?raw";
 import standingFragSrc from "../shaders/places/standing.frag.glsl?raw";
 import standingVertSrc from "../shaders/places/standing.vert.glsl?raw";
+import type { Strip } from "../units/Flights";
 
 /** Below this many screen pixels a tile, the map shows tokens only. */
 export const PLACES_FROM_ZOOM = 1.1;
@@ -148,8 +150,10 @@ export class PlacesPass {
   ) => WebGLUniformLocation | null;
   private readonly groundVao: WebGLVertexArrayObject;
   private readonly standingVao: WebGLVertexArrayObject;
+  private readonly roofVao: WebGLVertexArrayObject;
   private readonly groundBuf: WebGLBuffer;
   private readonly standingBuf: WebGLBuffer;
+  private readonly roofBuf: WebGLBuffer;
   private readonly quad: WebGLBuffer;
   private readonly atlas: WebGLTexture;
   private readonly table: WebGLTexture;
@@ -167,6 +171,7 @@ export class PlacesPass {
   private atlasReady = false;
   private groundCount = 0;
   private standingCount = 0;
+  private roofCount = 0;
   /** The building that follows the cursor. */
   private ghost: Thing | null = null;
   /** What the buffers hold: the squares in view and their versions. */
@@ -230,6 +235,7 @@ export class PlacesPass {
     );
     [this.groundVao, this.groundBuf] = this.instances();
     [this.standingVao, this.standingBuf] = this.instances();
+    [this.roofVao, this.roofBuf] = this.instances();
 
     const table = new Float32Array(PICTURES.length * 8);
     for (const p of PICTURES) {
@@ -422,6 +428,8 @@ export class PlacesPass {
     this.map.tick(tick, torn);
     if (tick % RAILS_EVERY !== 0 || this.railsTo < this.railsFrom) return;
     this.map.railsLaid(this.railsFrom, this.railsTo);
+    // What stands over them is drawn after the trains.
+    this.held = -1;
     this.railsFrom = Infinity;
     this.railsTo = -1;
   }
@@ -430,8 +438,9 @@ export class PlacesPass {
   railsLaid(from = 0, to = this.mapH - 1): void {
     // A line grows for a second: looked at a few times on the way, not at
     // each of its steps.
-    this.railsFrom = Math.min(this.railsFrom, from);
-    this.railsTo = Math.max(this.railsTo, to);
+    // Tracks lie a little beside their tiles too (RailroadPass.railAt).
+    this.railsFrom = Math.min(this.railsFrom, Math.max(0, from - 1));
+    this.railsTo = Math.max(this.railsTo, Math.min(this.mapH - 1, to + 1));
   }
 
   /** What the materials look like: a style a row (Paints.ts). */
@@ -441,6 +450,11 @@ export class PlacesPass {
 
   tileTaken(x: number, y: number, from: number): void {
     this.map.taken(x, y, from);
+  }
+
+  /** Where that airport has its runways, once somebody has looked at it. */
+  runways(airport: number): Strip[] {
+    return this.map.runways(airport);
   }
 
   /** What stands at that point of the map (tiles, and parts of them), of all
@@ -508,7 +522,7 @@ export class PlacesPass {
 
   /** Draws nothing until the next prepare(). */
   hide(): void {
-    this.groundCount = this.standingCount = 0;
+    this.groundCount = this.standingCount = this.roofCount = 0;
     this.roads.send([]);
     this.seen = "";
   }
@@ -563,9 +577,14 @@ export class PlacesPass {
     const things = inDepth(squares.map((s) => s.things));
     // Over all the rest: it is what the player looks at.
     if (ghost !== null) things.push(ghost);
+    const roofs = roofsOf(things, (x, y) => this.land.taken(x, y));
+    const over = new Set(roofs);
+    const under = things.filter((t) => !over.has(t));
     this.groundCount = patches.length;
-    this.standingCount = things.length;
-    const need = Math.max(patches.length, things.length) * FLOATS;
+    this.standingCount = under.length;
+    this.roofCount = roofs.length;
+    const longest = Math.max(patches.length, things.length);
+    const need = longest * FLOATS;
     if (this.data.length < need) this.data = new Float32Array(need * 1.5);
     const { data, gl } = this;
     patches.forEach((p, i) => {
@@ -588,6 +607,12 @@ export class PlacesPass {
       data.subarray(0, patches.length * FLOATS),
       gl.DYNAMIC_DRAW,
     );
+    this.sendThings(this.standingBuf, under);
+    this.sendThings(this.roofBuf, roofs);
+  }
+
+  private sendThings(buf: WebGLBuffer, things: readonly Thing[]): void {
+    const { data, gl } = this;
     things.forEach((t, i) => {
       const [fx, fy] = t.picture.foot;
       const at = i * FLOATS;
@@ -600,7 +625,7 @@ export class PlacesPass {
       data[at + 6] = t.born;
       data[at + 7] = t.gone;
     });
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.standingBuf);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(
       gl.ARRAY_BUFFER,
       data.subarray(0, things.length * FLOATS),
@@ -675,7 +700,11 @@ export class PlacesPass {
     if (zoom > scenery.cars) {
       roads.drawCars(camera, this.now(), zoom, game, light, laid);
     }
-    this.drawThings(camera, light, game, influences);
+    this.drawThings(
+      this.standingVao,
+      this.standingCount,
+      ...([camera, light, game, influences] as const),
+    );
     if (zoom > scenery.cables) {
       roads.drawCables(camera, this.now(), zoom, light);
     }
@@ -687,13 +716,30 @@ export class PlacesPass {
     this.lamps = lamps;
   }
 
+  /** What stands over tracks, once the trains are drawn: they go through it,
+   *  or behind it. */
+  drawRoofs(
+    camera: Float32Array,
+    light: Daylight,
+    game: number,
+    influences: InfluenceBoard,
+  ): void {
+    this.drawThings(
+      this.roofVao,
+      this.roofCount,
+      ...([camera, light, game, influences] as const),
+    );
+  }
+
   private drawThings(
+    vao: WebGLVertexArrayObject,
+    count: number,
     camera: Float32Array,
     { sun, ambient, night }: Daylight,
     game: number,
     influences: InfluenceBoard,
   ): void {
-    if (this.standingCount === 0 || !this.atlasReady) return;
+    if (count === 0 || !this.atlasReady) return;
     const { gl, standingUniforms: u } = this;
     gl.useProgram(this.standing);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
@@ -726,8 +772,8 @@ export class PlacesPass {
     });
     // 5 is the frost, 6 the lamps.
     influences.use(u, 7, game);
-    gl.bindVertexArray(this.standingVao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.standingCount);
+    gl.bindVertexArray(vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
     gl.bindVertexArray(null);
   }
 
@@ -738,11 +784,60 @@ export class PlacesPass {
     gl.deleteProgram(this.standing);
     gl.deleteVertexArray(this.groundVao);
     gl.deleteVertexArray(this.standingVao);
-    for (const b of [this.quad, this.groundBuf, this.standingBuf]) {
-      gl.deleteBuffer(b);
-    }
+    gl.deleteVertexArray(this.roofVao);
+    const { quad, groundBuf, standingBuf, roofBuf } = this;
+    for (const b of [quad, groundBuf, standingBuf, roofBuf]) gl.deleteBuffer(b);
     for (const t of [this.atlas, this.table, this.paints]) gl.deleteTexture(t);
   }
+}
+
+/** What trains go in under, or behind, and what stands before that; `things`:
+ *  the northernmost first, as what comes out; `rails`: whether there are any on
+ *  a tile. */
+export function roofsOf(
+  things: readonly Thing[],
+  rails: (x: number, y: number) => boolean,
+): Thing[] {
+  const roofs: Thing[] = [];
+  const areas: Rect[] = [];
+  for (const t of things) {
+    // A halt is open: it has tracks beside it, not under it.
+    if (t.station && t.picture.name.endsWith("_halt")) continue;
+    const area = areaOf(t);
+    let over = !t.roam && !t.boat && hasRails(area, t.y, rails);
+    for (let k = roofs.length - 1; k >= 0 && !over; k--) {
+      // Nothing so far north reaches down to it.
+      if (roofs[k].y <= t.y - TALLEST) break;
+      over = overlap(areas[k], area);
+    }
+    if (!over) continue;
+    roofs.push(t);
+    areas.push(area);
+  }
+  return roofs;
+}
+
+/** Whether tracks run behind or through what has this picture and stands on
+ *  that row, not before it. */
+function hasRails(
+  { x, y, w }: Rect,
+  south: number,
+  rails: (x: number, y: number) => boolean,
+): boolean {
+  const toX = Math.floor((x + w - 1) / PX);
+  const toY = Math.floor((south - PX / 2) / PX);
+  for (let ty = Math.floor(y / PX); ty <= toY; ty++) {
+    for (let tx = Math.floor(x / PX); tx <= toX; tx++) {
+      if (rails(tx, ty)) return true;
+    }
+  }
+  return false;
+}
+/** No picture is taller, rows. */
+const TALLEST = Math.max(...PICTURES.map((p) => p.foot[1]));
+
+function areaOf({ picture: { at, foot }, x, y }: Thing): Rect {
+  return { x: x - foot[0], y: y - foot[1], w: at[2], h: at[3] };
 }
 
 /** What ground.vert.glsl unpacks. */
@@ -765,6 +860,7 @@ function dressOf(t: Thing): number {
     (t.wild ? 256 : 0) +
     ((t.roam ?? 0) << 9) +
     (t.rare ? 8192 : 0) +
-    (t.boat ? 16384 : 0)
+    (t.boat ? 16384 : 0) +
+    (t.station ? 32768 : 0)
   );
 }

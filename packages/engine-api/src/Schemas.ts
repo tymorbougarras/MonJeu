@@ -2,6 +2,7 @@ import { zb } from "@sovnation/zbin";
 import quickChatData from "resources/QuickChat.json";
 import { z } from "zod";
 import { CheatOrderSchema, CheatRulesSchema } from "./Cheats";
+import { FLEET_ORDERS } from "./game/Fleets";
 import {
   AllPlayers,
   CustomGameMap,
@@ -37,6 +38,9 @@ export type Intent =
   | SaturationIntent
   | LandingIntent
   | AirAssaultIntent
+  | FleetOrderIntent
+  | FleetChangeIntent
+  | SinkShipIntent
   | PeaceOfferIntent
   | PeaceReplyIntent
   | CheatIntent
@@ -80,6 +84,9 @@ export type BombRunIntent = z.infer<typeof BombRunIntentSchema>;
 export type SaturationIntent = z.infer<typeof SaturationIntentSchema>;
 export type LandingIntent = z.infer<typeof LandingIntentSchema>;
 export type AirAssaultIntent = z.infer<typeof AirAssaultIntentSchema>;
+export type FleetOrderIntent = z.infer<typeof FleetOrderIntentSchema>;
+export type FleetChangeIntent = z.infer<typeof FleetChangeIntentSchema>;
+export type SinkShipIntent = z.infer<typeof SinkShipIntentSchema>;
 export type CheatIntent = z.infer<typeof CheatIntentSchema>;
 export type CheatOrderIntent = z.infer<typeof CheatOrderIntentSchema>;
 export type InfluenceIntent = z.infer<typeof InfluenceIntentSchema>;
@@ -569,6 +576,34 @@ export const LandingIntentSchema = z.object({
   bombers: z.boolean().optional(),
 });
 
+// SovNation: an order to the fleet (game/Fleets.ts), given to so many of its
+// warships, submarines and carriers. A landing carries `share` of the army.
+export const FleetOrderIntentSchema = z.object({
+  type: z.literal("fleet_order"),
+  order: z.enum(FLEET_ORDERS),
+  tile: zb.uint(),
+  warships: zb.uint(),
+  submarines: zb.uint(),
+  carriers: zb.uint(),
+  share: zb.float({ min: 0, max: 1 }).optional(),
+});
+
+// SovNation: how many ships one of its missions has from now on. None at all
+// calls it off.
+export const FleetChangeIntentSchema = z.object({
+  type: z.literal("fleet_change"),
+  id: zb.uint(),
+  warships: zb.uint(),
+  submarines: zb.uint(),
+  carriers: zb.uint(),
+});
+
+// SovNation: the nearest free ships go after an enemy ship and sink it.
+export const SinkShipIntentSchema = z.object({
+  type: z.literal("sink_ship"),
+  unitID: zb.uint(),
+});
+
 // SovNation: transport planes from several air bases that drop their troops
 // together, with the submarines' salvo and the bombers just before them.
 export const AirAssaultIntentSchema = z.object({
@@ -928,6 +963,9 @@ export const IntentSchema = z.compile(
     CheatOrderIntentSchema,
     InfluenceIntentSchema,
     StopInfluenceIntentSchema,
+    FleetOrderIntentSchema,
+    FleetChangeIntentSchema,
+    SinkShipIntentSchema,
   ]),
 );
 

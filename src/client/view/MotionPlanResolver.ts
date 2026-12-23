@@ -9,6 +9,7 @@
  */
 
 import type { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import type { TrainWay } from "../render/frame/TrainWay";
 
 export interface GridMotionPlan {
   planId: number;
@@ -17,12 +18,33 @@ export interface GridMotionPlan {
   path: Uint32Array;
 }
 
-interface TrainMotionPlan {
+/** A train's way, as what draws it needs it (units/Rails.ts). */
+export interface TrainRun {
+  readonly startTick: number;
+  /** Tiles of the path a tick. */
+  readonly speed: number;
+  /** Back to front, behind the engine; 0: lost. */
+  readonly carUnitIds: ArrayLike<number>;
+  /** Where in the path each railroad but the first begins, then its length. */
+  readonly stops: ArrayLike<number>;
+  /** Worked out when it is first asked for: most trains go by unseen. */
+  readonly line: TrainWay;
+}
+
+/** The ways that are known from the start, by unit: of trains, by their
+ *  engine, and of ships and bombs. What draws them looks ahead on them. */
+export interface KnownWays {
+  readonly trains: ReadonlyMap<number, TrainRun>;
+  readonly plans: ReadonlyMap<number, GridMotionPlan>;
+}
+export const NO_WAYS: KnownWays = { trains: new Map(), plans: new Map() };
+
+interface TrainMotionPlan extends TrainRun {
   planId: number;
-  speed: number;
   spacing: number;
   carUnitIds: Uint32Array;
   path: Uint32Array;
+  stops: Uint32Array;
   cursor: number;
   usedTilesBuf: Uint32Array;
   usedHead: number;
@@ -40,6 +62,14 @@ export interface PlannedUnits {
   rest(id: number): void;
 }
 
+const NO_LINE: TrainWay = {
+  xs: new Float32Array(0),
+  ys: new Float32Array(0),
+  at: new Float32Array(0),
+  stands: new Float32Array(0),
+  doors: [],
+};
+
 const asUint32 = (a: ArrayLike<number>): Uint32Array =>
   a instanceof Uint32Array ? a : Uint32Array.from(a);
 
@@ -49,6 +79,19 @@ export class MotionPlanResolver {
   private readonly trainUnitToEngine = new Map<number, number>();
   private readonly idsCache: number[] = [];
   private idsDirty = true;
+
+  /** `lineOf`: the line a train takes along its path (RailroadCache). */
+  constructor(
+    private readonly lineOf: (
+      path: Uint32Array,
+      stops: Uint32Array,
+    ) => TrainWay = () => NO_LINE,
+  ) {}
+
+  /** All of them, for what draws the units. */
+  ways(): KnownWays {
+    return { trains: this.trains, plans: this.grid };
+  }
 
   /** Grid plans by unit id (nuke telegraphs and the attack panel read them). */
   gridPlans(): ReadonlyMap<number, GridMotionPlan> {
@@ -96,12 +139,21 @@ export class MotionPlanResolver {
         if (existing && record.planId <= existing.planId) continue;
         if (existing) this.clearTrainPlan(record.engineUnitId);
         const carUnitIds = asUint32(record.carUnitIds);
+        const path = asUint32(record.path);
+        const stops = asUint32(record.stops);
+        const { lineOf } = this;
+        let line: TrainWay | null = null;
         this.trains.set(record.engineUnitId, {
           planId: record.planId,
+          startTick: record.startTick,
+          stops,
+          get line() {
+            return (line ??= lineOf(path, stops));
+          },
           speed: record.speed,
           spacing: record.spacing,
           carUnitIds,
-          path: asUint32(record.path),
+          path,
           cursor: 0,
           usedTilesBuf: new Uint32Array(
             Math.max(0, carUnitIds.length * record.spacing + 3),
@@ -120,19 +172,23 @@ export class MotionPlanResolver {
     }
   }
 
-  /** A unit went inactive: drop any plan it drives or rides on. */
+  /** A unit went inactive: drop the plan it drives. A train that lost one of
+   *  its cars goes on without it, as it does in the game. */
   unitRemoved(unitId: number): void {
     if (this.grid.delete(unitId)) this.idsDirty = true;
-    this.clearTrainPlan(unitId);
+    const engineId = this.trainUnitToEngine.get(unitId);
+    const plan = engineId === undefined ? undefined : this.trains.get(engineId);
+    if (plan === undefined || engineId === unitId) {
+      this.clearTrainPlan(unitId);
+      return;
+    }
+    plan.carUnitIds[plan.carUnitIds.indexOf(unitId)] = 0;
+    this.trainUnitToEngine.delete(unitId);
+    this.idsDirty = true;
   }
 
-  /** Drop the train plan a unit drives or rides on, if any. */
-  private clearTrainPlan(unitId: number): void {
-    const engineId =
-      this.trainUnitToEngine.get(unitId) ??
-      (this.trains.has(unitId) ? unitId : null);
-    if (engineId === null) return;
-    this.trainUnitToEngine.delete(unitId);
+  /** Drop the plan of the train this engine pulls, if any. */
+  private clearTrainPlan(engineId: number): void {
     const plan = this.trains.get(engineId);
     if (plan === undefined) return;
     this.trains.delete(engineId);

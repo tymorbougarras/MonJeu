@@ -14,6 +14,7 @@ import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/Nation
 import { NationExecution } from "@sovnation/engine/execution/NationExecution";
 import { Player } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
+import { declareWar } from "./util/utils";
 
 // The half_land_half_ocean map is 16x16:
 // - x=0-7 is land
@@ -49,6 +50,7 @@ describe("Counter Warship Infestation", () => {
 
     const nation = game.player("nation_id");
     const enemy = game.player("enemy_id");
+    declareWar(game, enemy, nation);
 
     // Give nation territory on land (x=0-6, y=0-7)
     for (let x = 0; x < 7; x++) {

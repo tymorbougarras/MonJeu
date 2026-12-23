@@ -18,7 +18,9 @@ import {
   prefersReducedMotion,
 } from "../../utilities/ReducedMotion";
 import { translateText } from "../../Utils";
+import type { KnownWays } from "../../view/MotionPlanResolver";
 import type { GunSquare } from "../frame/derive/GunWaters";
+import type { LaidRail } from "../frame/RailroadCache";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import { unitsOfType, worksAt } from "../frame/UnitStates";
 import type {
@@ -58,6 +60,7 @@ import {
 import { Camera } from "./Camera";
 import { iceOpens } from "./effects/EffectsDirector";
 import type { CrossingNews } from "./effects/iceMarch";
+import type { Rgb } from "./effects/recipes";
 import type { SceneName } from "./effects/scenes";
 import type { GlobePose } from "./globe/GlobeMotion";
 import { Convoys } from "./influence/convoy";
@@ -84,7 +87,7 @@ import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
 import { GlobePass, type GlobeScene } from "./passes/GlobePass";
 import { type GunLayer, GunWatersPass } from "./passes/GunWatersPass";
-import { HullMarksPass, placeOf } from "./passes/HullMarksPass";
+import { HullMarksPass } from "./passes/HullMarksPass";
 import { IceMarchPass } from "./passes/IceMarchPass";
 import { InfluencePass } from "./passes/InfluencePass";
 import { LightmapPass } from "./passes/LightmapPass";
@@ -139,6 +142,7 @@ import { isSeasons } from "./storms/Storms";
 import { StudyMap } from "./study/StudyMap";
 import { StudyMarks } from "./study/StudyMarks";
 import type { Trace } from "./traces/WarScars";
+import { placeOf } from "./units/Courses";
 import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
 import { BorderSquares } from "./utils/BorderSquares";
@@ -176,6 +180,9 @@ import {
 
 /** In a terrain byte (GameMapImpl). */
 const LAND_BIT = 128;
+/** Of the words over the sea: champagne for a gain, red for a loss. */
+const PRIZE_COLOR: Rgb = [1, 0.86, 0.5];
+const ROBBED_COLOR: Rgb = [1, 0.42, 0.36];
 const NOTHING = new Float32Array(0);
 const MAGNITUDE_MASK = 31;
 
@@ -829,7 +836,8 @@ export class GPURenderer {
       this.settings,
       {
         courseNow: (id) => this.unitPass.courseNow(id),
-        along: () => this.unitPass.along(),
+        showsOf: (id) => this.unitPass.showsOf(id),
+        part: () => this.unitPass.part(),
       },
       () => this.influences.darkness(this.gameSeconds()),
     );
@@ -967,7 +975,9 @@ export class GPURenderer {
       this.settings,
       config,
       this.terrainBytesTex,
+      (airport) => this.placesPass.runways(airport),
     );
+    this.unitPass.setShores((x, y) => this.isLand(x, y));
     this.namePass = new NamePass(
       gl,
       header,
@@ -981,11 +991,21 @@ export class GPURenderer {
       scorch: (x, y, r, q, s) => this.territoryPass.scorch(x, y, r, q, s),
       wreck: (w) => this.unitPass.addWreck(w),
       struck: (b) => this.beastsPass.struck(b),
-      courseOf: (id) => this.unitPass.courseOf(id),
+      roadOf: (id) => this.unitPass.roadOf(id),
+      smokeOf: (id) => this.unitPass.smokeOf(id),
+      tickSeconds: () => this.unitPass.tickSeconds,
+      touching: () => this.unitPass.touching,
       dayAt: (x, y) => this.dayAt(x, y),
       isUnpaid: (smallID) => this.unpaid.has(smallID),
       isLand: (x, y) => this.isLand(x, y),
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+      word: (x, y, word) =>
+        this.worldTextPass.addWord(
+          x,
+          y,
+          translateText(`map_words.${word}`),
+          word === "prize" ? PRIZE_COLOR : ROBBED_COLOR,
+        ),
     });
     this.barPass = new BarPass(gl, this.settings, config, (id) =>
       this.unitPass.courseNow(id),
@@ -1330,35 +1350,46 @@ export class GPURenderer {
 
   uploadRailroadState(
     data: Uint8Array,
+    rails: ReadonlyMap<number, LaidRail>,
     dirtyRowMin?: number,
     dirtyRowMax?: number,
   ): void {
-    this.railroadPass.uploadRailroadState(data, dirtyRowMin, dirtyRowMax);
+    this.railroadPass.uploadRailroadState(data, rails);
     this.placesPass.railsLaid(dirtyRowMin, dirtyRowMax);
   }
 
-  /** Convoys that reached their port with the last units placed. */
-  private landed: DeadUnitFx[] = [];
+  planTraffic(
+    units: Map<number, UnitState>,
+    gameTick: number,
+    ways?: KnownWays,
+  ): void {
+    this.unitPass.planTraffic(units, gameTick, ways);
+  }
 
-  updateUnits(units: Map<number, UnitState>, gameTick: number): void {
-    if (gameTick !== this.sunTick) {
-      this.sunTick = gameTick;
-      this.sunTickAt = performance.now();
-    }
+  leaveThreads(): void {
+    this.unitPass.leaveThreads();
+  }
+
+  updateUnits(
+    units: Map<number, UnitState>,
+    gameTick: number,
+    ways?: KnownWays,
+  ): void {
+    this.sunTick = gameTick;
     this.lastUnits = units;
     this.frameTick++;
-    this.unitPass.setFrameTick(this.frameTick);
     const { guests, landed } = this.convoys.at(gameTick);
-    this.landed = landed;
     this.unitPass.setGuests(guests);
-    this.unitPass.updateUnits(units, gameTick);
+    this.unitPass.updateUnits(units, gameTick, ways);
+    // Convoys that reached their port.
+    if (landed.length > 0) this.effects.applyDeadUnits(landed);
     this.barPass.updateBars(units);
+    // Lights go by where the units are now, from the same picture on.
+    this.pointLightPass.updateLights(units, gameTick);
   }
 
   /** Fronts, wakes, launches: once updateUnits() has placed the units. */
   playEffects(units: Map<number, UnitState>, gameTick: number): void {
-    if (this.landed.length > 0) this.effects.applyDeadUnits(this.landed);
-    this.landed = [];
     if (gameTick === this.effectsTick) return;
     this.effectsTick = gameTick;
     this.effects.tick(units, gameTick);
@@ -1390,7 +1421,6 @@ export class GPURenderer {
     if (switched || this.placesPass.isLevyNews(gameTick)) {
       this.placesPass.update(units, gameTick);
     }
-    this.pointLightPass.updateLights(units, gameTick);
     this.heatManager.decayHeat();
   }
 
@@ -1499,6 +1529,14 @@ export class GPURenderer {
   /** An earthquake, or a great wave: the houses feel it that far. */
   shakeHouses(x: number, y: number, far: number): void {
     this.placesPass.struck(x, y, far);
+  }
+
+  /** The middle of a unit that moves, as it is drawn now (tiles). */
+  drawnAt(unitID: number): { x: number; y: number } | null {
+    const course = this.unitPass.courseNow(unitID);
+    if (course === undefined) return null;
+    const { x, y } = placeOf(course, this.unitPass.glide());
+    return { x, y };
   }
 
   /** The houses around feel a bomb, and a missile a little. */
@@ -1774,7 +1812,7 @@ export class GPURenderer {
       this.worldTextPass.setShipName(null);
       return;
     }
-    const { x, y, way } = placeOf(course, this.unitPass.along());
+    const { x, y, way } = placeOf(course, this.unitPass.glide());
     const { length, width } = drawnSize(ship.unitType, css);
     const down =
       (Math.abs(Math.sin(way)) * length + Math.abs(Math.cos(way)) * width) / 2;
@@ -2012,7 +2050,7 @@ export class GPURenderer {
     // Build the entries for this frame and prune dead unit IDs in place.
     const entries = this.selectionBoxEntries;
     entries.length = 0;
-    const along = this.unitPass.along();
+    const glide = this.unitPass.glide();
     let writeIdx = 0;
     for (let i = 0; i < this.selectedUnitIds.length; i++) {
       const id = this.selectedUnitIds[i];
@@ -2021,12 +2059,12 @@ export class GPURenderer {
       this.selectedUnitIds[writeIdx++] = id;
 
       // It goes with the ship as it is drawn.
-      const course = this.unitPass.courseOf(id);
+      const course = this.unitPass.courseNow(id);
       const x = unit.pos % this.mapW;
       const y = (unit.pos - x) / this.mapW;
-      const back = 1 - along;
-      const centerX = course ? course.x - (course.x - course.lastX) * back : x;
-      const centerY = course ? course.y - (course.y - course.lastY) * back : y;
+      const at = course && placeOf(course, glide);
+      const centerX = at ? at.x - 0.5 : x;
+      const centerY = at ? at.y - 0.5 : y;
       // Lighten the owner's territory color by ~20% (mix toward white).
       const off = unit.ownerID * 4;
       const r = Math.min(
@@ -2299,7 +2337,10 @@ export class GPURenderer {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     this.spawnOverlayPass.draw(cam);
     this.unitPass.setZoom(zoom);
-    if (pe.unit) this.unitPass.drawGround(cam, true);
+    if (pe.unit) {
+      this.unitPass.drawGround(cam, true);
+      this.unitPass.drawPlanes(cam, true);
+    }
     // What an order in hand shows.
     this.samRadiusPass.draw(cam);
     this.rangeCirclePass.draw(cam);
@@ -2504,15 +2545,13 @@ export class GPURenderer {
   // SovNation day/night: the player's mode, kept in sync with the setting.
   private dayNightMode: DayNightMode = loadDayNightMode();
   // The cycle runs on game time, so it stops when the game is paused: ten
-  // ticks a second, smoothed between ticks (at most one tick ahead).
+  // ticks a second, as evenly as the units go.
   private sunTick = 0;
   /** The last tick the effects lived through (a frame can repeat one). */
   private effectsTick = -1;
   private followedTick = -1;
-  private sunTickAt = performance.now();
   private gameSeconds(): number {
-    const since = Math.min(1, (performance.now() - this.sunTickAt) / 100);
-    return (this.sunTick + since) / 10;
+    return Math.max(0, this.unitPass.gameTime() / 10);
   }
   private readonly onDayNight = (e: Event) => {
     this.dayNightMode = (e as CustomEvent<DayNightMode>).detail;
@@ -2538,6 +2577,11 @@ export class GPURenderer {
   }
 
   private drawBaseLayer(cam: Float32Array): void {
+    this.unitPass.setZoom(this.screenZoom());
+    if (this.unitPass.look({ ...this.inView() })) {
+      this.barPass.updateBars(this.lastUnits);
+      this.pointLightPass.updateLights(this.lastUnits, this.sunTick);
+    }
     const gl = this.gl;
     const pe = this.settings.passEnabled;
     const [bgR, bgG, bgB] = hexToRgb(this.settings.terrain.backgroundColor) ?? [
@@ -2719,9 +2763,15 @@ export class GPURenderer {
     if (!this.altView) {
       this.wonderPass.draw(cam, zoom, this.gameSeconds() * 10);
     }
-    this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
-    // Under ships and trains, over the armies.
+    if (pe.unit) this.unitPass.drawTrains(cam);
+    this.placesPass.drawRoofs(
+      cam,
+      this.nightCompositePass.daylight(this.lit),
+      this.gameSeconds(),
+      this.influences,
+    );
+    // Under ships and planes, over the armies.
     if (pe.structure) {
       const names = pe.name && !this.altView;
       const view = this.camera.getWorldBounds(0, this.namesBounds);
@@ -2729,7 +2779,10 @@ export class GPURenderer {
       this.structurePass.draw(cam, zoom, covered);
       this.structureLevelPass.draw(cam, zoom);
     }
-    if (pe.unit) this.unitPass.drawGround(cam);
+    if (pe.unit) {
+      this.unitPass.drawGround(cam);
+      this.unitPass.drawPlanes(cam);
+    }
     this.bridgePass.draw(
       cam,
       this.screenZoom(),
@@ -2744,8 +2797,8 @@ export class GPURenderer {
     this.crosshairPass.draw(cam);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
-    if (pe.bar) this.barPass.draw(cam, zoom, this.unitPass.along());
-    this.hullMarksPass.draw(cam, zoom, this.unitPass.along());
+    if (pe.bar) this.barPass.draw(cam, zoom, this.unitPass.glide());
+    this.hullMarksPass.draw(cam, zoom, this.unitPass.glide());
     this.updateSelectionBox();
     this.selectionBoxPass.draw(cam, this.frameTick);
     this.moveIndicatorPass.draw(cam, zoom);

@@ -86,6 +86,8 @@ export interface Thing {
   rare?: boolean;
   /** A boat: put away while its water is frozen. */
   boat?: boolean;
+  /** A station, right over its tracks: trains go in under it. */
+  station?: boolean;
   /** Drawn as if it stood this much further back: what is on it shows. */
   behind?: number;
   spare?: Spare;

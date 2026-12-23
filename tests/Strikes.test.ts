@@ -41,7 +41,7 @@ import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
 import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { setup } from "./util/Setup";
 import { expectSnapshotRoundTrip } from "./util/Snapshot";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 /**
  * SovNation: submarines' missiles, bombers, atom bombs that fall together and
@@ -204,11 +204,13 @@ describe("strikes and landings", () => {
       expect(city.level()).toBe(1);
       expect(port.level()).toBe(1);
       executeTicks(game, STRIKE_KNOCKOUT_TICKS + 100);
-      expect(port.isUnderConstruction()).toBe(false);
+      // Repaired, and no more than held by the submarine that is still there.
+      expect(port.isDisabled()).toBe(true);
+      expect(port.heldBy()).toBe(me);
       game.addExecution(new CoastalStrikeExecution(me, city.tile()));
       executeTicks(game, SALVO_NOTICE_TICKS + 60);
-      // Back in service lately: left alone.
-      expect(port.isUnderConstruction()).toBe(false);
+      // Back in one piece lately: left alone.
+      expect(port.heldBy()).toBe(me);
       expect(port.isActive()).toBe(true);
       executeTicks(game, STRIKE_SHELTER_TICKS);
       game.addExecution(new CoastalStrikeExecution(me, city.tile()));
@@ -1035,6 +1037,9 @@ describe("strikes and landings", () => {
       warship(me, x - 2, y);
       expect(portBlockader(game, theirs)).toBe(null);
       warship(me, x, y + 2);
+      // Three ships off the port of a country at peace with everyone.
+      expect(portBlockader(game, theirs)).toBe(null);
+      declareWar(game, me, them);
       expect(portBlockader(game, theirs) === me).toBe(true);
       // As many ships of their own reopen it.
       const guards = [0, 1, 2].map(() => warship(them, x + 4, y));
@@ -1052,6 +1057,7 @@ describe("strikes and landings", () => {
       const theirs = port(them, ...SICILY);
       for (const dx of [0, 2, 4]) warship(me, 2074 + dx, 632);
       const gold = me.gold();
+      declareWar(game, me, them);
       expect(portBlockader(game, theirs) === me).toBe(true);
       executeTicks(game, 600);
       expect(game.units(UnitType.TradeShip)).toHaveLength(0);

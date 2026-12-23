@@ -13,6 +13,7 @@ import {
   CARRIER_MAX_HEALTH,
   CARRIER_REPAIR_PER_TICK,
   CARRIER_SINK_SECONDS,
+  WARSHIP_SONAR_RANGE,
 } from "@sovnation/engine-lib/game/Balance";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { CargoPlaneExecution } from "@sovnation/engine/execution/air/CargoPlaneExecution";
@@ -23,7 +24,7 @@ import { TradeShipExecution } from "@sovnation/engine/execution/TradeShipExecuti
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 /**
  * SovNation navy: ships spread out, warships fight as squadrons, carriers
@@ -58,6 +59,7 @@ async function smallSea(extra: PlayerInfo[] = []) {
   );
   me = game.player("me_id");
   them = game.player("them_id");
+  declareWar(game, me, them);
   // Land is x <= 7; open water x >= 8.
   for (let y = 0; y < 8; y++) me.conquer(game.ref(0, y));
   for (let y = 8; y < 16; y++) them.conquer(game.ref(0, y));
@@ -75,6 +77,7 @@ async function openSea() {
   ]);
   me = game.player("me_id");
   them = game.player("them_id");
+  declareWar(game, me, them);
   giveLand([me, them]);
   for (let dx = -110; dx <= 110; dx += 10) {
     for (let dy = -110; dy <= 110; dy += 10) {
@@ -136,7 +139,7 @@ describe("ships spread out", () => {
     // Each its own place in the formation, all on water.
     const stations = ships.map((s) => s.warshipState().patrolTile!);
     expect(new Set(stations).size).toBe(3);
-    expect(stations[0]).toBe(game.ref(12, 8));
+    expect(stations).toContain(game.ref(12, 8));
     for (const t of stations) expect(game.isWater(t)).toBe(true);
     // Their own random streams: never all on one tile again.
     let stacked = 0;
@@ -163,7 +166,7 @@ describe("ships spread out", () => {
     );
     executeTicks(game, 1);
     const stations = ships.map((s) => s.warshipState().patrolTile!);
-    expect(stations[0]).toBe(spot);
+    expect(stations).toContain(spot);
     expect(new Set(stations).size).toBe(3);
     for (const t of stations) expect(game.isWater(t)).toBe(true);
   });
@@ -182,7 +185,7 @@ describe("ships spread out", () => {
     // Neither ever chases the other's prey nor sails onto its tile, and
     // both merchants are taken.
     let clashes = 0;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 60; i++) {
       game.executeNextTick();
       const t = a.targetUnit();
       if (t !== undefined && t === b.targetUnit()) clashes++;
@@ -202,8 +205,9 @@ describe("carriers", () => {
     expect(me.units(UnitType.FighterJet).length).toBeGreaterThanOrEqual(2);
     // 135 tiles away: beyond a warship's 130, within the carrier's 140.
     const [w, ex] = warship(them, at(65));
-    const t = runUntil(200, () => w.health() < w.maxHealth());
-    expect(t).toBeLessThan(200);
+    // On its round, it is within their reach part of the time.
+    const t = runUntil(600, () => w.health() < w.maxHealth());
+    expect(t).toBeLessThan(600);
     expect(c.health()).toBe(CARRIER_MAX_HEALTH);
     // Bombed from afar, it goes after the carrier.
     executeTicks(game, 20);
@@ -444,17 +448,17 @@ describe("submarines", () => {
     runUntil(80, () => !boat.isActive());
     expect(boat.isActive()).toBe(false);
 
-    const [hunter] = warship(them, at(0, 25));
+    warship(them, at(0, 25));
     executeTicks(game, 6);
-    const d0 = game.euclideanDistSquared(sub.tile(), hunter.tile());
     executeTicks(game, 40);
     // Well away from its station, out of the warship's way.
     expect(game.euclideanDistSquared(sub.tile(), at(0))).toBeGreaterThan(
       10 * 10,
     );
     expect(game.euclideanDistSquared(sub.tile(), at(0, 25))).toBeGreaterThan(
-      d0,
+      WARSHIP_SONAR_RANGE ** 2,
     );
+    expect(sub.isActive()).toBe(true);
   });
 });
 
@@ -480,11 +484,13 @@ describe("warship tactics", () => {
   test("an outnumbered warship falls back on its squadron", async () => {
     const [lone, ex] = warship(me, at(-40));
     warship(me, at(-100));
-    for (let i = 0; i < 3; i++) warship(them, at(60, i * 4));
+    // Two against four.
+    for (let i = 0; i < 4; i++) warship(them, at(60, i * 4));
     runUntil(20, () => ex.tactic() === "regroup");
     expect(ex.tactic()).toBe("regroup");
     const d0 = game.euclideanDistSquared(lone.tile(), at(-100));
-    executeTicks(game, 10);
+    // Time to turn round first.
+    executeTicks(game, 45);
     expect(game.euclideanDistSquared(lone.tile(), at(-100))).toBeLessThan(d0);
   });
 

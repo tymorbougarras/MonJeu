@@ -20,6 +20,7 @@ import { armOrder, UIState } from "../UIState";
 import { renderClock, showToast, translateText } from "../Utils";
 import type { GameView, PlayerView } from "../view";
 import { BuildBarChangedEvent } from "./BuildCategories";
+import { EngineDesk } from "./EngineDesk";
 import type { OrderContext } from "./MapOrders";
 import {
   Refusal,
@@ -35,16 +36,6 @@ import type { AimReading, Line } from "./Strikes";
  * (Influence.aimInfluence, in the worker), so what the screen says before a
  * click is what the click does.
  */
-
-/** A sum is asked for again when it is older than this (ms). */
-const STALE_MS = 450;
-/** Answers kept: the ones of past places of the pointer are let go. */
-const MOST_KEPT = 200;
-
-interface Answer {
-  aim: InfluenceAim;
-  at: number;
-}
 
 function placeKey(o: InfluenceOrder): string {
   return `${o.kind}|${o.target}|${o.tile}|${o.gold}`;
@@ -63,51 +54,17 @@ interface SentOrder {
 /** An order is carried out within this many ticks, but in a pause. */
 const SENT_TICKS = 10;
 
-/** Asks the engine what orders would do, one question at a time. */
-export class InfluenceDesk {
-  private answers = new Map<string, Answer>();
-  private latest = new Map<string, InfluenceAim>();
-  /** Waiting to be asked: the last place looked at, for each country. */
-  private pending = new Map<string, InfluenceOrder>();
-  private asking = false;
-  private listeners = new Set<() => void>();
+/** What each Influence would do, as the engine says, and those just sent. */
+export class InfluenceDesk extends EngineDesk<InfluenceOrder, InfluenceAim> {
   /** One is being given: a second click must not give it twice. */
   giving = false;
   private sent: SentOrder[] = [];
 
-  constructor(private readonly game: GameView) {}
-
-  /** Calls `fn` each time an answer came. Returns how to stop. */
-  listen(fn: () => void): () => void {
-    this.listeners.add(fn);
-    return () => this.listeners.delete(fn);
-  }
-
-  /**
-   * What `order` would do, as last answered: for that very place if it is
-   * known, else for the same country. Null until the first answer.
-   */
-  read(order: InfluenceOrder): InfluenceAim | null {
-    const known = this.answers.get(placeKey(order));
-    if (known === undefined || performance.now() - known.at > STALE_MS) {
-      this.pending.set(countryKey(order), order);
-      void this.flush();
-    }
-    return known?.aim ?? this.latest.get(countryKey(order)) ?? null;
-  }
-
-  /** What `order` would do, asked now. Null when nobody can say. */
-  async ask(order: InfluenceOrder): Promise<InfluenceAim | null> {
-    const me = this.game.myPlayer();
-    if (me === null) return null;
-    try {
-      const [aim] = await this.game.worker.influenceAims(me.id(), [order]);
-      this.keep(order, aim);
-      return aim ?? null;
-    } catch (error) {
-      console.warn("Failed to aim an influence", error);
-      return null;
-    }
+  constructor(game: GameView) {
+    super(game, (me, orders) => game.worker.influenceAims(me, orders), {
+      exact: placeKey,
+      alike: countryKey,
+    });
   }
 
   noteSent(kind: InfluenceKind, price: number): void {
@@ -122,34 +79,6 @@ export class InfluenceDesk {
     const now = this.game.ticks();
     this.sent = this.sent.filter((s) => now - s.tick < SENT_TICKS);
     return this.sent;
-  }
-
-  private keep(order: InfluenceOrder, aim: InfluenceAim | undefined) {
-    if (aim === undefined) return;
-    if (this.answers.size >= MOST_KEPT) this.answers.clear();
-    this.answers.set(placeKey(order), { aim, at: performance.now() });
-    this.latest.set(countryKey(order), aim);
-  }
-
-  private async flush(): Promise<void> {
-    const me = this.game.myPlayer();
-    if (this.asking || me === null) return;
-    this.asking = true;
-    // Everything asked for while the screen is drawn goes in one question.
-    await Promise.resolve();
-    const orders = [...this.pending.values()];
-    this.pending.clear();
-    try {
-      const aims = await this.game.worker.influenceAims(me.id(), orders);
-      orders.forEach((order, i) => this.keep(order, aims[i]));
-    } catch (error) {
-      console.warn("Failed to aim an influence", error);
-      this.asking = false;
-      return;
-    }
-    this.asking = false;
-    for (const fn of this.listeners) fn();
-    if (this.pending.size > 0) void this.flush();
   }
 }
 

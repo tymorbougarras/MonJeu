@@ -7,7 +7,7 @@ import { BlastKind } from "../passes/BlastPass";
 import { Ramp } from "../passes/ParticlePass";
 import type { Crossing } from "./iceMarch";
 import type { Way } from "./movements";
-import { on, TICK } from "./movements";
+import { on } from "./movements";
 import { between, count, type Kitchen, TAU } from "./recipes";
 
 /**
@@ -164,5 +164,5 @@ export function menFallIn(k: Kitchen, c: Crossing, half: number): void {
   }
 }
 
-/** Seconds a ship takes over one step in the ice (Winter.ts, engine). */
-export const WARSHIP_STEP = 6 * TICK;
+/** Ticks a ship takes over one step in the ice (Winter.ts, engine). */
+export const WARSHIP_STEP = 6;
