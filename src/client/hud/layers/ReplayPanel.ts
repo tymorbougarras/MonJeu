@@ -11,6 +11,7 @@ import {
 import { renderDecimal, translateText } from "../../Utils";
 import { GameView } from "../../view";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import { PageClass } from "../PageClass";
 import { ghostLeave } from "./lib/ghostLeave";
 
 export class ShowReplayPanelEvent {
@@ -22,6 +23,9 @@ export class ShowReplayPanelEvent {
 
 @customElement("replay-panel")
 export class ReplayPanel extends LitElement implements Controller {
+  /** The right column moves down for it. */
+  readonly pageClass = new PageClass(this, "with-speed", () => this.visible);
+
   public game: GameView;
   public eventBus: EventBus;
 

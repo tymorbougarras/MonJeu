@@ -2,7 +2,9 @@ import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 
 vi.mock("lit", () => ({
   html: () => {},
-  LitElement: class {},
+  LitElement: class {
+    addController() {}
+  },
 }));
 
 vi.mock("lit/decorators.js", () => ({

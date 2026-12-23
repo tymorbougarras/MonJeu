@@ -40,6 +40,7 @@ import { exitGame, translateText } from "../../Utils";
 import type { GameView } from "../../view/GameView";
 import { HUD_LABEL, hudModalHeader, hudSwitch } from "../HudModal";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import { PageClass } from "../PageClass";
 import { ghostLeave, veilLeave } from "./lib/ghostLeave";
 
 const ROW_BASE =
@@ -81,6 +82,13 @@ function isDevBuild(): boolean {
 
 @customElement("settings-modal")
 export class SettingsModal extends LitElement implements Controller {
+  /** The card about the map gives way to it. */
+  readonly pageClass = new PageClass(
+    this,
+    "with-sheet",
+    () => this.querySelector(".hud-modal") !== null,
+  );
+
   public eventBus: EventBus;
 
   @state()

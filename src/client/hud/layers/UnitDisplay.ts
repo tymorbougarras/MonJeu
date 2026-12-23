@@ -75,6 +75,7 @@ import {
   statusReason,
 } from "../Influence";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import { PageClass } from "../PageClass";
 import {
   refusalText,
   showRefusal,
@@ -251,6 +252,13 @@ const DRAG_GHOST_LIFT_PX = 44;
 
 @customElement("unit-display")
 export class UnitDisplay extends LitElement implements Controller {
+  /** The rest of the page makes room for the open list. */
+  readonly pageClass = new PageClass(
+    this,
+    "with-build-list",
+    () => this.querySelector(".sov-build.is-open") !== null,
+  );
+
   public game: GameView;
   public eventBus: EventBus;
   public uiState: UIState;

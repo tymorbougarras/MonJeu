@@ -14,6 +14,7 @@ import {
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { html, LitElement } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import { PageClass } from "../hud/PageClass";
 import { themeProvider } from "../theme/ThemeProvider";
 import { translateText } from "../Utils";
 import { GameView } from "../view";
@@ -31,6 +32,13 @@ const doomsdayClockIcon = assetUrl("images/DoomsdayClockSkull.svg");
  */
 @customElement("doomsday-clock-panel")
 export class DoomsdayClockPanel extends LitElement {
+  /** The right column moves down for it. */
+  readonly pageClass = new PageClass(
+    this,
+    "with-doom-clock",
+    () => this.childElementCount > 0,
+  );
+
   @property({ attribute: false }) game!: GameView;
   @property({ attribute: false }) hasWinner = false;
   // Bumped by the parent each tick so the countdown + bar advance every second.

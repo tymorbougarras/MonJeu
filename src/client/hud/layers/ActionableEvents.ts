@@ -34,6 +34,7 @@ import { renderDuration, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { requestTicksLeft, ticksToSeconds } from "../GameTicks";
 import { keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
+import { PageClass } from "../PageClass";
 import { peaceReason } from "../PeaceText";
 import { timeLeftLine } from "../TimeLeftLine";
 import { TINT } from "../Tint";
@@ -185,6 +186,13 @@ const isOpen = (event: ActionableEvent) => event.answered === undefined;
 
 @customElement("actionable-events")
 export class ActionableEvents extends LitElement implements Controller {
+  /** The fronts give way to who waits for an answer. */
+  readonly pageClass = new PageClass(
+    this,
+    "with-question",
+    () => this.querySelector("[data-event-card]:not([data-answered])") !== null,
+  );
+
   public eventBus: EventBus;
   public game: GameView;
   public uiState: UIState;

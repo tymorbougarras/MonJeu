@@ -6,6 +6,7 @@ vi.mock("lit", () => ({
   nothing: null,
   LitElement: class extends EventTarget {
     requestUpdate() {}
+    addController() {}
   },
 }));
 vi.mock("lit/decorators.js", () => ({

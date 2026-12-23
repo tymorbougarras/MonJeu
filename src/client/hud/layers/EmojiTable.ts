@@ -25,6 +25,7 @@ import { UserSettings } from "../../UserSettings";
 import { formatKeyForDisplay, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { HUD_LABEL, hudModalHeader } from "../HudModal";
+import { PageClass } from "../PageClass";
 import { showRefusal } from "../Refusal";
 import { ghostLeave, veilLeave } from "./lib/ghostLeave";
 
@@ -35,6 +36,13 @@ export class ShowPlayerEmojiMenuEvent implements GameEvent {
 
 @customElement("emoji-table")
 export class EmojiTable extends LitElement {
+  /** The card about the map gives way to it. */
+  readonly pageClass = new PageClass(
+    this,
+    "with-sheet",
+    () => this.querySelector(".hud-modal") !== null,
+  );
+
   @state() public isVisible = false;
   public transformHandler: TransformHandler;
   public game: GameView;

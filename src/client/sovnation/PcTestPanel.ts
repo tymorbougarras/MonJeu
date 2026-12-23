@@ -1,5 +1,6 @@
 import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { PageClass } from "../hud/PageClass";
 import { playCue } from "../sound/CuePlayer";
 import {
   copyToClipboard,
@@ -17,6 +18,9 @@ import { type PcTestResult, pcVerdict } from "./PcTestResult";
  */
 @customElement("sov-pc-test")
 export class SovPcTest extends LitElement {
+  /** What flashes at the top shows over it. */
+  readonly pageClass = new PageClass(this, "with-pc-test", () => true);
+
   @state() secondsLeft: number | null = null;
   @state() result: PcTestResult | null = null;
   /** What the copy button last did, said on the button itself: this panel
