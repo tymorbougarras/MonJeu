@@ -115,6 +115,38 @@ describe("TickSteps", () => {
       expect(tick(6, 17)).toEqual([1, 1, 1, 1, 1, 1]);
     });
 
+    it("leaves alone the frame that already waits for the tick itself", () => {
+      vi.useFakeTimers({ toFake: ["performance"] });
+      const steps = new TickSteps();
+      let done = "";
+      const tick = (updateMs: number) => {
+        done = "";
+        const since = performance.now();
+        vi.advanceTimersByTime(updateMs);
+        steps.plan(
+          ["a", "b", "c"].map((name) => [
+            name,
+            () => {
+              done += name;
+              vi.advanceTimersByTime(4);
+            },
+          ]),
+          since,
+        );
+        for (let i = 0; i < 5; i++) {
+          const from = performance.now();
+          steps.next();
+          done += " ";
+          vi.advanceTimersByTime(Math.max(0, 20 - performance.now() + from));
+        }
+      };
+      for (let i = 0; i < 8; i++) tick(0);
+      expect(done.startsWith("a")).toBe(true);
+      tick(12);
+      expect(done.startsWith(" a")).toBe(true);
+      expect(done.split(" ").join("")).toBe("abc");
+    });
+
     it("shares the work out by what each part takes", () => {
       vi.useFakeTimers({ toFake: ["performance"] });
       const steps = new TickSteps();

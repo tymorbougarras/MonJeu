@@ -1538,6 +1538,7 @@ export class ClientGameRunner {
         this.eventBus.emit(new SendHashEvent(hu.tick, hu.hash));
       });
       this.tickSteps?.finish();
+      const since = performance.now();
       this.gameView.update(gu);
       this.recolorAwayFromNeighbours();
       this.goToMyCountryOnce();
@@ -1552,7 +1553,7 @@ export class ClientGameRunner {
         ...this.renderer.tickSteps(),
       ];
       if (this.tickSteps === null) for (const [, run] of show) run();
-      else this.tickSteps.plan(show);
+      else this.tickSteps.plan(show, since);
       this.soloGuard?.update();
       this.returnPoint?.update();
       this.updateTabAttention();

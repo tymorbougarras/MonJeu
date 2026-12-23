@@ -23,13 +23,17 @@ export class TickSteps {
   private lastFrameAt = -Infinity;
   /** What a frame lasts when nothing holds it up. */
   private frameMs = FRAME_MS;
+  /** What the frame to come has already been charged with. */
+  private spentMs = 0;
   /** What each part takes, as measured. */
   private readonly costs = new Map<string, number>();
 
-  /** What this tick has to show, in order. */
-  plan(steps: readonly TickStep[]): void {
+  /** What this tick has to show, in order. `since`: when the work of the tick
+   *  itself began, which the frame to come waits for as well. */
+  plan(steps: readonly TickStep[], since = performance.now()): void {
     this.finish();
     const now = performance.now();
+    this.spentMs = now - since;
     this.tickMs = follow(this.tickMs, now - this.plannedAt);
     this.plannedAt = now;
     this.waiting = [...steps];
@@ -45,14 +49,17 @@ export class TickSteps {
     this.frameMs = Math.min(this.frameMs * SLOWS, frame);
     this.lastFrameAt = now;
     const frames = (this.plannedAt + this.tickMs - now) / this.frameMs;
-    let left = 0;
+    let left = this.spentMs;
     for (const [name] of this.waiting) left += this.costOf(name);
     const share = left / Math.max(1, frames);
-    let done = 0;
+    let done = this.spentMs;
+    // One part at least, unless the tick itself took as much.
+    let enough = done >= share;
+    this.spentMs = 0;
     while (this.waiting.length > 0) {
       const cost = this.costOf(this.waiting[0][0]);
-      // One at least, and no other that goes well over the share.
-      if (done > 0 && done + cost / 2 > share) return;
+      if (enough && done + cost / 2 > share) return;
+      enough = true;
       this.doNext();
       done += cost;
     }
