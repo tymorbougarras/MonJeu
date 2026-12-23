@@ -29,6 +29,9 @@ import { worldEvents } from "./WorldEventState";
  * - into a cell nobody ENTERS, those on the march don't walk: they go round it
  *   when their land has a way, else they wait in front of it.
  *
+ * Those who land from the sea hold what they take all the same
+ * (ArmyColumns.landed): they alone cross a flood.
+ *
  * Nobody dies of it. Mud, snow and sandstorms are not here, they only slow
  * those who walk (ArmyField.stepCost). Nor does anyone wait for the end of a
  * monsoon, which lasts for months: with no way round, they wade.
