@@ -5649,14 +5649,14 @@
     "house": {
       "title": "Maisons",
       "none": "Debout, sans dégâts",
-      "damaged": "Abîmées par la guerre",
+      "damaged": "Abîmées",
       "ruined": "En ruine",
       "rebuilding": "En travaux",
       "never": "Personne ne les relèvera",
       "front": "Le front est trop près pour réparer",
       "peace": "Réparées si la paix dure",
       "works": "Réparées dans",
-      "since": "Derniers combats il y a {ago}",
+      "since": "Derniers dégâts il y a {ago}",
       "only_looks": "Sans effet sur l'or ni les soldats"
     },
     "memorial": {

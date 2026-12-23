@@ -3071,7 +3071,7 @@
       "traitor": "Traitor: losses ×{loss}, time ×{slow}"
     },
     "house": {
-      "damaged": "Damaged by war",
+      "damaged": "Damaged",
       "front": "The front is too close to repair",
       "never": "Nobody will put them up again",
       "none": "Standing, no damage",
@@ -3079,7 +3079,7 @@
       "peace": "Repaired if peace lasts",
       "rebuilding": "Being rebuilt",
       "ruined": "In ruins",
-      "since": "Last fighting {ago} ago",
+      "since": "Last damage {ago} ago",
       "title": "Houses",
       "works": "Repaired in"
     },

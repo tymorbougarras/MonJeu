@@ -57,6 +57,25 @@ describe("what war does to houses", () => {
     expect(war.ravages.write()).toBeNull();
   });
 
+  it("chars the houses beside a burning wood, and brings none down", () => {
+    const war = new War();
+    war.ravages.singed(war.at.x, war.at.y);
+    war.ravages.singed(war.at.x, war.at.y);
+    expect(war.count(Harm.Hurt)).toBeGreaterThan(0);
+    for (let i = 0; i < 60; i++) war.ravages.singed(war.at.x, war.at.y);
+    expect(war.count(Harm.Hurt)).toBeGreaterThan(15);
+    expect(war.count(Harm.Hurt)).toBeLessThan(40);
+    expect(war.count(Harm.Ruin)).toBe(0);
+    // What war did there stays done.
+    const worse = new War().falls().falls().falls();
+    const ruins = worse.count(Harm.Ruin);
+    expect(ruins).toBeGreaterThan(0);
+    worse.ravages.singed(worse.at.x, worse.at.y);
+    expect(worse.count(Harm.Ruin)).toBe(ruins);
+    war.waits(PEACE + MENDS);
+    expect(war.count(Harm.None)).toBe(100);
+  });
+
   it("adds up, front after front", () => {
     const war = new War();
     const broken: number[] = [];
