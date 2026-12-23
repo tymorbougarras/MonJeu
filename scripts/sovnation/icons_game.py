@@ -411,6 +411,27 @@ def _():
     return over(ship, over(chest, head, 1.8), 2.4)
 
 
+@icon("hunt")
+def _():
+    # A warship in the sights: whoever sails there is looked for.
+    ring = circ(24, 24, 21.6) - circ(24, 24, 16.6)
+    marks = join(rr(21.7, 0.6, 4.6, 10, 1.2), rr(21.7, 37.4, 4.6, 10, 1.2), rr(0.6, 21.7, 10, 4.6, 1.2), rr(37.4, 21.7, 10, 4.6, 1.2))
+    hull = poly((12.6, 25.6), (35.4, 25.6), (31.6, 32.4), (16, 32.4), r=1)
+    house = poly((18, 25.4), (18, 21.4), (21.4, 21.4), (22.2, 15.4), (26.4, 15.4), (27.2, 21.4), (30.4, 25.4), r=0.8)
+    return over(join(ring, marks), join(hull, house), 1.6)
+
+
+@icon("sink")
+def _():
+    # A warship that goes down by the bow, already half under the water.
+    hull = poly((4, 20), (31, 20), (44, 15.6), (38.6, 31), (9, 31), r=1.1)
+    house = poly((10, 20.6), (10, 14.6), (15, 14.6), (16.2, 6.4), (25.6, 6.4), (27, 14.6), (29.4, 20.6), r=0.9)
+    ship = move(turn(join(hull, house), 30), 0, -1)
+    sea = path("M0 33 C4 28.6 8 28.6 12 33 C16 37.4 20 37.4 24 33 C28 28.6 32 28.6 36 33 C40 37.4 44 37.4 48 33 V60 H0 Z")
+    wave = path("M0 36.6 C4 32.2 8 32.2 12 36.6 C16 41 20 41 24 36.6 C28 32.2 32 32.2 36 36.6 C40 41 44 41 48 36.6 V42.4 C44 46.8 40 46.8 36 42.4 C32 38 28 38 24 42.4 C20 46.8 16 46.8 12 42.4 C8 38 4 38 0 42.4 Z")
+    return join(ship - sea, wave)
+
+
 # ---- nuclear --------------------------------------------------------------------
 @icon("missile-silo")
 def _():

@@ -3142,9 +3142,6 @@
     "cant_give": "Les dons ne sont pas possibles ici.",
     "defend": "Défendre",
     "drop": "Parachuter",
-    "fleet": "Envoyer",
-    "fleet_detail": "Ils y vont et tiennent la mer.",
-    "fleet_title": "Envoyer la flotte ici",
     "fly": "Par avion",
     "free_land": "Terre libre",
     "gather": "Rassembler",
@@ -3221,7 +3218,32 @@
     "buy_ships": "Acheter",
     "buy_ships_title": "Acheter un navire",
     "buy_ships_detail": "Il sort de votre port le plus proche et vient ici.",
-    "fleet_count": "{count, plural, one {Envoyer # navire ici} other {Envoyer # navires ici}}"
+    "ships": "{count, plural, one {# navire} other {# navires}}",
+    "fleet_send": "Envoyer",
+    "fleet_support": "Soutenir",
+    "fleet_land": "Débarquer",
+    "fleet_hold": "Bloquer",
+    "fleet_hunt": "Chasser",
+    "fleet_sink": "Couler",
+    "fleet_send_title": "Envoyer la flotte ici",
+    "fleet_support_title": "Soutenir votre armée : {name}",
+    "fleet_land_title": "Débarquer derrière la flotte",
+    "fleet_hold_title": "Bloquer : {passage}",
+    "fleet_hunt_title": "Chasser dans ces eaux",
+    "fleet_sink_title": "Couler ce navire : {name}",
+    "fleet_opens_war": "Cela ouvre la guerre avec ce pays.",
+    "fleet_prey_gone": "Ce navire n'est plus là.",
+    "fleet_see": "Voir : {passage}",
+    "fleet_snag": {
+      "no_ships": "aucun navire",
+      "no_crew": "mauvais navires",
+      "no_way": "hors d'atteinte",
+      "not_at_war": "pas en guerre",
+      "no_beach": "pas de plage",
+      "no_carrier": "sans porte-avions",
+      "no_passage": "trop loin",
+      "no_sea": "loin de la mer"
+    }
   },
   "relation": {
     "default": "Défaut",
@@ -4865,7 +4887,14 @@
     "inf_no_city": "Il faut une ville pour lever des soldats.",
     "inf_nothing_to_stop": "Ce pays n'a rien qui marche à l'électricité.",
     "inf_too_little": "Une prime commence à {gold} d'or.",
-    "inf_waiting": "Le précédent n'est pas encore parti : les ordres donnés en pause partent à la reprise."
+    "inf_waiting": "Le précédent n'est pas encore parti : les ordres donnés en pause partent à la reprise.",
+    "fleet_no_ships": "Vous n'avez encore aucun navire : achetez-en un, il peut partir aussitôt.",
+    "fleet_no_crew": "Un sous-marin ne peut pas s'en charger : il faut un navire de surface.",
+    "fleet_no_way": "Aucun de vos navires ne peut aller là.",
+    "fleet_not_at_war": "Vos navires soutiennent une guerre en cours : attaquez d'abord ce pays.",
+    "fleet_no_beach": "Aucune barge ne peut débarquer ici : cliquez plus près de la côte.",
+    "fleet_no_passage": "Aucun détroit ni canal ici. Le plus proche : {passage}.",
+    "fleet_no_sea": "La mer est trop loin de là pour vos navires."
   },
   "build_fact": {
     "city": "+{troops} soldats au maximum",
@@ -5772,7 +5801,14 @@
     "aim_saturation": "Tirer plusieurs bombes à la fois",
     "aim_saturation_why": "Cliquez ensuite leur cible",
     "grow": "Agrandir : {unit}",
-    "grow_why": "{gain}"
+    "grow_why": "{gain}",
+    "call_off": "{count, plural, one {Rappeler le navire} other {Rappeler les # navires}}",
+    "land_fleet": "Débarquer derrière la flotte",
+    "land_fleet_why": "Vos navires couvrent les barges",
+    "land_boat": "Débarquer en une seule barge",
+    "land_boat_why": "Tout de suite, sous leurs canons",
+    "hold": "Bloquer : {passage}",
+    "hold_why": "Ennemis arrêtés, péage pour les autres"
   },
   "building_gain": {
     "city": "+{troops} soldats max",
@@ -5834,5 +5870,34 @@
     "malacca": "Malacca",
     "danish_straits": "Détroits danois",
     "channel": "Manche"
+  },
+  "fleet_forecast": {
+    "about_send": "Ils y vont et tiennent ces eaux jusqu'à votre rappel.",
+    "about_support": "Ils suivent votre armée le long de la côte et tirent devant elle.",
+    "about_land": "Ils font taire les canons de la côte, puis vos soldats débarquent.",
+    "about_hold": "Vos ennemis n'y passent plus. Les autres vous laissent un quart de leur cargaison.",
+    "about_hunt": "Ils coulent tout navire ennemi dans ces eaux, barges comprises.",
+    "about_sink": "Ils le poursuivent jusqu'à le couler, puis redeviennent libres.",
+    "shell": "Les combats sont loin de la mer : ils tirent sur les bâtiments de la côte.",
+    "outgunned": "Les navires ennemis y sont aussi forts : votre armée n'y gagne rien encore.",
+    "faster": "Votre armée y avance {times} fois plus vite.",
+    "holds": "Leur armée y avance {times} fois moins vite.",
+    "silence": "Ils font taire {guns, plural, one {le canon} other {les # canons}} de la côte, puis {boats, plural, one {une barge débarque} other {# barges débarquent}} {troops} soldats.",
+    "cover": "Aucun canon sur cette côte : ils couvrent {boats, plural, one {la barge et ses} other {les # barges et leurs}} {troops} soldats.",
+    "traffic": "En ce moment : {count, plural, one {# cargo, {gold} d'or} other {# cargos, {gold} d'or chacun}}.",
+    "prey": "{count, plural, one {Un navire ennemi est en vue dans ces eaux.} other {# navires ennemis sont en vue dans ces eaux.}}",
+    "no_prey": "Aucun ennemi en vue : ils guettent et coulent ce qui vient.",
+    "there_in": "{count, plural, one {# navire} other {# navires}}, sur place dans {time}.",
+    "there": "{count, plural, one {# navire} other {# navires}}, déjà sur place.",
+    "mending": "{count, plural, one {Un autre suit, une fois réparé.} other {# autres suivent, une fois réparés.}}",
+    "mend_first": "Ils partent une fois réparés."
+  },
+  "fleet_mission": {
+    "send": "Ils tiennent ces eaux",
+    "support": "Ils soutiennent votre armée",
+    "land": "Ils ouvrent la voie à vos soldats",
+    "hold": "Ils bloquent : {passage}",
+    "hold_gold": "{passage} : {gold} d'or déjà pris",
+    "hunt": "Ils chassent ici"
   }
 }

@@ -30,7 +30,7 @@ import {
   SendPeaceReplyIntentEvent,
   SendUpgradeStructureIntentEvent,
 } from "../../Transport";
-import { DEFAULT_FLEET_ORDER, UIState } from "../../UIState";
+import { UIState } from "../../UIState";
 import {
   renderClock,
   renderDuration,
@@ -42,7 +42,6 @@ import { GameView, PlayerView, UnitView } from "../../view";
 import { breaksAlliance, ownLandInBlast } from "../Blast";
 import {
   BUILD_CATEGORIES,
-  BuildBarChangedEvent,
   type BuildItem,
   influenceIcon,
   unitTypeName,
@@ -139,6 +138,8 @@ export interface WheelItem {
   fix?: ToastAction | null;
   /** Off for want of gold only. */
   poor?: boolean;
+  /** The same in two or three words, under the icon. */
+  snag?: string;
   /** Something is missing (a building, a ship, the hour), not a wait. */
   locked?: boolean;
   /** Something that runs out, from 1 to 0, drawn around the item. */
@@ -152,6 +153,8 @@ export interface WheelItem {
   ring?: () => WheelItem[];
   /** In the list beside the wheel: what makes it worth doing now. */
   why?: string;
+  /** What it takes, when that isn't what the rest of the wheel does. */
+  share?: WheelShare;
 }
 
 /** How much of my forces the orders of the wheel take, set on its rim. */
@@ -259,20 +262,6 @@ export function armyShare(p: WheelParams, tone: WheelTone): WheelShare {
     title: text("share_troops"),
     tone,
     set: (next) => p.eventBus.emit(new AttackRatioEvent(next - percent)),
-  };
-}
-
-/** The same at sea: the part of my fleet they take. */
-export function fleetShare(p: WheelParams): WheelShare {
-  const order = p.uiState.fleetOrder ?? DEFAULT_FLEET_ORDER;
-  return {
-    percent: order.percent,
-    title: text("share_ships"),
-    tone: "sea",
-    set: (percent) => {
-      p.uiState.fleetOrder = { ...order, percent };
-      p.eventBus.emit(new BuildBarChangedEvent());
-    },
   };
 }
 

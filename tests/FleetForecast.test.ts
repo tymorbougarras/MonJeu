@@ -177,6 +177,16 @@ describe("what it brings", () => {
     expect(ask("land", beach).guns).toBe(1);
   });
 
+  test("a landing out of the boats' reach takes a carrier along", () => {
+    fleet(2);
+    ship(me, 480, 372, UnitType.AircraftCarrier);
+    // Nothing of mine opens that shore, but a carrier near it.
+    vi.spyOn(me, "continents").mockReturnValue(0);
+    const beach = shore(foe, 420);
+    expect(ask("land", beach, [2, 0, 0]).refusal).toBe("no_carrier");
+    expect(ask("land", beach, [2, 0, 1]).refusal).toBeNull();
+  });
+
   test("a passage says who pays there, and how much", () => {
     fleet(2);
     const port = foe.buildUnit(UnitType.Port, shore(foe, 425), {});

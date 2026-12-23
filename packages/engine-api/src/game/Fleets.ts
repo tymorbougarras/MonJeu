@@ -69,6 +69,7 @@ export type FleetRefusal =
   | "no_way"
   | "not_at_war"
   | "no_beach"
+  | "no_carrier"
   | "no_passage"
   | "no_sea";
 

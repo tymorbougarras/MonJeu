@@ -178,6 +178,17 @@
 .sov-wheel-note[hidden] {
   display: none;
 }
+/* Why it can't be done: said on the item itself, in the colour of a refusal. */
+.sov-wheel .is-snag .sov-wheel-note {
+  max-width: calc(100% - 8px);
+  font-family: var(--da-font);
+  font-size: 10px;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+  color: var(--da-bad);
+  opacity: 1;
+}
 /* Long names of buildings and weapons take two lines. */
 .sov-wheel.is-dense .sov-wheel-icon,
 .sov-wheel[data-level="1"] .sov-wheel-item .sov-wheel-icon {
@@ -362,9 +373,9 @@
   position: absolute;
   /* All of it past the rim: the buttons inside keep their edge. */
   --at: calc(var(--reach) + var(--bead-out, 18px));
-  left: calc(50% + var(--bead-x, 0) * var(--at) - 23px);
+  left: calc(50% + var(--bead-x, 0) * var(--at) - var(--bead-half, 23px));
   top: calc(50% + var(--bead-y, -1) * var(--at) - 11px);
-  width: 46px;
+  width: calc(var(--bead-half, 23px) * 2);
   height: 22px;
   box-sizing: border-box;
   border-radius: 999px;

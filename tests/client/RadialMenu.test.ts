@@ -202,6 +202,38 @@ describe("the rim", () => {
     expect(set).not.toHaveBeenCalled();
   });
 
+  test("over an order that takes something else, it is that share", () => {
+    const { menu, overlay } = openMenu();
+    const army = vi.fn();
+    const ships = vi.fn();
+    const share = (percent: number, set: (n: number) => void, label?: string) =>
+      ({ percent, set, label, title: "share", tone: "sea" }) as const;
+    menu.setModel({
+      ...model([{ ...item("support"), share: share(50, ships, "2 ships") }]),
+      share: share(20, army),
+    });
+    const bead = document.querySelector(".sov-wheel-bead")!;
+    const button = document.querySelector('[data-id="support"]')!;
+    const scroll = () =>
+      overlay.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+    button.dispatchEvent(new Event("pointerenter"));
+    expect(bead.textContent).toBe("2 ships");
+    scroll();
+    expect(ships).toHaveBeenLastCalledWith(55);
+    button.dispatchEvent(new Event("pointerleave"));
+    scroll();
+    expect(army).toHaveBeenLastCalledWith(25);
+  });
+
+  test("an order that can't be given says why on its button", () => {
+    const { menu } = openMenu();
+    const support = { ...item("support"), off: "In full.", snag: "no war" };
+    menu.setModel(model([support]));
+    const button = document.querySelector('[data-id="support"]')!;
+    expect(button.classList.contains("is-snag")).toBe(true);
+    expect(button.querySelector(".sov-wheel-note")!.textContent).toBe("no war");
+  });
+
   test("a wheel without a share has no bead to turn", () => {
     const { overlay } = openMenu();
     overlay.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));

@@ -9,6 +9,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { passageAt, passageTiles } from "@sovnation/engine-lib/game/Passages";
 import {
   fleetIndex,
@@ -100,7 +101,7 @@ export function sendShips(
 export function aimAt(
   mg: Game,
   owner: Player,
-  { order, tile, prey }: FleetRequest,
+  { order, tile, prey, ships }: FleetRequest,
   /** Asked from outside a tick: leaves no trace. */
   peek = false,
 ): Aim | FleetRefusal {
@@ -135,6 +136,8 @@ export function aimAt(
       if (foe === null || !owner.canAttackPlayer(foe)) return "no_beach";
       const beach = targetTransportTile(mg, owner, tile);
       if (beach === null) return "no_beach";
+      // Across an ocean the boats stay in port, unless a carrier leads them.
+      if (ships[2] <= 0 && !canLandOn(mg, owner, beach)) return "no_carrier";
       const place = landingPlace(
         mg,
         beach,
@@ -287,6 +290,7 @@ const REFUSED: Record<FleetRefusal, string> = {
   no_way: "ships_no_way",
   not_at_war: "fleet_not_at_war",
   no_beach: "landing_no_coast",
+  no_carrier: "needs_carrier",
   no_passage: "fleet_no_passage",
   no_sea: "ships_no_way",
 };

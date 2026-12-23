@@ -1,6 +1,5 @@
 import {
   PlayerType,
-  UnitType,
   BuildableAttacks,
   Structures,
 } from "@sovnation/engine-api/game/GameTypes";
@@ -12,17 +11,10 @@ import { renderClock, renderDuration } from "../../Utils";
 import type { PlayerView, UnitView } from "../../view";
 import { stageName } from "../BuildingGrowth";
 import { ticksToSeconds } from "../GameTicks";
-import { buyAction, placeOrder, readOrder } from "../MapOrders";
 import { nationAttitude } from "../NationAttitude";
 import { isIslet, reachedOnFoot } from "../Overseas";
 import { closedRefusal, giftRefusal, refusalText } from "../Refusal";
-import {
-  airBases,
-  lineText,
-  orderStatus,
-  ownCoastNear,
-  shareOfTroops,
-} from "../Strikes";
+import { airBases, ownCoastNear, shareOfTroops } from "../Strikes";
 import {
   airItem,
   allyItem,
@@ -31,14 +23,11 @@ import {
   boatItem,
   bombItem,
   bordersItem,
-  bridgeItem,
   buildingNear,
   buildItems,
   clamp01,
-  context,
   defendItem,
   drawing,
-  fleetShare,
   growth,
   influenceItem,
   influenceOf,
@@ -57,10 +46,19 @@ import {
 } from "./WheelItems";
 import {
   nowAtHome,
+  nowAtSea,
   nowOnCountry,
   nowOnFriend,
   nowOnFreeLand,
 } from "./WheelNow";
+import {
+  fleetShare,
+  hasNavy,
+  landItem,
+  seaOrders,
+  shipyardItem,
+  supportItem,
+} from "./WheelSea";
 import type { Way } from "./WheelSpot";
 
 /**
@@ -130,20 +128,13 @@ function freeLandWheel(p: WheelParams): WheelModel {
   };
 }
 
-const SHIPS: readonly UnitType[] = [
-  UnitType.Warship,
-  UnitType.Submarine,
-  UnitType.AircraftCarrier,
-];
-
 function seaWheel(p: WheelParams): WheelModel {
   const { game, myPlayer: me } = p;
-  const items = [...bridgeItem(p), shipyardItem(p)];
+  const [centre, ...orders] = seaOrders(p);
   // Bombs fall at sea too: on ships, and on the ice that bars the way.
-  items.push(bombItem(p));
+  const items = [...orders, shipyardItem(p), bombItem(p)];
   if (ownCoastNear(game, me, p.tile) !== null) items.push(defendItem(p));
   const ice = game.isSolidIce(p.tile);
-  const centre = fleetItem(p);
   return {
     head: {
       name: text("sea"),
@@ -152,51 +143,8 @@ function seaWheel(p: WheelParams): WheelModel {
     },
     centre,
     items,
-    share: centre.off === undefined ? fleetShare(p) : undefined,
-  };
-}
-
-/** My ships come and hold that water; without any, what it takes to. */
-function fleetItem(p: WheelParams): WheelItem {
-  const { game, myPlayer: me } = p;
-  const ctx = context(p);
-  const status = orderStatus(game, me, "fleet");
-  const reading = readOrder(ctx, "fleet", p.tile);
-  return {
-    id: "fleet",
-    icon: drawing("fleet-order"),
-    tone: "sea",
-    label: text("fleet"),
-    title:
-      status.state === "ready" && reading.refusal === null
-        ? text("fleet_count", reading.title.params)
-        : text("fleet_title"),
-    detail: text("fleet_detail"),
-    ...(status.state === "ready"
-      ? {}
-      : {
-          off: lineText("strikes.status", status.note),
-          locked: true,
-          fix: status.buy === undefined ? null : buyAction(ctx, status.buy),
-        }),
-    run: () => placeOrder(ctx, "fleet", p.tile),
-  };
-}
-
-/** The ships for sale, one step away: the first ring is for orders. */
-function shipyardItem(p: WheelParams): WheelItem {
-  return {
-    id: Ring.Ships,
-    icon: drawing("warship"),
-    tone: "sea",
-    label: text("buy_ships"),
-    title: text("buy_ships_title"),
-    detail: text("buy_ships_detail"),
-    ring: () =>
-      buildItems(p, (type) => SHIPS.includes(type)).map((ship) => ({
-        ...ship,
-        stay: true,
-      })),
+    now: nowAtSea(p),
+    share: fleetShare(p),
   };
 }
 
@@ -334,9 +282,10 @@ function countryWheel(p: WheelParams, other: PlayerView): WheelModel {
   } else if (peace !== undefined) {
     items.push(peaceItem(p, other, peace));
   }
+  if (hasNavy(p)) items.push(supportItem(p));
   const { way, centre } = wayIn(p);
   items.push(bombItem(p));
-  if (way !== "boat") items.push(boatItem(p));
+  if (way !== "boat") items.push(landItem(p));
   if (way !== "air") items.push(airItem(p, "assault"));
   items.push(protectItem(p), ...influenceItem(p, other), sheetItem(p, other));
   return {
@@ -392,7 +341,7 @@ function peaceWheel(
 function wayIn(p: WheelParams): { way: Way; centre: WheelItem } {
   const items: Record<Way, () => WheelItem> = {
     attack: () => attackItem(p, text("attack"), text("attack_title")),
-    boat: () => boatItem(p),
+    boat: () => landItem(p),
     air: () => airItem(p, "assault"),
   };
   const way = p.spot?.way ?? firstWay(p, items);
