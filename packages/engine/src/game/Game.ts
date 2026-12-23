@@ -365,6 +365,13 @@ export interface Unit extends UnitLike {
   disabledEnd(): number;
   /** Tick it last launched one, -Infinity if it never did. */
   empFiredAt(): number;
+  /**
+   * SovNation: when its owner last sent this ship somewhere (a tick), or
+   * -Infinity. Sent again where it already is, or was going, it is an order
+   * all the same.
+   */
+  orderedAt(): number;
+  noteOrder(): void;
   noteEmpFired(): void;
   /** Tick from which it can stop one (launchers and defence posts). */
   empGuardReadyAt(): number;

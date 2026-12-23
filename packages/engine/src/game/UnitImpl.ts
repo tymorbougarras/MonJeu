@@ -87,6 +87,7 @@ export class UnitImpl implements Unit {
   private _disabledStart = 0;
   private _disabledEnd = 0;
   private _empFiredAt: number | null = null;
+  private _orderedAt: number | null = null;
   private _empGuardReadyAt = 0;
   /** Ships only: when a coastal battery last fired at it. */
   private _coastalShellAt: number | null = null;
@@ -679,6 +680,14 @@ export class UnitImpl implements Unit {
     this.noteOutage();
   }
 
+  orderedAt(): number {
+    return this._orderedAt ?? -Infinity;
+  }
+
+  noteOrder(): void {
+    this._orderedAt = this.mg.ticks();
+  }
+
   empFiredAt(): number {
     return this._empFiredAt ?? -Infinity;
   }
@@ -1084,6 +1093,7 @@ export class UnitImpl implements Unit {
       disabledStart: this._disabledStart,
       disabledEnd: this._disabledEnd,
       empFiredAt: this._empFiredAt,
+      ...(this._orderedAt === null ? {} : { orderedAt: this._orderedAt }),
       empGuardReadyAt: this._empGuardReadyAt,
       coastalShellAt: this._coastalShellAt,
       tolls: this._tolls.map(({ owner, tick }) => ({ owner, tick })),
@@ -1147,6 +1157,7 @@ export class UnitImpl implements Unit {
     this._disabledStart = s.disabledStart ?? 0;
     this._disabledEnd = s.disabledEnd ?? 0;
     this._empFiredAt = s.empFiredAt ?? null;
+    this._orderedAt = s.orderedAt ?? null;
     this._empGuardReadyAt = s.empGuardReadyAt ?? 0;
     this._coastalShellAt = s.coastalShellAt ?? null;
     this._tolls = (s.tolls ?? []).map((t) => ({ ...t }));
@@ -1215,6 +1226,8 @@ export const UnitSnapshot = snapshotType({
     disabledStart: zInt().optional(),
     disabledEnd: zInt().optional(),
     empFiredAt: zInt().nullable().optional(),
+    // Absent for a ship nobody has sent anywhere yet.
+    orderedAt: zInt().optional(),
     empGuardReadyAt: zInt().optional(),
     // Absent in snapshots from before the batteries' thin strips.
     coastalShellAt: zInt().nullable().optional(),

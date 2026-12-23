@@ -45,6 +45,7 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
+import { Cruise, CruiseStateSchema, cruiseState } from "./utils/Cruise";
 import {
   CONVOY_ESCORT_RADIUS,
   isEscorted,
@@ -153,6 +154,15 @@ const COURSE_TILES = 6;
 const ORDER_HULL_MARGIN = 0.2;
 /** ...or once below this. */
 const ORDER_HULL_FLOOR = 0.3;
+/**
+ * Once arrived and left alone, it goes to mend below this, and comes back:
+ * above it, it mends at sea.
+ */
+const QUIET_REPAIR_HULL = 0.5;
+/** Nobody has shot at it for that long (ticks): it is left alone. */
+const QUIET_TICKS = 100;
+/** Away from its ports, left alone, it mends one point this often (ticks). */
+const SEA_REPAIR_TICKS = 3;
 /** It has reached the spot it was sent to within this distance. */
 const ARRIVED_DIST = 10;
 /**
@@ -202,8 +212,14 @@ export class WarshipExecution implements Execution {
   private orderedHull: number | null = null;
   /** Its wake: where it was COURSE_TILES ago, and twice that. */
   private wake: [TileRef, TileRef] | null = null;
-  /** A person's order it has not carried out yet: it presses on. */
+  /**
+   * A person's order it has not carried out yet: it presses on, and leaves
+   * its escort, its hunt or its fight for it, firing on its way.
+   */
   private underWay = false;
+  /** The last order it has taken note of (Unit.orderedAt). */
+  private seenOrder = -Infinity;
+  private cruise: Cruise;
   /** Ports left out of this trip for repairs: guns bar the way there. */
   private guarded: TileRef[] = [];
   private noPortUntil = 0;
@@ -250,6 +266,8 @@ export class WarshipExecution implements Execution {
     // Its own random stream: ships built together never share waypoints.
     this.random = new PseudoRandom(shipSeed(mg.ticks(), this.warship.id()));
     this.lastObservedPatrolTile = this.warship.warshipState().patrolTile;
+    this.seenOrder = this.warship.orderedAt();
+    this.cruise = new Cruise(mg, this.warship);
     this.sailToStation();
   }
 
@@ -268,6 +286,7 @@ export class WarshipExecution implements Execution {
 
     this.healWarship();
     this.handleManualPatrolOverride();
+    if (this.underWay && this.hasArrived()) this.arrive();
 
     // A doomed side cannot repair its navy (see healWarship), so retreating to
     // a port only pulls a warship out of the fight to idle there forever. Undock
@@ -458,6 +477,11 @@ export class WarshipExecution implements Execution {
    * if outnumbered, else close in and manoeuvre around it.
    */
   private fight(target: Unit, ticks: number) {
+    // Told to go, it goes.
+    if (this.underWay) {
+      this.patrol();
+      return;
+    }
     if (this.mode === "escort" || this.mode === "contact") {
       this.setMode("patrol");
     }
@@ -562,6 +586,10 @@ export class WarshipExecution implements Execution {
   /** No target: search the last contact, escort a landing, or patrol. */
   private idleMove(ticks: number) {
     if (this.mode === "regroup") this.setMode("patrol");
+    if (this.underWay) {
+      this.patrol();
+      return;
+    }
     if (
       this.mode === "patrol" &&
       this.modeTile !== null &&
@@ -833,6 +861,52 @@ export class WarshipExecution implements Execution {
     if (tile !== this.warship.tile()) this.warship.move(tile);
   }
 
+  /**
+   * Under way to `dst` and one step on its way, at `from`: how far it gets in
+   * this tick. It stops short of the ice, and of the guns of a coast.
+   */
+  private sailOn(
+    from: TileRef,
+    dst: TileRef,
+    avoidTollsOf: Player | null,
+  ): TileRef {
+    const mg = this.mg;
+    if (from === this.warship.tile() || this.iceTile !== null) {
+      this.cruise.slow();
+      return from;
+    }
+    let at = from;
+    for (let i = this.cruise.tiles(mg.manhattanDist(from, dst)); i > 1; i--) {
+      const result = this.pathfinder.next(
+        at,
+        dst,
+        undefined,
+        avoidTollsOf,
+        dst === this.iceGoal ? WARSHIP_ICE_TICKS : null,
+      );
+      if (
+        result.status !== PathStatus.NEXT ||
+        mg.isSolidIce(result.node) ||
+        this.entersGuns(result.node)
+      ) {
+        break;
+      }
+      at = result.node;
+    }
+    return at;
+  }
+
+  /** On its way to its station, rather than on patrol around it. */
+  private onPassage(): boolean {
+    if (this.underWay) return true;
+    const station = this.warship.warshipState().patrolTile;
+    return (
+      station !== undefined &&
+      this.isBoundFor(station) &&
+      (this.cruise.hasWay() || this.isFarFrom(station))
+    );
+  }
+
   /** One step along the water path to `dst`. */
   private sailTo(dst: TileRef): PathStatus {
     const result = this.nextStep(dst);
@@ -935,11 +1009,30 @@ export class WarshipExecution implements Execution {
 
     if (isNearPort) {
       this.warship.modifyHealth(passiveHealing);
+    } else if (
+      !this.isFullyHealed() &&
+      this.mg.ticks() % SEA_REPAIR_TICKS === 0 &&
+      this.isLeftAlone()
+    ) {
+      this.warship.modifyHealth(1);
     }
 
     if (this.warship.warshipState().state === "docked") {
       this.applyActiveDockedHealing();
     }
+  }
+
+  /** Nobody has shot at it, nor has it at anybody, for a while. */
+  private isLeftAlone(): boolean {
+    const { lastCombatTick } = this.warship.warshipState();
+    return this.mg.ticks() - lastCombatTick > QUIET_TICKS;
+  }
+
+  /** Where it was sent, or as near as it can get: its order is done. */
+  private arrive(): void {
+    if (!this.underWay) return;
+    this.underWay = false;
+    this.orderedHull = this.hull();
   }
 
   private hasArrived(): boolean {
@@ -989,15 +1082,16 @@ export class WarshipExecution implements Execution {
         this.mg.config().warshipRetreatHealthPercent()) /
         100,
     );
-    if (this.underWay && this.hasArrived()) {
-      this.underWay = false;
-      this.orderedHull = this.hull();
-    }
     if (healthBeforeHealing >= retreatThreshold) {
       if (!this.underWay) this.orderedHull = null;
       return false;
     }
-    if (this.orderedHull !== null) {
+    if (this.orderedHull !== null && !this.underWay && this.isLeftAlone()) {
+      // Nothing keeps it there for now: it goes to mend, and comes back.
+      if (healthBeforeHealing >= this.warship.maxHealth() * QUIET_REPAIR_HULL) {
+        return false;
+      }
+    } else if (this.orderedHull !== null) {
       const floor = this.underWay
         ? ORDER_HULL_FLOOR
         : Math.max(ORDER_HULL_FLOOR, this.orderedHull - ORDER_HULL_MARGIN);
@@ -1197,6 +1291,8 @@ export class WarshipExecution implements Execution {
       UnitType.Submarine,
     ]);
     if (foe !== undefined) return foe;
+    // Told to go somewhere, it chases no merchant on its way.
+    if (this.underWay) return undefined;
     if (
       this.warship.targetUnit()?.type() !== UnitType.TradeShip &&
       (ticks + this.warship.owner().smallID()) % MERCHANT_LOOK_TICKS !== 0
@@ -1407,8 +1503,19 @@ export class WarshipExecution implements Execution {
       this.standOffToSea();
       return;
     }
+    const ordered = this.underWay;
     this.headFor(portTile);
     this.giveUpBarredStation(portTile);
+    if (ordered && this.underWay) {
+      this.mg.displayMessage(
+        "events_display.warship_repairs_first",
+        MessageType.UNIT_DESTROYED,
+        this.warship.owner().id(),
+        undefined,
+        undefined,
+        this.warship.id(),
+      );
+    }
   }
 
   /** SovNation: to its nearest port, embargo or not; false without one. */
@@ -1417,9 +1524,8 @@ export class WarshipExecution implements Execution {
     if (portTile === undefined) return false;
     if (this.mode !== "patrol") this.setMode("patrol");
     // Where it was sent, it goes once the embargo is over.
-    const { underWay, orderedHull } = this;
+    const { orderedHull } = this;
     this.headFor(portTile);
-    this.underWay = underWay;
     this.orderedHull = orderedHull;
     return true;
   }
@@ -1438,8 +1544,8 @@ export class WarshipExecution implements Execution {
     });
     this.activeHealingRemainder = 0;
     this.warship.setTargetUnit(undefined);
+    // Where it was sent, it goes once it is mended.
     this.orderedHull = null;
-    this.underWay = false;
   }
 
   /** Whether its station lies under the guns of a coast. */
@@ -1549,11 +1655,16 @@ export class WarshipExecution implements Execution {
     if (moved && sent === this.lastObservedPatrolTile) {
       this.lastObservedPatrolTile = patrolTile;
     }
+    const isPerson = this.warship.owner().type() === PlayerType.Human;
+    // Sent again where it was going, or where it fled from, it goes.
+    const orderedAt = this.warship.orderedAt();
+    const isSentAgain = isPerson && orderedAt !== this.seenOrder;
+    this.seenOrder = orderedAt;
     if (
-      this.lastObservedPatrolTile !== undefined &&
-      patrolTile !== this.lastObservedPatrolTile
+      isSentAgain ||
+      (this.lastObservedPatrolTile !== undefined &&
+        patrolTile !== this.lastObservedPatrolTile)
     ) {
-      const isPerson = this.warship.owner().type() === PlayerType.Human;
       const iceGoal = this.iceGoal;
       this.iceGoal =
         patrolTile !== undefined && this.goesThroughIce(patrolTile)
@@ -1674,7 +1785,7 @@ export class WarshipExecution implements Execution {
         this.warship.move(result.node);
         break;
       case PathStatus.NEXT:
-        this.moveTo(result.node);
+        this.moveTo(this.sailOn(result.node, berth, this.tollAvoider()));
         break;
       case PathStatus.NOT_FOUND: {
         const newPort = this.portPastNoGuns(() =>
@@ -1983,12 +2094,24 @@ export class WarshipExecution implements Execution {
       case PathStatus.COMPLETE:
         this.warship.setTargetTile(undefined);
         this.warship.move(result.node);
+        this.arrive();
         break;
       case PathStatus.NEXT:
-        this.moveTo(result.node);
+        if (this.onPassage()) {
+          this.moveTo(
+            this.sailOn(
+              result.node,
+              this.warship.targetTile()!,
+              this.tollAvoider(),
+            ),
+          );
+        } else {
+          this.cruise.slow();
+          this.moveTo(result.node);
+        }
         break;
       case PathStatus.NOT_FOUND: {
-        console.log(`path not found to target`);
+        this.arrive();
         // Not even through the ice: as close to its station as it can.
         if (this.warship.targetTile() === this.iceGoal) this.iceGoal = null;
         this.warship.setTargetTile(undefined);
@@ -2424,6 +2547,10 @@ export class WarshipExecution implements Execution {
         chaseAt: this.chaseAt,
         ...(this.orderedHull === null ? {} : { orderedHull: this.orderedHull }),
         ...(this.underWay ? { underWay: true } : {}),
+        ...(Number.isFinite(this.seenOrder)
+          ? { seenOrder: this.seenOrder }
+          : {}),
+        ...cruiseState(this.cruise),
         ...(this.wake === null ? {} : { wake: this.wake }),
         ...(this.lieUntil === 0 ? {} : { lieUntil: this.lieUntil }),
         ...(this.guarded.length === 0 ? {} : { guarded: [...this.guarded] }),
@@ -2469,6 +2596,10 @@ export class WarshipExecution implements Execution {
     this.chaseAt = t?.chaseAt ?? -CHASE_REPLAN_TICKS;
     this.orderedHull = t?.orderedHull ?? null;
     this.underWay = t?.underWay ?? false;
+    this.seenOrder = t?.seenOrder ?? -Infinity;
+    if (s.warship !== null) {
+      this.cruise = new Cruise(r.game, this.warship).restore(t?.cruise);
+    }
     this.wake = t?.wake ?? null;
     this.lieUntil = t?.lieUntil ?? 0;
     this.guarded = [...(t?.guarded ?? [])];
@@ -2510,6 +2641,8 @@ const WarshipExecutionStateSchema = z.object({
       /** Absent when no order holds it. */
       orderedHull: zFinite().optional(),
       underWay: z.boolean().optional(),
+      seenOrder: zInt().optional(),
+      cruise: CruiseStateSchema.optional(),
       wake: z.tuple([zTile(), zTile()]).optional(),
       lieUntil: zInt().optional(),
       guarded: z.array(zTile()).optional(),

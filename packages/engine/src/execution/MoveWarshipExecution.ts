@@ -64,6 +64,7 @@ export class MoveWarshipExecution implements Execution {
         formationSpacing(warship.type()),
       );
       warship.updateWarshipState({ patrolTile });
+      warship.noteOrder();
       warship.setTargetTile(undefined);
     }
     // SovNation: the order stands, for when there is fuel again.

@@ -45,6 +45,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
+import { Cruise, CruiseStateSchema, cruiseState } from "../utils/Cruise";
 import { sameSide } from "../utils/NavalCombat";
 import { keepStationAfloat, launchTile } from "../utils/NavalFormation";
 import { roadsteadOff } from "../utils/Seamanship";
@@ -52,7 +53,6 @@ import { breakTheWay, CARRIER_ICE_RADIUS, cutOffByIce } from "../utils/Winter";
 import {
   CARRIER_AIR_ZONE,
   CARRIER_FIGHTERS,
-  CARRIER_TICKS_PER_TILE,
   FIGHTER_RESPAWN_TICKS,
 } from "./AirRules";
 import { FighterJetExecution } from "./FighterJetExecution";
@@ -131,6 +131,9 @@ export class AircraftCarrierExecution implements Execution {
   private lastStation: TileRef | null = null;
   /** Its hull (0..1) when a person last gave it an order, until repaired. */
   private orderedHull: number | null = null;
+  /** The last order it has taken note of (Unit.orderedAt). */
+  private seenOrder = -Infinity;
+  private cruise: Cruise;
   /** People told it is off their coast (small ids). */
   private warned: number[] = [];
 
@@ -144,6 +147,8 @@ export class AircraftCarrierExecution implements Execution {
     if (isUnit(this.input)) {
       this.carrier = this.input;
       this.lastStation = this.carrier.warshipState().patrolTile ?? null;
+      this.seenOrder = this.carrier.orderedAt();
+      this.cruise = new Cruise(mg, this.carrier);
       return;
     }
     const owner = this.input.owner;
@@ -170,6 +175,7 @@ export class AircraftCarrierExecution implements Execution {
     });
     this.input = this.carrier;
     this.lastStation = station;
+    this.cruise = new Cruise(mg, this.carrier);
   }
 
   tick(ticks: number): void {
@@ -196,7 +202,13 @@ export class AircraftCarrierExecution implements Execution {
     const moved = keepStationAfloat(this.mg, carrier);
     const station = carrier.warshipState().patrolTile ?? null;
     if (moved && sent === this.lastStation) this.lastStation = station;
-    if (station !== this.lastStation) {
+    // Sent again where it was going, or where it fled from, it goes.
+    const orderedAt = carrier.orderedAt();
+    const isSentAgain =
+      carrier.owner().type() === PlayerType.Human &&
+      orderedAt !== this.seenOrder;
+    this.seenOrder = orderedAt;
+    if (station !== this.lastStation || isSentAgain) {
       // A new order from its owner: obey it first.
       this.lastStation = station;
       this.lastOrder = ticks;
@@ -219,16 +231,35 @@ export class AircraftCarrierExecution implements Execution {
     }
     if (grounded && this.refuge === null) return;
 
-    // Hit and sailing home, it gives all its engines have.
-    const fleeing = this.refuge !== null && !isCarrierInService(carrier);
-    if (!fleeing && ticks % CARRIER_TICKS_PER_TILE !== 0) return;
     const here = carrier.tile();
     const dst = this.refuge ?? station;
-    if (dst === null || dst === here) return;
     // SovNation: aground in a dry river, it waits for the water.
-    if (this.mg.isDryBed(here)) return;
-    // SovNation: no ice stops it, nor slows it down. It keeps clear of the
-    // guns of foreign coasts, where the way round is short.
+    if (dst === null || dst === here || this.mg.isDryBed(here)) {
+      this.cruise.slow();
+      return;
+    }
+    const tiles = this.cruise.tiles(this.mg.manhattanDist(here, dst));
+    let at = here;
+    for (let i = 0; i < tiles; i++) {
+      const next = this.nextTile(carrier, at, dst, i > 0);
+      if (next === null) break;
+      at = next;
+    }
+    if (at !== carrier.tile()) carrier.move(at);
+  }
+
+  /**
+   * One tile further on its way, or null where it stops. The ice doesn't stop
+   * it, but holds it to a tile at a time.
+   */
+  private nextTile(
+    carrier: Unit,
+    here: TileRef,
+    dst: TileRef,
+    onlyOpen: boolean,
+  ): TileRef | null {
+    // SovNation: it keeps clear of the guns of foreign coasts, where the way
+    // round is short.
     const result = this.pathfinder.next(
       here,
       dst,
@@ -237,6 +268,7 @@ export class AircraftCarrierExecution implements Execution {
       1,
     );
     if (result.status === PathStatus.NEXT) {
+      if (onlyOpen && this.mg.isSolidIce(result.node)) return null;
       breakTheWay(
         this.mg,
         here,
@@ -244,10 +276,10 @@ export class AircraftCarrierExecution implements Execution {
         CARRIER_ICE_RADIUS,
         carrier.type(),
       );
-      carrier.move(result.node);
-    } else if (result.status === PathStatus.COMPLETE) {
-      if (result.node !== carrier.tile()) carrier.move(result.node);
-    } else if (result.status === PathStatus.NOT_FOUND) {
+      return result.node;
+    }
+    if (result.status === PathStatus.COMPLETE) return result.node;
+    if (result.status === PathStatus.NOT_FOUND) {
       if (this.refuge !== null) {
         this.refuge = null;
       } else {
@@ -256,6 +288,7 @@ export class AircraftCarrierExecution implements Execution {
         this.lastStation = carrier.tile();
       }
     }
+    return null;
   }
 
   /**
@@ -502,6 +535,8 @@ export class AircraftCarrierExecution implements Execution {
       lastStation: this.lastStation,
       warned: [...this.warned],
       ...(this.orderedHull === null ? {} : { orderedHull: this.orderedHull }),
+      ...(Number.isFinite(this.seenOrder) ? { seenOrder: this.seenOrder } : {}),
+      ...cruiseState(this.cruise),
     };
     if (!isUnit(this.input) && this.carrier === null) {
       // Never initialized: nothing to restore but the order itself.
@@ -536,8 +571,10 @@ export class AircraftCarrierExecution implements Execution {
     this.lastStation = s.lastStation ?? null;
     this.warned = s.warned ?? [];
     this.orderedHull = s.orderedHull ?? null;
+    this.seenOrder = s.seenOrder ?? -Infinity;
     if (s.carrier !== null) {
       this.carrier = r.unit(s.carrier);
+      this.cruise = new Cruise(r.game, this.carrier).restore(s.cruise);
       this.input = this.carrier;
       this.mg = r.game;
       this.pathfinder =
@@ -566,6 +603,8 @@ const CarrierStateSchema = z.object({
   warned: z.array(zInt()).optional(),
   // Absent when no order holds it.
   orderedHull: zFinite().optional(),
+  seenOrder: zInt().optional(),
+  cruise: CruiseStateSchema.optional(),
 });
 type CarrierState = z.infer<typeof CarrierStateSchema>;
 

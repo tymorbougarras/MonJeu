@@ -32,6 +32,7 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
+import { Cruise, CruiseStateSchema, cruiseState } from "./utils/Cruise";
 import { sameSide } from "./utils/NavalCombat";
 import { keepStationAfloat, launchTile } from "./utils/NavalFormation";
 import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
@@ -100,6 +101,7 @@ export class SubmarineExecution implements Execution {
   /** Where the warship that spotted it was, while it slips away. */
   private evadeFrom: TileRef | null = null;
   private evadeUntil = 0;
+  private cruise: Cruise;
 
   constructor(
     private input: (UnitParams<UnitType.Submarine> & OwnerComp) | Unit,
@@ -110,6 +112,7 @@ export class SubmarineExecution implements Execution {
     this.pathfinder = new WaterPathFinder(mg);
     if (isUnit(this.input)) {
       this.sub = this.input;
+      this.cruise = new Cruise(mg, this.sub);
       return;
     }
     const owner = this.input.owner;
@@ -131,6 +134,7 @@ export class SubmarineExecution implements Execution {
       patrolTile: this.input.patrolTile,
     });
     this.input = this.sub;
+    this.cruise = new Cruise(mg, this.sub);
     this.sub.setTargetable(false);
   }
 
@@ -221,19 +225,23 @@ export class SubmarineExecution implements Execution {
     const station = sub.warshipState().patrolTile;
     if (station === undefined) return;
     const dst = winterStation(this.mg, sub.tile(), station);
-    if (dst === sub.tile()) return;
-    // Unseen or not, it keeps clear of the guns of foreign coasts.
-    const result = this.pathfinder.next(
-      sub.tile(),
-      dst,
-      undefined,
-      sub.owner(),
-    );
-    if (result.status === PathStatus.NEXT) {
-      sub.move(result.node);
-    } else if (result.status === PathStatus.NOT_FOUND) {
-      sub.updateWarshipState({ patrolTile: sub.tile() });
+    if (dst === sub.tile()) {
+      this.cruise.slow();
+      return;
     }
+    let at = sub.tile();
+    const tiles = this.cruise.tiles(this.mg.manhattanDist(at, dst));
+    for (let i = 0; i < tiles; i++) {
+      // Unseen or not, it keeps clear of the guns of foreign coasts.
+      const result = this.pathfinder.next(at, dst, undefined, sub.owner());
+      if (result.status === PathStatus.NOT_FOUND) {
+        sub.updateWarshipState({ patrolTile: sub.tile() });
+      }
+      if (result.status !== PathStatus.NEXT) break;
+      if (i > 0 && this.mg.isSolidIce(result.node)) break;
+      at = result.node;
+    }
+    if (at !== sub.tile()) sub.move(at);
   }
 
   private hostile(sub: Unit, unit: Unit): boolean {
@@ -431,6 +439,7 @@ export class SubmarineExecution implements Execution {
       stalkAt: this.stalkAt,
       evadeFrom: this.evadeFrom,
       evadeUntil: this.evadeUntil,
+      ...cruiseState(this.cruise),
     });
   }
 
@@ -446,6 +455,7 @@ export class SubmarineExecution implements Execution {
     if (s.sub !== null) {
       this.sub = r.unit(s.sub);
       this.input = this.sub;
+      this.cruise = new Cruise(r.game, this.sub).restore(s.cruise);
       this.mg = r.game;
       this.pathfinder =
         s.pathfinder !== null
@@ -498,6 +508,7 @@ const SubmarineStateSchema = z.object({
   stalkAt: zInt().optional(),
   evadeFrom: zTile().nullable().optional(),
   evadeUntil: zInt().optional(),
+  cruise: CruiseStateSchema.optional(),
 });
 type SubmarineState = z.infer<typeof SubmarineStateSchema>;
 
