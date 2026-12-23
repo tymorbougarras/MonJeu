@@ -320,16 +320,23 @@ export abstract class AiAttackBehavior {
         if (
           map.isLand(neighbor) &&
           !map.isImpassable(neighbor) &&
-          !map.hasOwner(neighbor)
+          !map.hasOwner(neighbor) &&
+          this.canStep(border, neighbor)
         ) {
           return true;
         }
       }
       for (const far of map.frontsAcross(border)) {
-        if (!map.hasOwner(far)) return true;
+        if (!map.hasOwner(far) && this.canStep(border, far)) return true;
       }
     }
     return false;
+  }
+
+  /** No flood, fire or sandstorm between the two: else it is for later. */
+  protected canStep(from: TileRef, to: TileRef): boolean {
+    const { game } = this;
+    return game.closedGround(to) === null && game.closedGround(from) === null;
   }
 
   protected nbuf: TileRef[] = [0, 0, 0, 0];

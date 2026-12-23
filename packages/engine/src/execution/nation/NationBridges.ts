@@ -5,6 +5,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
+import { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { armyField, LOCAL_RADIUS } from "../../game/ArmyField";
 import { bridgeAim, bridges } from "../../game/Bridges";
@@ -139,6 +140,10 @@ export class NationBridges {
     for (const spot of this.narrows(ours, theirs)) {
       const { far } = bridgeAim(game, this.player, spot);
       if (far === null || game.owner(far) !== target) continue;
+      // Out of the water a bridge finds its way, not through fire or sand.
+      if ((game.closedGround(far) ?? ClosedBy.Flood) !== ClosedBy.Flood) {
+        continue;
+      }
       if (!wanted && !isWalledCoast(game, target, far)) continue;
       const troops =
         tuning.careful && field !== null

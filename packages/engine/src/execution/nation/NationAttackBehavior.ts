@@ -23,6 +23,7 @@ import {
 } from "@sovnation/engine-lib/Util";
 import { CHEAPEST_TROOP_RATIO } from "../../configuration/EngineConfig";
 import { armyField, LOCAL_RADIUS, type Landmasses } from "../../game/ArmyField";
+import { bridges } from "../../game/Bridges";
 import { Attack, Game, Player, Unit } from "../../game/Game";
 import {
   canBuildTransportShip,
@@ -496,9 +497,10 @@ export class NationAttackBehavior extends AiAttackBehavior {
         }
         contact.length++;
       } else if (
+        !freeLand &&
         !this.game.hasFallout(t) &&
         // Under water or on fire, it is for later.
-        this.game.closedGround(t) === null
+        this.canStep(from, t)
       ) {
         freeLand = true;
       }
@@ -509,6 +511,19 @@ export class NationAttackBehavior extends AiAttackBehavior {
       this.game.forEachNeighbor(t, visit);
       for (const far of this.game.frontsAcross(t)) visit(far);
     });
+    // A bridge is few tiles of a long border, and may be all of it that a
+    // flood leaves open.
+    for (const { lanes } of bridges(this.game).open()) {
+      const [near, far] = lanes[0];
+      for (const [ours, theirs] of [lanes[0], [far, near]]) {
+        if (this.game.ownerID(ours) !== smallID) continue;
+        const across = this.game.owner(theirs);
+        const contact = across.isPlayer() ? borders.get(across) : undefined;
+        if (contact === undefined || contact.every === 1) continue;
+        contact.samples.push(theirs);
+        contact.ours.push(ours);
+      }
+    }
     return { borders, freeLand };
   }
 
