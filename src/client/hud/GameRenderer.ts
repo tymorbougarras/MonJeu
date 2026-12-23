@@ -12,6 +12,7 @@ import { FrontHoverController } from "../controllers/FrontHoverController";
 import { FrontSoundController } from "../controllers/FrontSoundController";
 import { GlobeSoundController } from "../controllers/GlobeSoundController";
 import { GrowthArrowController } from "../controllers/GrowthArrowController";
+import { GrowthTipController } from "../controllers/GrowthTipController";
 import { HoverHighlightController } from "../controllers/HoverHighlightController";
 import { HullController } from "../controllers/HullController";
 import { IceSoundController } from "../controllers/IceSoundController";
@@ -456,6 +457,7 @@ export function createRenderer(
     new StoryShowController(game, eventBus, view),
     new ReachController(game, eventBus, transformHandler, view, uiState),
     new GrowthArrowController(game, eventBus, transformHandler, view, uiState),
+    new GrowthTipController(game, eventBus, uiState),
     new HullController(game, eventBus, transformHandler, view),
     new LiveStatsController(game, eventBus),
     new PurseController(game, eventBus),
