@@ -16,7 +16,10 @@ import {
   type HeldGround,
   lineSpeed,
 } from "@sovnation/engine-lib/game/Contact";
-import { nearestSharedBorderTile } from "@sovnation/engine-lib/game/Front";
+import {
+  frontSegment,
+  nearestSharedBorderTile,
+} from "@sovnation/engine-lib/game/Front";
 import { Ground } from "@sovnation/engine-lib/game/Seasons";
 import type { Aim, Column } from "./ArmyColumns";
 import { type ArmyField, armyField, FIELD_STEP } from "./ArmyField";
@@ -213,18 +216,14 @@ export function groundForecast(
   const owner = mg.owner(tile);
   const foe = owner.isPlayer() ? (owner as Player) : null;
   const ground = heldGround(mg, tile, foe);
-  const joined = p.canAttack(tile);
-  const barred = joined ? mg.shutFront(p.borderTiles(), owner.smallID()) : null;
-  const by = barred === null ? null : mg.closedGround(barred);
-  const out = {
-    ...{ open: false, shut: by === null ? null : CLOSED_NAMES[by] },
-    ...{ troops: 0, loss: 0, kill: 0, pace: 0 },
+  const out: GroundForecast = {
+    ...{ open: false, shut: null, troops: 0, loss: 0, kill: 0, pace: 0 },
     hardships: hardshipsOf(ground),
   };
+  if (!p.canAttack(tile)) return out;
+  out.shut = closedAt(mg, p, owner.smallID(), tile);
   const seen =
-    joined && by === null
-      ? foresee(mg, p, owner.smallID(), tile, troops)
-      : null;
+    out.shut === null ? foresee(mg, p, owner.smallID(), tile, troops) : null;
   if (seen === null || !(seen.click.sent > 0)) return out;
   out.open = true;
   out.troops = seen.click.sent + seen.click.joined;
@@ -243,6 +242,26 @@ export function groundForecast(
     out.kill += defender / shared;
   }
   return out;
+}
+
+/** What closes all of the border an attack clicked at `tile` sets out from,
+ *  as the attack itself looks at it (AttackExecution.frontFrom). */
+function closedAt(
+  mg: Game,
+  p: Player,
+  target: number,
+  tile: TileRef,
+): GroundForecast["shut"] {
+  const map = mg.map();
+  const me = p.smallID();
+  const start = nearestSharedBorderTile(map, me, target, tile);
+  const front =
+    start === null ? [] : frontSegment(map, me, target, start, target === 0);
+  const barred = mg.shutFront(
+    front.length > 0 ? front : p.borderTiles(),
+    target,
+  );
+  return barred === null ? null : CLOSED_NAMES[mg.closedGround(barred)!];
 }
 
 /** On free land the rule of the expansion: so many soldiers for each tile. */

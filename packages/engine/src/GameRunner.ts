@@ -778,8 +778,10 @@ export class GameRunner {
     return player.bestTransportShipSpawn(targetTile);
   }
 
-  /** SovNation: every soldier of both sides around a border, whatever they do
-   *  there. */
+  /**
+   * SovNation: my soldiers around `tile`, and those of the player across the
+   * border who face them, whatever they do there.
+   */
   public armyFront(
     playerID: PlayerID,
     targetSmallID: number,
@@ -787,12 +789,12 @@ export class GameRunner {
   ): { mine: number; theirs: number } {
     const field = armyField(this.game);
     if (field === null) return { mine: 0, theirs: 0 };
+    const at = field.cellOf(tile);
+    const near = (p: Player, r: number) => field.standingNear(p, at, r);
     const other = this.game.playerBySmallID(targetSmallID);
-    const near = (p: Player) =>
-      field.standingNear(p, field.cellOf(tile), LOCAL_RADIUS);
     return {
-      mine: near(this.game.player(playerID)),
-      theirs: other.isPlayer() ? near(other as Player) : 0,
+      mine: near(this.game.player(playerID), LOCAL_RADIUS),
+      theirs: other.isPlayer() ? near(other as Player, LOCAL_RADIUS + 1) : 0,
     };
   }
 

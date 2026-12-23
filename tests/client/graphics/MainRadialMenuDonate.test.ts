@@ -50,7 +50,7 @@ function setup({
     owner: (): object => recipient,
     config: () => ({
       gameConfig: () => ({ donateGold: true, donateTroops: true }),
-      maxTroops: () => 5000,
+      roomForTroops: (p: { troops(): number }) => 5000 - p.troops(),
     }),
   };
   const transformHandler = {

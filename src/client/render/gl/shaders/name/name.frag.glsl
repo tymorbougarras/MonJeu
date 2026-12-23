@@ -15,6 +15,7 @@ in vec2 vUV;
 in vec4 vPlayerColor;   // player territory color (rgb) + alpha
 in float vNameShade;      // name fill grayscale shade (0.0 = black)
 flat in float vHighlight; // 1.0 when this player is hovered (white glow)
+flat in float vEdge;      // 1.0 for the dark edge (name.vert.glsl)
 out vec4 fragColor;
 
 float median(float r, float g, float b) {
@@ -44,6 +45,11 @@ void main() {
 
   float screenPxDist = screenPxRange * (sd - 0.5);
   float fillAlpha = clamp(screenPxDist + 0.5, 0.0, 1.0);
+
+  if (vEdge > 0.0) {
+    fragColor = vec4(uOutlineColor, vPlayerColor.a * fillAlpha);
+    return;
+  }
 
   // The SDF saturates at sd=0 (screenPxDist = -screenPxRange*0.5).
   // Reserve a 1px margin so saturated fragments always get alpha=0.

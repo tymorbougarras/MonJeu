@@ -25,7 +25,7 @@ describe("health warning keyboard activation over a build preview", () => {
   beforeEach(async () => {
     // Every key here is held long enough not to leave its view open.
     let clock = 0;
-    vi.spyOn(performance, "now").mockImplementation(
+    vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(
       () => (clock += SHORT_PRESS_MS),
     );
     eventBus = new EventBus();

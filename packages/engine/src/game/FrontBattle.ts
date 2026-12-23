@@ -57,7 +57,7 @@ interface Place {
 export interface BattleSave {
   looks: number;
   moved: number;
-  closed: boolean;
+  closed: TileRef | null;
   places: Place[];
   won: Uint32Array;
   taken: number[];
@@ -65,7 +65,7 @@ export interface BattleSave {
 
 /** What it asks of the attack it belongs to. */
 export interface BattleHost {
-  /** Whether that land can't be entered for now. */
+  /** Whether nobody walks onto that land for now, nor out of it. */
   isShut(tile: TileRef): boolean;
   /** A tile was taken, over a crossing from `over` if any. */
   took(tile: TileRef, over: TileRef | undefined): void;
@@ -86,8 +86,8 @@ export class FrontBattle {
   /** What both sides lost since last told. */
   lost = 0;
   killed = 0;
-  /** Some of its front lies on ground closed to every attack. */
-  private closed = false;
+  /** Some of its front lies on ground closed to every attack: a tile of it. */
+  private closed: TileRef | null = null;
   /** Column.looks its places were gathered at. */
   private looks = -1;
   private readonly me: number;
@@ -107,9 +107,9 @@ export class FrontBattle {
     this.foe = target.smallID();
   }
 
-  /** Its whole front is on ground closed to every attack. */
-  shut(): boolean {
-    return this.closed && !this.places.some((p) => p.open);
+  /** A tile of the closed ground its whole front is on, or null. */
+  shut(): TileRef | null {
+    return this.places.some((p) => p.open) ? null : this.closed;
   }
 
   /** The attack is over: it takes nothing more, it can only lose. */
@@ -177,7 +177,7 @@ export class FrontBattle {
     for (const p of before)
       p.tiles.forEach((t, i) => orders.set(t, p.order[i]));
     this.places = [];
-    this.closed = false;
+    this.closed = null;
     attack.clearBorder();
     const { touch } = this.af.columns;
     const cells = [...new Set([...on, ...this.wonIn.keys()])];
@@ -186,8 +186,9 @@ export class FrontBattle {
       const n = touch.read(c, this.me, this.foe);
       for (let i = 0; i < n; i++) {
         const t = touch.theirs[i];
-        if (this.host.isShut(t)) this.closed ||= open;
-        else this.add(attack, t, open, orders.get(t));
+        const barred = this.barred(t) ?? this.barred(touch.ours[i]);
+        if (barred === null) this.add(attack, t, open, orders.get(t));
+        else if (open) this.closed ??= barred;
       }
     }
     for (const p of this.places) {
@@ -248,22 +249,33 @@ export class FrontBattle {
     );
   }
 
-  /** Our tile `tile` touches, over a crossing if need be. Nobody walks out
-   *  of closed ground either. */
-  private touching(tile: TileRef): { mine: TileRef; over: boolean } | null {
+  private barred(tile: TileRef): TileRef | null {
+    return this.host.isShut(tile) ? tile : null;
+  }
+
+  /** Our tile one walks to `tile` from, over a crossing if need be. Null:
+   *  none, or the ground is closed, which `place` tells for the attack. */
+  private wayTo(
+    tile: TileRef,
+    place: Place,
+  ): { mine: TileRef; over: boolean } | null {
     const map = this.mg.map();
-    const n = map.neighbors4(tile, this.nbuf);
-    for (let i = 0; i < n; i++) {
-      const mine = this.nbuf[i];
-      if (map.ownerID(mine) !== this.me) continue;
-      if (!this.host.isShut(mine)) return { mine, over: false };
-      this.closed = true;
+    let barred = this.barred(tile);
+    if (barred === null) {
+      const n = map.neighbors4(tile, this.nbuf);
+      for (let i = 0; i < n; i++) {
+        const mine = this.nbuf[i];
+        if (map.ownerID(mine) !== this.me) continue;
+        if (!this.host.isShut(mine)) return { mine, over: false };
+        barred = mine;
+      }
+      for (const mine of map.frontsAcross(tile)) {
+        if (map.ownerID(mine) !== this.me) continue;
+        if (!this.host.isShut(mine)) return { mine, over: true };
+        barred = mine;
+      }
     }
-    for (const near of map.frontsAcross(tile)) {
-      if (map.ownerID(near) !== this.me) continue;
-      if (!this.host.isShut(near)) return { mine: near, over: true };
-      this.closed = true;
-    }
+    if (place.open) this.closed ??= barred;
     return null;
   }
 
@@ -279,14 +291,13 @@ export class FrontBattle {
         if (place.order[k] < place.order[i]) i = k;
       }
       const t = place.tiles[i];
-      let by: ReturnType<FrontBattle["touching"]> = null;
+      let by: ReturnType<FrontBattle["wayTo"]> = null;
       if (
         map.ownerID(t) === this.foe &&
         map.isLand(t) &&
         !map.isImpassable(t)
       ) {
-        if (this.host.isShut(t)) this.closed ||= place.open;
-        else by = this.touching(t);
+        by = this.wayTo(t, place);
       }
       if (by !== null) return { i, ...by };
       this.remove(attack, place, i);
@@ -585,7 +596,7 @@ export class FrontBattle {
       if (left > 0) this.wonIn.set(cell, left);
       else this.wonIn.delete(cell);
       this.moved = this.mg.ticks();
-      if (this.touching(best) !== null) this.add(attack, best, p.open);
+      if (this.wayTo(best, p) !== null) this.add(attack, best, p.open);
       if (this.owner.numTilesOwned() === 0) return false;
     }
   }

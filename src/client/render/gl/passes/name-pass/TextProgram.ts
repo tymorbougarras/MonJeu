@@ -16,6 +16,10 @@ import { LINES_PER_PLAYER, MAX_CHARS } from "./Types";
 
 const atlasUrl = assetUrl("atlases/msdf-atlas.png");
 
+/** Where the text is drawn, in shifts of its edge: (0, 0) is the text. */
+const PLAIN = [[0, 0]] as const;
+const EDGED = [[-1, -1], [1, -1], [-1, 1], [1, 1], ...PLAIN] as const;
+
 export interface TextProgramTextures {
   glyphMetrics: WebGLTexture;
   cursor: WebGLTexture;
@@ -51,6 +55,8 @@ export class TextProgram {
   private uFillUsePlayerColor: WebGLUniformLocation;
   private uHoverGlowWidth: WebGLUniformLocation;
   private uHoverGlowAlpha: WebGLUniformLocation;
+  private uEdge: WebGLUniformLocation;
+  private uViewport: WebGLUniformLocation;
 
   private distanceRange: number;
 
@@ -139,6 +145,8 @@ export class TextProgram {
       this.program,
       "uHoverGlowAlpha",
     )!;
+    this.uEdge = gl.getUniformLocation(this.program, "uEdge")!;
+    this.uViewport = gl.getUniformLocation(this.program, "uViewport")!;
 
     this.loadAtlas();
   }
@@ -173,6 +181,8 @@ export class TextProgram {
     ambient: number,
     highlightOwnerID: number,
     fadeOwnerID: number,
+    /** The map under them is pale: small names get a dark edge. */
+    onPale: boolean,
   ): void {
     if (!this.atlasReady) return;
 
@@ -214,12 +224,17 @@ export class TextProgram {
     gl.bindTexture(gl.TEXTURE_2D, this.textures.playerData);
 
     gl.bindVertexArray(vao);
-    gl.drawArraysInstanced(
-      gl.TRIANGLES,
-      0,
-      6,
-      slotsUsed * LINES_PER_PLAYER * MAX_CHARS,
-    );
+    const { drawingBufferWidth, drawingBufferHeight } = gl;
+    gl.uniform2f(this.uViewport, drawingBufferWidth, drawingBufferHeight);
+    for (const [x, y] of onPale ? EDGED : PLAIN) {
+      gl.uniform2f(this.uEdge, x, y);
+      gl.drawArraysInstanced(
+        gl.TRIANGLES,
+        0,
+        6,
+        slotsUsed * LINES_PER_PLAYER * MAX_CHARS,
+      );
+    }
   }
 
   dispose(): void {

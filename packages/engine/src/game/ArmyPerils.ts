@@ -16,6 +16,7 @@ import {
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { CELL } from "./ArmyCells";
 import { type ArmyField, OrderKind, type PlayerField } from "./ArmyField";
+import { bridges } from "./Bridges";
 import type { Game, Player } from "./Game";
 import { worldEvents } from "./WorldEventState";
 
@@ -86,6 +87,7 @@ export interface PerilsSave {
   /** Four numbers each: Zone. */
   zones: number[];
   rains: number[];
+  dry?: number[];
 }
 
 /** The monsoons, in the order of ArmyPerils.rains. */
@@ -106,6 +108,10 @@ export class ArmyPerils {
   private rains: number[] = RAINS.map(() => 0);
   /** Not stored: the cells the monsoons drown, and from which height on. */
   private banks: { cell: number; rain: number; rank: number }[] | null = null;
+  /** The cells an open bridge keeps a way dry in, in order. */
+  private dry: ReadonlySet<number> = new Set();
+  /** Not stored: the GameMap.crossingVersion they were looked for at. */
+  private dryAt = -1;
 
   constructor(
     private readonly mg: Game,
@@ -162,7 +168,11 @@ export class ArmyPerils {
     const now = mg.config().seasonAt(tick)?.flood;
     const soon = mg.config().seasonAt(tick + WORLD_EVENT_WARNING_TICKS)?.flood;
     const rains = RAINS.map((m) => Math.max(now?.[m] ?? 0, soon?.[m] ?? 0));
-    if (sameZones(zones, this.zones) && rains.join() === this.rains.join()) {
+    if (
+      !this.lookAtBridges() &&
+      sameZones(zones, this.zones) &&
+      rains.join() === this.rains.join()
+    ) {
       return;
     }
     this.zones = zones;
@@ -170,8 +180,23 @@ export class ArmyPerils {
     this.mark();
   }
 
+  /** Whether the ways that bridges keep dry have changed. */
+  private lookAtBridges(): boolean {
+    const version = this.mg.map().crossingVersion();
+    if (this.dryAt === version) return false;
+    this.dryAt = version;
+    const dry = new Set<number>();
+    for (const way of bridges(this.mg).dryLand()) {
+      for (const tile of way) dry.add(this.af.cellOf(tile));
+    }
+    const cells = [...dry].sort((a, b) => a - b);
+    if (same(cells, [...this.dry])) return false;
+    this.dry = new Set(cells);
+    return true;
+  }
+
   private mark(): void {
-    const { at, af } = this;
+    const { at, af, dry } = this;
     for (const c of this.cells) at[c] = 0;
     const cells: number[] = [];
     const add = (c: number, peril: number) => {
@@ -188,7 +213,7 @@ export class ArmyPerils {
         if (dx * dx + dy * dy > reach * reach) return;
         if (banks) {
           const { rank } = this.bankOf(c);
-          if (rank === 0 || rank > FLOOD_RANK) return;
+          if (dry.has(c) || rank === 0 || rank > FLOOD_RANK) return;
         }
         add(c, peril);
       });
@@ -196,7 +221,7 @@ export class ArmyPerils {
     if (this.rains.some((rank) => rank > 0)) {
       this.banks ??= this.findBanks();
       for (const { cell, rain, rank } of this.banks) {
-        if (rank <= this.rains[rain]) add(cell, NOBODY_STAYS);
+        if (rank <= this.rains[rain] && !dry.has(cell)) add(cell, NOBODY_STAYS);
       }
     }
     this.cells = cells.sort((a, b) => a - b);
@@ -460,6 +485,7 @@ export class ArmyPerils {
         z.banks ? 1 : 0,
       ]),
       rains: [...this.rains],
+      dry: [...this.dry],
     };
   }
 
@@ -475,6 +501,8 @@ export class ArmyPerils {
       this.zones.push({ tile, reach, peril, banks: banks === 1 });
     }
     this.rains = s?.rains.slice() ?? RAINS.map(() => 0);
+    this.dry = new Set(s?.dry);
+    this.dryAt = -1;
     this.mark();
   }
 }

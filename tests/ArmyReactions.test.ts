@@ -1,6 +1,5 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
-  MessageType,
   PlayerInfo,
   PlayerType,
   UnitType,

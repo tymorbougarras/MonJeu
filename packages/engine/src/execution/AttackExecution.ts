@@ -283,8 +283,9 @@ export class AttackExecution implements Execution {
         this.battle = this.newBattle(field);
         this.battle.moved = ticks;
         this.battle.gather(this.attack, column, ticks);
-        if (this.battle.shut()) {
-          this.tellClosedGround();
+        const shut = this.battle.shut();
+        if (shut !== null) {
+          this.tellClosedGround(shut);
           this.retreat();
           return;
         }
@@ -698,8 +699,9 @@ export class AttackExecution implements Execution {
       this.end();
       return;
     }
-    if (battle.shut()) {
-      this.tellClosedGround();
+    const shut = battle.shut();
+    if (shut !== null) {
+      this.tellClosedGround(shut);
       this.retreat();
       return;
     }
@@ -1116,7 +1118,7 @@ const AttackExecutionStateSchema = z.object({
     .object({
       looks: zInt(),
       moved: zInt(),
-      closed: z.boolean(),
+      closed: zTile().nullable(),
       places: z.array(
         z.object({
           cell: zInt(),

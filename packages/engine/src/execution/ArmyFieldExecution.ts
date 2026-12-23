@@ -346,6 +346,7 @@ const ArmyFieldExecStateSchema = z.object({
         blasts: z.array(zInt()),
         zones: z.array(zInt()),
         rains: z.array(zInt()),
+        dry: z.array(zInt()).optional(),
       })
       .optional(),
     players: z.array(

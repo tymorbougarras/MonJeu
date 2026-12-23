@@ -473,6 +473,7 @@ describe("an island of a country that borders us elsewhere", () => {
   it("says why no boat can go there", async () => {
     const { eventBus, attacks, boats } = island({
       actions: boat(false),
+      // A small island has boats of its own.
       boatsAtSea: MAX_BOATS + ISLET_BOATS,
     });
     eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));

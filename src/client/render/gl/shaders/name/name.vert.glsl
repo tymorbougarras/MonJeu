@@ -30,13 +30,30 @@ uniform float uTroopSizeMultiplier;
 uniform float uHighlightOwnerID;
 uniform float uFadeOwnerID;    // smallID of player whose name plate the cursor is over (0 = none)
 uniform float uHoverFadeAlpha; // alpha multiplier applied to that player's name plate
+uniform float uDistRange;
+uniform float uOutlineWidth;
+// (0, 0): the text itself. Else its dark edge: the text drawn that many times
+// aside, on a pale map, where it is too small for an outline of its own.
+uniform vec2 uEdge;
+uniform vec2 uViewport; // screen pixels
 
 out vec2 vUV;
 out vec4 vPlayerColor;  // player territory color (rgb) + alpha
 out float vNameShade;     // name fill grayscale shade (0.0 = black)
 flat out float vHighlight; // 1.0 when this player is hovered (white glow)
+flat out float vEdge;      // 1.0 for the dark edge
+
+// How far aside the edge is drawn (screen pixels): what the outline lacks at
+// this size (name.frag.glsl), a pixel and a half at the most.
+float edgeShift(float textScale, float cameraScale) {
+  float range = uDistRange * textScale * cameraScale * uViewport.y * 0.5;
+  float own = max(range * 0.5 - 1.0, 0.0);
+  return clamp(uOutlineWidth - own, 0.0, 1.5);
+}
 
 void main() {
+  vEdge = uEdge == vec2(0.0) ? 0.0 : 1.0;
+
   // 1. Decode instance ID → playerIdx, lineIdx, charPos
   int slotsPerPlayer = LINES * MAX_CHARS_PER_LINE;
   int playerIdx = gl_InstanceID / slotsPerPlayer;
@@ -129,7 +146,8 @@ void main() {
     worldScale *= boost;
     screenSize = uCullThreshold;
   }
-  if (screenSize < uCullThreshold && !isHighlighted) {
+  float shift = vEdge > 0.0 ? edgeShift(worldScale, cameraScale) : 0.0;
+  if ((screenSize < uCullThreshold && !isHighlighted) || shift < vEdge * 0.1) {
     gl_Position = vec4(0.0);
     vUV = vec2(0.0);
     vPlayerColor = vec4(0.0);
@@ -179,7 +197,7 @@ void main() {
 
   // 9. Camera transform
   vec3 clip = uCamera * vec3(worldPos, 1.0);
-  gl_Position = vec4(clip.xy, 0.0, 1.0);
+  gl_Position = vec4(clip.xy + uEdge * shift * 2.0 / uViewport, 0.0, 1.0);
 
   // 10. Fade the whole name plate when the cursor is on top of any part of it
   // so units underneath stay visible. Hit test runs on the CPU (NamePass).

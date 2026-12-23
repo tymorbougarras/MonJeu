@@ -1910,13 +1910,14 @@ export class PlayerImpl implements Player {
         return this.landBasedUnitSpawn(targetTile);
       case UnitType.Army:
         return this.mg.owner(targetTile) === this ? targetTile : false;
-      case UnitType.SAMLauncher:
-        return this.samsLeft() > 0
-          ? this.landBasedStructureSpawn(targetTile, validTiles)
-          : false;
       case UnitType.DefensePost:
         // A handful of men dig in anywhere.
         return this.landBasedStructureSpawn(targetTile, validTiles);
+      case UnitType.SAMLauncher:
+        if (this.samsLeft() === 0) return false;
+        return this.driestOf(
+          validTiles ?? this.validStructureSpawnTiles(targetTile),
+        );
       case UnitType.MissileSilo:
       case UnitType.City:
       case UnitType.Factory:

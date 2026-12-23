@@ -1193,6 +1193,7 @@ export class NamePass {
       ambient,
       this.highlightOwnerID,
       fadeOwnerID,
+      steady,
     );
     this.statusIconProgram.draw(
       cameraMatrix,

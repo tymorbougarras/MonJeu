@@ -12,7 +12,10 @@ import {
 import { ColumnState } from "@sovnation/engine-api/game/GameUpdates";
 import { FRONTS_MOST, POST_WEIGHT } from "@sovnation/engine-lib/game/Balance";
 import { verdictOf } from "@sovnation/engine-lib/game/Contact";
-import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
+import {
+  ClosedBy,
+  WorldEventKind,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import {
@@ -235,6 +238,61 @@ describe("before a click", () => {
     expect(groundForecast(game, me, at(102), 600_000)!.hardships).toEqual([
       { what: "post", worth: POST_WEIGHT, slow: 1 },
     ]);
+  });
+});
+
+describe("ground closed to every attack", () => {
+  beforeEach(async () => {
+    await start();
+    line(enemy, 104, 50_000);
+    line(me, 96, 150_000, 80, 112);
+  });
+
+  const card = () => groundForecast(game, me, at(102), 600_000)!;
+
+  test("the sand over the whole border is told, over a part of it it isn't", () => {
+    expect(card()).toMatchObject({ open: true, shut: null });
+    const storm = rageAt(game, WorldEventKind.Sandstorm, at(100), 10);
+    expect(card().shut).toBe(null);
+    storm.radius = 120;
+    expect(card()).toMatchObject({ open: false, shut: "sandstorm", troops: 0 });
+    expect(clickForecast(game, me, enemy.smallID(), at(99), 1000)).toBe(null);
+  });
+
+  test("a click there sends nobody, and starts no war", () => {
+    rageAt(game, WorldEventKind.Sandstorm, at(100), 120);
+    const troops = me.troops();
+    click(600_000);
+    run(2);
+    expect(me.outgoingAttacks()).toHaveLength(0);
+    expect(me.troops()).toBe(troops);
+    expect(me.hasEmbargoAgainst(enemy)).toBe(false);
+  });
+
+  test("only our side of the line in the sand: nobody walks out of it", () => {
+    const { closedGround } = game;
+    game.closedGround = (t) => (game.x(t) === 99 ? ClosedBy.Sandstorm : null);
+    expect(card()).toMatchObject({ open: false, shut: "sandstorm" });
+    click(600_000);
+    run(2);
+    expect(me.outgoingAttacks()).toHaveLength(0);
+    game.closedGround = closedGround;
+    click(600_000);
+    run(2);
+    expect(me.outgoingAttacks()).toHaveLength(1);
+  });
+
+  test("the sand that comes up ends the attack where it stands", () => {
+    click(600_000);
+    run(100);
+    const taken = me.numTilesOwned();
+    expect(taken).toBeGreaterThan(20_000);
+    expect(me.outgoingAttacks()).toHaveLength(1);
+    game.closedGround = (t) =>
+      game.owner(t) === me ? ClosedBy.Sandstorm : null;
+    run(30);
+    expect(me.outgoingAttacks()).toHaveLength(0);
+    expect(me.numTilesOwned()).toBeLessThanOrEqual(taken + 8);
   });
 });
 
