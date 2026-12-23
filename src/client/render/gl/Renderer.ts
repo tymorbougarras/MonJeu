@@ -2569,14 +2569,15 @@ export class GPURenderer {
     }
     this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
+    if (pe.unit) this.unitPass.drawTrains(cam);
+    this.placesPass.drawRoofs(
+      cam,
+      this.nightCompositePass.daylight(this.lit),
+      this.gameSeconds(),
+      this.influences,
+    );
     if (pe.unit) {
       this.unitPass.drawGround(cam);
-      this.placesPass.drawRoofs(
-        cam,
-        this.nightCompositePass.daylight(this.lit),
-        this.gameSeconds(),
-        this.influences,
-      );
       this.unitPass.drawPlanes(cam);
     }
     this.bridgePass.draw(

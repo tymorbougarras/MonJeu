@@ -10,7 +10,12 @@ import {
   PX,
 } from "../../../../src/client/render/gl/places/PlaceAtlas";
 import { PlaceMap } from "../../../../src/client/render/gl/places/PlaceMap";
-import type { Land, Site } from "../../../../src/client/render/gl/places/Plan";
+import {
+  type Land,
+  type Site,
+  State,
+  type Thing,
+} from "../../../../src/client/render/gl/places/Plan";
 import { STYLES } from "../../../../src/client/render/gl/places/Styles";
 import { WORKS } from "../../../../src/client/render/gl/places/Works";
 
@@ -97,10 +102,13 @@ describe("a railway station", () => {
 
   it("has a roof over its trains, but not over what stands before it", () => {
     const things = plain();
-    expect(roofsOf(things(1))).toEqual([]);
+    const rails = (_x: number, y: number) => y === 60;
+    const halt = nameAt(1);
+    const none = roofsOf(things(1), rails).map((t) => t.picture.name);
+    expect(none).not.toContain(halt);
     for (const level of [3, 6]) {
       const all = things(level).sort((a, b) => a.y - b.y);
-      const [roof, ...before] = roofsOf(all);
+      const [roof, ...before] = roofsOf(all, rails);
       expect(roof.picture.name).toBe(nameAt(level));
       for (const t of before) expect(t.y).toBeGreaterThanOrEqual(roof.y);
     }
@@ -113,5 +121,45 @@ describe("a railway station", () => {
       const row = hall.y - (hall.picture.plot[1] - 12);
       expect(Math.floor(row / PX)).toBe(60);
     }
+  });
+});
+
+describe("what tracks run through", () => {
+  const fort = picture(WORKS["Defense Post"].main(1, STYLES[0]));
+  const [w, h] = [fort.at[2], fort.at[3]];
+  /** Its south edge at the end of row 60, unless told otherwise. */
+  const at = (x: number, row = 60, more: Partial<Thing> = {}) =>
+    ({
+      ...{ picture: fort, x: x * PX, y: (row + 1) * PX, seed: 1, style: 0 },
+      ...{ least: 0, afloat: 0, state: State.Well, born: 0, gone: 0 },
+      ...more,
+    }) as Thing;
+  const along = (row: number) => (_x: number, y: number) => y === row;
+  const rows = Math.floor(h / PX);
+
+  it("is drawn over the trains, as is what they pass behind", () => {
+    const thing = at(50);
+    for (const row of [60 - rows + 2, 59]) {
+      expect(roofsOf([thing], along(row))).toEqual([thing]);
+    }
+    // Past it to the north, or before it.
+    expect(roofsOf([thing], along(60 - rows - 1))).toEqual([]);
+    expect(roofsOf([thing], along(61))).toEqual([]);
+  });
+
+  it("stays under what stands before it", () => {
+    const step = Math.max(1, Math.floor(h / PX / 2));
+    // Each before the other, the first one alone over the tracks; and one far
+    // to the side.
+    const things = [0, 1, 2].map((i) => at(50, 60 + i * step));
+    const aside = at(50 + (3 * w) / PX, 60 + step);
+    const all = [things[0], things[1], aside, things[2]];
+    expect(roofsOf(all, along(60 - rows + 2))).toEqual(things);
+  });
+
+  it("is not what wanders about, or floats", () => {
+    const beast = at(50, 60, { roam: 1 });
+    const boat = at(50, 60, { boat: true });
+    expect(roofsOf([beast, boat], along(59))).toEqual([]);
   });
 });

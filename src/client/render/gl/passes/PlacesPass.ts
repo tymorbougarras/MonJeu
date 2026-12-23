@@ -421,6 +421,8 @@ export class PlacesPass {
     this.map.tick(tick, torn);
     if (tick % RAILS_EVERY !== 0 || this.railsTo < this.railsFrom) return;
     this.map.railsLaid(this.railsFrom, this.railsTo);
+    // What stands over them is drawn after the trains.
+    this.held = -1;
     this.railsFrom = Infinity;
     this.railsTo = -1;
   }
@@ -562,11 +564,13 @@ export class PlacesPass {
     const things = inDepth(squares.map((s) => s.things));
     // Over all the rest: it is what the player looks at.
     if (ghost !== null) things.push(ghost);
-    const roofs = roofsOf(things);
+    const roofs = roofsOf(things, (x, y) => this.land.taken(x, y));
+    const over = new Set(roofs);
+    const under = things.filter((t) => !over.has(t));
     this.groundCount = patches.length;
-    this.standingCount = things.length;
+    this.standingCount = under.length;
     this.roofCount = roofs.length;
-    const longest = Math.max(patches.length, things.length, roofs.length);
+    const longest = Math.max(patches.length, things.length);
     const need = longest * FLOATS;
     if (this.data.length < need) this.data = new Float32Array(need * 1.5);
     const { data, gl } = this;
@@ -590,7 +594,7 @@ export class PlacesPass {
       data.subarray(0, patches.length * FLOATS),
       gl.DYNAMIC_DRAW,
     );
-    this.sendThings(this.standingBuf, things);
+    this.sendThings(this.standingBuf, under);
     this.sendThings(this.roofBuf, roofs);
   }
 
@@ -698,7 +702,8 @@ export class PlacesPass {
     this.lamps = lamps;
   }
 
-  /** The stations again, over the trains that go in under their roofs. */
+  /** What stands over tracks, once the trains are drawn: they go through it,
+   *  or behind it. */
   drawRoofs(
     camera: Float32Array,
     light: Daylight,
@@ -772,23 +777,47 @@ export class PlacesPass {
   }
 }
 
-/** The stations trains go in under, and what stands before them; `things`: the
- *  northernmost first. */
-export function roofsOf(things: readonly Thing[]): Thing[] {
+/** What trains go in under, or behind, and what stands before that; `things`:
+ *  the northernmost first, as what comes out; `rails`: whether there are any on
+ *  a tile. */
+export function roofsOf(
+  things: readonly Thing[],
+  rails: (x: number, y: number) => boolean,
+): Thing[] {
   const roofs: Thing[] = [];
-  things.forEach((roof, i) => {
+  const areas: Rect[] = [];
+  for (const t of things) {
     // A halt is open: it has tracks beside it, not under it.
-    if (!roof.station || roof.picture.name.endsWith("_halt")) return;
-    roofs.push(roof);
-    const r = areaOf(roof);
-    for (let k = i + 1; k < things.length; k++) {
-      const t = things[k];
-      // Nothing so far south reaches up to it.
-      if (t.y > roof.y + TALLEST) break;
-      if (!t.station && overlap(r, areaOf(t))) roofs.push(t);
+    if (t.station && t.picture.name.endsWith("_halt")) continue;
+    const area = areaOf(t);
+    let over = !t.roam && !t.boat && hasRails(area, t.y, rails);
+    for (let k = roofs.length - 1; k >= 0 && !over; k--) {
+      // Nothing so far north reaches down to it.
+      if (roofs[k].y <= t.y - TALLEST) break;
+      over = overlap(areas[k], area);
     }
-  });
+    if (!over) continue;
+    roofs.push(t);
+    areas.push(area);
+  }
   return roofs;
+}
+
+/** Whether tracks run behind or through what has this picture and stands on
+ *  that row, not before it. */
+function hasRails(
+  { x, y, w }: Rect,
+  south: number,
+  rails: (x: number, y: number) => boolean,
+): boolean {
+  const toX = Math.floor((x + w - 1) / PX);
+  const toY = Math.floor((south - PX / 2) / PX);
+  for (let ty = Math.floor(y / PX); ty <= toY; ty++) {
+    for (let tx = Math.floor(x / PX); tx <= toX; tx++) {
+      if (rails(tx, ty)) return true;
+    }
+  }
+  return false;
 }
 /** No picture is taller, rows. */
 const TALLEST = Math.max(...PICTURES.map((p) => p.foot[1]));

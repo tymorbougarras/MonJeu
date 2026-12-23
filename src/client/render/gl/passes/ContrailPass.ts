@@ -21,6 +21,10 @@ const BYTES = FLOATS * 4;
  *  are from the second on. From afar there are hundreds. */
 const FROM_ZOOM = 1.4;
 const FULL_ZOOM = 3.6;
+/** From this near on it grows no wider on the screen, and only half as white:
+ *  the plane comes first. */
+const WIDEST_ZOOM = 6;
+const HALF_ZOOM = 9;
 
 /** A ring of pieces in a buffer of the graphics card. */
 export class PieceRing {
@@ -134,7 +138,7 @@ function write(
   d[o + 11] = wide;
 }
 
-const UNIFORMS = ["uCamera", "uPixel", "uNow", "uStrength"] as const;
+const UNIFORMS = ["uCamera", "uPixel", "uNow", "uStrength", "uWide"] as const;
 
 export class ContrailPass {
   private readonly program: WebGLProgram;
@@ -272,7 +276,12 @@ export class ContrailPass {
     gl.uniformMatrix3fv(u.uCamera, false, cameraMatrix);
     gl.uniform1f(u.uPixel, effectPixel(zoom * 2) / 2);
     gl.uniform1f(u.uNow, now);
-    gl.uniform1f(u.uStrength, strength);
+    const near = (zoom - WIDEST_ZOOM) / (HALF_ZOOM - WIDEST_ZOOM);
+    gl.uniform1f(
+      u.uStrength,
+      strength * (1 - 0.5 * Math.min(1, Math.max(0, near))),
+    );
+    gl.uniform1f(u.uWide, Math.min(1, WIDEST_ZOOM / zoom));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.terrainBytesTex);
     for (const [first, n] of this.ring.runs()) {

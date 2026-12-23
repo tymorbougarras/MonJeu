@@ -248,18 +248,30 @@ function createUnitVao(
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
   // Attributes 1 to 5: the instance's
+  for (let i = 1; i <= 5; i++) {
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribDivisor(i, 1);
+  }
+  readFrom(gl, instanceBuf, 0);
+
+  gl.bindVertexArray(null);
+  return vao;
+}
+
+/** The vertex array that is bound reads its instances from this one on. */
+function readFrom(
+  gl: WebGL2RenderingContext,
+  instanceBuf: WebGLBuffer,
+  first: number,
+): void {
   gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuf);
   const attribute = (i: number, n: number, type: number, at: number) => {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, n, type, false, BYTES_PER_INSTANCE, at);
-    gl.vertexAttribDivisor(i, 1);
+    const offset = first * BYTES_PER_INSTANCE + at;
+    gl.vertexAttribPointer(i, n, type, false, BYTES_PER_INSTANCE, offset);
   };
   for (let i = 0; i < 3; i++) attribute(1 + i, 4, gl.FLOAT, i * 16);
   attribute(4, 3, gl.FLOAT, 48);
   attribute(5, 4, gl.UNSIGNED_BYTE, 60);
-
-  gl.bindVertexArray(null);
-  return vao;
 }
 
 // ---------------------------------------------------------------------------
@@ -282,8 +294,10 @@ export class UnitPass {
   private groundVao: WebGLVertexArrayObject;
   private groundBuf: DynamicInstanceBuffer;
   private groundCount = 0;
-  /** Trains and planes come last, when they are here at all: from here on. */
+  /** Trains, then planes come last, when they are here at all: from here on,
+   *  and up to there for the trains. */
   private trafficFrom = 0;
+  private trainsTo = 0;
 
   // Missiles/projectiles (nukes, shells, SAM) — render above structures
   private missileVao: WebGLVertexArrayObject;
@@ -757,6 +771,7 @@ export class UnitPass {
       for (const { car, course } of this.trainsNow) {
         this.come(car.id, car.owner, columnOf(car), course, car.shows);
       }
+      this.trainsTo = this.groundCount;
       for (const { flying: f, course } of this.planesNow) {
         const column = this.typeToAtlasCol.get(f.type);
         if (column === undefined) continue;
@@ -1001,13 +1016,34 @@ export class UnitPass {
     this.wrecks.add(wreck);
   }
 
-  /** Draw ground/sea units (boats, trains). Render below structures. */
+  /** The trains, under the buildings they go through; before drawGround(). */
+  drawTrains(cameraMatrix: Float32Array): void {
+    this.listTraffic();
+    if (this.trainsNow.length === 0) return;
+    if (!this.fromAfar()) {
+      this.drawNear(this.trains, this.trainUniforms, cameraMatrix);
+      return;
+    }
+    this.bindProgram(cameraMatrix);
+    this.drawListed(this.trafficFrom, this.trainsTo);
+  }
+
+  /** Part of what is listed for the ground, each with its shadow. */
+  private drawListed(from: number, to: number): void {
+    if (from === to) return;
+    const { gl, groundBuf } = this;
+    gl.bindVertexArray(this.groundVao);
+    readFrom(gl, groundBuf.buffer, from);
+    this.drawWithShadow(to - from);
+  }
+
+  /** Draw what is at sea, and planes seen from afar. Render below structures. */
   drawGround(cameraMatrix: Float32Array): void {
     const wrecks = this.uploadWrecks();
     this.listTraffic();
-    const nothing =
-      this.groundCount + this.planesNow.length + this.trainsNow.length === 0;
-    if (nothing && wrecks === 0) return;
+    const near = !this.fromAfar();
+    const planes = near ? 0 : this.groundCount - this.trainsTo;
+    if (this.trafficFrom + planes + wrecks === 0) return;
     if (!this.altView) {
       const now = performance.now();
       this.wakes.draw(
@@ -1019,18 +1055,12 @@ export class UnitPass {
       );
     }
     this.bindProgram(cameraMatrix);
-    const gl = this.gl;
-    const near = !this.fromAfar();
-    const count = near ? this.trafficFrom : this.groundCount;
-    if (count > 0) {
-      gl.bindVertexArray(this.groundVao);
-      this.drawWithShadow(count);
-    }
+    this.drawListed(0, this.trafficFrom);
+    if (planes > 0) this.drawListed(this.trainsTo, this.groundCount);
     if (wrecks > 0) {
-      gl.bindVertexArray(this.wreckVao);
+      this.gl.bindVertexArray(this.wreckVao);
       this.drawWithShadow(wrecks);
     }
-    if (near) this.drawNear(this.trains, this.trainUniforms, cameraMatrix);
   }
 
   /** Trains or planes, each with a program and an atlas of their own. */

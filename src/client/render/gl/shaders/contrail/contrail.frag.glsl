@@ -14,7 +14,8 @@ flat in vec4 vLook;
 
 uniform float uPixel;
 uniform float uNow;
-uniform float uStrength; // 1, less from afar
+uniform float uStrength; // 1, less from afar and from near
+uniform float uWide;     // 1, less from near
 uniform usampler2D uTerrainBytes; // bit 7: land; bits 0-4 of water: how far from land
 
 out vec4 fragColor;
@@ -47,7 +48,7 @@ void main() {
   vec2 way = b - a;
   float across = abs(dot(p - a, vec2(-way.y, way.x))) / max(length(way), 1e-4);
   float grain = speck(cell);
-  float wide = max(vLook.w * mix(1.0, 1.5, age), uPixel) * 0.5;
+  float wide = max(vLook.w * uWide * mix(1.0, 1.5, age), uPixel) * 0.5;
   // Ragged where it spreads.
   wide *= 1.0 + (grain - 0.5) * age * 0.9;
   float covered = clamp((wide - across) / uPixel + 0.5, 0.0, 1.0);

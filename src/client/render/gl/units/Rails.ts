@@ -274,7 +274,7 @@ class Train {
   s = 0;
   v = 0;
   /** The tick it was last placed for. */
-  placed = -1;
+  placed = -Infinity;
   readonly engine = new Spot();
 
   constructor(
@@ -290,6 +290,25 @@ class Train {
     );
     const { at } = run.line;
     this.long = at[at.length - 1];
+  }
+
+  /** It shows from tick `t` on: whatever became of it until then. */
+  comes(t: number): void {
+    this.s = this.at(t);
+    this.v = this.speed(t);
+    // The game crosses out the cars that it lost.
+    const { carUnitIds } = this.run;
+    const n = carUnitIds.length;
+    for (let i = 0; i < n; i++) {
+      if (carUnitIds[i] === 0) this.lost.add(this.ids[n - i]);
+    }
+  }
+
+  /** None of it is in view any more. */
+  leaves(): void {
+    if (this.placed < 0) return;
+    this.placed = -Infinity;
+    for (const { shows } of this.cars) shows.forget();
   }
 
   /** How fast it goes at tick `t`. */
@@ -343,14 +362,15 @@ export class Rails {
   ): Vehicle[] {
     for (const [engine, run] of runs) {
       const known = this.trains.get(engine);
-      if (known?.run === run || run.line.at.length < 2) continue;
+      if (known?.run === run || this.passesUnseen(units, engine, scope)) {
+        continue;
+      }
+      if (run.line.at.length < 2) continue;
       if (known) this.forget(engine, known);
       const stage = this.stageAt(run, units, engine);
       const train = new Train(engine, run, (n) =>
         composed(stage, run.startTick, engine, n),
       );
-      train.s = train.at(tick - 1);
-      train.v = train.speed(tick - 1);
       this.trains.set(engine, train);
       for (const id of train.ids) this.ids.add(id);
     }
@@ -360,12 +380,28 @@ export class Rails {
     this.tick = tick;
     for (const [engine, train] of this.trains) {
       if (train.placed === tick) continue;
+      if (this.passesUnseen(units, engine, scope)) {
+        train.leaves();
+        continue;
+      }
       this.look(engine, train, units, tick);
       if (!this.place(train, tick, ticks, scope, out)) {
         this.forget(engine, train);
       }
     }
     return out;
+  }
+
+  /** Whether a train is so far out of `scope` that none of it can be in it. */
+  private passesUnseen(
+    units: ReadonlyMap<number, UnitState>,
+    engine: number,
+    scope: Scope,
+  ): boolean {
+    const u = units.get(engine);
+    if (!u?.isActive) return false;
+    const x = u.pos % this.mapW;
+    return !scope.has(x, (u.pos - x) / this.mapW, 2 * LONGEST);
   }
 
   /** How great the station is that sent it out: the one where its way begins,
@@ -439,6 +475,9 @@ export class Rails {
     out: Vehicle[],
   ): boolean {
     const { run, cars, lost, long, owner, calledOff } = train;
+    // It comes into view, or back into it.
+    const comes = train.placed < tick - ticks;
+    if (comes) train.comes(tick - 1);
     // How far it is and how fast it goes; the same a tick ago.
     const { s: before, v: vBefore } = train;
     const head = (train.s = train.at(tick));
@@ -448,10 +487,9 @@ export class Rails {
     train.engine.go(run.line, Math.min(head, long), 0, run.line.at.length - 1);
     const { x, y } = train.engine;
     if (!scope.has(x, y, LONGEST)) {
-      for (const { shows } of cars) shows.forget();
+      train.leaves();
       return head < long + LONGEST;
     }
-    const comes = train.placed < tick - ticks;
     train.placed = tick;
     let left = false;
     for (const car of cars) {

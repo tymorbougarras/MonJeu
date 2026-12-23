@@ -164,6 +164,9 @@ export class Trails {
     for (const { flying: f, course: c } of planes) {
       const threads = THREADS[f.type];
       if (threads === undefined) continue;
+      // Most of the time those off the wing tips don't show.
+      const { last, to } = f.bank;
+      if (Math.max(Math.abs(last), Math.abs(to)) < threads[0].leaning) continue;
       let known = this.wisps.get(f.id);
       if (known === undefined) {
         known = { seen: 0, all: threads.map((t) => new Wisp(t)) };

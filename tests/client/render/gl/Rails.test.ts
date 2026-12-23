@@ -9,6 +9,7 @@ import {
   Rails,
   type Vehicle,
 } from "../../../../src/client/render/gl/units/Rails";
+import { Scope } from "../../../../src/client/render/gl/units/Scope";
 import type { UnitState } from "../../../../src/client/render/types";
 import type { TrainRun } from "../../../../src/client/view/MotionPlanResolver";
 
@@ -36,7 +37,13 @@ function run(...legs: number[][]): TrainRun {
 }
 
 const alive = (id: number) =>
-  ({ id, ownerID: 5, isActive: true, reachedTarget: false }) as UnitState;
+  ({
+    id,
+    ownerID: 5,
+    isActive: true,
+    reachedTarget: false,
+    pos: 0,
+  }) as UnitState;
 
 /**
  * What is drawn of a train each tick until nothing is. `unit`: what the game
@@ -187,5 +194,76 @@ describe("a train on its rails", () => {
     const [x, y] = placeAlong(line, line.at[line.at.length - 1] + 2);
     expect(x).toBeCloseTo(140);
     expect(y).toBeCloseTo(132);
+  });
+});
+
+describe("a train nobody sees", () => {
+  /** Where the game has a train of 2 tiles a tick, its cars one behind the
+   *  other. */
+  const units = (tick: number, lost: readonly number[] = []) =>
+    new Map(
+      ORDER.filter((id) => !lost.includes(id)).map((id, i) => {
+        const at = Math.max(0, 2 * (tick - START) - 2 * i);
+        return [id, { ...alive(id), pos: FIRST[at] }];
+      }),
+    );
+  const scopeOf = (minX: number, maxX: number) => {
+    const scope = new Scope();
+    scope.around({ minX, maxX, minY: 90, maxY: 110 });
+    return scope;
+  };
+  const far = scopeOf(300, 390);
+  const near = scopeOf(90, 160);
+
+  it("is not worked out, nor the way it takes", () => {
+    const way = run(FIRST);
+    let asked = 0;
+    const lazy: TrainRun = {
+      ...way,
+      get line() {
+        asked++;
+        return way.line;
+      },
+    };
+    const runs = new Map([[ENGINE, lazy]]);
+    const rails = new Rails(W);
+    for (let t = START; t < START + 10; t++) {
+      expect(rails.step(runs, units(t), t, far)).toEqual([]);
+    }
+    expect(asked).toBe(0);
+    expect(rails.step(runs, units(START + 10), START + 10, near)).toHaveLength(
+      7,
+    );
+  });
+
+  it("comes into view where it is, without what it lost meanwhile", () => {
+    const way = { ...run(FIRST), carUnitIds: Uint32Array.from(CARS) };
+    const runs = new Map([[ENGINE, way]]);
+    const [seen, unseen] = [new Rails(W), new Rails(W)];
+    const step = (t: number, lost: readonly number[] = []) => {
+      const all = seen.step(runs, units(t, lost), t);
+      const some = unseen.step(
+        runs,
+        units(t, lost),
+        t,
+        t < START + 14 ? far : near,
+      );
+      return [all, some];
+    };
+    for (let t = START; t < START + 6; t++) step(t);
+    // Its last car.
+    const gone = new Map(units(START + 6));
+    gone.set(2, { ...gone.get(2)!, isActive: false });
+    seen.step(runs, gone, START + 6);
+    unseen.step(runs, gone, START + 6, far);
+    way.carUnitIds[0] = 0;
+    let shown: Vehicle[][] = [];
+    for (let t = START + 7; t < START + 16; t++) shown = step(t, [2]);
+    const [all, some] = shown;
+    expect(some.map(({ id }) => id)).toEqual([1, 7, 6, 5, 4, 3]);
+    some.forEach((car, i) => {
+      expect(apart(car, all[i])).toBeLessThan(1e-6);
+      expect(car.vx).toBeCloseTo(all[i].vx);
+    });
   });
 });

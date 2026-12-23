@@ -27,6 +27,7 @@ export interface TrainRun {
   readonly carUnitIds: ArrayLike<number>;
   /** Where in the path each railroad but the first begins, then its length. */
   readonly stops: ArrayLike<number>;
+  /** Worked out when it is first asked for: most trains go by unseen. */
   readonly line: TrainWay;
 }
 
@@ -140,11 +141,15 @@ export class MotionPlanResolver {
         const carUnitIds = asUint32(record.carUnitIds);
         const path = asUint32(record.path);
         const stops = asUint32(record.stops);
+        const { lineOf } = this;
+        let line: TrainWay | null = null;
         this.trains.set(record.engineUnitId, {
           planId: record.planId,
           startTick: record.startTick,
           stops,
-          line: this.lineOf(path, stops),
+          get line() {
+            return (line ??= lineOf(path, stops));
+          },
           speed: record.speed,
           spacing: record.spacing,
           carUnitIds,
