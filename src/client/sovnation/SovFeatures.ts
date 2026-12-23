@@ -24,6 +24,13 @@ export const SOV_SIMPLE_MAP_PICKER = SOV_MAPS.length <= 8;
 export const SOV_ACCOUNTS = false;
 
 /**
+ * Crowd Control lets the viewers of a stream act on a game, through a pack
+ * that is OpenFront's. Its settings tab and its lobby option stay in the
+ * code, hidden, until SovNation has a pack of its own.
+ */
+export const SOV_CROWD_CONTROL: boolean = false;
+
+/**
  * OpenFront's promotions (store, Steam, its Discord and YouTube) on the end
  * screen. Hidden: SovNation has none of its own yet. An object so tests of
  * the kept promo code can switch them back on.

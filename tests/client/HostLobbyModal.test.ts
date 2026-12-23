@@ -201,6 +201,14 @@ describe("HostLobbyModal disableClanTags", () => {
     expect(teamToggle?.hidden).toBe(false);
   });
 
+  it("offers no Crowd Control, whose pack is OpenFront's", () => {
+    const labels = renderSettingsToggles(new HostLobbyModal()).map(
+      (t: ToggleOptionConfig) => t.labelKey,
+    );
+    expect(labels).toContain("host_modal.host_cheats");
+    expect(labels).not.toContain("host_modal.crowd_control");
+  });
+
   it("sends disableClanTags: true in Team mode and false in FFA mode via putGameConfig", async () => {
     const modal = new HostLobbyModal();
     access(modal).lobbyId = "ABCD1234";

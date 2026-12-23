@@ -47,7 +47,7 @@ import "./components/CopyButton";
 import { CopyButton } from "./components/CopyButton";
 import type { GameConfigSettings } from "./components/GameConfigSettings";
 import "./components/GameConfigSettings";
-import { SOV_DEFAULT_MAP } from "./sovnation/SovFeatures";
+import { SOV_CROWD_CONTROL, SOV_DEFAULT_MAP } from "./sovnation/SovFeatures";
 import "./components/InputCard";
 import "./components/InsufficientCurrencyDialog";
 import "./components/JingleJamTracker";
@@ -1029,10 +1029,14 @@ export class HostLobbyModal extends BaseModal {
                           labelKey: "host_modal.host_cheats",
                           checked: this.hostCheatsEnabled,
                         },
-                        {
-                          labelKey: "host_modal.crowd_control",
-                          checked: this.crowdControl,
-                        },
+                        ...(SOV_CROWD_CONTROL
+                          ? [
+                              {
+                                labelKey: "host_modal.crowd_control",
+                                checked: this.crowdControl,
+                              },
+                            ]
+                          : []),
                       ]),
                 ],
                 inputCards,

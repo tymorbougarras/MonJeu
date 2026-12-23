@@ -60,6 +60,7 @@ import "./sovnation/DaChooser";
 import { DaFold } from "./sovnation/DaFold";
 import { DoneMark } from "./sovnation/DoneMark";
 import { isSoloOnlyBuild } from "./sovnation/SoloOnly";
+import { SOV_CROWD_CONTROL } from "./sovnation/SovFeatures";
 import { canHandOffToSteam } from "./SteamHandoff";
 import type { UIState } from "./UIState";
 import {
@@ -834,16 +835,14 @@ export class UserSettingModal extends BaseModal {
                 label: translateText("user_setting.tab_keybinds"),
               },
             ]),
-        // Viewers of a live stream act on online games: nothing to set when
-        // the build only plays solo.
-        ...(isSoloOnlyBuild()
-          ? []
-          : [
+        ...(SOV_CROWD_CONTROL
+          ? [
               {
                 key: "crowd_control",
                 label: translateText("user_setting.tab_crowd_control"),
               },
-            ]),
+            ]
+          : []),
       ],
     };
   }
