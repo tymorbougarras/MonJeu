@@ -553,7 +553,7 @@ export class ArmyPull {
 
   /**
    * Walks the absorbed troops on by one tick. In the pool each cell takes in
-   * its share of them all and no more, the middle first; those behind stop
+   * its share of those there and no more, the middle first; those behind stop
    * where they are, or are pushed into a cell beside with room. Nobody ever
    * goes further than the next cell without crossing it: the crowd one sees
    * is where its soldiers are. Returns how many are in the pool, and how many
@@ -568,9 +568,15 @@ export class ArmyPull {
     const dist = o.dist!;
     const aim = af.cellOf(o.pull!.front >= 0 ? o.pull!.front : o.target);
     af.keepCosts();
+    // Those who have come share the ground among them, few or many: the crowd
+    // is round from the first on, and thickens as the others come in.
     let all = 0;
-    for (const w of pool.values()) all += w;
-    const each = sum(o.carried) / (all || 1);
+    let come = 0;
+    for (const [c, w] of pool) {
+      all += w;
+      come += o.carried.get(c) ?? 0;
+    }
+    const each = come / (all || 1);
     const carried = new Map<number, number>();
     const prog = new Map<number, number>();
     o.next.clear();
