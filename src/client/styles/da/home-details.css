@@ -1645,3 +1645,73 @@ sov-da-chooser.is-leaving {
 [data-action="delete"].da-btn:hover:not(:disabled) {
   color: var(--home-red);
 }
+
+/* ------------------------------------------------------------ test my PC */
+
+/* Over its game (PcTestPanel.ts). While it measures nothing moves on it: an
+   animation would be counted against the machine. */
+:root:not(.reduce-motion) .da-pc-test-run {
+  animation: var(--da-anim-toast);
+}
+:root:not(.reduce-motion) sov-pc-test[data-done] {
+  animation: da-fade 200ms ease-out backwards;
+}
+:root:not(.reduce-motion) .da-pc-test-card {
+  animation: var(--da-anim-panel);
+}
+.da-pc-test-card[data-verdict="smooth"] h2 {
+  color: color-mix(in srgb, var(--da-good) 70%, var(--da-ink));
+}
+.da-pc-test-card[data-verdict="fair"] h2 {
+  color: color-mix(in srgb, var(--da-warn) 66%, var(--da-ink));
+}
+.da-pc-test-card[data-verdict="weak"] h2 {
+  color: var(--home-red);
+}
+/* The verdict falls, then the figures behind it are read out. */
+:root:not(.reduce-motion) .da-pc-test-card h2 {
+  animation: var(--da-anim-stamp);
+  animation-delay: 240ms;
+}
+:root[data-da="dossier"] .da-pc-test-card h2 {
+  --tilt: -2deg;
+  width: fit-content;
+  margin-block: 9px 12px;
+  padding: 0 14px;
+  font-size: 33px;
+  line-height: 40px;
+  box-shadow:
+    inset 0 0 0 2px currentColor,
+    0 0 0 2px var(--da-surface-color),
+    0 0 0 3px currentColor;
+  border-radius: 4px;
+  transform: rotate(var(--tilt));
+}
+:root:not(.reduce-motion) .da-pc-test-card :is(dt, dd) {
+  animation: var(--da-anim-item);
+  animation-delay: 340ms;
+}
+:root:not(.reduce-motion) .da-pc-test-card :nth-child(n + 5):is(dt, dd) {
+  animation-delay: 410ms;
+}
+:root:not(.reduce-motion) .da-pc-test-card :nth-child(n + 9):is(dt, dd) {
+  animation-delay: 480ms;
+}
+.da-pc-test-actions [data-copied="yes"] {
+  color: color-mix(in srgb, var(--da-good) 66%, var(--da-ink));
+}
+.da-pc-test-actions [data-copied="failed"] {
+  color: var(--home-red);
+}
+:root:not(.reduce-motion) .da-pc-test-actions [data-copied="yes"] > .da-ic {
+  animation: var(--da-anim-stamp);
+}
+:root[data-da="atlas"] .da-pc-test-actions [data-copied="failed"] {
+  animation: home-refuse-atlas 300ms ease-in-out;
+}
+:root[data-da="dossier"] .da-pc-test-actions [data-copied="failed"] {
+  animation: onb-tap 260ms var(--da-ease);
+}
+:root[data-da="crise"] .da-pc-test-actions [data-copied="failed"] {
+  animation: home-refuse-crise 300ms steps(2);
+}
