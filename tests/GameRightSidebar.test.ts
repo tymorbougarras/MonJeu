@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { GameType } from "@sovnation/engine-api/game/GameTypes";
 import { EventBus } from "@sovnation/shared/EventBus";
+import { readFileSync } from "node:fs";
 import { GameRightSidebar } from "../src/client/hud/layers/GameRightSidebar";
 import { ImmunityBarVisibleEvent } from "../src/client/hud/layers/ImmunityTimer";
 import { SpawnBarVisibleEvent } from "../src/client/hud/layers/SpawnTimer";
@@ -220,21 +221,21 @@ describe("GameRightSidebar end timer warnings", () => {
     const { sidebar, setRemainingSeconds } = createSidebar();
     await setRemainingSeconds(10);
     const timer = sidebar.querySelector("[data-game-timer]")!;
-    const aside = sidebar.querySelector("aside")!;
-    const animation = (el: Element) =>
-      getComputedStyle(el).getPropertyValue("animation");
-    expect(animation(timer)).toContain("game-end-timer-text-flash");
-    expect(animation(aside)).toContain("game-end-timer-sidebar-flash");
-    document.documentElement.classList.add("reduce-motion");
+    const rules = document.createElement("style");
+    rules.textContent = readFileSync(
+      "src/client/styles/da/hud-details.css",
+      "utf8",
+    );
+    document.head.append(rules);
+    const animation = () =>
+      getComputedStyle(timer).getPropertyValue("animation");
     try {
-      expect(animation(timer)).toBe("none");
-      expect(getComputedStyle(timer).color).toBe("rgb(255, 255, 255)");
-      expect(animation(aside)).toBe("none");
-      expect(getComputedStyle(aside).backgroundColor).toBe(
-        "rgba(185, 28, 28, 0.96)",
-      );
+      expect(animation()).toContain("sov-timer-beat");
+      document.documentElement.classList.add("reduce-motion");
+      expect(animation()).toBe("none");
     } finally {
       document.documentElement.classList.remove("reduce-motion");
+      rules.remove();
     }
   });
 

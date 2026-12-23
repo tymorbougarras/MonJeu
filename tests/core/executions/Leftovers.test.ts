@@ -249,9 +249,9 @@ describe("a country beaten while it keeps an islet", () => {
 
   /** Until the invader's troops have done all they can. */
   function attack() {
-    invader.addTroops(50_000);
+    invader.addTroops(500_000);
     game.addExecution(
-      new AttackExecution(20_000, invader, owner.id(), null, false),
+      new AttackExecution(400_000, invader, owner.id(), null, false),
     );
     for (let i = 0; i < 60; i++) {
       told.push(...game.executeNextTick()[GameUpdateType.ConquestEvent]);

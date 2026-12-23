@@ -12,7 +12,10 @@ import {
 import { ColumnState } from "@sovnation/engine-api/game/GameUpdates";
 import { FRONTS_MOST, POST_WEIGHT } from "@sovnation/engine-lib/game/Balance";
 import { verdictOf } from "@sovnation/engine-lib/game/Contact";
-import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
+import {
+  ClosedBy,
+  WorldEventKind,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import {
@@ -267,13 +270,29 @@ describe("ground closed to every attack", () => {
   });
 
   test("only our side of the line in the sand: nobody walks out of it", () => {
-    // The storm ends a tile short of theirs.
-    rageAt(game, WorldEventKind.Sandstorm, at(39), 60);
-    const barred = game.closedGround(at(99));
-    expect(barred).not.toBe(null);
+    const { closedGround } = game;
+    game.closedGround = (t) => (game.x(t) === 99 ? ClosedBy.Sandstorm : null);
+    expect(card()).toMatchObject({ open: false, shut: "sandstorm" });
+    click(600_000);
+    run(2);
+    expect(me.outgoingAttacks()).toHaveLength(0);
+    game.closedGround = closedGround;
+    click(600_000);
+    run(2);
+    expect(me.outgoingAttacks()).toHaveLength(1);
+  });
+
+  test("the sand that comes up ends the attack where it stands", () => {
     click(600_000);
     run(100);
-    expect(game.owner(at(100, 100))).toBe(enemy);
+    const taken = me.numTilesOwned();
+    expect(taken).toBeGreaterThan(20_000);
+    expect(me.outgoingAttacks()).toHaveLength(1);
+    game.closedGround = (t) =>
+      game.owner(t) === me ? ClosedBy.Sandstorm : null;
+    run(30);
+    expect(me.outgoingAttacks()).toHaveLength(0);
+    expect(me.numTilesOwned()).toBeLessThanOrEqual(taken + 8);
   });
 });
 

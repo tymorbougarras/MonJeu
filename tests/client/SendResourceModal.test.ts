@@ -19,7 +19,7 @@ async function open(room: number) {
     total: 1000,
     myPlayer: player({ troops: () => 1000 }),
     target: player({}),
-    gameView: { config: () => ({ maxTroops: () => 100 + room }) },
+    gameView: { config: () => ({ roomForTroops: () => room }) },
     eventBus: null,
     uiState: { attackRatio: 0.5 },
     heading: "Send soldiers",

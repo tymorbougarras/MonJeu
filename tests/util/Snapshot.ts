@@ -140,6 +140,7 @@ const DERIVED_FIELDS = new Set<string>([
   // SovNation: a resumed game tells its clients again who has the wonders.
   "told",
   "spots",
+  "untold", // ArmyFieldExecution: nor of the armies, all of them
   // SovNation, InfluenceBook: what a country's screen shows, made on demand.
   "shownMemo",
   // GameImpl

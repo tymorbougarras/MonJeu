@@ -697,8 +697,11 @@ export class AttackExecution implements Execution {
     }
     if (column.total() < 1) {
       // They fell, or stay on the land they took.
-      const key = battle.won.size > 0 ? "attack_spent" : "attack_crushed";
-      this.tell(`events_display.${key}`, 0, column.dead);
+      const key =
+        battle.won.size > 0
+          ? "events_display.attack_spent"
+          : "events_display.attack_crushed";
+      this.tell(key, 0, column.dead);
       this.end();
       return;
     }

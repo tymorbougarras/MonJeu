@@ -410,6 +410,13 @@ export const NEWS: Readonly<Record<string, SoundEffect>> = {
   guerrilla_land_gone: "alert/notice",
   guerrilla_peace: "alert/notice",
   army_massing: "alert/notice",
+  // How an attack of mine ended.
+  attack_spent: "alert/notice",
+  attack_stopped: "alert/notice",
+  attack_front_gone: "alert/notice",
+  attack_crushed: "alert/bad-news",
+  attack_cut_off: "alert/bad-news",
+  troops_trapped: "alert/bad-news",
   // What an order does next, when nothing else answers it.
   boat_troops_marching: "alert/notice",
   boat_target_friendly: "alert/notice",
@@ -429,6 +436,7 @@ export const NEWS: Readonly<Record<string, SoundEffect>> = {
   boat_land_peace: "alert/notice",
   boat_land_taken: "alert/bad-news",
   boat_carrier_gone: "alert/bad-news",
+  boat_called_off: "alert/bad-news",
   airlift_returned: "alert/bad-news",
   airlift_carrier_gone: "alert/bad-news",
   airlift_taken: "alert/bad-news",
