@@ -2399,7 +2399,7 @@
     "about_hunt": "They sink every enemy ship around here, boats included.",
     "about_land": "They silence the guns of the coast, then your soldiers land.",
     "about_send": "They go there and hold those waters until you call them back.",
-    "about_sink": "As many ships as it takes chase it until it sinks, then are free again.",
+    "about_sink": "Just enough ships chase it until it sinks, then are free again.",
     "about_support": "They follow your army along the coast and fire ahead of it.",
     "cover": "No gun on this coast: they cover {boats, plural, one {the boat and its} other {the # boats and their}} {troops} soldiers.",
     "faster": "Your army advances {times} times faster there.",
