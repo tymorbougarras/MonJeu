@@ -24,10 +24,14 @@ import type {
 } from "../snapshot/SnapshotContext";
 import { bridgeheadStands, forgetBridgeheads } from "./Bridgehead";
 import { leftoverCaptor, LEFTOVER_MAX_TILES } from "./Leftovers";
+import { checkLostFleet } from "./LostFleet";
 import { borderCluster } from "./utils/BorderCluster";
 import { territoryAreas } from "./utils/TerritoryAreas";
 
 const TICKS_PER_CLUSTER_CALC = 20;
+
+/** The ships of a country are looked at once a second. */
+const FLEET_CHECK_TICKS = 10;
 
 const CLUSTER_SURROUNDED = 1;
 
@@ -44,6 +48,8 @@ export class PlayerExecution implements Execution {
   private nbuf: TileRef[] = [0, 0, 0, 0];
   private clusterTerritoryIds: Int32Array | null = null;
   private nextTerritoryId = 1;
+  /** Since when its ships have no port left (LostFleet), or null. */
+  private portlessSince: number | null = null;
 
   constructor(private player: Player) {}
 
@@ -106,6 +112,17 @@ export class PlayerExecution implements Execution {
       ) {
         this.player.stopEmbargo(embargo.target);
       }
+    }
+
+    if (
+      ticks % FLEET_CHECK_TICKS ===
+      this.player.smallID() % FLEET_CHECK_TICKS
+    ) {
+      this.portlessSince = checkLostFleet(
+        this.mg,
+        this.player,
+        this.portlessSince,
+      );
     }
 
     if (
@@ -1283,6 +1300,7 @@ export class PlayerExecution implements Execution {
       initialized: this.mg !== undefined,
       lastCalc: this.lastCalc,
       player: w.player(this.player),
+      ...(this.portlessSince !== null && { portlessSince: this.portlessSince }),
     });
   }
 
@@ -1295,6 +1313,7 @@ export class PlayerExecution implements Execution {
       this.config = r.game.config();
     }
     this.lastCalc = s.lastCalc;
+    this.portlessSince = s.portlessSince ?? null;
     // Scratch neighbor buffers: always written before they are read.
     this.nbuf = [0, 0, 0, 0];
     this.clusterTerritoryIds = null;
@@ -1308,6 +1327,8 @@ const PlayerExecStateSchema = z.object({
   initialized: z.boolean(),
   lastCalc: zInt(),
   player: zPlayerRef(),
+  // Absent while its fleet has a port, or it has no fleet.
+  portlessSince: zInt().optional(),
 });
 type PlayerExecState = z.infer<typeof PlayerExecStateSchema>;
 
