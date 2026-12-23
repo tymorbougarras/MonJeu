@@ -171,6 +171,38 @@ describe("key G takes real soldiers", () => {
     expect(held).toBeGreaterThan(me.troops() / 2);
   });
 
+  test("G also takes those H had set walking home", () => {
+    press(game.ref(...MIDDLE), "grab");
+    run(130);
+    press(game.ref(...MIDDLE), "drop");
+    run(30);
+    pressH();
+    run(6);
+    const walking = () =>
+      f.orders.reduce((n, o) => n + (o.pull === null ? sum(o.carried) : 0), 0);
+    expect(walking()).toBeGreaterThan(me.troops() / 2);
+    press(game.ref(...MIDDLE), "grab");
+    let before = everybody();
+    run(1);
+    for (let i = 0; i < 125; i++) {
+      const [guard, held, home] = [sum(f.rest), sum(crowd()), walking()];
+      run(1);
+      expect(sum(crowd()) - held).toBeCloseTo(
+        guard - sum(f.rest) + home - walking(),
+        3,
+      );
+      // Nobody is where he can't have walked (H's set off two cells a step).
+      for (const [c, m] of everybody()) {
+        let near = 0;
+        field.forCellsAround(c, 2, (n) => (near += before.get(n) ?? 0));
+        expect(m).toBeLessThanOrEqual(near + 1e-3);
+      }
+      before = everybody();
+    }
+    // Twelve seconds: everybody.
+    expect(sum(crowd())).toBeGreaterThan(me.troops() * 0.999);
+  });
+
   /** How dark each cell of mine is at this very tick (ArmyShade). */
   function shadesNow(): Map<number, number> {
     const standing = new Map(f.rest);

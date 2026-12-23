@@ -413,7 +413,8 @@ export class ArmyPull {
 
   /**
    * Takes in what the charge calls for now: from the whole country at once,
-   * so it is seen to gather, but far more from nearby (CALL_REACH).
+   * so it is seen to gather, but far more from nearby (CALL_REACH). Those on
+   * their way to the borders (H, the guard) answer like those at rest.
    */
   private absorb(f: PlayerField, o: FieldOrder): void {
     const dist = o.dist!;
@@ -422,17 +423,31 @@ export class ArmyPull {
     let need = share * total - sum(o.carried);
     if (!(need > 1e-6)) return;
     const keep = share > 1 - GUARD_KEEP ? () => 0 : this.guardKeep(f, total);
-    const near: [cell: number, troops: number, d: number][] = [];
+    const near: [
+      cell: number,
+      troops: number,
+      d: number,
+      walk: FieldOrder | null,
+    ][] = [];
     let weight = 0;
-    for (const [c, m] of f.rest) {
-      const n = m - keep(c);
+    const hear = (c: number, n: number, walk: FieldOrder | null) => {
       const d = n > 0 ? dist.get(c) : undefined;
-      if (d === undefined) continue;
-      near.push([c, n, d]);
+      if (d === undefined) return;
+      near.push([c, n, d, walk]);
       weight += n * heard(d);
+    };
+    for (const [c, m] of f.rest) hear(c, m - keep(c), null);
+    for (const x of f.orders) {
+      if (x.kind !== OrderKind.Spread && x.kind !== OrderKind.Line) continue;
+      for (const [c, m] of x.carried) hear(c, m, x);
     }
-    const take = (c: number, n: number) => {
-      this.af.setRest(f, c, f.rest.get(c)! - n);
+    const take = (c: number, n: number, walk: FieldOrder | null) => {
+      if (walk === null) this.af.setRest(f, c, f.rest.get(c)! - n);
+      else {
+        const left = walk.carried.get(c)! - n;
+        if (left > 1e-9) walk.carried.set(c, left);
+        else walk.carried.delete(c);
+      }
       const had = o.carried.get(c) ?? 0;
       const q = o.prog.get(c) ?? 0;
       o.carried.set(c, had + n);
@@ -442,14 +457,14 @@ export class ArmyPull {
     const each = need / weight;
     for (const x of near) {
       const n = x[1] * Math.min(1, each * heard(x[2]));
-      take(x[0], n);
+      take(x[0], n, x[3]);
       x[1] -= n;
     }
     // Those nearby have no more to give: the next nearest do.
     near.sort((a, b) => a[2] - b[2] || a[0] - b[0]);
-    for (const [c, n] of near) {
+    for (const [c, n, , walk] of near) {
       if (!(need > 1e-6)) return;
-      if (n > 0) take(c, Math.min(n, need));
+      if (n > 0) take(c, Math.min(n, need), walk);
     }
   }
 
