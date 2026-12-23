@@ -46,6 +46,7 @@ import type {
 import { AttackExecution } from "./AttackExecution";
 import { seizeZone } from "./Bridgehead";
 import { isWalledCoast } from "./CoastalBatteryExecution";
+import { weighStorms } from "./utils/Storms";
 import { homeBehindIce } from "./utils/Winter";
 
 const malusForRetreat = 25;
@@ -420,6 +421,19 @@ export class TransportShipExecution implements Execution {
     }
 
     if (this.waitsForFleet(this.dst)) {
+      this.lieStill(ticks);
+      return;
+    }
+
+    // SovNation: round a storm, or no further until it has passed.
+    const { mg, boat, pathFinder, dst } = this;
+    const sails = { pace: 1 / this.ticksPerMove };
+    if (
+      weighStorms(mg, boat, pathFinder, boat.tile(), dst, sails) === "round"
+    ) {
+      this.motionPlanDst = null; // The screen is told its new way.
+    }
+    if (pathFinder.waitsForStorm(boat.tile(), dst)) {
       this.lieStill(ticks);
       return;
     }

@@ -160,6 +160,11 @@ export class Cruise {
     place[1] = on * sine + side * wide * cosine;
   }
 
+  /** Tiles a tick, once it has gathered way. */
+  speed(): number {
+    return this.top / 2;
+  }
+
   /** Whether it goes faster than when it fights. */
   hasWay(): boolean {
     return this.pace > seaPace(this.ship.type()).fight;

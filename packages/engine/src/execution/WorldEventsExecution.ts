@@ -19,6 +19,7 @@ import {
   SEASON_EVENT_MAX_ACTIVE,
   SEASON_EVENT_MAX_GAP_SECONDS,
   SEASON_EVENT_MIN_GAP_SECONDS,
+  WEATHER_HULL_FLOOR,
   WORLD_EVENT_FIRST_SECONDS,
   WORLD_EVENT_KINDS,
   WORLD_EVENT_MAX_ACTIVE,
@@ -62,8 +63,6 @@ const WARSHIPS = [
   UnitType.AircraftCarrier,
   UnitType.Submarine,
 ] as const;
-/** A ship is never brought below this share of its health by the weather. */
-const SHIP_HEALTH_FLOOR = 0.3;
 /** What is said to whom an event costs a harvest. */
 const RUINED_KEYS: Readonly<Partial<Record<WorldEventKind, string>>> = {
   [WorldEventKind.Drought]: "events_display.harvest_ruined_drought",
@@ -447,7 +446,7 @@ export class WorldEventsExecution implements Execution {
     if (info.shipDamage !== undefined) {
       for (const { unit } of mg.nearbyUnits(centre, e.radius, WARSHIPS)) {
         const floor =
-          (mg.unitInfo(unit.type()).maxHealth ?? 1000) * SHIP_HEALTH_FLOOR;
+          (mg.unitInfo(unit.type()).maxHealth ?? 1000) * WEATHER_HULL_FLOOR;
         const room = Math.floor(unit.health() - floor);
         if (room > 0) unit.modifyHealth(-Math.min(room, info.shipDamage));
       }

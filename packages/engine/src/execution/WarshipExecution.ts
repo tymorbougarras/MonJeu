@@ -76,6 +76,12 @@ import {
   waterClearOf,
   steadiestCourse,
 } from "./utils/Seamanship";
+import {
+  isInStormPath,
+  stormsAtSea,
+  stormStation,
+  weighStorms,
+} from "./utils/Storms";
 import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
 import {
   breakTheWay,
@@ -1143,6 +1149,7 @@ export class WarshipExecution implements Execution {
     if (mg.ticks() < this.iceUntil || !mg.sea().isClose(this.warship)) {
       return { status: PathStatus.NEXT, node: here };
     }
+    if (avoidTollsOf !== null) this.weighStorms(here, dst);
     const result = this.pathfinder.next(
       here,
       dst,
@@ -1167,6 +1174,19 @@ export class WarshipExecution implements Execution {
       this.iceTile = null;
     }
     return result;
+  }
+
+  /** Round a storm, or no further until it has passed. */
+  private weighStorms(here: TileRef, dst: TileRef): void {
+    if (stormsAtSea(this.mg).length === 0) return;
+    const isHome = this.warship.warshipState().state !== "patrolling";
+    weighStorms(this.mg, this.warship, this.pathfinder, here, dst, {
+      pace: isHome || this.onPassage() ? this.cruise.speed() : 1,
+      ordered:
+        !isHome &&
+        this.underWay &&
+        this.warship.owner().type() === PlayerType.Human,
+    });
   }
 
   private moveTo(tile: TileRef, passage = false) {
@@ -1228,7 +1248,11 @@ export class WarshipExecution implements Execution {
   /** On its way to its station, rather than on patrol around it. */
   private onPassage(): boolean {
     if (this.underWay) return true;
-    const station = this.warship.warshipState().patrolTile;
+    // Out of the path of a storm as fast as it can.
+    const station =
+      stormsAtSea(this.mg).length === 0
+        ? this.warship.warshipState().patrolTile
+        : this.station();
     return (
       station !== undefined &&
       this.isBoundFor(station) &&
@@ -2550,28 +2574,36 @@ export class WarshipExecution implements Execution {
     }
   }
 
-  /** Water it may sail to: open, and not about to freeze. */
+  /** Water it may sail to: open, not about to freeze, and spared by storms. */
   private isSailable(tile: TileRef): boolean {
-    return this.mg.isWater(tile) && !freezesSoon(this.mg, tile);
+    return (
+      this.mg.isWater(tile) &&
+      !freezesSoon(this.mg, tile) &&
+      !isInStormPath(this.mg, tile)
+    );
   }
 
   /**
-   * Where it keeps station: where it was sent, or as near as the ice lets it
-   * (winterStation). Undefined when its patrol tile is no tile of the map.
+   * Where it keeps station: where it was sent, or as near as the ice and the
+   * storms let it. Undefined when its patrol tile is no tile of the map.
    */
   private station(): TileRef | undefined {
     const tile = this.warship.warshipState().patrolTile;
     if (tile === undefined || !this.mg.isValidRef(tile)) return undefined;
     // Sent into the ice, it goes there and stays.
     if (tile === this.iceGoal) return tile;
-    return winterStation(this.mg, this.warship.tile(), tile);
+    const open = winterStation(this.mg, this.warship.tile(), tile);
+    // An order is carried out, whatever the weather.
+    return this.underWay ? open : stormStation(this.mg, this.warship, open);
   }
 
-  /** The water around it, or where it was going, is about to freeze. */
+  /** The water around it, or where it was going, is about to freeze, or in
+   *  the path of a storm. */
   private leaveIce(): void {
     if (this.mg.ticks() % THINK_INTERVAL !== 0) return;
     const to = this.warship.targetTile();
-    if (!freezesSoon(this.mg, to ?? this.warship.tile())) return;
+    const there = to ?? this.warship.tile();
+    if (!freezesSoon(this.mg, there) && !isInStormPath(this.mg, there)) return;
     const station = this.station();
     if (station !== undefined && station !== to) {
       this.warship.setTargetTile(

@@ -25,6 +25,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { weighStorms } from "./utils/Storms";
 import { portFreezesSoon, routeWillFreeze } from "./utils/Winter";
 
 /** How often a ship cut off by the ice looks for another port. */
@@ -169,6 +170,18 @@ export class TradeShipExecution implements Execution {
     }
 
     const dst = this._dstPort.tile();
+    // SovNation: round a storm, or no further until it has passed.
+    const { mg, tradeShip, pathFinder } = this;
+    const sails = { pace: 1 };
+    if (
+      weighStorms(mg, tradeShip, pathFinder, curTile, dst, sails) === "round"
+    ) {
+      this.motionPlanDst = null; // The screen is told its new way.
+    }
+    if (pathFinder.waitsForStorm(curTile, dst)) {
+      this.lieStill(ticks, curTile);
+      return;
+    }
     // SovNation: nobody steers a trade ship, so it skirts foreign coastal
     // batteries' zones (their tolls) when the detour is short.
     const result = this.pathFinder.next(

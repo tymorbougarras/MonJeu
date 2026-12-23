@@ -151,6 +151,9 @@ export const WORLD_EVENT_WARNING_TICKS = 50;
 /** Ticks between the moment an event freezes or dries water (or lets it go)
  *  and the moment that water is closed (or open) to all. */
 export const WATER_TURNS_TICKS = 3;
+/** The weather never brings a warship, a submarine or a carrier below this
+ *  share of its hull. */
+export const WEATHER_HULL_FLOOR = 0.3;
 /** Most events running at once. */
 export const WORLD_EVENT_MAX_ACTIVE = 2;
 /** A coup takes at most this share of its victim's land. */

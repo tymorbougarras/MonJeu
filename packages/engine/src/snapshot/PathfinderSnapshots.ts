@@ -151,6 +151,14 @@ export const WaterPathFinderSchema = z.object({
   pendingVersion: zInt(),
   /** On a route planned through ice; absent when it is not. */
   throughIce: z.boolean().optional(),
+  /** What it decided about the storms on that route; absent without any. */
+  weather: z
+    .object({
+      to: zTile(),
+      storm: zInt(),
+      wait: z.object({ at: zTile(), until: zInt() }).nullable(),
+    })
+    .optional(),
   stepper: TileStepperSchema,
 });
 export type WaterPathFinderState = z.infer<typeof WaterPathFinderSchema>;

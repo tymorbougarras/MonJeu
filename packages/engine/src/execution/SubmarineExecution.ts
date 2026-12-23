@@ -46,6 +46,7 @@ import { Cruise, CruiseStateSchema, cruiseState } from "./utils/Cruise";
 import { areFoesAtSea, firesAt, sameSide } from "./utils/NavalCombat";
 import { keepStationAfloat, launchTile } from "./utils/NavalFormation";
 import { roadsteadOff } from "./utils/Seamanship";
+import { stormStation, weighStorms } from "./utils/Storms";
 import { hasWaterLineOfSight } from "./utils/WaterLineOfSight";
 import { winterStation } from "./utils/Winter";
 
@@ -266,13 +267,14 @@ export class SubmarineExecution implements Execution {
     this.sailTo(sub, this.station(sub));
   }
 
-  /** Where it was sent, or as near as the ice lets it. */
+  /** Where it was sent, or as near as the ice and the storms let it. */
   private station(sub: Unit): TileRef | null {
     keepStationAfloat(this.mg, sub);
     const station = sub.warshipState().patrolTile;
-    return station === undefined
-      ? null
-      : winterStation(this.mg, sub.tile(), station);
+    if (station === undefined) return null;
+    const open = winterStation(this.mg, sub.tile(), station);
+    // An order is carried out, whatever the weather.
+    return this.underWay ? open : stormStation(this.mg, sub, open);
   }
 
   /** A person's order is carried out first: no hunt, no detour, no port. */
@@ -378,6 +380,12 @@ export class SubmarineExecution implements Execution {
       return;
     }
     if (!sea.isClose(sub)) return;
+    if (this.detour === null) {
+      weighStorms(this.mg, sub, this.pathfinder, at, dst, {
+        pace: this.cruise.speed(),
+        ordered: this.underWay && sub.owner().type() === PlayerType.Human,
+      });
+    }
     const tiles = this.cruise.tiles(this.mg.manhattanDist(at, dst));
     for (let i = 0; i < tiles; i++) {
       // Unseen or not, it keeps clear of the guns of foreign coasts.

@@ -294,6 +294,17 @@ function offTheIsle(
   return [...off.reverse(), ...route.slice(route[0] === shore ? 1 : 0)];
 }
 
+/** What the captain of a ship on its way to `to` decided about the storms. */
+export interface RouteWeather {
+  to: TileRef;
+  /** The last one it knows of (its id). */
+  storm: number;
+  /** Which of its paths that was for (PathFinderStepper.followed). */
+  follows: number;
+  /** Where it lies until one has passed, and until when; null: nowhere. */
+  wait: { at: TileRef; until: number } | null;
+}
+
 /**
  * Water pathfinder that auto-rebuilds when the water graph changes.
  * Wraps a per-ship stepper around the shared water chain on Game; tracks
@@ -311,6 +322,8 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
   private icePace: number | null = null;
   /** Whether the route it follows was planned through ice. */
   private throughIce = false;
+  /** SovNation: the storms that the route it follows reckons with. */
+  private weather: RouteWeather | null = null;
 
   // Stagger support: spread pathfinder rebuilds over multiple ticks so all
   // ships don't re-run A* simultaneously after a water-nuke.
@@ -435,7 +448,52 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
     // which forces an A* re-run on the next call against the new graph.
     this._waterGraphVersion = v;
     this.stepper = this.makeStepper();
+    this.weather = null;
     this._rebuilt = true;
+  }
+
+  // ---- SovNation: storms (execution/utils/Storms.ts) -----------------------
+
+  private weatherNow(to: TileRef): RouteWeather | null {
+    const { weather } = this;
+    if (weather === null || weather.to !== to) return null;
+    return weather.follows === this.stepper.followed ? weather : null;
+  }
+
+  /** The last storm that the route to `to` reckons with (its id), or -1. */
+  lastStorm(to: TileRef): number {
+    return this.weatherNow(to)?.storm ?? -1;
+  }
+
+  /** What is left of the route next() follows, `from` included: not a copy.
+   *  Null when there is none yet. */
+  routeAhead(from: TileRef, to: TileRef): ArrayLike<TileRef> | null {
+    this.ensureFresh();
+    return this.stepper.ahead(from, to);
+  }
+
+  /**
+   * The storms up to `storm` were looked at: the ship keeps its route, or
+   * takes `route`, from where it is; on its way, it may lie at a tile until
+   * the worst is over.
+   */
+  weatherStorms(
+    to: TileRef,
+    storm: number,
+    how: { route?: Uint32Array; wait?: { at: TileRef; until: number } } = {},
+  ): void {
+    if (how.route !== undefined) {
+      this.stepper.follow(how.route);
+      this._rebuilt = true;
+    }
+    const follows = this.stepper.followed;
+    this.weather = { to, storm, follows, wait: how.wait ?? null };
+  }
+
+  /** Whether next() has the ship lie where it is, for a storm to pass. */
+  waitsForStorm(from: TileRef, to: TileRef): boolean {
+    const wait = this.weatherNow(to)?.wait ?? null;
+    return wait !== null && wait.at === from && this.game.ticks() < wait.until;
   }
 
   /**
@@ -456,6 +514,9 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
   ): PathResult<TileRef> {
     this.ensureFresh();
     if (icePace === null && this.throughIce) this.invalidate();
+    if (this.weather !== null && this.waitsForStorm(from, to)) {
+      return { status: PathStatus.NEXT, node: from };
+    }
     const result = this.asking(avoidTollsOf, icePace, () =>
       this.stepper.next(from, to, dist),
     );
@@ -557,12 +618,19 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
       staggerCountdown: this._staggerCountdown,
       pendingVersion: this._pendingVersion,
       ...(this.throughIce ? { throughIce: true } : {}),
+      ...this.savedWeather(),
       stepper: this.stepper.getState() as {
         path: Uint32Array | null;
         pathIndex: number;
         lastTo: TileRef | null;
       },
     };
+  }
+
+  private savedWeather(): { weather?: Omit<RouteWeather, "follows"> } {
+    if (this.weather?.follows !== this.stepper.followed) return {};
+    const { to, storm, wait } = this.weather;
+    return { weather: { to, storm, wait } };
   }
 
   /**
@@ -581,6 +649,7 @@ export class WaterPathFinder implements SteppingPathFinder<TileRef> {
     pf._pendingVersion = s.pendingVersion;
     pf.throughIce = s.throughIce ?? false;
     pf.stepper.setState(s.stepper);
+    if (s.weather !== undefined) pf.weather = { ...s.weather, follows: 0 };
     return pf;
   }
 }

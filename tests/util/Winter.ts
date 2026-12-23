@@ -104,14 +104,14 @@ export async function setupSeasons(
 }
 
 /** The game saved and resumed, at the same day of the year. */
-export async function resumed(game: Game): Promise<Game> {
+export async function resumed(game: Game, whole = false): Promise<Game> {
   return restoreGame(snapshotGame(game), {
     config: (gc) => {
       const config = new CalendarConfig(gc, false);
       config.shift = (game.config() as CalendarConfig).shift;
       return config;
     },
-    ...(await loadEarth()),
+    ...(await loadEarth(whole)),
   });
 }
 

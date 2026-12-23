@@ -49,6 +49,7 @@ import { Cruise, CruiseStateSchema, cruiseState } from "../utils/Cruise";
 import { engages, sameSide } from "../utils/NavalCombat";
 import { keepStationAfloat, launchTile } from "../utils/NavalFormation";
 import { GUNS_MARGIN, roadsteadOff, waterClearOf } from "../utils/Seamanship";
+import { stormStation, weighStorms } from "../utils/Storms";
 import { breakTheWay, CARRIER_ICE_RADIUS, cutOffByIce } from "../utils/Winter";
 import {
   CARRIER_AIR_ZONE,
@@ -233,7 +234,9 @@ export class AircraftCarrierExecution implements Execution {
 
     const sea = this.mg.sea();
     const here = sea.pilotOf(carrier);
-    const dst = this.refuge ?? station;
+    const dst =
+      this.refuge ??
+      (station === null ? null : stormStation(this.mg, carrier, station));
     // SovNation: aground in a dry river, it waits for the water.
     if (dst === null || dst === here || this.mg.isDryBed(carrier.tile())) {
       this.cruise.slow();
@@ -246,6 +249,11 @@ export class AircraftCarrierExecution implements Execution {
       return;
     }
     if (!sea.isClose(carrier)) return;
+    // SovNation: round a storm, or no further until it has passed.
+    weighStorms(this.mg, carrier, this.pathfinder, here, dst, {
+      pace: this.cruise.speed(),
+      ordered: isBound && carrier.owner().type() === PlayerType.Human,
+    });
     const tiles = this.cruise.tiles(this.mg.manhattanDist(here, dst));
     let at = here;
     for (let i = 0; i < tiles; i++) {

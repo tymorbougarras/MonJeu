@@ -32,6 +32,9 @@ export class PathFinderStepper<T> implements SteppingPathFinder<T> {
   /** Set when next() left its path for another round a blocked node. The
    *  owner reads it after next(), and clears it. */
   turned = false;
+  /** SovNation: how many paths it has followed: what is noted of one of them
+   *  (WaterPathFinder.weather) goes with it. */
+  followed = 0;
 
   constructor(
     private finder: PathFinder<T>,
@@ -121,6 +124,7 @@ export class PathFinderStepper<T> implements SteppingPathFinder<T> {
       path.length > 0 && typeof path[0] === "number"
         ? new Uint32Array(path as number[])
         : path;
+    this.followed++;
     this.pathIndex = 0;
     if (path.length > 0 && this.config.equals(path[0], from)) {
       this.pathIndex = 1;
@@ -190,9 +194,31 @@ export class PathFinderStepper<T> implements SteppingPathFinder<T> {
     if (!this.config.equals(path[0] as T, to)) return false;
     if (!this.config.equals(path[pathIndex - 1] as T, from)) return false;
     this.path = path.slice(0, pathIndex).reverse();
+    this.followed++;
     this.pathIndex = 1;
     this.lastTo = to;
     return true;
+  }
+
+  /**
+   * SovNation: what is left of the path it follows to `to`, from `from`
+   * included; not a copy. Null when it follows none, or isn't on it.
+   */
+  ahead(from: T, to: T): T[] | Uint32Array | null {
+    const { path, pathIndex, lastTo } = this;
+    if (path === null || pathIndex === 0 || lastTo === null) return null;
+    if (!this.config.equals(lastTo, to)) return null;
+    if (!this.config.equals(path[pathIndex - 1] as T, from)) return null;
+    return path instanceof Uint32Array
+      ? path.subarray(pathIndex - 1)
+      : path.slice(pathIndex - 1);
+  }
+
+  /** SovNation: another way to the same place, from where it is. */
+  follow(path: Uint32Array | T[]): void {
+    this.path = path;
+    this.followed++;
+    this.pathIndex = 1;
   }
 
   /** Computes a one-shot route without changing the cached route. */
