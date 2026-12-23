@@ -226,6 +226,7 @@ import {
   incrementGamesPlayed,
   presenceMapKey,
   reloadForUpdate,
+  showToast,
   translateText,
 } from "./Utils";
 import { isReplayShellHost } from "./VersionedReplay";
@@ -845,22 +846,39 @@ class Client {
     // Tutorial entry points (play-page card, help page) start the onboarding
     // tutorial; its "Play a solo game" comes back (through ?solo_guide) for a
     // default solo game with the guide on. Neither starts while the username
-    // can't play, so the problem stays visible.
+    // can't play: the name field says why.
     const startSolo = (start: (modal: SinglePlayerModal) => Promise<void>) => {
       // The help modal loads on demand (see LazyModals); until it has, it
       // can't be open.
       if (customElements.get("help-modal") && hlpModal?.isOpen()) {
         hlpModal.close();
       }
-      if (this.usernameInput && !this.usernameInput.canPlay()) return;
-      whenModalLoaded("single-player-modal", () => {
-        // A join started while the chunk loaded: this request is stale.
-        if (this.gameUnderway()) return;
-        const modal = document.querySelector(
-          "single-player-modal",
-        ) as SinglePlayerModal | null;
-        if (modal) void start(modal);
-      });
+      if (this.usernameInput && !this.usernameInput.canPlay()) {
+        this.usernameInput.refuseLaunch();
+        return;
+      }
+      // The waiting screen, up from the click: the modal's module, then the
+      // map's manifest, can both be still to load. The start takes it over.
+      const startingModal = document.querySelector("game-starting-modal");
+      const waiting =
+        startingModal instanceof GameStartingModal ? startingModal : null;
+      waiting?.show();
+      loadModal("single-player-modal")
+        .then(async () => {
+          // A join started while the chunk loaded: this request is stale.
+          if (this.gameUnderway()) return;
+          const modal = document.querySelector(
+            "single-player-modal",
+          ) as SinglePlayerModal | null;
+          if (modal) await start(modal);
+        })
+        .catch((err) => {
+          console.error("the solo game did not start:", err);
+          showToast(translateText("common.error_generic"), "red");
+        })
+        .finally(() => {
+          if (!this.gameUnderway()) waiting?.hide();
+        });
     };
     // SovNation: learning the game is a real solo game with the guide on.
     document.addEventListener("start-tutorial", () =>
@@ -2116,6 +2134,7 @@ class Client {
       if (startingModal instanceof GameStartingModal) {
         startingModal.hide();
       }
+      this.usernameInput.refuseLaunch();
       return;
     }
     if (this.blockedJoin(lobby)) {

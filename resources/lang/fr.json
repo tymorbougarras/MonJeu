@@ -4083,6 +4083,7 @@
   },
   "sovnation": {
     "based_on": "Basé sur OpenFront (AGPL v3)",
+    "country_not_found": "Aucun pays ne porte ce nom.",
     "create_game": "Créer une partie",
     "day_night": "Jour et nuit",
     "day_night_cycle": "Cycle",

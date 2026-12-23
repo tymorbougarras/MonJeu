@@ -5458,6 +5458,7 @@
   "sovnation": {
     "auto_colors": "Automatic colors",
     "based_on": "Based on OpenFront (AGPL v3)",
+    "country_not_found": "No country has that name.",
     "create_game": "Create a game",
     "da": {
       "atlas_desc": "Light liquid glass, like a modern phone. Everything springs softly.",

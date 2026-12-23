@@ -1,2 +1,266 @@
 /* The home screen, its lists and its waiting screens: what each direction
- * adds to the shell (shell.css) for every small part. */
+ * adds to the shell (shell.css) for every small part. Tokens only, and one
+ * gesture each: Atlas draws a line and lets light run on glass, Dossier lays
+ * a sheet and stamps it, Salle de crise reads a screen and blinks. */
+
+/* ------------------------------------------------------- shared gestures */
+
+/* A button whose window still loads (SovHome.launch): light runs through it,
+   a pencil hatches it, a line scans it. The small delay keeps a click that is
+   answered at once from flickering. */
+.da-home [aria-busy="true"] {
+  position: relative;
+  overflow: hidden;
+  cursor: progress !important;
+}
+.da-home [aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgb(255 255 255 / 0.6) 50%,
+    transparent 70%
+  );
+  transform: translateX(-100%);
+  animation: home-pass 1.1s 140ms var(--da-ease) infinite backwards;
+}
+:root[data-da="dossier"] .da-home [aria-busy="true"]::after {
+  background: repeating-linear-gradient(
+    118deg,
+    color-mix(in srgb, currentColor 26%, transparent) 0 1.5px,
+    transparent 1.5px 7px
+  );
+  animation-timing-function: steps(14);
+}
+:root[data-da="crise"] .da-home [aria-busy="true"]::after {
+  background: linear-gradient(
+    90deg,
+    transparent 60%,
+    rgb(var(--da-acc-rgb) / 0.24) calc(100% - 2px),
+    var(--da-acc) calc(100% - 2px)
+  );
+  animation-timing-function: steps(24);
+}
+@keyframes home-pass {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Refused: the glass shakes its head, the stamp comes down, the line blinks. */
+@keyframes home-refuse-atlas {
+  20% {
+    transform: translateX(-6px);
+  }
+  45% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+}
+@keyframes home-refuse-dossier {
+  from {
+    opacity: 0;
+    transform: scale(1.18) rotate(-2.4deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.98) rotate(0.4deg);
+  }
+}
+@keyframes home-refuse-crise {
+  0%,
+  50% {
+    opacity: 0.25;
+  }
+  25%,
+  75% {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------- your name */
+
+/* Its messages hang from the field itself: they used to fall under the whole
+   card, out of sight. One line fits in the space above the next field. */
+.da-username {
+  position: relative;
+}
+.da-username:hover:not(:focus-within) {
+  box-shadow: var(--da-field-focus);
+}
+.da-username:has([aria-invalid="true"]) {
+  box-shadow: inset 0 0 0 1.5px var(--da-bad);
+}
+:root[data-da="dossier"] .da-username:has([aria-invalid="true"]) {
+  box-shadow: inset 0 -2.4px 0 var(--da-bad);
+}
+.sov-name-notes {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 100%;
+}
+.sov-name-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 10px 6px 9px;
+  font: 600 12px/18px var(--da-font);
+  text-align: start;
+  color: var(--da-bad);
+  background: var(--da-surface-solid);
+  background-size: var(--da-surface-size);
+  border-radius: var(--da-radius-sm);
+  box-shadow:
+    inset 0 0 0 1.5px var(--da-bad),
+    0 8px 20px rgb(0 0 0 / 0.2);
+  animation: var(--da-anim-pop);
+}
+.sov-name-error > .da-ic {
+  align-self: flex-start;
+  margin-top: 1.5px;
+}
+.sov-name-error.is-notice {
+  color: var(--da-gold-ink);
+  box-shadow:
+    inset 0 0 0 1.5px var(--da-gold),
+    0 8px 20px rgb(0 0 0 / 0.2);
+}
+/* The same red reads on light glass only a shade deeper. */
+:root[data-da="atlas"] .sov-name-error:not(.is-notice) {
+  color: #c4160d;
+}
+:root:is([data-da="dossier"], [data-da="crise"]) .sov-name-error {
+  font-size: 12.5px;
+}
+/* What a refused click says at the top: under the bar, not over its buttons. */
+body:not(.in-game, .page-open) heads-up-message .sov-flash {
+  top: 80px;
+}
+.da-username.is-refused .sov-name-error {
+  animation: home-refuse-atlas 280ms ease-in-out;
+}
+:root[data-da="dossier"] .da-username.is-refused .sov-name-error {
+  animation: home-refuse-dossier 240ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+:root[data-da="crise"] .da-username.is-refused .sov-name-error {
+  animation: home-refuse-crise 280ms steps(1);
+}
+/* A drawn name, or your own back, is written afresh. */
+#anonymized-name-chip > span:first-child,
+.da-username input[type="text"] {
+  animation: var(--da-anim-swap);
+}
+.da-username #random-name-toggle:active {
+  transform: var(--da-press);
+  transition-duration: 60ms;
+}
+.da-username #random-name-toggle[aria-pressed="true"] {
+  animation: var(--da-anim-stamp);
+}
+
+/* ----------------------------------------------------------- your country */
+
+.sn-country-current:active,
+.sn-chip:active,
+.sn-country-item:active {
+  transform: var(--da-press);
+  transition-duration: 60ms;
+}
+.sn-country-current,
+.sn-chip,
+.sn-country-item {
+  transition:
+    transform var(--da-t-fast) var(--da-spring),
+    background var(--da-t-fast) var(--da-ease),
+    box-shadow var(--da-t-fast) var(--da-ease),
+    color var(--da-t-fast) var(--da-ease);
+}
+/* The country just taken: its flag is put down, its name written. */
+.sn-country-current > .sn-flag {
+  animation: var(--da-anim-stamp);
+}
+.sn-country-current > .sn-country-name {
+  animation: var(--da-anim-swap);
+}
+.sn-country-current > .sn-swatch {
+  animation: var(--da-anim-pop);
+}
+.sn-chip:hover:not(.is-on) {
+  background: var(--da-acc-soft);
+}
+.sn-chip.is-on {
+  animation: var(--da-anim-swap);
+}
+.sn-chip:has(input:focus-visible) {
+  outline: 2px solid var(--da-acc);
+  outline-offset: 2px;
+}
+/* Salle de crise: the brackets hold this window too. Drawn in the panel's own
+   background, as it scrolls. */
+:root[data-da="crise"] .sn-country-panel {
+  background: var(--da-brackets), var(--da-surface-solid);
+}
+.sn-country-search::placeholder {
+  color: var(--da-sub);
+}
+/* The cross that empties the search, in the direction's ink: the browser's own
+   stayed blue on the paper. */
+.sn-country-search::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--da-sub);
+  -webkit-mask: var(--home-cross) center / contain no-repeat;
+  mask: var(--home-cross) center / contain no-repeat;
+  --home-cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 2.5l9 9m0-9l-9 9' stroke='%23000' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.sn-country-search::-webkit-search-cancel-button:hover {
+  background: var(--da-acc);
+}
+.sn-country-item:focus-visible {
+  outline-offset: -2px;
+}
+.sn-country-item > .sn-flag {
+  transition: transform var(--da-t-fast) var(--da-spring);
+}
+.sn-country-item:hover > .sn-flag {
+  transform: scale(1.12);
+}
+:root[data-da="dossier"] .sn-country-item:hover > .sn-flag {
+  transform: rotate(-4deg);
+}
+:root[data-da="crise"] .sn-country-item:hover {
+  box-shadow: inset 2px 0 0 var(--da-acc);
+}
+:root[data-da="crise"] .sn-country-item:hover > .sn-flag {
+  transform: none;
+}
+.sn-country-none {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 10px 8px 12px;
+  font-family: var(--da-font-note);
+  font-size: 14px;
+  color: var(--da-sub);
+  animation: var(--da-anim-swap);
+}

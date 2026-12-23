@@ -70,3 +70,42 @@ describe("UsernameInput validation error", () => {
     expect(el.validationError).toBe("");
   });
 });
+
+describe("A game refused because of the name", () => {
+  const field = (el: UsernameInputEl) =>
+    el.querySelector<HTMLInputElement>('input[type="text"]')!;
+  const type = async (el: UsernameInputEl, name: string) => {
+    field(el).value = name;
+    field(el).dispatchEvent(new Event("input"));
+    await el.updateComplete;
+  };
+
+  it("says why, and brings the player back to the field", async () => {
+    const el = await mount();
+    await type(el, "ab");
+    const said: unknown[] = [];
+    const hear = (e: Event) => said.push((e as CustomEvent).detail);
+    window.addEventListener("show-message", hear);
+    window.showPage = vi.fn();
+    document.body.classList.add("page-open");
+    try {
+      el.refuseLaunch();
+    } finally {
+      window.removeEventListener("show-message", hear);
+      document.body.classList.remove("page-open");
+    }
+    expect(said).toMatchObject([{ message: el.validationError, color: "red" }]);
+    expect(window.showPage).toHaveBeenCalledWith("page-play");
+    expect(document.activeElement).toBe(field(el));
+  });
+
+  it("takes the message away once the name is right", async () => {
+    const el = await mount();
+    await type(el, "ab");
+    expect(el.querySelector("#username-validation-error")).not.toBeNull();
+    await type(el, "abc");
+    await vi.waitFor(() =>
+      expect(el.querySelector("#username-validation-error")).toBeNull(),
+    );
+  });
+});
