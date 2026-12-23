@@ -3,6 +3,7 @@ import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { BridgeSoundController } from "../../../src/client/controllers/BridgeSoundController";
 import type { Heard } from "../../../src/client/sound/Ear";
+import { PlaySoundEffectEvent } from "../../../src/client/sound/Sounds";
 import { PauseGameIntentEvent } from "../../../src/client/Transport";
 import { listenIn, stubEar } from "../../util/soundStubs";
 
@@ -18,6 +19,9 @@ describe("BridgeSoundController", () => {
   let controller: BridgeSoundController;
   let near: Heard | null;
   let closed: boolean;
+  let allied: boolean;
+  let peaceUntil: number;
+  let cues: string[];
   let tick: number;
   let owners: Map<number, object>;
   let attacks: { targetID: number; troops: number; retreating: boolean }[];
@@ -27,6 +31,8 @@ describe("BridgeSoundController", () => {
     isPlayer: () => true,
     troops: () => 1000,
     outgoingAttacks: () => (id === 1 ? attacks : []),
+    isAlliedWith: () => allied,
+    peaceUntil: () => (id === 1 ? peaceUntil : 0),
   });
   const ME = country(1);
   const FOE = country(2);
@@ -73,8 +79,12 @@ describe("BridgeSoundController", () => {
   beforeEach(() => {
     heard = listenIn();
     eventBus = new EventBus();
+    eventBus.on(PlaySoundEffectEvent, (e) => cues.push(e.effect));
     near = { gain: 1, pan: 0.3 };
     closed = false;
+    allied = false;
+    peaceUntil = 0;
+    cues = [];
     tick = 0;
     owners = new Map<number, object>([
       [NEAR, ME],
@@ -110,6 +120,29 @@ describe("BridgeSoundController", () => {
     attacks[0].retreating = true;
     step(60);
     expect(level()).toBe(0);
+  });
+
+  it("hears both barriers fall with peace, and rise with it over", () => {
+    attacks = [];
+    stands();
+    step(5);
+    expect(cues).toEqual([]);
+    peaceUntil = tick + 10;
+    step(5);
+    expect(cues).toEqual(["bridge/barred"]);
+    step(10);
+    expect(cues).toEqual(["bridge/barred", "bridge/reopen"]);
+    allied = true;
+    near = null;
+    step(5);
+    expect(cues.length).toBe(2);
+  });
+
+  it("finds a bridge already shut by peace as it is", () => {
+    allied = true;
+    stands();
+    step(5);
+    expect(cues).toEqual([]);
   });
 
   it("is louder with a great army than with a patrol", () => {

@@ -80,6 +80,7 @@ import {
   PlaySoundEffectEvent,
   SetMusicMoodEvent,
 } from "../../../src/client/sound/Sounds";
+import { FilmPlaysEvent } from "../../../src/client/story/StoryEvents";
 import { UserSettings } from "../../../src/client/UserSettings";
 
 function resetSettings() {
@@ -485,6 +486,23 @@ describe("cue playback", () => {
     const play = vi.spyOn(mixer, "play");
     eventBus.emit(new PlaySoundEffectEvent("build/city", { gain: 0.5 }));
     expect(play).toHaveBeenCalledWith("build/city", { gain: 0.5 });
+  });
+});
+
+describe("the film of the game", () => {
+  it("has the floor for as long as it plays", () => {
+    const yields = vi.spyOn(mixer, "yieldToFilm");
+    eventBus.emit(new FilmPlaysEvent(true));
+    expect(yields).toHaveBeenLastCalledWith(true);
+    eventBus.emit(new FilmPlaysEvent(false));
+    expect(yields).toHaveBeenLastCalledWith(false);
+  });
+
+  it("gives the floor back when the game is left meanwhile", () => {
+    eventBus.emit(new FilmPlaysEvent(true));
+    const yields = vi.spyOn(mixer, "yieldToFilm");
+    soundManager.dispose();
+    expect(yields).toHaveBeenLastCalledWith(false);
   });
 });
 

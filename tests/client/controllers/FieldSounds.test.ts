@@ -1,5 +1,6 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus, type GameEvent } from "@sovnation/shared/EventBus";
 import { BurningGroundController } from "../../../src/client/controllers/BurningGroundController";
 import {
@@ -235,6 +236,7 @@ describe("BurningGroundController", () => {
   let sea: boolean;
   let controller: BurningGroundController;
   let updates: object[];
+  let events: object[];
   const level = () => heard.beds.get("war/burning")?.level ?? 0;
   const falls = (unitType: UnitType, pos: number, more = {}) => {
     updates = [
@@ -256,8 +258,10 @@ describe("BurningGroundController", () => {
     tick = 0;
     sea = false;
     updates = [];
+    events = [];
     controller = new BurningGroundController(
       {
+        worldEvents: { all: () => events },
         ticks: () => tick,
         updatesSinceLastTick: () => ({ [GameUpdateType.Unit]: updates }),
         isWater: () => sea,
@@ -273,6 +277,26 @@ describe("BurningGroundController", () => {
   afterEach(() => {
     controller.dispose();
     heard.stop();
+  });
+
+  it("hears a forest catch fire and burn, until it is out", () => {
+    const fire = {
+      kind: WorldEventKind.ForestFire,
+      tile: 5,
+      radius: 32,
+      startAt: 20,
+      endAt: 620,
+    };
+    events = [fire];
+    run(20);
+    expect(level()).toBe(0);
+    run(40);
+    expect(level()).toBeCloseTo(0.35);
+    run(100);
+    expect(level()).toBeCloseTo(0.7);
+    events = [];
+    run(1);
+    expect(level()).toBe(0);
   });
 
   it("comes up behind the blast and dies with the glow", () => {

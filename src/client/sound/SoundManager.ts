@@ -1,6 +1,7 @@
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Howl } from "howler";
+import { FilmPlaysEvent } from "../story/StoryEvents";
 import { AudioMixer, streamsMusic } from "./AudioMixer";
 import {
   GAME_CUES,
@@ -59,6 +60,7 @@ export class SoundManager {
   private quietUntil = -Infinity;
   private onPlaySoundEffect: (e: PlaySoundEffectEvent) => void;
   private onMood: (e: SetMusicMoodEvent) => void;
+  private onFilm = (e: FilmPlaysEvent): void => this.mixer.yieldToFilm(e.plays);
   private stopFollowingVolume: () => void;
 
   constructor(
@@ -74,6 +76,7 @@ export class SoundManager {
     this.onMood = (e) => this.setMood(e.mood);
     eventBus.on(PlaySoundEffectEvent, this.onPlaySoundEffect);
     eventBus.on(SetMusicMoodEvent, this.onMood);
+    eventBus.on(FilmPlaysEvent, this.onFilm);
     this.stopFollowingVolume = this.mixer.onChange((category) => {
       if (category === "music") this.startMusicIfAudible();
     });
@@ -217,6 +220,8 @@ export class SoundManager {
     this.cancelPause();
     this.eventBus.off(PlaySoundEffectEvent, this.onPlaySoundEffect);
     this.eventBus.off(SetMusicMoodEvent, this.onMood);
+    this.eventBus.off(FilmPlaysEvent, this.onFilm);
+    this.mixer.yieldToFilm(false);
     this.stopFollowingVolume();
     if (this.backgroundMusic !== null) {
       const music = this.backgroundMusic;

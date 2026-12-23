@@ -1,5 +1,6 @@
 import { TerrainType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { seasonAt, YEAR_TICKS } from "@sovnation/engine-lib/game/Seasons";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import {
   AmbienceController,
   holdAmbience,
@@ -24,6 +25,7 @@ describe("AmbienceController", () => {
   let terrain: TerrainType;
   let ticks: number;
   let sky: ReturnType<Sky["skyInView"]>;
+  let events: object[];
 
   const structure = (type: UnitType, distance: number, building = false) => ({
     unit: {
@@ -57,7 +59,9 @@ describe("AmbienceController", () => {
     terrain = TerrainType.Plains;
     // The middle of July.
     ticks = YEAR_TICKS * 0.23;
+    events = [];
     const game = {
+      worldEvents: { all: () => events },
       isValidCoord: (x: number, y: number) => x >= 0 && y >= 0,
       ref: (x: number, y: number) => y * 1000 + x,
       x: (t: number) => t % 1000,
@@ -253,6 +257,34 @@ describe("AmbienceController", () => {
     const white = look();
     expect(Object.keys(white)).toEqual(["amb/land"]);
     expect(white["amb/land"]).toBeLessThan(dry);
+  });
+
+  it("hears a season's storm gather, rage and go, in its own voice", () => {
+    const storm = (kind: WorldEventKind) => ({
+      id: 1,
+      kind,
+      region: 0,
+      tile: 100_500,
+      radius: 40,
+      warnAt: ticks - 50,
+      startAt: ticks + 50,
+      endAt: ticks + 650,
+    });
+    const from = ticks;
+    events = [storm(WorldEventKind.Hurricane)];
+    expect(look()["amb/storm"]).toBeCloseTo(0.5);
+    ticks = from + 60;
+    expect(look()["amb/storm"]).toBe(1);
+    expect(heard.beds.get("amb/storm")!.pan).toBeCloseTo(0.15);
+    events = [];
+    expect(look()["amb/storm"]).toBeUndefined();
+    ticks = from;
+    events = [storm(WorldEventKind.Sandstorm)];
+    ticks = from + 60;
+    expect(look()["amb/desert"]).toBe(1);
+    // Not a storm: its fire is heard elsewhere (BurningGroundController).
+    events = [storm(WorldEventKind.ForestFire)];
+    expect(look()["amb/storm"]).toBeUndefined();
   });
 
   it("leaves the weather down there when the whole Earth is in view", () => {

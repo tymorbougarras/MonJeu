@@ -1,6 +1,7 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { setBed } from "../sound/CuePlayer";
@@ -27,14 +28,19 @@ const SAME_FIRE = 40;
 /** Tiles of burnt ground it takes to fill the ear. */
 const BURNT = 25;
 
+/** A forest that burns: its level, and the ticks it takes to be all alight. */
+const FOREST = 0.7;
+const FOREST_CATCHES = 80;
+
 interface Fire {
   tile: TileRef;
   size: number;
   since: number;
 }
 
-/** The land that goes on burning where a bomb fell, for whoever stays and
- *  looks: a crackle under everything else, for as long as it glows. */
+/** The land that goes on burning, where a bomb fell or a forest caught fire,
+ *  for whoever stays and looks: a crackle under everything else, for as long
+ *  as it glows. */
 export class BurningGroundController implements Controller {
   private fires: Fire[] = [];
   private lit = false;
@@ -71,10 +77,21 @@ export class BurningGroundController implements Controller {
       if (size === undefined || u.isActive || !u.reachedTarget) continue;
       if (!this.game.isWater(u.pos)) this.light(u.pos, size, now);
     }
-    if (this.fires.length === 0) return;
+    const forests = this.game.worldEvents
+      .all()
+      .filter((e) => e.kind === WorldEventKind.ForestFire && e.startAt < now);
+    if (this.fires.length === 0 && forests.length === 0) return this.hush();
     this.fires = this.fires.filter((f) => now - f.since < AFTER + GLOWS);
     let level = 0;
     let pan = 0;
+    for (const e of forests) {
+      const at = this.ear.at(e.tile, { size: e.radius });
+      if (at === null) continue;
+      const caught = Math.min(1, (now - e.startAt) / FOREST_CATCHES);
+      const loud = FOREST * caught * at.gain;
+      pan += loud * at.pan;
+      level += loud;
+    }
     for (const f of this.fires) {
       const age = now - f.since;
       const heat = Math.min(1, age / AFTER) * (1 - age / (AFTER + GLOWS));

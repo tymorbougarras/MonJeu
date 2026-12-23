@@ -238,6 +238,46 @@ def coup(rng, i):
     return score(4.2, *b, (wood(120, rng, 0.5, 0.3, 0.25), 1.45, 0.8), (clank(rng, 190, 0.7, 0.35, 0.8), 1.45, 0.45), (h, 0, 0.75), wet=0.22)
 
 
+def bell_of_grain(rng, d):
+    """A field of ripe wheat, one long wave of it."""
+    return wide(rustle(rng, d, 1100, 5200, 4), rng, 0.8)
+
+
+@cue("harvest", -22, F)
+def harvest(rng, i):
+    """My fields pay: three strokes of the scythe through the wheat, a sack set
+    down, and a tune short enough to whistle."""
+    d = 3.8
+    cut = lambda: norm(sweep(white(0.42, rng), ramp([(0, 900), (0.2, 3600), (0.42, 1300)], 0.42, True), 1.1, "bp")) * env([(0, 0), (0.18, 1), (0.42, 0)], 0.42, 1.8)
+    cuts = [(cut(), 0.52 * k, 0.5, p) for k, p in enumerate((-0.35, 0.1, 0.4))]
+    falls = [(bell_of_grain(rng, 0.6), 0.2 + 0.52 * k, 0.24) for k in range(3)]
+    sack = bal(0.6, (thump(120, 0.24, rng, 0.8, 0.17), 0, 0.8), (norm(bp(white(0.4, rng), 1500, 5200)) * perc(0.4, 0.01, 0.32), 0.01, 0.3))
+    tune = play(CLARINET, [(1.62, "D4", 0.2, 0.55), (1.82, "F4", 0.2, 0.55), (2.02, "A4", 0.3, 0.6), (2.34, "G4", 0.2, 0.5), (2.54, "F4", 0.9, 0.55)], d, expr=[(0, 0.8), (2.6, 0.9), (3.4, 0.1)])
+    harp = play(HARP, [(1.62, "D3", 1.4, 0.55), (1.62, "A3", 1.4, 0.5), (2.54, "F3", 1.2, 0.55), (2.54, "C4", 1.2, 0.5)], d)
+    return score(d, *cuts, *falls, (sack, 1.5, 0.6), (tune, 0, 0.5), (harp, 0, 0.5), (coin(rng, 2093), 2.62, 0.14, 0.2), (coin(rng, 2637), 2.7, 0.12, 0.25))
+
+
+@cue("monsoon", -22, F)
+def monsoon(rng, i):
+    """The first heavy drops on leaves, one roll of far thunder, then the sky
+    opens and the river with it."""
+    d = 4.8
+    drops = [(bal(0.12, (wood(rng.uniform(380, 760), rng, 0.1, 0.3, 0.03), 0, 0.7), (click(0.01, 1200, 4200, rng), 0, 0.3)), 1.5 * (k / 22) ** 0.6, rng.uniform(0.12, 0.4), rng.uniform(-0.8, 0.8)) for k in range(22)]
+    pour = bp(pink(3.6, rng), 500, 5200) * env([(0, 0), (1.0, 1), (2.2, 0.8), (3.6, 0)], 3.6, 1.5)
+    roll = lp(blast(rng, 2.6, 0.7, 0.05, 56, 190, 0) * env([(0, 0.2), (0.3, 1), (2.6, 0)], 2.6), 900)
+    return score(d, *drops, (wide(norm(pour), rng, 0.9), 1.1, 0.7), (roll, 0.7, 0.55), (bubbles(3.0, rng, 28, 200, 800) * env([(0, 0), (1.2, 1), (3.0, 0)], 3.0), 1.6, 0.34))
+
+
+@cue("monsoon-ends", -25, F)
+def monsoon_ends(rng, i):
+    """The last drops fall off the leaves, and a bird tries its voice."""
+    d = 3.6
+    drops = [(bal(0.3, (glass(rng.uniform(1100, 2000), rng, 0.25, 0.1, 0.1), 0, 0.5), (wood(rng.uniform(380, 620), rng, 0.1, 0.3, 0.03), 0, 0.5)), t, 0.4 - 0.08 * t, p) for t, p in ((0, -0.4), (0.22, 0.3), (0.5, 0), (0.95, -0.2), (1.5, 0.5), (2.3, -0.5))]
+    birds = [(bird(rng, hz), t, 0.24, 0.4) for hz, t in ((2900, 1.2), (3300, 1.38), (2700, 1.56), (3000, 2.5), (3400, 2.68))]
+    away = bp(pink(2.2, rng), 600, 4200) * env([(0, 1), (2.2, 0)], 2.2, 2)
+    return score(d, (wide(norm(away), rng, 0.9), 0, 0.3), *drops, *birds)
+
+
 @cue("fireworks", -25, F, variants=2)
 def fireworks(rng, i):
     """Six tenths of a second up, then two crowns. A party seen from far."""

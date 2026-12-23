@@ -10,7 +10,6 @@ import {
   type DisplayMessageUpdate,
   GameUpdateType,
 } from "@sovnation/engine-api/game/GameUpdates";
-import { WONDERS } from "@sovnation/engine-lib/game/Wonders";
 import {
   WORLD_EVENTS,
   WorldEventKind,
@@ -132,6 +131,8 @@ export const SIZE: Partial<Record<SoundEffect, number>> = {
   "bridge/shut": 12,
   "bridge/reopen": 12,
   "bridge/broken": 14,
+  "bridge/struck": 14,
+  "bridge/pulled": 14,
 };
 
 /**
@@ -149,7 +150,8 @@ export const CARRIES: Partial<Record<SoundEffect, number>> = {
   "world/earthquake": 700,
   "world/tsunami": 700,
 };
-/** Any other event of the world. */
+/** Any other event of the world that isn't of the season: those come every
+ *  minute somewhere, and are heard where they are seen. */
 const WORLD_CARRIES = 450;
 
 /**
@@ -245,7 +247,6 @@ const EVERY = {
   bridge: 6,
   thunder: 15,
   embargo: 300,
-  greeting: 22,
 } as const;
 
 /** Ticks after a great bomb before a bridge it breaks goes in the water: its
@@ -279,6 +280,7 @@ const FINER: Readonly<Record<string, SoundEffect>> = {
   salvo_incoming: "alert/salvo",
   hydrogen_bomb_inbound: "alert/nuclear-hydrogen",
   enemy_carrier_near: "alert/carrier-near",
+  mercenaries_on_you: "alert/mercenaries",
 };
 /** A danger on the edge of the screen isn't all in one ear. */
 const ALARM_WIDEST = 0.6;
@@ -286,7 +288,7 @@ const ALARM_WIDEST = 0.6;
 const key = (message: string) => message.replace("events_display.", "");
 
 /** News of the engine that has a sound of its own, by its key. */
-const NEWS: Readonly<Record<string, SoundEffect>> = {
+export const NEWS: Readonly<Record<string, SoundEffect>> = {
   bridge_toward_you: "alert/bridge",
   bridgehead_lost: "alert/bad-news",
   carrier_out_of_service: "alert/bad-news",
@@ -302,12 +304,46 @@ const NEWS: Readonly<Record<string, SoundEffect>> = {
   blockade_holds: "alert/notice",
   landing_guns_silenced: "alert/notice",
   alliance_renewed: "state/alliance-signed",
+  carrier_driven_back: "alert/bad-news",
+  warship_driven_back: "alert/bad-news",
+  warship_kept_back: "alert/bad-news",
+  ships_icebound: "ice/caught",
+  boat_sea_frozen: "ice/caught",
+  ships_freed: "ice/freed",
+  ice_front: "ice/joins",
+  ice_front_ends: "ice/thaw",
+  river_front: "alert/notice",
+  river_front_ends: "alert/notice",
+  boat_river_dry: "alert/bad-news",
+  harvest: "world/harvest",
+  harvest_ruined_drought: "alert/bad-news",
+  harvest_ruined_flood: "alert/bad-news",
+  harvest_ruined_forest_fire: "alert/bad-news",
+  monsoon: "world/monsoon",
+  monsoon_ends: "world/monsoon-ends",
+  bounty_won: "influence/bounty-paid",
+  bounty_unclaimed: "alert/notice",
+  embargo_well_lost: "alert/bad-news",
+  embargo_well_works: "alert/notice",
+  guerrilla_lost: "alert/bad-news",
+  guerrilla_chased: "alert/notice",
+  mercenaries_beaten: "alert/notice",
+  mercenaries_lost: "alert/bad-news",
+  mercenaries_unpaid: "alert/bad-news",
 };
+/** An order the engine turned down after all. */
+const REFUSED = "influence_refused_";
 
 /** The same, only for what wasn't seen happening: a sight says it better. */
-const UNSEEN: Readonly<Record<string, SoundEffect>> = {
+export const UNSEEN: Readonly<Record<string, SoundEffect>> = {
   emp_missile_hit: "alert/bad-news",
   emp_missile_hit_city: "alert/bad-news",
+  emp_missile_shot_down: "alert/bad-news",
+  atom_bomb_shot_down: "alert/bad-news",
+  hydrogen_bomb_shot_down: "alert/bad-news",
+  mirv_warhead_shot_down: "alert/bad-news",
+  bomber_shot_down: "alert/bad-news",
+  transport_plane_shot_down: "alert/bad-news",
 };
 
 const WORLD: Record<WorldEventKind, SoundEffect> = {
@@ -332,15 +368,6 @@ const WORLD: Record<WorldEventKind, SoundEffect> = {
   [WorldEventKind.NewDeposit]: "world/deposit",
   [WorldEventKind.Locusts]: "world/locusts",
 };
-
-/** What each wonder greets its new owner with, by number in WONDERS. */
-const GREETINGS = WONDERS.map(
-  ({ key }) => `wonder/${key}` as Extract<SoundEffect, `wonder/${string}`>,
-);
-/** How big one is on the map, in tiles, for whom it isn't. */
-const WONDER_SIZE = 12;
-/** Ticks after the first word on the wonders before a change is news. */
-const TOLD_TICKS = 12;
 
 /** Places among the countries worth a fanfare the first time, and how often
  *  mine is looked at, in ticks. */
@@ -373,6 +400,12 @@ function isOff(unit: UnitView): boolean {
     : unit.isDisabled();
 }
 
+/** A cyberattack has the whole country in the dark. */
+function isCut(owner: PlayerView): boolean {
+  const under = owner.influence?.()?.on ?? [];
+  return under.some((i) => i.kind === "cyberattack");
+}
+
 /** What was last known of a unit, to hear it change. */
 interface Known {
   type: UnitType;
@@ -400,6 +433,9 @@ export class SoundEffectController implements Controller {
   private razed = false;
   /** Buildings an EMP missile has switched off. */
   private readonly dark = new Set<number>();
+  /** Those of them that went off with a whole country, and come back with it:
+   *  that has a sound of its own (InfluenceSoundController). */
+  private readonly cut = new Set<number>();
   /** A bridge that breaks, and when it is heard. */
   private wreck: { tile: TileRef; mine: boolean; tick: number } | null = null;
   /** What I have just had pulled down: no ruin, only rubble. */
@@ -422,14 +458,6 @@ export class SoundEffectController implements Controller {
   /** Best rank already celebrated. */
   private rank = Infinity;
   private mostLand = 0;
-  /** By number in WONDERS: whether it pays its owner. */
-  private readonly held = new Map<number, boolean>();
-  private toldAt = 0;
-  private readonly greetings: {
-    cue: SoundEffect;
-    tile: TileRef;
-    source: Source;
-  }[] = [];
   private show = 0;
 
   constructor(
@@ -472,7 +500,6 @@ export class SoundEffectController implements Controller {
     this.endOfRaid();
     this.news(updates);
     this.climb();
-    this.wonders(updates);
     this.fireworks(updates);
     this.primed = true;
     this.spawning = this.game.inSpawnPhase();
@@ -499,40 +526,6 @@ export class SoundEffectController implements Controller {
     if (step >= this.rank) return;
     this.rank = step;
     this.emit("state/great-power");
-  }
-
-  /**
-   * A wonder of the world changes hands, or greets who kept its land long
-   * enough. Mine are heard wherever I look; the others' only in view.
-   */
-  private wonders(updates: GameUpdates): void {
-    const news = { least: 0.75, always: 0.55 };
-    for (const u of updates[GameUpdateType.Wonder] ?? []) {
-      const was = this.held.get(u.wonder);
-      this.held.set(u.wonder, u.held);
-      // The first word on each only says where things stand, and a game saved
-      // before there were wonders says it twice.
-      if (was === undefined) this.toldAt = this.game.ticks();
-      const me = this.me?.smallID();
-      if (this.game.ticks() - this.toldAt <= TOLD_TICKS) continue;
-      if (me === undefined) continue;
-      const mine = u.owner === me;
-      if (u.owner !== u.before) {
-        if (mine) this.heard("wonder/taken", u.tile, news);
-        else if (u.before === me && was) {
-          this.heard("wonder/lost", u.tile, news);
-        }
-      } else if (u.held && !was) {
-        const source = mine ? news : { size: WONDER_SIZE };
-        if (this.ear.at(u.tile, source) === null) continue;
-        const cue = GREETINGS[u.wonder];
-        this.greetings.push({ cue, tile: u.tile, source });
-      }
-    }
-    // Two of them don't sing over each other.
-    if (this.greetings.length === 0 || !this.due("greeting")) return;
-    const { cue, tile, source } = this.greetings.shift()!;
-    this.heard(cue, tile, source);
   }
 
   /** The music of the end is on time only if its files are there before. */
@@ -601,8 +594,13 @@ export class SoundEffectController implements Controller {
     this.known.set(id, now);
     if (isOff(unit) && !this.dark.has(id)) {
       this.dark.add(id);
-      if (type === UnitType.MilitaryBridge) this.bridge("bridge/shut", unit);
-      else if (this.due("power")) {
+      if (type === UnitType.MilitaryBridge) {
+        // Taken over, it is out of service too: that isn't a blow.
+        if (unit.isDisabled()) this.bridge("bridge/shut", unit);
+        else if (was?.owner === now.owner) this.bridge("bridge/struck", unit);
+      } else if (isCut(unit.owner())) {
+        this.cut.add(id);
+      } else if (this.due("power")) {
         this.heard("build/off", unit.tile(), {
           least: this.isMine(unit) ? 0.4 : 0,
         });
@@ -779,7 +777,11 @@ export class SoundEffectController implements Controller {
       return;
     }
     if (this.sold.has(unit.id())) {
-      this.heard("build/sell", tile, { least: 0.7, always: ANSWER });
+      const bridge = type === UnitType.MilitaryBridge;
+      this.heard(bridge ? "bridge/pulled" : "build/sell", tile, {
+        least: 0.7,
+        always: ANSWER,
+      });
       return;
     }
     if (type === UnitType.MilitaryBridge) {
@@ -882,6 +884,7 @@ export class SoundEffectController implements Controller {
       const unit = this.game.unit(id);
       if (unit?.isActive() && isOff(unit)) continue;
       this.dark.delete(id);
+      if (this.cut.delete(id)) continue;
       if (unit?.isActive() && unit.type() === UnitType.MilitaryBridge) {
         this.bridge("bridge/reopen", unit);
         continue;
@@ -957,14 +960,14 @@ export class SoundEffectController implements Controller {
       this.emit("state/game-start");
     }
     for (const w of updates[GameUpdateType.WorldEvent] ?? []) {
-      if (w.phase === WorldEventPhase.Warning) {
-        const good = WORLD_EVENTS[w.kind as WorldEventKind]?.positive === true;
-        this.emit(good ? "world/good-news" : "world/news");
-      } else if (w.phase === WorldEventPhase.End) this.emit("world/over");
-      else if (w.radius === 0) this.emit(WORLD[w.kind as WorldEventKind]);
+      // Its cable is heard as it is printed (hud/layers/EventsDisplay.ts).
+      if (w.phase !== WorldEventPhase.Strike) continue;
+      const kind = w.kind as WorldEventKind;
+      const cue = WORLD[kind];
+      if (w.radius === 0) this.emit(cue);
       else {
-        const cue = WORLD[w.kind as WorldEventKind];
-        const carries = CARRIES[cue] ?? WORLD_CARRIES;
+        const seasonal = WORLD_EVENTS[kind].seasonal === true;
+        const carries = CARRIES[cue] ?? (seasonal ? 0 : WORLD_CARRIES);
         this.heard(cue, w.tile, { size: w.radius, carries });
       }
     }
@@ -982,9 +985,14 @@ export class SoundEffectController implements Controller {
     }
     for (const d of updates[GameUpdateType.DisplayEvent] ?? []) {
       if (d.playerID !== mine) continue;
-      const news = NEWS[key(d.message)] ?? this.unseen(d);
+      const message = key(d.message);
+      const news = NEWS[message] ?? this.unseen(d);
       if (news !== undefined) this.emit(news);
-      else if (d.messageType === MessageType.ATTACK_FAILED) {
+      else if (message === "boat_shelled") this.shelled(d);
+      else if (
+        d.messageType === MessageType.ATTACK_FAILED ||
+        message.startsWith(REFUSED)
+      ) {
         this.emit("ui/refuse");
       }
     }
@@ -1016,6 +1024,13 @@ export class SoundEffectController implements Controller {
       if (near === null || near.gain < 0.7 || !this.due("bonus")) continue;
       this.emit("state/gold", { gain: near.gain * 0.5, pan: near.pan });
     }
+  }
+
+  /** A coast fires at one of my boats, and doesn't sink it. */
+  private shelled({ unitID }: DisplayMessageUpdate): void {
+    const boat = unitID === undefined ? undefined : this.game.unit(unitID);
+    if (boat === undefined || !this.due("hull")) return;
+    this.heard("war/ship-hit", boat.tile(), { least: 0.5 });
   }
 
   private unseen(d: DisplayMessageUpdate): SoundEffect | undefined {

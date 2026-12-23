@@ -1,6 +1,12 @@
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { eventCentre } from "@sovnation/engine-lib/game/WorldEvents";
 import { Controller } from "../Controller";
+import {
+  stormOf,
+  strengthOf,
+  type StormKind,
+} from "../render/gl/storms/Storms";
 import {
   loadDayNightMode,
   sunFor,
@@ -68,6 +74,15 @@ const BEHIND = 0.45;
  *  everything. */
 const WEATHER = { from: 0.7, to: 3 };
 const SHELTERED = 0.45;
+/** What the great storms of a season are heard as, for as long as they rage:
+ *  a hurricane howls over the rain, sand flies on the wind of the desert, and
+ *  a cold wave brings the wind of the north. */
+const STORMS: Readonly<Record<StormKind, Place>> = {
+  hurricane: "amb/storm",
+  sea: "amb/storm",
+  sand: "amb/desert",
+  cold: "amb/cold",
+};
 /** Bad weather leans to its side of the screen, never all the way. */
 const LEANS = 0.5;
 
@@ -149,8 +164,13 @@ export class AmbienceController implements Controller {
       const places = near > 0 ? this.places(near) : [];
       for (const p of places) want.set(p.bed, p);
       const loudest = places.reduce((m, p) => Math.max(m, p.level), 0);
-      const open = this.weather(want, zoom);
+      const storms = this.storms();
+      const raging = storms.reduce((m, s) => Math.max(m, s.level), 0);
+      const open = this.weather(want, zoom) * (1 - (1 - SHELTERED) * raging);
       this.landscape(want, low * open * (1 - (1 - BEHIND) * loudest));
+      for (const s of storms) {
+        if (s.level > (want.get(s.bed)?.level ?? 0)) want.set(s.bed, s);
+      }
     }
     this.bring(want);
   }
@@ -177,6 +197,27 @@ export class AmbienceController implements Controller {
     if (rain > 0) want.set("amb/rain", { level: rain, pan });
     const over = near * Math.min(1, Math.max(sky.rain, sky.storm, sky.snow));
     return 1 - (1 - SHELTERED) * over;
+  }
+
+  /** The season's great storms, where they are drawn and as strong. */
+  private storms(): { bed: Place; level: number; pan: number }[] {
+    const { game } = this;
+    const now = game.ticks();
+    const storms: { bed: Place; level: number; pan: number }[] = [];
+    for (const e of game.worldEvents.all()) {
+      const kind = stormOf(e.kind);
+      if (kind === null || e.radius === 0) continue;
+      const at = this.ear.at(eventCentre(game, e, now), { size: e.radius });
+      if (at === null) continue;
+      const level =
+        at.gain *
+        strengthOf(
+          { announced: e.warnAt, strikes: e.startAt, over: e.endAt },
+          now,
+        );
+      storms.push({ bed: STORMS[kind], level, pan: at.pan * LEANS });
+    }
+    return storms;
   }
 
   private landscape(
@@ -236,7 +277,12 @@ export class AmbienceController implements Controller {
 
   /** 0 by day, 1 at night, for the sun the map is lit by. */
   private darkness(x: number, y: number): number {
-    const sun = sunFor(this.mode, new Date(), this.game.ticks() / 10);
+    const sun = sunFor(
+      this.mode,
+      new Date(),
+      this.game.ticks() / 10,
+      this.game.config().seasonAt(this.game.ticks())?.year,
+    );
     if (sun.mode !== "sun") return sun.mode === "night" ? 1 : 0;
     const lon = (x / this.game.width()) * 2 * Math.PI - Math.PI;
     const lat = (0.5 - y / this.game.height()) * Math.PI;
