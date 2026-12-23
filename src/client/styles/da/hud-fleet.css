@@ -163,6 +163,14 @@ body.in-game .fleet-cut::after {
   border-radius: min(5px, var(--da-thumb-radius));
   transition: transform var(--da-t-fast) var(--da-spring);
 }
+:root[data-da="dossier"] body.in-game .fleet-cut::after {
+  /* Its round thumb would read as a zero between two numbers. */
+  background:
+    linear-gradient(var(--w-info), var(--w-info)) center / 2px 10px no-repeat,
+    var(--w-on);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
+  border-radius: 3px;
+}
 body.in-game .fleet-cut:is(:hover, .is-held, :focus-visible)::after {
   transform: scale(1.2, 1.25);
 }
