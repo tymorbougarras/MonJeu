@@ -13,7 +13,6 @@ import {
   type FieldOrder,
   LAND_LINK_STEPS,
   MARCH_CELLS,
-  MILITIA_SHARE,
   OrderKind,
   type PlayerField,
 } from "./ArmyField";
@@ -117,6 +116,8 @@ function sum(m: ReadonlyMap<number, number>): number {
   for (const v of m.values()) s += v;
   return s;
 }
+
+type Held = NonNullable<ArmyPullUpdate["held"]>;
 
 export class ArmyPull {
   constructor(
@@ -330,37 +331,15 @@ export class ArmyPull {
     return front < 0 ? null : { target, front };
   }
 
-  /**
-   * The troops facing the front `o` would attack: what defends the land on
-   * the other side, its militia at the least (-1: it attacks nobody, or free
-   * land).
-   */
-  facing(o: FieldOrder): number {
-    const s = o.pull?.strike ?? -1;
-    if (s <= 0) return -1;
-    const owner = this.mg.playerBySmallID(s);
-    if (!owner.isPlayer()) return -1;
-    const other = owner as Player;
-    const f = this.af.field(other);
-    const militia =
-      (MILITIA_SHARE * other.troops()) / Math.max(1, other.numTilesOwned());
-    let n = 0;
-    this.af.forCellsAround(this.af.cellOf(o.pull!.front), STRIKE_REACH, (c) => {
-      const land = f.land.get(c) ?? 0;
-      n += Math.max(f.rest.get(c) ?? 0, land * militia);
-    });
-    return n;
-  }
-
-  /** What the client's gauge shows of the army G holds. */
-  heldState(p: Player, o: FieldOrder): NonNullable<ArmyPullUpdate["held"]> {
+  /** What the client's gauge shows of the army G holds; whom it would face is
+   *  the forecast's (GroundForecast). */
+  heldState(p: Player, o: FieldOrder): Omit<Held, "facing" | "odds"> {
     const pull = o.pull!;
     return {
       troops: Math.round(sum(o.carried)),
       total: Math.round(p.troops()),
       phase: pull.phase,
       strike: pull.strike,
-      facing: Math.round(this.facing(o)),
       boat: o.embark >= 0,
       barred: pull.barred,
       at: o.target,
@@ -707,5 +686,3 @@ export class ArmyPull {
 
 /** Water this wide (tiles) doesn't stop a walk: a stream, not a strait. */
 const FORD = 1;
-/** Cells around the front whose defenders count as facing it. */
-export const STRIKE_REACH = 4;

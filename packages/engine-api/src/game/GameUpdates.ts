@@ -692,6 +692,8 @@ export interface ArmyPullUpdate {
     strike: number;
     /** Defenders facing that front (-1: nobody to face). */
     facing: number;
+    /** Attackers for each of them, were G let go: verdictOf(). */
+    odds: number;
     /** Whether letting go sends boats. */
     boat: boolean;
     /** Across an ocean, where it takes a carrier to land: no boat goes. */

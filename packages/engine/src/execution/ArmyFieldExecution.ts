@@ -1,5 +1,8 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  type ArmyPullUpdate,
+  GameUpdateType,
+} from "@sovnation/engine-api/game/GameUpdates";
 import { zInt } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import {
@@ -7,9 +10,11 @@ import {
   armyField,
   FIELD_STEP,
   FieldDelta,
+  type FieldOrder,
 } from "../game/ArmyField";
 import { armyNews } from "../game/ArmyNews";
 import { Execution, Game, Player } from "../game/Game";
+import { crowdForecast } from "../game/GroundForecast";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -136,7 +141,7 @@ export class ArmyFieldExecution implements Execution {
         tick,
         owner: id,
         walking: field.pull.walking(f),
-        held: held === null ? null : field.pull.heldState(p as Player, held),
+        held: held === null ? null : this.heldState(p as Player, held),
         sent: field.pull.takeSent(id),
         landed: field.pull.takeLanded(id),
         done: !field.pull.active(f),
@@ -146,6 +151,17 @@ export class ArmyFieldExecution implements Execution {
       const f = field.fieldBySmallID(id);
       return f !== undefined && field.pull.active(f);
     });
+  }
+
+  private heldState(p: Player, o: FieldOrder): ArmyPullUpdate["held"] {
+    const held = this.field!.pull.heldState(p, o);
+    const { strike, front } = o.pull!;
+    const foe = strike > 0 ? this.mg!.playerBySmallID(strike) : null;
+    const there = foe?.isPlayer()
+      ? crowdForecast(this.mg!, p, foe as Player, front, held.troops)
+      : null;
+    if (there === null) return { ...held, facing: -1, odds: 0 };
+    return { ...held, facing: Math.round(there.theirs), odds: there.ratio };
   }
 
   isActive(): boolean {

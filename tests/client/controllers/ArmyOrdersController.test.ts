@@ -71,6 +71,7 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
                 phase: 0,
                 strike: -1,
                 facing: -1,
+                odds: 0,
                 boat: false,
                 barred: false,
                 at: 7,
@@ -152,11 +153,11 @@ describe("ArmyOrdersController: the gauge while G is held", () => {
 
   test("over a country: whom, against how many, green or red", () => {
     bus.emit(new ArmyHoldEvent(true));
-    tell({ phase: 1, strike: 2, facing: 300 });
+    tell({ phase: 1, strike: 2, facing: 300, odds: 1.4 });
     expect(text(".sag-label")).toBe("army_orders.attack Spain");
     expect(text(".sag-odds")).toMatch(/^army_orders.facing /);
     expect(gauge()!.dataset.kind).toBe("good");
-    tell({ phase: 1, strike: 2, facing: 900 });
+    tell({ phase: 1, strike: 2, facing: 900, odds: 1 });
     expect(gauge()!.dataset.kind).toBe("bad");
     tell({ phase: 1 });
     expect(text(".sag-label")).toBe("army_orders.move");
