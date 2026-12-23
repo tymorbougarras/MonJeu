@@ -248,6 +248,20 @@ describe("world events", () => {
     expect(lost).toBeLessThanOrEqual(Math.floor(owned * 0.02));
   });
 
+  test("whoever loses land to a coup is told, buildings included", () => {
+    me.buildUnit(UnitType.City, game.ref(100, 100), {});
+    const told = vi.spyOn(game, "displayMessage");
+    const owned = me.numTilesOwned();
+    const e = plant(WorldEventKind.Coup);
+    e.radius = 5;
+    runUntil(e.startAt + 2);
+    const tiles = owned - me.numTilesOwned();
+    expect(told.mock.calls.map((c) => [c[0], c[4]])).toEqual([
+      ["events_display.coup_lost", { tiles, buildings: 1 }],
+    ]);
+    told.mockRestore();
+  });
+
   test("events survive a snapshot round trip", async () => {
     const e = plant(WorldEventKind.Heatwave);
     runUntil(e.startAt + 5);

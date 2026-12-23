@@ -1,4 +1,5 @@
 import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import {
   type ActiveWorldEvent,
@@ -137,6 +138,13 @@ export function effectsOf(
       );
     }
     if (field && info.ruinsHarvest === true) does.push(say("does.harvest"));
+    if (info.stopsSites !== undefined) {
+      does.push(
+        info.stopsSites.includes(UnitType.LumberCamp)
+          ? say("does.stops_woods")
+          : say("does.stops_fields"),
+      );
+    }
     if (regenLoss !== undefined) {
       does.push(say("does.recruits", { n: percent(regenLoss) }));
     }

@@ -1,5 +1,7 @@
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { earthX, earthY, noise } from "./ClimateCells";
+import type { ResourceType } from "./Resources";
 import { riversOf } from "./Rivers";
 import { YEAR_TICKS, yearTickAt } from "./Seasons";
 
@@ -51,6 +53,12 @@ export enum WorldEventPhase {
   End,
 }
 
+/** The resource sites that are fields. */
+const CROPS: readonly ResourceType[] = [
+  UnitType.GrainFields,
+  UnitType.Plantation,
+];
+
 export interface WorldEventRegion {
   /** Key under world_event.region in the language files. */
   name: string;
@@ -84,6 +92,8 @@ export interface WorldEventInfo {
   water?: "ice" | "dry";
   /** The farms in the zone lose the harvest of the year. */
   ruinsHarvest?: true;
+  /** Resource sites of these kinds in the zone stop while it lasts. */
+  stopsSites?: readonly ResourceType[];
   /** Where the centre must stand. */
   surface: "land" | "sea" | "any";
   regions: readonly WorldEventRegion[];
@@ -259,6 +269,7 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
     weight: 4,
     water: "dry",
     ruinsHarvest: true,
+    stopsSites: CROPS,
   },
   [WorldEventKind.Flood]: {
     key: "flood",
@@ -282,6 +293,7 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
     weight: 3,
     closes: ClosedBy.Flood,
     ruinsHarvest: true,
+    stopsSites: CROPS,
     armySpeed: 0.45,
   },
   [WorldEventKind.GreatCold]: {
@@ -348,6 +360,7 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
     weight: 3,
     closes: ClosedBy.Fire,
     ruinsHarvest: true,
+    stopsSites: [...CROPS, UnitType.LumberCamp],
   },
   [WorldEventKind.ResourceBoom]: {
     key: "resource_boom",
@@ -502,6 +515,8 @@ export const WORLD_EVENTS: Readonly<Record<WorldEventKind, WorldEventInfo>> = {
     weight: 2,
     incomeLoss: 0.2,
     regenLoss: 0.15,
+    ruinsHarvest: true,
+    stopsSites: CROPS,
   },
 };
 

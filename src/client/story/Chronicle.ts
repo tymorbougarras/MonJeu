@@ -109,6 +109,7 @@ export const DISASTERS = [
   "drought",
   "flood",
   "fire",
+  "locusts",
   "quake",
   "tsunami",
 ] as const;

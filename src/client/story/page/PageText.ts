@@ -499,6 +499,7 @@ const DISASTER: Record<DisasterMoment["what"], [title: string, text: string]> =
     drought: ["front_page.drought", "front_page.drought_text"],
     flood: ["front_page.flood", "front_page.flood_text"],
     fire: ["front_page.fire", "front_page.fire_text"],
+    locusts: ["front_page.locusts", "front_page.locusts_text"],
     quake: ["front_page.quake", "front_page.quake_text"],
     tsunami: ["front_page.tsunami", "front_page.tsunami_text"],
   };

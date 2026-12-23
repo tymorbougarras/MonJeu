@@ -791,6 +791,17 @@ describe("the harvest", () => {
     expect(gained(me, 10)).toBe(HARVEST_GOLD);
   });
 
+  test("is eaten by locusts too", () => {
+    const { unit, day } = farm(me, 2, 47);
+    wait(day, 1_000);
+    events.force(WorldEventKind.Locusts, game.ticks(), unit.tile());
+    expect(heard(WORLD_EVENT_WARNING_TICKS + 5)).toContain(
+      "me_id:events_display.harvest_ruined_locusts",
+    );
+    wait(day, 5);
+    expect(gained(me, 10)).toBe(0);
+  });
+
   test("is safe once it is in", () => {
     const { unit, day } = farm(me, 2, 47);
     wait(day, 5);
@@ -806,6 +817,44 @@ describe("the harvest", () => {
     wait(7_500, 3);
     const words = heard(8).filter((w) => w.includes("harvest"));
     expect(words).toEqual(["me_id:events_display.harvest"]);
+  });
+});
+
+describe("the fields and the woods", () => {
+  function site(p: Player, type: UnitType, lon: number, lat: number) {
+    const at = tileNear(game, lon, lat, (t) => game.isLand(t));
+    p.conquer(at);
+    return p.buildUnit(type as UnitType.GrainFields, at, {});
+  }
+
+  test("bring nothing while a drought lasts, and their owner is told", () => {
+    const wheat = site(me, UnitType.GrainFields, 2, 47);
+    const wood = site(me, UnitType.LumberCamp, 2.5, 47);
+    const far = site(me, UnitType.GrainFields, 40, 50);
+    executeTicks(game, 60);
+    events.force(WorldEventKind.Drought, game.ticks(), wheat.tile());
+    const words = heard(WORLD_EVENT_WARNING_TICKS + 5);
+    expect(words).toEqual(["me_id:events_display.sites_stopped_drought"]);
+    expect(wheat.isUnderConstruction()).toBe(true);
+    expect(wood.isUnderConstruction()).toBe(false);
+    expect(far.isUnderConstruction()).toBe(false);
+    const drought = worldEvents(game).find(
+      (e) => e.kind === WorldEventKind.Drought,
+    )!;
+    executeTicks(game, drought.endAt - game.ticks() - 2);
+    expect(wheat.isUnderConstruction()).toBe(true);
+    executeTicks(game, 4);
+    expect(wheat.isUnderConstruction()).toBe(false);
+  });
+
+  test("stop in a fire, the sawmills too", () => {
+    const wood = site(me, UnitType.LumberCamp, 2.5, 47);
+    executeTicks(game, 60);
+    events.force(WorldEventKind.ForestFire, game.ticks(), wood.tile());
+    expect(heard(WORLD_EVENT_WARNING_TICKS + 5)).toEqual([
+      "me_id:events_display.sites_stopped_forest_fire",
+    ]);
+    expect(wood.isUnderConstruction()).toBe(true);
   });
 });
 

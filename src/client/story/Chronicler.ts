@@ -97,6 +97,7 @@ const DISASTER_NEWS: Partial<Record<string, DisasterMoment["what"]>> = {
   "events_display.harvest_ruined_drought": "drought",
   "events_display.harvest_ruined_flood": "flood",
   "events_display.harvest_ruined_forest_fire": "fire",
+  "events_display.harvest_ruined_locusts": "locusts",
   "events_display.buildings_shaken": "quake",
   "events_display.buildings_flooded": "tsunami",
 };

@@ -5,8 +5,8 @@ import { climateOf, YEAR_TICKS, yearTickAt } from "./Seasons";
 /**
  * SovNation: every farm brings in its harvest once a year, at the end of the
  * summer of its half of the Earth, or after the rains where a monsoon feeds
- * it. Whoever holds the farm that day is paid. A drought, a flood or a fire
- * that comes over it while the harvest grows ruins it for the year.
+ * it. Whoever holds the farm that day is paid. A drought, a flood, a fire or
+ * locusts that come over it while the harvest grows ruin it for the year.
  */
 
 /** What a level of a farm brings in. */
