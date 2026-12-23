@@ -811,6 +811,10 @@ describe("ports and merchants under a coastal battery's guns", () => {
         targetUnit: theirs,
         lastSetSafeFromPirates: 0,
       });
+    // Of a country at war: only those are taken.
+    me.conquer(shoreNear(868, 330));
+    them.conquer(shoreNear(884, 262));
+    declareWar(game, me, them);
     const sheltered = merchant(edge + 3);
     executeTicks(game, 100);
     expect(sheltered.owner()).toBe(them);

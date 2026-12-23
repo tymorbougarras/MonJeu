@@ -244,6 +244,9 @@ describe("snapshot: warships and trade ships", () => {
         targetUnit: p2.buildUnit(UnitType.Port, game.ref(coastX, 10), {}),
       },
     );
+    p1.conquer(portTile);
+    p2.conquer(game.ref(coastX, 14));
+    game.wars().hostile(p1, p2, game.ticks());
     await expectSnapshotRoundTrip(game, MAP, 1);
     await expectSnapshotRoundTrip(game, MAP, 10);
     expect(tradeShip.owner()).toBe(p1);

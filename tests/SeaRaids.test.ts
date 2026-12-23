@@ -50,7 +50,8 @@ const near = (u: Unit, tile: TileRef, d: number) =>
   game.euclideanDistSquared(u.tile(), tile) <= d * d;
 
 describe("a merchant run down", () => {
-  function merchant(): Unit {
+  function merchant(isWar = true): Unit {
+    if (isWar) declareWar(game, me, them);
     me.buildUnit(UnitType.Port, shoreOf(me), {});
     const port = them.buildUnit(UnitType.Port, shoreOf(them), {});
     return them.buildUnit(UnitType.TradeShip, at(40), { targetUnit: port });
@@ -70,14 +71,25 @@ describe("a merchant run down", () => {
     executeTicks(game, 20);
     expect(me.units(UnitType.Shell)).toHaveLength(0);
     expect(w.isActive()).toBe(true);
-    // Piracy is no war.
+    // Piracy keeps the war going.
+    expect(game.wars().between(me, them)!.last).toBeGreaterThan(0);
+  });
+
+  test("is one of a country at war: the others pass", () => {
+    const ship = merchant(false);
+    warship(me, at(0));
+    executeTicks(game, 80);
+    expect(ship.owner()).toBe(them);
     expect(game.wars().atWar(me, them)).toBe(false);
   });
 
   test("that shot is part of a saved game", async () => {
     merchant();
     warship(me, at(0));
-    while (me.units(UnitType.Shell).length === 0) game.executeNextTick();
+    for (let i = 0; i < 80 && me.units(UnitType.Shell).length === 0; i++) {
+      game.executeNextTick();
+    }
+    expect(me.units(UnitType.Shell)).toHaveLength(1);
     const { bytes, again } = await roundTrip(game, "world");
     expect(again).toEqual(bytes);
   });

@@ -1,3 +1,4 @@
+import type { FleetMissionStatus } from "@sovnation/engine-api/game/Fleets";
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllianceInfo,
@@ -55,6 +56,7 @@ import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
 import type { ConquestLedger } from "./ConquestLedger";
+import type { FleetMission } from "./Fleet";
 import type { InfluenceBook } from "./influence/InfluenceBook";
 import { RailNetwork } from "./RailNetwork";
 import type { ClosedWater } from "./SeaChart";
@@ -372,6 +374,18 @@ export interface Unit extends UnitLike {
    */
   orderedAt(): number;
   noteOrder(): void;
+  /** The mission of its owner's this ship is on (Player.fleetMissions), or
+   *  null: it is free and guards the coast. */
+  missionId(): number | null;
+  setMissionId(id: number | null): void;
+  /** What a merchant still carries, in thousandths, and the passages where it
+   *  has paid on this voyage (a bit each, engine-lib/game/Passages.ts). */
+  cargoLeft(): number;
+  tollsPaid(): number;
+  payToll(passage: number, share: number): void;
+  /** How long the voyage of a merchant is, from port to port (tiles). */
+  voyage(): number;
+  setVoyage(tiles: number): void;
   noteEmpFired(): void;
   /** Tick from which it can stop one (launchers and defence posts). */
   empGuardReadyAt(): number;
@@ -469,6 +483,10 @@ export interface Player extends PlayerLike {
   largestClusterBoundingBox: { min: Cell; max: Cell } | null;
   /** SovNation: the drop zones of its latest airlifts (execution/Bridgehead.ts). */
   bridgeheads: Bridgehead[];
+  /** SovNation: what its ships are told to do (execution/fleet). */
+  fleetMissions: FleetMission[];
+  /** What its own screen shows of them. */
+  setFleet(status: FleetMissionStatus[] | null): void;
   /** SovNation: its landing under way, for its owner's screen. */
   setLanding(landing: LandingStatus | null): void;
   readonly landing: LandingStatus | null;

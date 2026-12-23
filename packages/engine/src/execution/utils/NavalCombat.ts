@@ -2,6 +2,10 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import { CARRIER_TRADE_COVER } from "@sovnation/engine-lib/game/Balance";
+import {
+  BARGE_COVER_RANGE,
+  isShipInService,
+} from "@sovnation/engine-lib/game/SeaRules";
 import { Game, Player, Unit } from "../../game/Game";
 
 /** A transport within this many tiles of its owner's warship is escorted. */
@@ -19,6 +23,20 @@ export function isEscorted(mg: Game, transport: Unit): boolean {
     CONVOY_ESCORT_RADIUS,
     [UnitType.Warship],
     (w) => w.isActive() && w.owner() === owner,
+  );
+}
+
+/**
+ * SovNation: whether warships leave that boat alone for now: one of its
+ * owner's is close enough to be fought first. The guns of a coast don't care.
+ */
+export function isCovered(mg: Game, transport: Unit): boolean {
+  const owner = transport.owner();
+  return mg.anyUnitNearby(
+    transport.tile(),
+    BARGE_COVER_RANGE,
+    [UnitType.Warship],
+    (w) => w.owner() === owner && isShipInService(w),
   );
 }
 
@@ -81,9 +99,17 @@ const FIGHTING_SHIPS: ReadonlySet<UnitType> = new Set([
   UnitType.Submarine,
 ]);
 
-/** Whether the ships of `owner` fire at `unit`: see `engages` for its kind. */
+/**
+ * Whether the ships of `owner` fire at `unit`: see `engages` for its kind. A
+ * boat full of soldiers is an enemy's, or bound for the coast of their side.
+ */
 export function firesAt(mg: Game, owner: Player, unit: Unit): boolean {
-  return FIGHTING_SHIPS.has(unit.type())
-    ? engages(mg, owner, unit)
-    : unit.owner() !== owner && owner.canAttackPlayer(unit.owner(), true);
+  if (FIGHTING_SHIPS.has(unit.type())) return engages(mg, owner, unit);
+  const other = unit.owner();
+  if (other === owner || !owner.canAttackPlayer(other, true)) return false;
+  if (unit.type() !== UnitType.TransportShip) return true;
+  if (areFoesAtSea(mg, owner, other)) return true;
+  const beach = unit.targetTile();
+  const landsOn = beach === undefined ? null : mg.owner(beach);
+  return landsOn?.isPlayer() === true && sameSide(landsOn as Player, owner);
 }

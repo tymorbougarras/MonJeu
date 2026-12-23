@@ -88,3 +88,22 @@ export function shellsNeeded(type: UnitType, level: number): number {
     ? SHELLS_BATTERY + SHELLS_BATTERY_LEVEL * Math.max(0, level - 1)
     : SHELLS_BUILDING;
 }
+
+/** A boat full of soldiers this close to one of its owner's warships is
+ *  covered: enemy ships fight that warship first (tiles). */
+export const BARGE_COVER_RANGE = 40;
+
+/** A landing's ships gather this far from the beach (tiles)... */
+export const LANDING_FLEET_DISTANCE = 30;
+/** ...and silence the guns this close to it. */
+export const LANDING_QUIET_RANGE = 45;
+/** Past that long before a beach (ticks), the guns are winning. */
+export const LANDING_PATIENCE_TICKS = 900;
+
+/** A hunt: its zone around where it was given, and how far it runs after a
+ *  ship (tiles). */
+export const HUNT_RANGE = 100;
+export const HUNT_CHASE = 130;
+
+/** A submarine this close to a port of a country at war closes it (tiles). */
+export const SUB_CLOSE_RANGE = 36;

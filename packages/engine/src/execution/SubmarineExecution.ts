@@ -281,7 +281,8 @@ export class SubmarineExecution implements Execution {
       this.goBackOnStation(sub);
       this.evadeFrom = null;
       this.prey = null;
-      this.underWay = sub.owner().type() === PlayerType.Human;
+      this.underWay =
+        sub.owner().type() === PlayerType.Human || sub.missionId() !== null;
       this.detour = null;
       this.detourUntil = this.mg.ticks() + DETOUR_TICKS;
     }

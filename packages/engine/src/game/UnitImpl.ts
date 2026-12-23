@@ -95,6 +95,10 @@ export class UnitImpl implements Unit {
   private _firedAshoreAt: number | null = null;
   /** Ships' shells it took lately, and the tick of the last one. */
   private _shoreShells: { count: number; at: number } | null = null;
+  /** Its owner's mission it is on, or null. */
+  private _missionId: number | null = null;
+  /** A merchant's cargo and the passages it paid; null when it is whole. */
+  private _cargo: { left: number; paid: number; trip: number } | null = null;
   /** Ships only: whose guarded waters it sailed in (small ids), and when last. */
   private _tolls: { owner: number; tick: number }[] = [];
   private _lastOwner: PlayerImpl | null = null;
@@ -314,6 +318,7 @@ export class UnitImpl implements Unit {
 
   setOwner(newOwner: PlayerImpl): void {
     this.clearPendingDeletion();
+    this._missionId = null;
     switch (this._type) {
       case UnitType.Warship:
       case UnitType.Port:
@@ -743,6 +748,38 @@ export class UnitImpl implements Unit {
     this._shoreShells = null;
   }
 
+  missionId(): number | null {
+    return this._missionId;
+  }
+
+  setMissionId(id: number | null): void {
+    this._missionId = id;
+  }
+
+  cargoLeft(): number {
+    return this._cargo?.left ?? 1000;
+  }
+
+  tollsPaid(): number {
+    return this._cargo?.paid ?? 0;
+  }
+
+  voyage(): number {
+    return this._cargo?.trip ?? 0;
+  }
+
+  setVoyage(tiles: number): void {
+    this._cargo = { left: 1000, paid: 0, trip: tiles };
+  }
+
+  payToll(passage: number, share: number): void {
+    this._cargo = {
+      left: Math.floor(this.cargoLeft() * (1 - share)),
+      paid: this.tollsPaid() | (1 << passage),
+      trip: this.voyage(),
+    };
+  }
+
   lastInWatersOf(owner: Player): number {
     const id = owner.smallID();
     return this._tolls.find((t) => t.owner === id)?.tick ?? -Infinity;
@@ -1146,6 +1183,8 @@ export class UnitImpl implements Unit {
               at: this._shoreShells.at,
             },
           }),
+      ...(this._missionId === null ? {} : { missionId: this._missionId }),
+      ...(this._cargo === null ? {} : { cargo: { ...this._cargo } }),
       tolls: this._tolls.map(({ owner, tick }) => ({ owner, tick })),
       hullTaken: this._hullTaken,
       chasedBySam: this._chasedBySam,
@@ -1212,6 +1251,8 @@ export class UnitImpl implements Unit {
     this._coastalShellAt = s.coastalShellAt ?? null;
     this._firedAshoreAt = s.firedAshoreAt ?? null;
     this._shoreShells = s.shoreShells ? { ...s.shoreShells } : null;
+    this._missionId = s.missionId ?? null;
+    this._cargo = s.cargo ? { ...s.cargo } : null;
     this._tolls = (s.tolls ?? []).map((t) => ({ ...t }));
     this._hullTaken = s.hullTaken ?? 0;
     this._chasedBySam = s.chasedBySam ?? false;
@@ -1286,6 +1327,8 @@ export const UnitSnapshot = snapshotType({
     // Absent for ships that never shelled the land, and what none ever shelled.
     firedAshoreAt: zInt().optional(),
     shoreShells: z.object({ count: zInt(), at: zInt() }).optional(),
+    missionId: zInt().optional(),
+    cargo: z.object({ left: zInt(), paid: zInt(), trip: zInt() }).optional(),
     tolls: z.array(z.object({ owner: zInt(), tick: zInt() })).optional(),
     hullTaken: zInt().optional(),
     chasedBySam: z.boolean().optional(),

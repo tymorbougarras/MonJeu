@@ -1,5 +1,6 @@
 import { CheatOrder, CheatRefusal } from "../Cheats";
 import { AllPlayersStats, ClientID, Winner } from "../Schemas";
+import type { FleetMissionStatus } from "./Fleets";
 import { TileRef } from "./GameMap";
 import {
   Diplomacy,
@@ -352,6 +353,8 @@ export interface PlayerUpdate {
   continents?: number;
   /** SovNation: a person's landing under way, null when there is none. */
   landing?: LandingStatus | null;
+  /** SovNation: a person's missions at sea (Fleets.ts), null without any. */
+  fleet?: FleetMissionStatus[] | null;
   /** SovNation: a person's wars, peaces and offers of peace to answer. */
   diplomacy?: Diplomacy;
   /** SovNation: what Influence does to it, null when nothing. */

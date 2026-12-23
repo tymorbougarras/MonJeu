@@ -1764,7 +1764,13 @@
     "influence_refused_gold": "Vous n'avez plus assez d'or pour ça.",
     "atom_bomb_shot_down": "Votre bombe atomique a été abattue par {name}.",
     "hydrogen_bomb_shot_down": "Votre bombe à hydrogène a été abattue par {name}.",
-    "mirv_warhead_shot_down": "{count, plural, one {# bombe de votre MIRV a été abattue par {name}.} other {# bombes de votre MIRV ont été abattues par {name}.}}"
+    "mirv_warhead_shot_down": "{count, plural, one {# bombe de votre MIRV a été abattue par {name}.} other {# bombes de votre MIRV ont été abattues par {name}.}}",
+    "fleet_war_over": "{name} : la guerre est finie. Vos navires rentrent.",
+    "landing_guns_hold": "Les canons tiennent encore. Vos soldats sont restés au port.",
+    "passage_toll": "{passage} : {name} prend un quart de la cargaison.",
+    "fleet_no_ships": "Vous n'avez aucun navire à envoyer.",
+    "fleet_not_at_war": "Vous n'êtes pas en guerre avec ce pays.",
+    "fleet_no_passage": "Choisissez un détroit ou un canal."
   },
   "featured_stream": {
     "expand": "Agrandir",
@@ -5646,5 +5652,18 @@
     },
     "beast_dead": "Victime de la guerre",
     "beast_war": "La guerre les fait fuir, la paix les ramène"
+  },
+  "passage": {
+    "gibraltar": "Gibraltar",
+    "suez": "Suez",
+    "bab_el_mandeb": "Bab el-Mandeb",
+    "sicily": "Détroit de Sicile",
+    "bosphorus": "Bosphore",
+    "panama": "Panama",
+    "good_hope": "Cap de Bonne-Espérance",
+    "hormuz": "Ormuz",
+    "malacca": "Malacca",
+    "danish_straits": "Détroits danois",
+    "channel": "Manche"
   }
 }

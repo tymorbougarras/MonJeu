@@ -1,15 +1,15 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import { PlayerType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { zNum, zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { Execution, Game, Player, Unit } from "../game/Game";
-import { isGrounded } from "../game/influence/Embargo";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { sendShips, tellRefusal } from "./fleet/FleetOrders";
 import { fleetPosts } from "./utils/FleetPlaces";
 
 export class MoveWarshipExecution implements Execution {
@@ -57,35 +57,21 @@ export class MoveWarshipExecution implements Execution {
       }
       fleet.push(warship);
     }
-    // SovNation: a group takes post in line across its way, each ship clear of
-    // the others, instead of piling onto one tile.
+    // SovNation: a person's stay there until told otherwise, a mission like
+    // the others (execution/fleet).
+    if (this.owner.type() === PlayerType.Human) {
+      if (fleet.length > 0) sendShips(mg, this.owner, fleet, this.position);
+      else if (elsewhere) tellRefusal(mg, this.owner, "no_way", this.position);
+      return;
+    }
+    // A group takes post in line across its way, each ship clear of the
+    // others, instead of piling onto one tile.
     const posts = fleetPosts(mg, this.owner, fleet, this.position);
     fleet.forEach((ship, i) => {
       ship.updateWarshipState({ patrolTile: posts[i] });
       ship.noteOrder();
       ship.setTargetTile(undefined);
     });
-    // SovNation: the order stands, for when there is fuel again.
-    if (fleet.length > 0 && isGrounded(mg, this.owner)) {
-      mg.displayMessage(
-        "events_display.grounded_fleet",
-        MessageType.ATTACK_FAILED,
-        this.owner.id(),
-      );
-    }
-    // A lake, a closed sea: nobody leaves, so say why.
-    if (fleet.length === 0 && elsewhere) {
-      mg.displayMessage(
-        "events_display.ships_no_way",
-        MessageType.ATTACK_FAILED,
-        this.owner.id(),
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        this.position,
-      );
-    }
   }
 
   tick(_ticks: number): void {}

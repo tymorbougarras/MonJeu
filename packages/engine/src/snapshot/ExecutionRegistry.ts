@@ -33,6 +33,12 @@ import { EmbargoExecutionSnapshot } from "../execution/EmbargoExecution";
 import { EmojiExecutionSnapshot } from "../execution/EmojiExecution";
 import { FactoryExecutionSnapshot } from "../execution/FactoryExecution";
 import { FarmExecutionSnapshot } from "../execution/FarmExecution";
+import { FleetSnapshot } from "../execution/fleet/FleetExecution";
+import {
+  FleetChangeSnapshot,
+  FleetOrderSnapshot,
+  SinkShipSnapshot,
+} from "../execution/fleet/FleetOrderExecution";
 import {
   InfluenceExecutionSnapshot,
   StopInfluenceSnapshot,
@@ -105,6 +111,10 @@ export const EXECUTION_SNAPSHOT_TYPES = [
   CoastalStrikeSnapshot,
   EmpMissileSnapshot,
   LandingSnapshot,
+  FleetSnapshot,
+  FleetOrderSnapshot,
+  FleetChangeSnapshot,
+  SinkShipSnapshot,
   AirAssaultSnapshot,
   SaturationSnapshot,
   ArmyExecutionSnapshot,
