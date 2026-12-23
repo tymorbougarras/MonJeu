@@ -765,3 +765,24 @@ body.in-game .sov-fly-list .tutorial-highlight {
 :root.reduce-motion {
   --sov-rise: 0s;
 }
+
+/* -------------------------------------------------------- the end screen */
+
+/* Once the sheet is there, the podium is read out: one country after the
+   other, from the first. */
+:root:not(.reduce-motion) body.in-game win-modal .sov-podium > li {
+  animation: var(--da-anim-item);
+}
+:root:not(.reduce-motion) body.in-game win-modal .sov-podium > li:nth-child(1) {
+  animation-delay: 300ms;
+}
+:root:not(.reduce-motion) body.in-game win-modal .sov-podium > li:nth-child(2) {
+  animation-delay: 370ms;
+}
+:root:not(.reduce-motion)
+  body.in-game
+  win-modal
+  .sov-podium
+  > li:nth-child(n + 3) {
+  animation-delay: 440ms;
+}
