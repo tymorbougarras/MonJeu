@@ -1251,10 +1251,10 @@ export class WarshipExecution implements Execution {
   private onPassage(): boolean {
     if (this.underWay) return true;
     // Out of the path of a storm as fast as it can.
-    const station =
-      stormsAtSea(this.mg).length === 0
-        ? this.warship.warshipState().patrolTile
-        : this.station();
+    let station = this.warship.warshipState().patrolTile;
+    if (station !== undefined && isInStormPath(this.mg, station)) {
+      station = this.station();
+    }
     return (
       station !== undefined &&
       this.isBoundFor(station) &&
