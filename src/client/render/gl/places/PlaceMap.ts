@@ -34,6 +34,7 @@ import {
   type Patch,
   type Place,
   type Rank,
+  type Rect,
   type Site,
   type Span,
   Spare,
@@ -95,6 +96,7 @@ const HANGS = 0.25;
 /** A view that stays still is looked over again after this, seconds. */
 const LOOK_AGAIN = 0.25;
 const CITY = "City";
+const PORT = "Port";
 /** What roads and power lines run between. */
 const LINKED: ReadonlySet<string> = new Set([CITY, "Factory"]);
 
@@ -1164,7 +1166,22 @@ export class PlaceMap implements Stage, Wilderness {
     const main = place.bundles().find((b) => b.main);
     const tall = main?.things[0]?.picture.foot[1] ?? CORE_H;
     const tile = { x: (site.x + 0.5) * PX, y: (site.y + 0.5) * PX };
-    this.pins.put(site.id, tile, spotOf(this.land, site), tall, ground);
+    const wet =
+      site.type === PORT ? (room: Rect) => this.seaIn(room) : undefined;
+    this.pins.put(site.id, tile, spotOf(this.land, site), tall, ground, wet);
+  }
+
+  /** The share of a place that is under water, 0 to 1. */
+  private seaIn({ x, y, w, h }: Rect): number {
+    const [x0, y0] = [Math.floor(x / PX), Math.floor(y / PX)];
+    const [x1, y1] = [Math.ceil((x + w) / PX), Math.ceil((y + h) / PX)];
+    let sea = 0;
+    for (let ty = y0; ty < y1; ty++) {
+      for (let tx = x0; tx < x1; tx++) {
+        if (!this.land.isLand(tx, ty)) sea++;
+      }
+    }
+    return sea / Math.max(1, (x1 - x0) * (y1 - y0));
   }
 
   private rankOf(known: Known): Rank {

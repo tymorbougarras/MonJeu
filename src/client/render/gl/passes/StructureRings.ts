@@ -26,6 +26,8 @@ export const enum Ring {
   PowerCut = 5,
   /** A port or an airport nothing may leave: barred. */
   Closed = 6,
+  /** The land it stands on is on fire. */
+  Burning = 7,
 }
 
 /** What a whole country is under, as its tokens tell it; they add up. */

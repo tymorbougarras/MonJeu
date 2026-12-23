@@ -132,7 +132,7 @@ import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
 import type { SeaSeen } from "./sea/SeaAt";
 import type { SeasonPicture } from "./seasons/Picture";
-import type { Laid } from "./seasons/Soil";
+import { Laid } from "./seasons/Soil";
 import type { CalledSky } from "./sky/Called";
 import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
 import { isSeasons } from "./storms/Storms";
@@ -897,6 +897,9 @@ export class GPURenderer {
     this.structurePass.setPins(this.placesPass.pins);
     this.structurePass.setUnder((country, tick) =>
       this.influences.under(country, tick / 10),
+    );
+    this.structurePass.setBurning(
+      (x, y) => this.seasonsPass.at(x, y) === Laid.Fire,
     );
     this.structureLevelPass = new StructureLevelPass(
       gl,
@@ -2538,6 +2541,14 @@ export class GPURenderer {
     }
     this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
+    // Under ships and trains, over the armies.
+    if (pe.structure) {
+      const names = pe.name && !this.altView;
+      const view = this.camera.getWorldBounds(0, this.namesBounds);
+      const covered = names ? this.namePass.covered(cam, view) : NOTHING;
+      this.structurePass.draw(cam, zoom, covered);
+      this.structureLevelPass.draw(cam, zoom);
+    }
     if (pe.unit) this.unitPass.drawGround(cam);
     this.bridgePass.draw(
       cam,
@@ -2551,13 +2562,6 @@ export class GPURenderer {
     this.rangeCirclePass.draw(cam);
     this.nukeTrajectoryPass.draw(cam);
     this.crosshairPass.draw(cam);
-    if (pe.structure) {
-      const names = pe.name && !this.altView;
-      const view = this.camera.getWorldBounds(0, this.namesBounds);
-      const covered = names ? this.namePass.covered(cam, view) : NOTHING;
-      this.structurePass.draw(cam, zoom, covered);
-    }
-    if (pe.structure) this.structureLevelPass.draw(cam, zoom);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
     if (pe.bar) this.barPass.draw(cam, zoom, this.unitPass.along());

@@ -168,6 +168,16 @@ describe("the icon of a building", () => {
     expect((port.x + 0.5 + x) * PX).toBeCloseTo(spot.x, 3);
   });
 
+  it("leaves the water to the ships of a port", () => {
+    // The sea is to the south, the land to the north of it.
+    const port = site(1, { type: "Port", y: 158 });
+    const map = mapOf(port);
+    expect(map.pins.get(1).y).toBeLessThan(0);
+    expect(covered(map, [port], 4)).toEqual([]);
+    // Inland, or for a building without ships, under it as ever.
+    expect(mapOf(site(1, { type: "Port" })).pins.get(1).y).toBeGreaterThan(0);
+  });
+
   it("is forgotten with it", () => {
     const map = mapOf(site(1, { level: 6 }));
     shows(map);

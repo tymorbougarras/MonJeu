@@ -7,6 +7,7 @@ import {
 import {
   ATLAS_COLS,
   atlasColumns,
+  PIN_POINT,
   STRUCTURE_ORDER,
   tokenBox,
   type TokenOf,
@@ -86,7 +87,8 @@ describe("the token of a port", () => {
     expect(box(0.5)).toMatchObject({ across: 0, down: 0 });
     const { size, across, down } = box(4);
     expect(across).toBe(1);
-    expect(down).toBeCloseTo(4 + (size / 2 + 1) / 4);
+    // Its point touches the building, its head is clear of it.
+    expect(down).toBeCloseTo(4 + (size * (0.5 + PIN_POINT)) / 4);
     // Above it when that is where there is room.
     expect(box(4, { hang: { x: 0, y: -5 } }).down).toBeLessThan(-5);
   });

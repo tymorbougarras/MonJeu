@@ -24,16 +24,20 @@ import {
   MAX_TRAIL_COLORS,
   STRUCTURES_EFFECT_BLOCK,
 } from "../utils/ColorUtils";
+import { displayDpr } from "../utils/Dpr";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
 import { MAX_COVERED } from "./name-pass";
+import { groupCounts } from "./PinGroups";
 import { hasOutage, Ring, ringOf, Under } from "./StructureRings";
 import {
   ATLAS_COLS,
   atlasColumns,
+  PIN_POINT,
   STRUCTURE_ORDER,
   tokenBox,
   tokenUniforms,
   WEIGHTS,
+  withShapes,
   withToken,
 } from "./StructureTokens";
 import { roomOf, ROOMY } from "./TokenRoom";
@@ -51,9 +55,11 @@ const iconAtlasUrl = assetUrl("atlases/icon-atlas.png");
 
 // Per-instance: x, y, ownerID, state, atlasIdx, markedForDeletion, level, room.
 // State: a kind of ring and how much of it is lit (StructureRings.ts). Then
-// where its pin hangs from: x, y (Pins.ts).
-const FLOATS_PER_INSTANCE = 10;
+// where its pin hangs from: x, y (Pins.ts), and how many it stands for
+// (PinGroups.ts).
+const FLOATS_PER_INSTANCE = 11;
 const HANGS = 8;
+const COUNTS = 10;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 /** Ticks between two looks at a building whose ring is still. */
 const LOOKS_EVERY = 3;
@@ -71,6 +77,10 @@ const THERE = 0.02;
 const PIN_MIDDLE = 3;
 /** Seconds between two looks at the room of all, while pins move. */
 const ROOMS_EVERY = 0.3;
+/** A pin speaks for those within so many times its own width, and is counted
+ *  again each time the zoom has changed by a step. */
+const SPEAKS = 3;
+const ZOOM_STEPS = 6;
 
 // ---------------------------------------------------------------------------
 // StructurePass
@@ -86,7 +96,6 @@ export class StructurePass {
   private sendToken: ReturnType<typeof tokenUniforms>;
   private uWorldZoom: WebGLUniformLocation;
   private uIconFills: WebGLUniformLocation;
-  private uPlates: WebGLUniformLocation;
   private uCovered: WebGLUniformLocation;
   private uCoveredCount: WebGLUniformLocation;
   private uGhostAlpha: WebGLUniformLocation;
@@ -157,8 +166,10 @@ export class StructurePass {
         OUTAGE: Ring.Outage,
         POWER_CUT: Ring.PowerCut,
         CLOSED: Ring.Closed,
+        BURNING: Ring.Burning,
       }),
-      shaderSrc(structureFragSrc, {
+      shaderSrc(withShapes(structureFragSrc), {
+        PIN_POINT,
         PALETTE_SIZE: getPaletteSize(),
         ATLAS_COLS,
         // First row of the structures block in the shared effect palette.
@@ -170,7 +181,6 @@ export class StructurePass {
     this.sendToken = tokenUniforms(gl, this.program);
     this.uWorldZoom = gl.getUniformLocation(this.program, "uWorldZoom")!;
     this.uIconFills = gl.getUniformLocation(this.program, "uIconFills")!;
-    this.uPlates = gl.getUniformLocation(this.program, "uPlates")!;
     this.uCovered = gl.getUniformLocation(this.program, "uCovered")!;
     this.uCoveredCount = gl.getUniformLocation(this.program, "uCoveredCount")!;
     this.uGhostAlpha = gl.getUniformLocation(this.program, "uGhostAlpha")!;
@@ -269,9 +279,9 @@ export class StructurePass {
     gl.vertexAttribPointer(2, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
     gl.vertexAttribDivisor(2, 1);
 
-    // Attribute 3: per-instance vec2, where its pin hangs from
+    // Attribute 3: per-instance vec3, where its pin hangs from, its number
     gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, 32);
+    gl.vertexAttribPointer(3, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 32);
     gl.vertexAttribDivisor(3, 1);
 
     gl.bindVertexArray(null);
@@ -315,6 +325,12 @@ export class StructurePass {
   }
   private under = (_country: number, _tick: number) => Under.Nothing;
 
+  /** Whether the land of a tile is on fire. */
+  setBurning(burning: (x: number, y: number) => boolean): void {
+    this.burning = burning;
+  }
+  private burning = (_x: number, _y: number) => false;
+
   /** Which building each place in the buffer holds. */
   private ids: number[] = [];
   /** The player's building sites, and when those that are done were, by id. */
@@ -353,6 +369,7 @@ export class StructurePass {
       const hang = this.hungAt(unit.id);
       this.instanceBuf.float32[off + HANGS] = hang.x;
       this.instanceBuf.float32[off + HANGS + 1] = hang.y;
+      this.instanceBuf.float32[off + COUNTS] = this.counts.get(unit.id) ?? 1;
     }
 
     this.instanceCount = count;
@@ -465,6 +482,49 @@ export class StructurePass {
     return found;
   }
 
+  /** How many buildings each pin speaks for, by its id, where not itself
+   *  alone, and what that was worked out from. */
+  private counts = new Map<number, number>();
+  private countedFor = "";
+  private roomsKnown = 0;
+
+  /** Before it is drawn: who is hidden at this zoom, and behind whom. */
+  private count(zoom: number): void {
+    const step = Math.round(Math.log2(zoom) * ZOOM_STEPS);
+    const every = this.placing || this.highlightMask !== 0;
+    const key = `${step}:${this.roomsKnown}:${this.hoverOwner}:${every}`;
+    if (key === this.countedFor) return;
+    this.countedFor = key;
+    const d = this.instanceBuf.float32;
+    const ss = this.settings.structure;
+    const view = {
+      ...{ zoom, mine: this.localPlayerID, hovered: this.hoverOwner, every },
+    };
+    const counts = groupCounts(
+      Array.from({ length: this.instanceCount }, (_, slot) => {
+        const off = slot * FLOATS_PER_INSTANCE;
+        const [x, y, owner, kind] = [
+          d[off],
+          d[off + 1],
+          d[off + 2],
+          d[off + 4],
+        ];
+        const { size, shown } = tokenBox(ss, view, {
+          ...{ owner, column: kind, level: d[off + 6], room: d[off + 7] },
+          hang: { x: d[off + HANGS], y: d[off + HANGS + 1] },
+        });
+        const reach = (SPEAKS * size) / zoom;
+        return { x, y, kind, owner, shown, reach };
+      }),
+    );
+    this.counts.clear();
+    counts.forEach((count, slot) => {
+      if (count > 1) this.counts.set(this.ids[slot], count);
+      d[slot * FLOATS_PER_INSTANCE + COUNTS] = count;
+    });
+    this.send(0, this.instanceCount - 1);
+  }
+
   /** How far a building is from the nearest that matters more, tiles. */
   roomOf(id: number): number {
     return this.rooms.get(id) ?? 0;
@@ -518,6 +578,7 @@ export class StructurePass {
       }),
     );
     this.rooms.clear();
+    this.roomsKnown++;
     order.forEach(({ id, slot }, i) => {
       const room = Math.min(pips[i], pins[i]);
       this.rooms.set(id, room);
@@ -576,7 +637,14 @@ export class StructurePass {
     d[off + 2] =
       converting && unit.lastOwnerID !== null ? unit.lastOwnerID : unit.ownerID;
     const under = this.under(unit.ownerID, tick);
-    d[off + 3] = ringOf(unit, tick, this.config, under);
+    const now = ringOf(unit, tick, this.config, under);
+    // A fire goes first, but for what it cannot change.
+    const busy = now >= Ring.Building && now < Ring.Reloading;
+    const alight =
+      !busy &&
+      Math.floor(now) !== Ring.Demolition &&
+      this.burning(d[off], d[off + 1]);
+    d[off + 3] = alight ? Ring.Burning : now;
     d[off + 5] = converting
       ? 2 + Math.min(0.999, Math.max(0, (tick - start) / (end - start)))
       : unit.markedForDeletion !== false
@@ -646,12 +714,21 @@ export class StructurePass {
     this.affiliationTex = tex;
   }
 
-  /** `covered`: the parts of the map under the names (NamePass.covered). */
-  draw(cameraMatrix: Float32Array, zoom: number, covered: Float32Array): void {
+  /**
+   * `covered`: the parts of the map under the names (NamePass.covered); null
+   * for the one being placed alone.
+   */
+  draw(
+    cameraMatrix: Float32Array,
+    zoom: number,
+    covered: Float32Array | null,
+  ): void {
     const hasGhost =
       this.ghost !== null && this.typeToAtlasCol.has(this.ghost.ghostType);
-    if (this.instanceCount === 0 && !hasGhost) return;
+    const count = covered === null ? 0 : this.instanceCount;
+    if (count === 0 && !hasGhost) return;
     this.glide();
+    if (count > 0) this.count(zoom / displayDpr());
 
     const gl = this.gl;
     gl.useProgram(this.program);
@@ -671,12 +748,10 @@ export class StructurePass {
       (type) => (ss.shapes[type] ?? ss.shapes.Resource).iconFill,
     );
     gl.uniform1fv(this.uIconFills, fills);
-    // Told by the colour of their piece: a kind picked out, whose side it is on.
     const recoloured = this.altView && this.settings.altView.recolorStructures;
-    const plates = recoloured || this.highlightMask !== 0;
-    gl.uniform1f(this.uPlates, plates ? 1 : 0);
-    if (covered.length > 0) gl.uniform4fv(this.uCovered, covered);
-    gl.uniform1i(this.uCoveredCount, covered.length / 4);
+    const boxes = covered?.length ?? 0;
+    if (covered !== null && boxes > 0) gl.uniform4fv(this.uCovered, covered);
+    gl.uniform1i(this.uCoveredCount, boxes / 4);
 
     gl.uniform1i(this.uAltView, recoloured ? 1 : 0);
     gl.uniform1i(this.uHighlightMask, this.highlightMask);
@@ -707,23 +782,22 @@ export class StructurePass {
     gl.bindVertexArray(this.vao);
 
     // --- Real structures ---
-    if (this.instanceCount > 0) {
+    if (count > 0) {
       gl.uniform1f(this.uGhostAlpha, 1.0);
       gl.uniform3f(this.uOutlineColor, 0, 0, 0);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.instanceCount);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
     }
 
     // --- Ghost structure (1 translucent instance with outline) ---
     if (hasGhost) {
       const g = this.ghost!;
-      gl.uniform1f(this.uPlates, 1);
       const atlasIdx = this.typeToAtlasCol.get(g.ghostType)!;
 
       // Temporarily rebind instance attrs to ghost buffer
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ghostInstanceBuf);
       gl.vertexAttribPointer(1, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
       gl.vertexAttribPointer(2, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
-      gl.vertexAttribPointer(3, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, 32);
+      gl.vertexAttribPointer(3, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 32);
 
       // -- Green highlight on existing structure being upgraded --
       if (g.canUpgrade && g.upgradeTargetTile !== null) {
@@ -737,6 +811,7 @@ export class StructurePass {
         this.ghostBuf[5] = 0;
         this.ghostBuf[6] = 1;
         this.ghostBuf[7] = ROOMY;
+        this.ghostBuf[COUNTS] = 1;
         this.hangGhost(tx, ty);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ghostBuf);
 
@@ -754,6 +829,7 @@ export class StructurePass {
       this.ghostBuf[5] = 0;
       this.ghostBuf[6] = 1;
       this.ghostBuf[7] = ROOMY;
+      this.ghostBuf[COUNTS] = 1;
       this.hangGhost(g.tileX, g.tileY);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ghostBuf);
 
@@ -771,7 +847,7 @@ export class StructurePass {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instanceBuf.buffer);
       gl.vertexAttribPointer(1, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
       gl.vertexAttribPointer(2, 4, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
-      gl.vertexAttribPointer(3, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, 32);
+      gl.vertexAttribPointer(3, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 32);
     }
   }
 

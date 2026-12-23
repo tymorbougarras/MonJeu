@@ -38,8 +38,12 @@ export const HANG: Readonly<Hang> = {
 const ROOMS = [36, 24];
 /** Farther from its building than that, nobody would know whose it is. */
 const FAR = 16 * PX;
+/** ...and than that, nobody sees it at a glance. */
+const CLOSE = 4 * PX;
 /** How much nearer it has to be to stand above instead. */
 const BETTER = 2.5;
+/** ...and how much drier, 0 to 1, where ships come and go. */
+const DRIER = 0.2;
 /** Clear ground between the two. */
 const GAP = 1;
 /** Roofs reach that far up over the ground they claim, at most, and that far
@@ -110,7 +114,8 @@ export class Pins {
   /**
    * `tile`: the middle of the building's own; `tall`: how high its picture is;
    * `ground`: what it stands on, its own plaza, where the icon hangs when
-   * nothing else is in the way. All in pixels.
+   * nothing else is in the way. All in pixels. `wet`: the share of a place
+   * that ships need; the icon keeps off it, on top of the building if need be.
    */
   put(
     id: number,
@@ -118,10 +123,19 @@ export class Pins {
     { x, y }: Spot,
     tall: number,
     ground: Bundle,
+    wet?: (room: Rect) => number,
   ): void {
     this.leave(id);
     for (const wide of ROOMS) {
       const room = { x: x - wide / 2, y: y + UNDER, w: wide, h: wide };
+      const top = { ...room, y: y - tall - GAP - wide };
+      if (wet !== undefined && wet(top) + DRIER < wet(room)) {
+        const high = this.above(top, ground);
+        if (top.y - high <= CLOSE) {
+          this.set(id, { ...room, y: high }, tile, true);
+          return;
+        }
+      }
       if (this.inTheWay(room, ground).length === 0) {
         this.set(id, room, tile, false);
         return;
@@ -130,9 +144,7 @@ export class Pins {
       const under = this.inTheWay({ ...room, h: reach }, ground);
       const low = slide(under, room, 1);
       if (low - y > tall * BETTER) {
-        const top = { ...room, y: y - tall - GAP - wide };
-        const sky = { ...room, y: top.y + wide - reach, h: reach };
-        const high = slide(this.inTheWay(sky, ground), top, -1);
+        const high = this.above(top, ground);
         const up = y - (high + wide);
         if (up <= FAR && up * BETTER < low - y) {
           this.set(id, { ...room, y: high }, tile, true);
@@ -146,6 +158,13 @@ export class Pins {
     // In the midst of it all: at its feet, at least.
     const w = ROOMS[1];
     this.set(id, { x: x - w / 2, y: y + UNDER, w, h: w }, tile, false);
+  }
+
+  /** Where a room that starts at `top` finds a place, going up. */
+  private above(top: Rect, ground: Bundle): number {
+    const reach = FAR + 2 * top.h;
+    const sky = { ...top, y: top.y + top.h - reach, h: reach };
+    return slide(this.inTheWay(sky, ground), top, -1);
   }
 
   private set(

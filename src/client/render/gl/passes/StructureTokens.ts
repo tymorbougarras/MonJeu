@@ -19,9 +19,12 @@ import {
 import type { Hang } from "../places/Pins";
 import { STAGE_LEVELS, stageOf } from "../places/Stages";
 import type { RenderSettings } from "../RenderSettings";
+import pinSrc from "../shaders/structure/pin.glsl?raw";
+import shapesSrc from "../shaders/structure/shapes.glsl?raw";
 import tokenSrc from "../shaders/structure/token.glsl?raw";
 import { displayDpr } from "../utils/Dpr";
 import { uniformsOf } from "../utils/GlUtils";
+import { figuresSource } from "./PinFigures";
 
 /** Structure types in the order of the atlas columns. */
 export const STRUCTURE_ORDER = [
@@ -68,10 +71,26 @@ export function atlasColumns(unitTypes: readonly string[]) {
   );
 }
 
+/** How far the point of a pin comes out of its head, in widths of the head. */
+export const PIN_POINT = 0.24;
+
 /** Puts token.glsl in the place its shader keeps for it. */
 export function withToken(source: string): string {
-  const stages = `#define STAGE_2 ${STAGE_LEVELS[1]}.0\n#define STAGE_3 ${STAGE_LEVELS[2]}.0\n`;
-  return source.replace("//#token", stages + tokenSrc);
+  const known = Object.entries({
+    STAGE_2: `${STAGE_LEVELS[1]}.0`,
+    STAGE_3: `${STAGE_LEVELS[2]}.0`,
+    PIN_POINT,
+  }).map(([name, value]) => `#define ${name} ${value}\n`);
+  return source.replace("//#token", known.join("") + tokenSrc);
+}
+
+/** Puts shapes.glsl, the silhouette and the light of each kind, in its place,
+ *  and pin.glsl, which draws a pin. */
+export function withShapes(source: string): string {
+  return source
+    .replace("//#shapes", shapesSrc)
+    .replace("//#pin", pinSrc)
+    .replace("//#figures", figuresSource());
 }
 
 /** Who is looking at the tokens, and how. */
@@ -161,7 +180,7 @@ export function tokenBox(
   const size = ss.iconSize * grown * mix(pip, pin, pinned);
   const way = hang.y < 0 ? -1 : 1;
   const across = pinned * hang.x;
-  const down = pinned * (hang.y + (way * (size * 0.5 + 1)) / zoom);
+  const down = pinned * (hang.y + (way * size * (0.5 + PIN_POINT)) / zoom);
   const all = every || !ss.crowdControl;
   const watched = owner === mine || (hovered > 0 && owner === hovered);
   if (all || fresh > 0) return { size, across, down, shown: true };

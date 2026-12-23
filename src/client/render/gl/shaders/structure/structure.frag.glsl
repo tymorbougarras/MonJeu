@@ -37,8 +37,9 @@ flat in float vAtlasIdx;
 flat in float vSize;
 flat in float vPinned;
 flat in float vPresence;         // its opacity, less for another country's
-flat in float vBare;             // 1: its icon alone, without the piece
+flat in float vWay;              // where the point of its pin is: 1 down, -1 up
 flat in float vStage;            // 1, 2 or 3: how much it has grown
+flat in float vCount;            // how many buildings its pin stands for
 
 out vec4 fragColor;
 
@@ -105,91 +106,51 @@ bool structuresEffectColor(int owner, out vec3 color) {
   return true;
 }
 
-#define PI 3.14159265
-
 const int BUILDING = 1;
 const int OUTAGE = 2;
 const int RELOADING = 3;
 const int DEMOLITION = 4;
 const int POWER_CUT = 5;
 const int CLOSED = 6;
+const int BURNING = 7;
 
-// Signed distance to regular polygon edge.
-// R = circumradius (center-to-vertex), n = sides, rot = rotation in radians.
-// Returns negative inside, positive outside.
-float sdPolygon(vec2 p, float R, float n, float rot) {
-  float an = PI / n;
-  float a = atan(p.y, p.x) - rot;
-  a = mod(a + an, 2.0 * an) - an;
-  return length(p) * cos(a) - R * cos(an);
-}
+//#shapes
 
-float sdBox(vec2 p, vec2 b) {
-  vec2 d = abs(p) - b;
-  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-}
+//#pin
 
-// A silhouette of its own for each kind of building, told apart when it is
-// ten pixels wide and no icon shows. y grows downward.
-// Atlas indices: 0=City, 1=Port, 2=Factory, 3=DefensePost, 4=SAM, 5=Silo,
-// 6=Airport, 7=Farm, 8=Coastal battery, 9..17=resource sites.
-float shapeSDF(vec2 p, float R) {
+// The pin of this building, once near enough for one; premultiplied.
+vec4 pinHere() {
+  float there = smoothstep(0.3, 0.7, vPinned);
   int kind = int(vAtlasIdx + 0.5);
-  if (kind == 0) return length(p) - R;                 // City: a full disc
-  if (kind == 1) {                                     // Port: a hull
-    vec2 q = vec2(p.x, p.y + R * 0.12);
-    float hull = q.y < 0.0 ? sdBox(q + vec2(0.0, R * 0.32), vec2(R * 0.98, R * 0.32))
-                           : length(q) - R * 0.98;
-    return hull;
-  }
-  if (kind == 2) {                                     // Factory: a cog
-    float teeth = smoothstep(-0.35, 0.35, cos(atan(p.y, p.x) * 8.0));
-    return length(p) - R * mix(0.82, 1.02, teeth);
-  }
-  if (kind == 3) {                                     // Defense post: a shield
-    vec2 q = vec2(abs(p.x), p.y + R * 0.1);
-    return q.y < 0.0 ? sdBox(q + vec2(0.0, R * 0.38), vec2(R * 0.84, R * 0.4))
-                     : length(q + vec2(R * 0.3, 0.0)) - R * 1.14;
-  }
-  if (kind == 4)                                       // SAM: a square, corners cut
-    return max(sdBox(p, vec2(R * 0.88)), (abs(p.x) + abs(p.y)) * 0.7071 - R * 1.02);
-  if (kind == 5)                                       // Silo: a warning triangle
-    return max(sdPolygon(p - vec2(0.0, R * 0.2), R * 1.3, 3.0, -PI * 0.5), length(p) - R * 1.03);
-  if (kind == 6)                                       // Airport: a wide pill
-    return sdBox(p, vec2(R * 0.5, 0.0)) - R * 0.68;
-  if (kind == 7) {                                     // Farm: a barn
-    float walls = sdBox(p - vec2(0.0, R * 0.3), vec2(R * 0.82, R * 0.56));
-    float roof = max(dot(vec2(abs(p.x), -p.y), vec2(0.5736, 0.8192)) - R * 0.78, p.y);
-    return min(walls, roof);
-  }
-  if (kind == 8)                                       // Coastal battery: a dome
-    return max(length(p - vec2(0.0, R * 0.36)) - R * 1.0, p.y - R * 0.6);
-  return sdPolygon(p, R, 4.0, 0.0);                    // Resource site: a diamond
-}
-
-// The icon of each trade has its own light: the colour of what it makes.
-vec3 tradeTint() {
-  int kind = int(vAtlasIdx + 0.5);
-  if (kind == 0) return vec3(1.0, 0.97, 0.88);
-  if (kind == 1) return vec3(0.72, 0.87, 1.0);
-  if (kind == 2) return vec3(1.0, 0.79, 0.6);
-  if (kind == 3) return vec3(0.9, 0.93, 0.72);
-  if (kind == 4) return vec3(0.8, 0.93, 0.62);
-  if (kind == 5) return vec3(1.0, 0.68, 0.62);
-  if (kind == 6) return vec3(0.8, 0.95, 1.0);
-  if (kind == 7) return vec3(1.0, 0.88, 0.5);
-  if (kind == 8) return vec3(0.9, 0.93, 0.72);
-  return vec3(1.0, 0.92, 0.72);
+  vec2 p = vLocalPos * vSize / uDpr;
+  float r = 0.5 * vSize / uDpr - 1.2;
+  // A smaller icon, higher up, over the marks of its stage.
+  vec2 cell = 0.5 + (p + vec2(0.0, vStage > 1.5 ? r * 0.2 : 0.0)) / (r * (vStage > 1.5 ? 1.7 : 2.0));
+  vec2 inside = step(vec2(0.0), cell) * step(cell, vec2(1.0));
+  float icon = texture(uAtlas, vec2((vAtlasIdx + clamp(cell.x, 0.0, 1.0)) / float(ATLAS_COLS), cell.y)).a;
+  if (there <= 0.0) return vec4(0.0);
+  int owner = int(vOwnerID + 0.5);
+  Pin pin = Pin(kind, r, r + PIN_POINT * vSize / uDpr, vWay, vStage, int(vState), fract(vState), uTime,
+                max(0.0, vMarkedForDeletion - 2.0),
+                texelFetch(uPalette, ivec2(owner, 0), 0).rgb,
+                owner == int(uLocalPlayerID) ? 1.0 : 0.0,
+                smoothstep(0.2, 0.75, icon) * inside.x * inside.y);
+  vec4 drawn = drawPin(pin, p);
+  drawn = pinMarks(drawn, p, r, pin.ring, int(vCount + 0.5));
+  vec3 tint = uOutlineColor;
+  if (dot(tint, tint) > 0.01) drawn.rgb = mix(drawn.rgb, tint * drawn.a, 0.5);
+  return drawn * there;
 }
 
 void main() {
+  int kind = int(vAtlasIdx + 0.5);
   int ring = int(vState);
   float dist = length(vLocalPos);
   float radius = 0.45;
   // Never less than a pixel and a half, never thicker than on a full token.
   float borderWidth = clamp(1.5 / vSize, 0.05, 0.12);
 
-  float sdf = shapeSDF(vLocalPos, radius);
+  float sdf = shapeSDF(kind, vLocalPos, radius);
   float fw = fwidth(dist);
 
   // When highlight is active, expand the region to include the outer outline band.
@@ -200,13 +161,14 @@ void main() {
   // side shows below the face (y grows downward on screen) and it casts a
   // soft shadow to the lower right, away from the light.
   float th = 0.075;
-  float sdfSide = min(shapeSDF(vLocalPos - vec2(0.0, th * 0.5), radius),
-                      shapeSDF(vLocalPos - vec2(0.0, th), radius));
+  float sdfSide = min(shapeSDF(kind, vLocalPos - vec2(0.0, th * 0.5), radius),
+                      shapeSDF(kind, vLocalPos - vec2(0.0, th), radius));
   float sideAlpha = 1.0 - smoothstep(-fw, fw, sdfSide);
-  float sdfShadow = shapeSDF(vLocalPos - vec2(0.06, th + 0.05), radius);
+  float sdfShadow = shapeSDF(kind, vLocalPos - vec2(0.06, th + 0.05), radius);
   float shadowAlpha = 0.34 * (1.0 - smoothstep(-0.03, 0.09, sdfShadow));
 
-  if (vPinned <= 0.0 && outerAlpha <= 0.0 && sideAlpha <= 0.0 && shadowAlpha <= 0.004) discard;
+  vec4 pin = pinHere();
+  if (pin.a <= 0.0 && outerAlpha <= 0.0 && sideAlpha <= 0.0 && shadowAlpha <= 0.004) discard;
 
   float borderMask = 1.0 - smoothstep(-fw, fw, sdf + borderWidth);
 
@@ -255,7 +217,6 @@ void main() {
   }
 
   bool off = ring == OUTAGE || ring == POWER_CUT;
-  if (ring != BUILDING) fillColor.rgb *= 1.0 - 0.42 * vPinned;
   if (off) {
     // Switched off: no colour left but a trace of its owner's.
     fillColor.rgb = mix(vec3(dot(fillColor.rgb, vec3(0.299, 0.587, 0.114))), fillColor.rgb, 0.25) * 0.55;
@@ -266,8 +227,10 @@ void main() {
     fillColor.rgb = mix(vec3(dot(fillColor.rgb, vec3(0.299, 0.587, 0.114))), fillColor.rgb, 0.5) * 0.8;
   }
 
+  if (ring == BURNING) borderColor.rgb = vec3(1.0, 0.5, 0.12);
+
   // The greatest there are: a light rim, seen from afar.
-  float greatest = step(2.5, vStage) * (1.0 - vPinned);
+  float greatest = step(2.5, vStage);
   borderColor.rgb = mix(borderColor.rgb, vec3(0.93, 0.88, 0.8), 0.85 * greatest);
   vec4 bgColor = mix(borderColor, fillColor, borderMask);
   // Lit from the upper left: the face brightens toward the top, the rim
@@ -281,7 +244,6 @@ void main() {
   // Sample icon from atlas (white on transparent)
   // Only on a token large enough for it to be read
   float iconAlpha = 0.0;
-  float edgeAlpha = 0.0; // the dark edge of an icon alone
   float legible = smoothstep(9.0, 12.5, vSize / uDpr);
   if (legible > 0.0) {
     // Clamp UV to this atlas column to prevent bleeding into neighbours
@@ -294,12 +256,7 @@ void main() {
     float inBounds = step(colStart, vAtlasUV.x) * step(vAtlasUV.x, colEnd)
                    * step(0.0, vAtlasUV.y) * step(vAtlasUV.y, 1.0);
     // Clip to fill area so icon doesn't bleed into the border ring.
-    iconAlpha = iconSample.a * mix(borderMask, 1.0, vBare) * inBounds * legible;
-    if (vBare > 0.0) {
-      // Crisp, on the blur of itself that a smaller copy of the atlas gives.
-      iconAlpha = mix(iconAlpha, smoothstep(0.2, 0.75, iconAlpha), vBare);
-      edgeAlpha = smoothstep(0.04, 0.34, texture(uAtlas, safeUV, 1.9).a) * 0.9 * inBounds * legible;
-    }
+    iconAlpha = iconSample.a * borderMask * inBounds * legible;
   }
 
   // Composite: tinted icon over player-colored shape.
@@ -311,7 +268,7 @@ void main() {
   // smooth luminance fade so the glyph cross-fades instead of snapping;
   // without the effect this is the classic hard threshold, pixel-identical
   // to having no cosmetic equipped.
-  vec3 glyphColor = uIconColor * tradeTint();
+  vec3 glyphColor = uIconColor * tradeTint(kind);
   if (off) glyphColor = vec3(0.62, 0.62, 0.7);
   else if (uIconDarken > 0.0) {
     float fillLum = dot(fillColor.rgb, vec3(0.299, 0.587, 0.114));
@@ -323,8 +280,6 @@ void main() {
         fillLum < 0.25 ? uIconColor : darken(fillColor.rgb, uIconDarken);
     }
   }
-  // On something as small as a pin, only light on dark can be read.
-  if (!off) glyphColor = mix(glyphColor, tradeTint(), vPinned);
   vec3 finalRGB = mix(bgColor.rgb, glyphColor, iconAlpha);
 
   // SovNation: a captured structure converting: a gold ring sweeps round
@@ -412,32 +367,10 @@ void main() {
   float underA = max(sideA, shA);
   float outA = faceA + underA * (1.0 - faceA);
   vec3 outRGB = finalRGB * faceA + underRGB * underA * (1.0 - faceA);
-  if (vBare > 0.0) {
-    // The icon alone, edged with its country's darkest shade.
-    float bareA = max(iconAlpha, edgeAlpha) * underScale;
-    vec3 edge = borderColor.rgb;
-    if (ring == BUILDING) {
-      // It fills from the ground up as its building does.
-      edge = vec3(0.13, 0.11, 0.18);
-      if (0.5 - vLocalPos.y > fract(vState)) glyphColor = vec3(0.5, 0.49, 0.56);
-    }
-    vec3 bareRGB = mix(edge, glyphColor, iconAlpha);
-    outRGB = mix(outRGB, bareRGB * bareA, vBare);
-    outA = mix(outA, bareA, vBare);
-  }
-  // Its stage, on a pin: nothing, then two small squares below, then three.
-  if (vStage > 1.5 && vPinned > 0.5) {
-    float half_ = max(0.075, 1.25 * uDpr / vSize);
-    float apart = half_ * 3.4;
-    float x = vLocalPos.x / apart + (vStage - 1.0) * 0.5;
-    x = (x - clamp(floor(x + 0.5), 0.0, vStage - 1.0)) * apart;
-    float box = max(abs(x), abs(vLocalPos.y - 0.55)) - half_;
-    float mark = 1.0 - smoothstep(-0.5 * fw, 0.5 * fw, box);
-    float around = 1.0 - smoothstep(-0.5 * fw, 0.5 * fw, box - 1.2 * uDpr / vSize);
-    float a = max(mark, around * 0.85) * underScale;
-    outRGB = mix(outRGB, mix(borderColor.rgb, glyphColor, mark), a);
-    outA = max(outA, a);
-  }
+  // From a piece over the building to a pin beside it.
+  float piece = 1.0 - smoothstep(0.35, 0.75, vPinned);
+  outRGB = outRGB * piece + pin.rgb * underScale;
+  outA = outA * piece + pin.a * underScale;
   if (outA <= 0.002) discard;
   outRGB /= outA;
   fragColor = vec4(outRGB, outA * vPresence);

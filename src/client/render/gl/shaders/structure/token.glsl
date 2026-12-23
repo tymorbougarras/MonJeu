@@ -57,9 +57,9 @@ float tokenShown(float size, float room, float owner) {
   return smoothstep(0.94, 1.06, room * uZoom / (size + quiet * uDpr));
 }
 
-// Tiles from the middle of the building's tile to the middle of its token. A
-// pin hangs from the point `hang` (Pins.ts), or stands on it, above.
+// Tiles from the middle of the building's tile to the middle of its token. The
+// point of a pin touches `hang` (Pins.ts): its head is under it, or above.
 vec2 tokenOffset(float size, float pinned, vec2 hang) {
   float way = hang.y < 0.0 ? -1.0 : 1.0;
-  return pinned * vec2(hang.x, hang.y + way * (size * 0.5 + 1.0) / uZoom);
+  return pinned * vec2(hang.x, hang.y + way * size * (0.5 + PIN_POINT) / uZoom);
 }
