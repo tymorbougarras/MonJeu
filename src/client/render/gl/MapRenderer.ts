@@ -59,6 +59,7 @@ import type { Standing } from "./places/Plan";
 import { Ravages } from "./places/Ravages";
 import { type GpuInfo, GPURenderer } from "./Renderer";
 import type { RenderSettings } from "./RenderSettings";
+import type { SeaSeen } from "./sea/SeaAt";
 import type { CalledSky } from "./sky/Called";
 import type { SkyInView, Strike } from "./sky/Weather";
 import { setRenderScale } from "./utils/Dpr";
@@ -321,6 +322,12 @@ export class MapRenderer {
    *  ground (nature/NatureAt.ts). Null at sea, or on another map than Earth. */
   natureAt(x: number, y: number): NatureSeen | null {
     return this.renderer?.natureAt(x, y) ?? null;
+  }
+
+  /** What lives or lies at that point of the water, as it is drawn, and what
+   *  the war left of it: a turtle, a reef, a wreck (sea/SeaAt.ts). */
+  seaAt(x: number, y: number): SeaSeen | null {
+    return this.renderer?.seaAt(x, y) ?? null;
   }
 
   get contextLossCount(): number {
