@@ -246,7 +246,7 @@ export class SeaChart {
     this.eachChange(levels, others, (cell, bit, on) =>
       this.set(cell, bit, on, changed),
     );
-    this.levels = levels;
+    this.levels = [levels[0], levels[1]];
     this.others = others;
     // Where it has thawed, it freezes again whole next time.
     for (const cell of this.broken) {
