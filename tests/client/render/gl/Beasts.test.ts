@@ -56,6 +56,7 @@ class World implements Land {
     const rect = { x: x * PX, y: y * PX, w: w * PX, h: h * PX };
     const bundle: Bundle = {
       ...{ site: 1, main: true, standing: true },
+      ...{ since: -Infinity, harmed: false, looked: 0 },
       ...{ things: [], patches: [], spans: [], claims: [] },
       ...{ since: 0, harmed: false, looked: 0 },
     };

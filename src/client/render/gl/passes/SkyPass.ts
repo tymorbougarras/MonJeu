@@ -297,11 +297,16 @@ export class SkyPass {
   private strike(from: number, to: number): void {
     const near = this.showers.filter((s) => this.sees(s, s.wide, s.tall));
     for (const strike of this.weather.strikes(near, from, to)) {
-      if (!this.sees(strike, FAR_OUT, FAR_OUT)) continue;
-      if (this.live.length >= MOST_BOLTS) return;
-      this.live.push({ ...strike, born: performance.now() / 1000 });
-      this.onStrike?.(strike);
+      this.flash(strike);
     }
+  }
+
+  /** One flash, of its own storms or of the season's (StormsPass). */
+  flash(strike: Strike): void {
+    if (!this.shown || this.live.length >= MOST_BOLTS) return;
+    if (!this.sees(strike, FAR_OUT, FAR_OUT)) return;
+    this.live.push({ ...strike, born: performance.now() / 1000 });
+    this.onStrike?.(strike);
   }
 
   private upload(light: Daylight): void {

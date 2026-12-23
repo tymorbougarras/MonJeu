@@ -184,8 +184,3 @@ body.in-game .sov-fx-chip b {
   font-weight: 700;
   color: var(--da-ink);
 }
-/* A card with badges is taller: it goes without the note on its land, so as
-   to stay under the build bar. */
-body.in-game .sov-hc-player:has(.sov-fx-list) ~ [data-terrain-note] {
-  display: none;
-}

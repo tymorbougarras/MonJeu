@@ -32,6 +32,9 @@ vi.mock("../../src/client/Utils", () => ({
   getTranslatedPlayerTeamLabel: vi.fn(() => ""),
   getSvgAspectRatio: vi.fn(() => 1),
   formatKeyForDisplay: vi.fn(() => "F"),
+  renderClock: vi.fn(() => "0:00"),
+  renderDecimal: vi.fn(() => "0"),
+  renderPercent: vi.fn(() => "0%"),
 }));
 vi.mock("@sovnation/engine-lib/Format", () => ({
   renderNumber: vi.fn(() => "0"),
@@ -125,7 +128,7 @@ function makeOverlay(
   const overlay = new PlayerInfoOverlay();
   overlay.eventBus = { on: vi.fn() } as never;
   overlay.transform = {
-    screenToWorldCoordinates: () => ({ x: 5, y: 5 }),
+    screenToWorldCoordinatesFloat: () => ({ x: 5, y: 5 }),
     onGlobe: () => false,
   } as never;
   overlay.init();
