@@ -148,6 +148,23 @@ export class ArmyTintState {
     this.version++;
   }
 
+  /** Ticks from one step of the field to the next. */
+  get stepLength(): number {
+    return this.stepTicks;
+  }
+
+  /** About how many of those cells the armies would fill, packed as they go. */
+  thickness(x0: number, y0: number, w: number, h: number): number {
+    let sum = 0;
+    for (let y = y0; y < y0 + h; y++) {
+      for (let c = y * this.cw + x0; c < y * this.cw + x0 + w; c++) {
+        const most = Math.max(this.nextA[c], this.nextB[c]);
+        if (most > 0) sum += tintCurve(most / 255);
+      }
+    }
+    return sum;
+  }
+
   /** How dark (0..255) `owner`'s army is around a tile: the darkest of its
    *  cell and the four next to it. */
   darknessAround(owner: number, x: number, y: number): number {

@@ -12,6 +12,7 @@ import { renderDpr, renderScale } from "../utils/Dpr";
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
 import { KeptPicture, type Sight } from "../utils/KeptPicture";
 import { TILE_DEFINES } from "../utils/TileCodec";
+import { ArmySwarm, type View } from "./ArmySwarm";
 import { ARMY_TINT_MAX, ArmyTintState, IMPACT_MAX, Rect } from "./ArmyTint";
 
 import marchFragSrc from "../shaders/army-tint/army-march.frag.glsl?raw";
@@ -22,6 +23,8 @@ import vertSrc from "../shaders/army-tint/army-tint.vert.glsl?raw";
 
 /** The shade follows the troops and the land that often, thirty times a second. */
 const STEP_MS = 33;
+/** Closer than this (CSS px a tile), the army is seen as its soldiers. */
+const SOLDIERS_FROM = 0.95;
 /** The smallest a pixel of dust gets on screen (px). */
 const BLOCK_PX = 3;
 /** A landing's ring runs at least this far on screen (px). */
@@ -98,6 +101,7 @@ export class ArmyTintPass {
     private tileTex: WebGLTexture,
     private mapW: number,
     private mapH: number,
+    private terrainTex: WebGLTexture,
   ) {
     this.program = createProgram(
       gl,
@@ -221,10 +225,29 @@ export class ArmyTintPass {
     this.lands++;
   }
 
+  private swarm: ArmySwarm | null = null;
+  private near = false;
+
   /** Has the shade ready for draw(): before anything is drawn on screen. */
-  keep(sight: Sight, zoom: number, nowMs: number): void {
+  keep(sight: Sight, view: View, zoom: number, nowMs: number): void {
     const s = this.ready();
     if (s === null) return;
+    const css = (zoom * renderScale()) / renderDpr();
+    this.near = css >= SOLDIERS_FROM;
+    if (this.near) {
+      this.swarm ??= new ArmySwarm(
+        this.gl,
+        this.tileTex,
+        this.terrainTex,
+        this.mapW,
+        this.mapH,
+        s.cw,
+        s.ch,
+        s.cell,
+      );
+      this.swarm.prepare(s, this.fieldTex!, view, css, nowMs);
+      return;
+    }
     const rings = s.rings(nowMs, 0).length > 0;
     const key = [
       s.version,
@@ -253,7 +276,9 @@ export class ArmyTintPass {
     const marching = s.marching();
     const css = (zoom * renderScale()) / renderDpr();
     if (marching) s.walk(nowMs, css);
-    if (!kept || !this.kept.draw(cameraMatrix)) {
+    if (kept && this.near && this.swarm !== null) {
+      this.swarm.draw(cameraMatrix, s, nowMs, this.vao);
+    } else if (!kept || !this.kept.draw(cameraMatrix)) {
       this.drawShade(s, cameraMatrix, zoom, nowMs);
     }
     if (marching) this.drawMarch(cameraMatrix, nowMs);
@@ -334,6 +359,7 @@ export class ArmyTintPass {
 
   dispose(): void {
     this.kept.dispose();
+    this.swarm?.dispose();
     this.gl.deleteProgram(this.program);
     this.gl.deleteVertexArray(this.vao);
     this.gl.deleteBuffer(this.quad);
