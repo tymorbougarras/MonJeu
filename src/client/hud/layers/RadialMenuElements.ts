@@ -53,7 +53,6 @@ import {
 } from "./WheelNow";
 import {
   fleetShare,
-  hasNavy,
   landItem,
   seaOrders,
   shipyardItem,
@@ -286,7 +285,7 @@ function countryWheel(p: WheelParams, other: PlayerView): WheelModel {
   } else if (peace !== undefined) {
     items.push(peaceItem(p, other, peace));
   }
-  if (hasNavy(p)) items.push(supportItem(p));
+  items.push(...supportItem(p, war !== null));
   const { way, centre } = wayIn(p);
   items.push(bombItem(p));
   if (way !== "boat") items.push(landItem(p));

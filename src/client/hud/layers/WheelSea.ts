@@ -277,14 +277,16 @@ export function shipyardItem(p: WheelParams): WheelItem {
 
 // ---- On land -------------------------------------------------------------
 
-/** Whether a country with ships, or a port for some, has clicked. */
-export function hasNavy({ myPlayer: me }: WheelParams): boolean {
-  return fleetOf(me).length > 0 || me.units(UnitType.Port).length > 0;
-}
-
-/** The fleet serves the war against the country clicked. */
-export function supportItem(p: WheelParams): WheelItem {
-  return fleetItem(p, "support");
+/**
+ * The fleet serves the war against the country clicked. Without a ship, only
+ * a war is worth the word: a port can launch one.
+ */
+export function supportItem(p: WheelParams, atWar = true): WheelItem[] {
+  const me = p.myPlayer;
+  const ready = fleetOf(me).length > 0;
+  return ready || (atWar && me.units(UnitType.Port).length > 0)
+    ? [fleetItem(p, "support")]
+    : [];
 }
 
 /** My ships open the way to that coast, for the soldiers of the slider. */
@@ -352,7 +354,7 @@ export function askAhead(click: WheelParams): Promise<void> {
   const { selected: other, myPlayer: me } = p;
   if (sea !== undefined) seaOrders(p);
   else if (other !== null && other !== me && !other.isFriendly(me)) {
-    if (hasNavy(p)) supportItem(p);
+    supportItem(p);
     landsWithFleet(p);
   }
   return fleetDesk(p.game).settled();
