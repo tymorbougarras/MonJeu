@@ -8,6 +8,7 @@ import {
 } from "../../utilities/ReducedMotion";
 import { translateText } from "../../Utils";
 import { documentStylesSheet } from "./SharedStyles";
+import { giveKeysBack, keepKeysIn } from "./WindowKeys";
 import "../OfIcon";
 
 export type OModalTab = { key: string; label: string };
@@ -127,6 +128,8 @@ export class OModal extends LitElement {
       if (!this.inline) {
         OModal.openCount = OModal.openCount + 1;
         if (OModal.openCount === 1) document.body.style.overflow = "hidden";
+        // The map stays in play beside a side panel, and its keys with it.
+        if (!this.sidePanel) keepKeysIn(this);
       }
       this.comeBack();
       this.isModalOpen = true;
@@ -176,6 +179,7 @@ export class OModal extends LitElement {
       this.isModalOpen = false;
       drawerCue("close");
       this.resetScrollToTop();
+      giveKeysBack(this);
       this.onClose?.();
       if (!this.inline) {
         OModal.openCount = Math.max(0, OModal.openCount - 1);
@@ -261,6 +265,7 @@ export class OModal extends LitElement {
   disconnectedCallback() {
     this.stopFollowingMotion?.();
     this.stopFollowingMotion = undefined;
+    giveKeysBack(this);
     // Ensure global counter is decremented if this modal is removed while open.
     if (this.isModalOpen && !this.inline) {
       OModal.openCount = Math.max(0, OModal.openCount - 1);

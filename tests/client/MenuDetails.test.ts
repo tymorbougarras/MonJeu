@@ -111,6 +111,50 @@ describe("a window that closes", () => {
   });
 });
 
+describe("the keys of a window over the game", () => {
+  it("stay in it, Escape aside, and its releases too once it is closed", async () => {
+    const modal = document.createElement(
+      "test-leaving-modal",
+    ) as TestLeavingModal;
+    document.body.append(modal);
+    await modal.updateComplete;
+    const heard: string[] = [];
+    const game = (e: KeyboardEvent) => heard.push(`${e.type} ${e.code}`);
+    window.addEventListener("keydown", game);
+    window.addEventListener("keyup", game);
+    const press = (type: "keydown" | "keyup", code: string, repeat = false) =>
+      document.body.dispatchEvent(
+        new KeyboardEvent(type, { code, key: code, bubbles: true, repeat }),
+      );
+
+    // Held since before it opened: the game must hear it come up.
+    press("keydown", "KeyW");
+    modal.open();
+    press("keydown", "KeyW", true);
+    press("keyup", "KeyW");
+    press("keydown", "KeyZ");
+    press("keyup", "KeyZ");
+    press("keydown", "Digit1");
+    press("keydown", "Escape");
+    expect(modal.isOpen()).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(modal.isOpen()).toBe(false);
+    press("keyup", "Digit1");
+    press("keydown", "Digit1");
+    press("keyup", "Digit1");
+    expect(heard).toEqual([
+      "keydown KeyW",
+      "keyup KeyW",
+      "keydown Escape",
+      "keydown Digit1",
+      "keyup Digit1",
+    ]);
+    window.removeEventListener("keydown", game);
+    window.removeEventListener("keyup", game);
+  });
+});
+
 describe("a block that folds", () => {
   it("answers its button at once and stays drawn while it folds", async () => {
     const page = document.createElement("test-folding-page") as TestFoldingPage;
