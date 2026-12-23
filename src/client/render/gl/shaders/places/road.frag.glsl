@@ -25,6 +25,18 @@ flat in float vOpen;
 flat in float vDay;
 out vec4 fragColor;
 
+uniform bool uCovered;        // a flood or a fire somewhere
+
+#include_laid
+
+// Whether the road is under water there, or in flames.
+bool shut(vec2 at) {
+  float age;
+  bool going;
+  if (kindAt(ivec2(floor(at * 0.5)), age, going) == FIRE) return !going && age < 15.0;
+  return overLand(at) > 0.0;
+}
+
 // 0..1, the same for the same quarter of a pixel. In whole numbers: there are
 // dozens of these to a pixel, and a sine is slow without a graphics card.
 float dice(vec2 p) {
@@ -162,6 +174,8 @@ void main() {
       if (owner == 0u) discard;
     }
     c = cars(side, s);
+    // A bridge stands above it all.
+    if (uCovered && vKind == 0 && c.a > 0.0 && shut(px / float(PX))) discard;
   } else if (uPart == 1) {
     float half_ = vWide * 0.5;
     float rail = half_ + 1.0;

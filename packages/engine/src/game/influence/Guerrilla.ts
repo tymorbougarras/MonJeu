@@ -59,7 +59,12 @@ export const guerrillaKind: InfluenceRules<"guerrilla"> = {
       rising?.tiles.length ?? 0,
     );
     if (rising === null) {
-      const block = running === null ? "nothing_lost" : "running";
+      const block =
+        running !== null
+          ? "running"
+          : risingLand(ask, true) !== null
+            ? "closed_ground"
+            : "nothing_lost";
       return { block, until: running?.until, price, tile: null, size: 0 };
     }
     const peace = mg.wars().peaceUntil(author, rising.invader);
@@ -134,6 +139,17 @@ export const guerrillaKind: InfluenceRules<"guerrilla"> = {
     const invader = mg.playerBySmallID(guerrilla.target) as Player;
     const author = mg.playerBySmallID(guerrilla.author) as Player;
     const { tile } = guerrilla;
+    if (broken && author.isAlive() && landOnceRisen(guerrilla) === 0) {
+      // Nobody was beaten: a peace sent them home, or the land they rose on
+      // is no longer the invader's.
+      if (guerrilla.groups.length === 0) {
+        say(mg, author, "guerrilla_peace", {}, invader, tile);
+        say(mg, invader, "guerrilla_peace", {}, author, tile);
+      } else if (mg.owner(guerrilla.tile) !== author) {
+        say(mg, author, "guerrilla_land_gone", {}, invader, tile);
+      }
+      return;
+    }
     if (broken || !author.isAlive()) {
       say(mg, author, "guerrilla_broken", {}, invader, tile);
       say(mg, invader, "guerrilla_chased", {}, author, tile);
@@ -171,20 +187,25 @@ interface Rising {
 /**
  * The land a guerrilla ordered at `tile` would rise on: what its author lost
  * lately around the nearest lost tile, and one invader still holds. With no
- * tile, where most was lost.
+ * tile, where most was lost. Nobody rises in the water, the flames or the
+ * sand, unless `anyway`.
  */
-function risingLand({ mg, author, tile }: InfluenceAsk): Rising | null {
+function risingLand(
+  { mg, author, tile }: InfluenceAsk,
+  anyway = false,
+): Rising | null {
   const lost = mg.influences().lostLand;
   const me = author.smallID();
   const now = mg.ticks();
   const at = tile ?? mostLost(mg, author);
   if (at === null) return null;
+  const open = (t: TileRef) => anyway || mg.closedGround(t) === null;
   const near = lost.near(me, at, GUERRILLA_AIM_RADIUS, now);
   let middle: TileRef | null = null;
   let bestD = Infinity;
   for (const t of near) {
     const d = mg.euclideanDistSquared(at, t);
-    if (d < bestD && isTaken(mg, author, t)) {
+    if (d < bestD && isTaken(mg, author, t) && open(t)) {
       middle = t;
       bestD = d;
     }
@@ -194,7 +215,7 @@ function risingLand({ mg, author, tile }: InfluenceAsk): Rising | null {
   const heart = middle;
   const tiles = lost
     .near(me, heart, GUERRILLA_RADIUS, now)
-    .filter((t) => mg.owner(t) === invader)
+    .filter((t) => mg.owner(t) === invader && open(t))
     .map((t) => ({ t, d: mg.euclideanDistSquared(heart, t) }))
     .sort((a, b) => a.d - b.d || a.t - b.t)
     .slice(0, GUERRILLA_MAX_TILES)
@@ -279,6 +300,11 @@ function byGroup(mg: Game, tiles: readonly TileRef[]) {
     hunted: 0,
     chased: false,
   }));
+}
+
+/** The land of all who rose, those that soldiers chased off included. */
+function landOnceRisen(guerrilla: InfluenceOf<"guerrilla">): number {
+  return guerrilla.groups.reduce((sum, g) => sum + g.tiles.length, 0);
 }
 
 function landOf(guerrilla: InfluenceOf<"guerrilla">): number {

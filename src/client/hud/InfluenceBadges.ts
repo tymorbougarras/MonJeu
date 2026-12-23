@@ -15,7 +15,8 @@ import { influenceIcon } from "./BuildCategories";
  */
 export interface InfluenceBadge {
   id: number;
-  kind: InfluenceView["kind"];
+  /** An influence, or one's own fleet without a port (FleetWatch). */
+  kind: InfluenceView["kind"] | "fleet";
   icon: OfIconName;
   /** Chosen for oneself, or suffered. */
   tone: "good" | "bad";
@@ -25,6 +26,8 @@ export interface InfluenceBadge {
   /** What stands under the icon: the time left, or the gold on its head. */
   said: string;
   name: string;
+  /** Said beside it without being asked: what to do before the time is up. */
+  todo?: string;
 }
 
 export function influenceBadges(
@@ -63,53 +66,78 @@ const badge = (b: InfluenceBadge, size: "bar" | "small") =>
     aria-hidden="true"
   ></effect-badge>`;
 
-/** Under one's own card: large, each with its explanation on hover. */
+/**
+ * What it does and what to do about it: to oneself ("me") or, in a country's
+ * window, to somebody else ("them"). A bounty tells its sum.
+ */
+const words = (b: InfluenceBadge, on: "me" | "them") =>
+  translateText(`influence.${on === "me" ? "under" : "on_them"}.${b.kind}`, {
+    gold: b.said,
+  });
+
+/**
+ * Under one's own card: large, each with its explanation on hover. The names
+ * are "sov-under…": "sov-fx" belongs to the small effects of the interface
+ * (fx/UiFx.ts), whose boxes cut off all that sticks out.
+ */
 export function ownBadgeRow(
   badges: readonly InfluenceBadge[],
 ): TemplateResult | typeof nothing {
   if (badges.length === 0) return nothing;
-  return html`<ul class="sov-fx-row" translate="no">
+  return html`<ul class="sov-under-row" translate="no">
     ${repeat(
       badges,
       (b) => b.id,
       (b) =>
-        html`<li class="sov-fx" data-kind=${b.kind} tabindex="0">
+        html`<li
+          class="sov-under"
+          data-kind=${b.kind}
+          data-tone=${b.tone}
+          tabindex="0"
+        >
           ${badge(b, "bar")}
-          <span class="sov-fx-tip" role="tooltip">
-            <b>${b.name}</b>
-            <span>${translateText(`influence.under.${b.kind}`)}</span>
-            <small
-              >${translateText("influence.ends_in", {
-                time: badgeClock(b.left),
-              })}</small
-            >
+          ${b.todo ? html`<span class="sov-under-todo">${b.todo}</span>` : nothing}
+          <span class="sov-under-tip" role="tooltip">
+            <span class="sov-under-head">
+              <b>${b.name}</b>
+              <span class="da-num"
+                >${translateText("influence.ends_in", {
+                  time: badgeClock(b.left),
+                })}</span
+              >
+            </span>
+            <span>${words(b, "me")}</span>
+            <small>${translateText(`influence.cope.${b.kind}`)}</small>
           </span>
         </li>`,
     )}
   </ul>`;
 }
 
-/** In a country's card: small, with the time beside each. */
+/**
+ * In a country's card: small, each with its name and its time. `told`: with
+ * what it does as well, where there is room to read (the country's window).
+ */
 export function cardBadgeRow(
   badges: readonly InfluenceBadge[],
-  named = false,
+  told: "me" | "them" | null = null,
 ): TemplateResult | typeof nothing {
   if (badges.length === 0) return nothing;
-  return html`<ul class="sov-fx-list" translate="no">
+  return html`<ul class="sov-under-list" translate="no">
     ${repeat(
       badges,
       (b) => b.id,
       (b) =>
         html`<li
-          class="sov-fx-chip"
+          class="sov-under-chip"
           data-kind=${b.kind}
           data-tone=${b.tone}
           aria-label="${b.name}, ${b.said}"
         >
-          ${badge(b, "small")}${named ? html`<span>${b.name}</span>` : nothing}<b
-            class="da-num"
-            >${b.said}</b
-          >
+          ${badge(b, "small")}<span>${b.name}</span
+          ><b class="da-num">${b.said}</b>${
+            told === null ? nothing : html`<small>${words(b, told)}</small>`
+          }
         </li>`,
     )}
   </ul>`;

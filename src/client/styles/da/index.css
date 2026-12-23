@@ -10,9 +10,14 @@
 @import "./hud-army.css";
 @import "./hud-operations.css";
 @import "./hud-feed.css";
+@import "./hud-stats.css";
 @import "./hud-sheet.css";
 @import "./hud-wheel.css";
 @import "./hud-badges.css";
+@import "./hud-details.css";
+@import "./placing.css";
+@import "./home-details.css";
+@import "./menus-details.css";
 @import "./lines.css";
 @import "./finale.css";
 @import "./effects.css";

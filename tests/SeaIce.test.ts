@@ -5,6 +5,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import type { GameMapImpl } from "@sovnation/engine-lib/game/GameMapImpl";
 import { unpackMotionPlans } from "@sovnation/engine-lib/game/MotionPlans";
 import {
   isIce,
@@ -19,6 +20,7 @@ import { TradeShipExecution } from "@sovnation/engine/execution/TradeShipExecuti
 import { TransportShipExecution } from "@sovnation/engine/execution/TransportShipExecution";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
+import { NOTHING_CLOSED, SeaChart } from "@sovnation/engine/game/SeaChart";
 import { WaterManagerSnapshot } from "@sovnation/engine/game/WaterManager";
 import {
   type AbstractGraph,
@@ -30,7 +32,7 @@ import {
   WaterPathFinder,
 } from "@sovnation/engine/pathfinding/PathFinder";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 import {
   AUTUMN,
   DEEP_WINTER,
@@ -103,7 +105,7 @@ describe("the chart of the seas", () => {
       let ice = 0;
       let wrong = 0;
       for (let t = 0; t < game.width() * game.height(); t++) {
-        const closed = game.isClosedWater(t);
+        const closed = game.isClosedWater(t) && !game.isDrawnIsle(t);
         if (closed) ice++;
         if (closed !== isIce(game.map(), t, season)) wrong++;
       }
@@ -201,6 +203,27 @@ describe("the chart of the seas", () => {
       );
     }
   });
+});
+
+test("the ice of the first day is laid as it comes on any other", () => {
+  const chart = () =>
+    new SeaChart(game.map() as GameMapImpl, game.miniMap() as GameMapImpl);
+  for (const levels of [seasonAt(DEEP_WINTER * 600).ice, [-1, 90]] as const) {
+    const [atOnce, later] = [chart(), chart()];
+    const laid = atOnce.lay(levels as [number, number]);
+    const changed = later.update(levels as [number, number], NOTHING_CLOSED);
+    expect(laid.length).toBeGreaterThan(100);
+    expect(new Set(laid)).toEqual(changed);
+    expect(laid.length).toBe(changed.size);
+    expect(atOnce.map.snapshot()).toEqual(later.map.snapshot());
+    expect(atOnce.mini.snapshot()).toEqual(later.mini.snapshot());
+    // And goes on the same.
+    const next: [number, number] = [40, 40];
+    expect(atOnce.update(next, NOTHING_CLOSED)).toEqual(
+      later.update(next, NOTHING_CLOSED),
+    );
+    expect(atOnce.mini.snapshot()).toEqual(later.mini.snapshot());
+  }
 });
 
 describe("the work of the day the ice moves", () => {
@@ -511,6 +534,9 @@ describe("warships", () => {
   }, 30_000);
 
   test("caught by surprise, one still fires", () => {
+    me.conquer(coast(...AMSTERDAM));
+    them.conquer(coast(18.5, 54.8));
+    declareWar(game, me, them);
     const ship = warship(me, water(...HELSINKI));
     executeTicks(game, 5);
     turnTo(game, DEEP_WINTER);

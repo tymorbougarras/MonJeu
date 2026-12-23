@@ -5,6 +5,7 @@ import {
   TerrainType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GROUND_RULES } from "@sovnation/engine-lib/game/Climate";
+import { CLOSED_NAMES } from "@sovnation/engine-lib/game/ClosedGround";
 import { Ground } from "@sovnation/engine-lib/game/Seasons";
 import {
   type AttackLogicInput,
@@ -12,6 +13,7 @@ import {
 } from "../configuration/EngineConfig";
 import { attackLogicInput } from "./AttackInput";
 import type { Game, Player } from "./Game";
+import { seaFire } from "./SeaFire";
 
 const TICKS_PER_SECOND = 10;
 
@@ -38,17 +40,31 @@ export function groundForecast(
     Math.max(1, troops),
     tile,
     front,
+    seaFire(mg, player, defender, true),
     true,
   );
   const hardships = hardshipsOf(mg, input);
   if (defender === player) {
-    return { open: false, loss: 0, kill: 0, pace: 0, hardships };
+    return {
+      open: false,
+      shut: null,
+      loss: 0,
+      kill: 0,
+      pace: 0,
+      hardships,
+    };
   }
   const { attackerTroopLoss, defenderTroopLoss, tickFraction } = mg
     .config()
     .attackLogic(input);
+  const joined = player.canAttack(tile);
+  const barred = joined
+    ? mg.shutFront(player.borderTiles(), owner.smallID())
+    : null;
+  const shut = barred === null ? null : mg.closedGround(barred);
   return {
-    open: player.canAttack(tile),
+    open: joined && shut === null,
+    shut: shut === null ? null : CLOSED_NAMES[shut],
     loss: attackerTroopLoss,
     kill: defenderTroopLoss,
     // Tiles in a tick, over those of its front: how far the line moves.
@@ -85,6 +101,14 @@ function hardshipsOf(mg: Game, input: AttackLogicInput): Hardship[] {
   if (input.falloutRatio !== null) {
     const times = config.falloutDefenseModifier(input.falloutRatio);
     out.push({ what: "fallout", loss: times, slow: times });
+  }
+  if (input.seaPercent !== undefined && input.seaPercent !== 100) {
+    const times = input.seaPercent / 100;
+    out.push({
+      what: times < 1 ? "ships" : "held_ships",
+      loss: times,
+      slow: times,
+    });
   }
   if (input.defender?.isTraitor === true) {
     out.push({

@@ -1,3 +1,4 @@
+import type { FleetMissionStatus } from "@sovnation/engine-api/game/Fleets";
 import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   AllianceInfo,
@@ -33,6 +34,7 @@ import {
   GameUpdate,
   PlayerUpdate,
   UnitUpdate,
+  ShipHull,
 } from "@sovnation/engine-api/game/GameUpdates";
 import {
   GameLike,
@@ -48,6 +50,7 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import type { Tiles } from "@sovnation/engine-lib/game/ShutFront";
 import type { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import type { Bridgehead } from "../execution/Bridgehead";
@@ -55,9 +58,11 @@ import { AbstractGraph } from "../pathfinding/algorithms/AbstractGraph";
 import { PathFinder } from "../pathfinding/types";
 import type { ExecRecord, SnapshotWriter } from "../snapshot/SnapshotContext";
 import type { ConquestLedger } from "./ConquestLedger";
+import type { FleetMission } from "./Fleet";
 import type { InfluenceBook } from "./influence/InfluenceBook";
 import { RailNetwork } from "./RailNetwork";
 import type { ClosedWater } from "./SeaChart";
+import type { SeaTraffic } from "./SeaTraffic";
 import { Stats } from "./Stats";
 import type { WarLedger } from "./WarLedger";
 
@@ -241,7 +246,8 @@ export interface Attack {
 
 export interface AllianceRequest {
   accept(): void;
-  reject(): void;
+  /** `unanswered`: nobody turned it down, its time ran out. */
+  reject(unanswered?: boolean): void;
   requestor(): Player;
   recipient(): Player;
   createdAt(): Tick;
@@ -284,6 +290,13 @@ export interface EngineUnitInfo extends UnitInfo {
   cost: (game: Game, player: Player, extraUnits?: number) => Gold;
 }
 
+/** SovNation: a submarine that lies off a building of the enemy's coast. */
+export interface Siege {
+  building: Unit;
+  /** The tick it came within reach. */
+  since: Tick;
+}
+
 export interface Unit extends UnitLike {
   isUnit(): this is Unit;
 
@@ -302,6 +315,8 @@ export interface Unit extends UnitLike {
   isActive(): boolean;
   setOwner(owner: Player): void;
   touch(): void;
+  /** SovNation: where the hull of a ship of a fleet is, and heads. */
+  setHull(hull: ShipHull): void;
   hash(): number;
   toUpdate(): UnitUpdate;
   hasTrainStation(): boolean;
@@ -363,14 +378,44 @@ export interface Unit extends UnitLike {
   knockOut(ticks: number): void;
   /** Tick at which the conversion ends (0 if never captured). */
   conversionEnd(): number;
+  /** Tick at which its last stop by a strike ends or ended (0 if it never was
+   *  struck, or was captured since). */
+  struckEnd(): number;
 
   // SovNation: EMP missiles (engine-lib/game/EmpRules.ts)
-  /** Switches it off for at least `ticks` more; 0 switches it back on. */
-  disable(ticks: number): void;
+  /**
+   * Switches it off for at least `ticks` more; 0 switches it back on. `by`:
+   * whose submarines hold it (execution/utils/Siege.ts).
+   */
+  disable(ticks: number, by?: Player | null): void;
+  /** Whose submarines hold it out of service now, or null. */
+  heldBy(): Player | null;
   /** Tick at which an EMP missile's effect ends (0 if never hit). */
   disabledEnd(): number;
   /** Tick it last launched one, -Infinity if it never did. */
   empFiredAt(): number;
+  /**
+   * SovNation: when its owner last sent this ship somewhere (a tick), or
+   * -Infinity. Sent again where it already is, or was going, it is an order
+   * all the same.
+   */
+  orderedAt(): number;
+  noteOrder(): void;
+  /** The mission of its owner's this ship is on (Player.fleetMissions), or
+   *  null: it is free and guards the coast. */
+  missionId(): number | null;
+  setMissionId(id: number | null): void;
+  /** Submarines: the gun or the port it lies off, and since when. */
+  siege(): Siege | null;
+  setSiege(siege: Siege | null): void;
+  /** What a merchant still carries, in thousandths, and the passages where it
+   *  has paid on this voyage (a bit each, engine-lib/game/Passages.ts). */
+  cargoLeft(): number;
+  tollsPaid(): number;
+  payToll(passage: number, share: number): void;
+  /** How long the voyage of a merchant is, from port to port (tiles). */
+  voyage(): number;
+  setVoyage(tiles: number): void;
   noteEmpFired(): void;
   /** Tick from which it can stop one (launchers and defence posts). */
   empGuardReadyAt(): number;
@@ -380,6 +425,12 @@ export interface Unit extends UnitLike {
   /** Tick a battery last fired at this ship, -Infinity if none ever did. */
   coastalShellAt(): number;
   noteCoastalShell(): void;
+  /** Tick this ship last shelled the land, -Infinity if it never did. */
+  firedAshoreAt(): number;
+  noteFiredAshore(): void;
+  /** One more ship's shell on this building; how many it took lately. */
+  noteShoreShell(): number;
+  forgetShoreShells(): void;
   /** Tick this ship last sailed in waters `owner`'s batteries watch. */
   lastInWatersOf(owner: Player): number;
   noteInWatersOf(owner: Player): void;
@@ -462,6 +513,10 @@ export interface Player extends PlayerLike {
   largestClusterBoundingBox: { min: Cell; max: Cell } | null;
   /** SovNation: the drop zones of its latest airlifts (execution/Bridgehead.ts). */
   bridgeheads: Bridgehead[];
+  /** SovNation: what its ships are told to do (execution/fleet). */
+  fleetMissions: FleetMission[];
+  /** What its own screen shows of them. */
+  setFleet(status: FleetMissionStatus[] | null): void;
   /** SovNation: its landing under way, for its owner's screen. */
   setLanding(landing: LandingStatus | null): void;
   readonly landing: LandingStatus | null;
@@ -470,6 +525,8 @@ export interface Player extends PlayerLike {
   tileChangeVersion(): number;
   /** Whether its structures may have lost their land since this was asked. */
   takeUnsettled(): boolean;
+  /** Whether some that did stayed its own: they are looked over again. */
+  structuresLeftBehind(some: boolean): void;
 
   isDisconnected(): boolean;
   markDisconnected(
@@ -659,6 +716,8 @@ export interface Game extends GameLike {
   height(): number;
   map(): GameMap;
   miniMap(): GameMap;
+  /** Bumped when a tile changes hands, or its fallout or its terrain does. */
+  territoryVersion(): number;
   forEachTile(fn: (tile: TileRef) => void): void;
   // Zero-allocation neighbor iteration (cardinal only), in the same N, S, W, E
   // order as neighbors().
@@ -771,6 +830,14 @@ export interface Game extends GameLike {
   addExecution(...exec: Execution[]): void;
   executions(): Execution[];
   removeExecution(exec: Execution): void;
+  /**
+   * SovNation: said by an execution at the end of its tick: until that tick
+   * the only thing left for it to do is to end with its building. It isn't
+   * ticked again before, unless a building or a nuke comes, goes, changes
+   * hands or changes in any way: then all are, once (wakeExecutions).
+   */
+  rest(exec: Execution, until: Tick): void;
+  wakeExecutions(): void;
   takeoverPlayer(
     player: Player | PlayerID,
     localClientID: ClientID,
@@ -857,6 +924,8 @@ export interface Game extends GameLike {
   wars(): WarLedger;
   /** SovNation: what is done in the shadows, and by whom. */
   influences(): InfluenceBook;
+  /** SovNation: the ships of the fleets on the water. */
+  sea(): SeaTraffic;
   conquerPlayer(conqueror: Player, conquered: Player): void;
   miniWaterHPA(): PathFinder<number> | null;
   miniWaterGraph(): AbstractGraph | null;
@@ -870,6 +939,9 @@ export interface Game extends GameLike {
   seaMiniMap(): GameMap;
   /** SovNation: whether `tile` is water that is closed to ships today. */
   isClosedWater(tile: TileRef): boolean;
+  /** SovNation: whether an island is drawn on the water at `tile`: ships go
+   *  round it (DrawnIsles.ts). */
+  isDrawnIsle(tile: TileRef): boolean;
   /** SovNation: whether a ship at `tile` is caught in the ice, with no way out. */
   isIcebound(tile: TileRef): boolean;
   /** SovNation: whether ships go from one to the other when nothing is frozen. */
@@ -877,6 +949,13 @@ export interface Game extends GameLike {
   /** SovNation: what keeps attacks on foot off that land now, a flood, a
    *  sandstorm or a fire (ClosedGround.ts); null almost everywhere. */
   closedGround(tile: TileRef): ClosedBy | null;
+  /** SovNation: what closes all of `front`, tiles of one country, to attacks
+   *  on `target` (its small id), or null (engine-lib's ShutFront). */
+  shutFront(
+    front: Tiles,
+    target: number,
+    about?: TileRef | null,
+  ): TileRef | null;
   /** SovNation: closes water to ships besides the winter's ice (WaterManager). */
   closeWater(closed: ClosedWater): void;
   /**

@@ -3,14 +3,16 @@ import {
   INFLUENCE_SAFE_TICKS,
   INFLUENCE_TICKS,
 } from "@sovnation/engine-lib/game/InfluenceRules";
+import { AirliftExecution } from "@sovnation/engine/execution/air/AirliftExecution";
 import { AirportExecution } from "@sovnation/engine/execution/air/AirportExecution";
 import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
 import { BombRunExecution } from "@sovnation/engine/execution/air/BombRunExecution";
 import { CargoPlaneExecution } from "@sovnation/engine/execution/air/CargoPlaneExecution";
 import { MoveWarshipExecution } from "@sovnation/engine/execution/MoveWarshipExecution";
+import { AirAssaultExecution } from "@sovnation/engine/execution/strike/AirAssaultExecution";
 import { TradeShipExecution } from "@sovnation/engine/execution/TradeShipExecution";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
-import type { Player, Unit } from "@sovnation/engine/game/Game";
+import type { Execution, Player, Unit } from "@sovnation/engine/game/Game";
 import { isCutOff, isGrounded } from "@sovnation/engine/game/influence/Embargo";
 import { expectSnapshotRoundTrip } from "../util/Snapshot";
 import { linesOf, world, World } from "./InfluenceSetup";
@@ -126,6 +128,30 @@ describe("on land", () => {
     expect(strike()).toBe(true);
   });
 
+  test("its troop planes too, but those in the air land", () => {
+    airport(prey, 60, 100);
+    prey.addTroops(200_000);
+    w.run(2);
+    const fly = (exec: Execution) => {
+      w.game.addExecution(exec);
+      w.run(2);
+      return prey.units(UnitType.TransportPlane).length;
+    };
+    const airlift = () => new AirliftExecution(prey, at(20, 100), 5000);
+    const [there, away] = [w.game.owner(at(20, 100)), fly(airlift())];
+    expect(away).toBe(1);
+    w.order(author, "embargo", { on: prey });
+    expect(isGrounded(w.game, prey)).toBe(true);
+    // Refused, while the first plane flies on and drops its soldiers.
+    expect(fly(airlift())).toBe(1);
+    expect(linesOf(w, prey)).toContain("grounded_planes");
+    expect(fly(new AirAssaultExecution(prey, at(20, 100), 5000))).toBe(1);
+    w.run(60);
+    expect(prey.units(UnitType.TransportPlane)).toHaveLength(0);
+    expect(w.game.owner(at(20, 100))).toBe(prey);
+    expect(there).not.toBe(prey);
+  });
+
   test("a save in the middle of it goes on the same", async () => {
     w.order(author, "embargo", { on: prey });
     w.run(100);
@@ -167,6 +193,27 @@ describe("at sea", () => {
     expect([prey.tradeGold(), other.tradeGold()]).toEqual(before);
   });
 
+  test("a trade ship called back goes home the way it came", () => {
+    w.game.addExecution(new TradeShipExecution(prey, port, theirs));
+    w.run(2);
+    const [ship] = prey.units(UnitType.TradeShip);
+    const follow = (ticks: number) => {
+      const tiles: number[] = [];
+      for (let i = 0; i < ticks && ship.isActive(); i++) {
+        if (ship.tile() !== tiles[tiles.length - 1]) tiles.push(ship.tile());
+        w.run(1);
+      }
+      return tiles;
+    };
+    const out = follow(6);
+    expect(out.length).toBeGreaterThan(4);
+    w.order(author, "embargo", { on: prey });
+    const back = follow(60);
+    expect(ship.isActive()).toBe(false);
+    expect(back.pop()).toBe(port.tile());
+    expect(back.slice(-out.length)).toEqual(out.reverse());
+  });
+
   test("its warships go back to port and stay there, then sail again", () => {
     const warship = prey.buildUnit(UnitType.Warship, at(14, 14), {
       patrolTile: at(14, 14),
@@ -177,6 +224,12 @@ describe("at sea", () => {
     w.run(60);
     const docked = w.game.euclideanDistSquared(warship.tile(), port.tile());
     expect(docked).toBeLessThan(16);
+    // Submarines need no oil: their order says nothing of it.
+    const sub = prey.buildUnit(UnitType.Submarine, at(14, 14), {
+      patrolTile: at(14, 14),
+    });
+    w.game.addExecution(new MoveWarshipExecution(prey, [sub.id()], at(14, 10)));
+    w.run(2);
     expect(linesOf(w, prey)).not.toContain("grounded_fleet");
     w.game.addExecution(
       new MoveWarshipExecution(prey, [warship.id()], at(14, 14)),

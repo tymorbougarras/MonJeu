@@ -8,6 +8,7 @@
  * (fallout light reads heat). Shared heat textures come from GPUResources.
  */
 
+import type { TerrainRect } from "../../types";
 import type { RenderSettings } from "../RenderSettings";
 import {
   createFullscreenQuad,
@@ -15,6 +16,7 @@ import {
   createTexture2D,
   shaderSrc,
 } from "./GlUtils";
+import { drawIn, HotGround } from "./HotGround";
 import { TILE_DEFINES } from "./TileCodec";
 
 import heatDecayFragSrc from "../shaders/fallout-bloom/heat-decay.frag.glsl?raw";
@@ -45,17 +47,13 @@ export class HeatManager {
   // Pending CPU → GPU writes
   private pendingDecay = 0;
   /**
-   * True when heat may be non-zero anywhere — gates the decay pass.
-   * Set true via activate() whenever a tile's fallout bit flips (or a full
-   * state replacement happens). Set false once accumulated decay since last
-   * activation exceeds 255 (fully drained). While false, updateHeat() does no
-   * GPU work at all.
+   * Where heat may be non-zero: the only squares that are worked on. A tile
+   * joins them whenever its fallout bit flips; while there are none,
+   * updateHeat() does no GPU work at all.
    */
-  private heatActive = false;
+  readonly hot: HotGround;
   /** A fallout bit has flipped since the last update. */
   private transitions = false;
-  /** Accumulated decay since heatActive was last set true. */
-  private decayAccumulated = 0;
 
   // Decay program
   private decayProg: WebGLProgram;
@@ -79,6 +77,7 @@ export class HeatManager {
     this.mapW = mapW;
     this.mapH = mapH;
     this.tileTex = tileTex;
+    this.hot = new HotGround(mapW, mapH);
     this.heatTexA = heatTexA;
     this.heatTexB = heatTexB;
 
@@ -152,7 +151,7 @@ export class HeatManager {
 
   /** True when radioactive fallout heat is non-zero anywhere on the map. */
   get isHeatActive(): boolean {
-    return this.heatActive;
+    return !this.hot.isCold;
   }
 
   /**
@@ -172,23 +171,23 @@ export class HeatManager {
       this.needsPrevTileCopy = false;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       // Fallout there from the start was never stamped: nothing is hot.
-      this.heatActive = false;
+      this.hot.clear();
       this.transitions = false;
       this.pendingDecay = 0;
       return;
     }
 
-    // 2. Inactive: no heat anywhere, and no fallout bits can change without
-    // activate() being called first (TerritoryPass flags every fallout-bit
-    // flip before the tile flush reaches the GPU). prevTileTex can go stale
-    // in owner bits only, which the transition test ignores — so skip all GPU
-    // work, including the prev-tile blit.
-    if (!this.heatActive) {
+    // 2. No heat anywhere, and no fallout bit can change without flipped()
+    // being called first (TerritoryPass tells every flip before the tile
+    // flush reaches the GPU). prevTileTex can go stale in owner bits
+    // only, which the transition test ignores — so skip all GPU work,
+    // including the prev-tile blit. The same goes for the cold squares.
+    if (!this.isHeatActive) {
       this.pendingDecay = 0;
       return;
     }
-    // Between two ticks nothing cools and nothing flips: this pass, over the
-    // whole map, would write what it reads. Six frames in ten skip it.
+    // Between two ticks nothing cools and nothing flips: this pass would write
+    // what it reads. Six frames in ten skip it.
     if (this.pendingDecay === 0 && !this.transitions) return;
     this.transitions = false;
 
@@ -208,32 +207,34 @@ export class HeatManager {
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.prevTileTex);
     gl.bindVertexArray(this.quadVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    const rects = this.hot.rects();
+    drawIn(gl, rects);
 
     this.swapHeat();
-    this.decayAccumulated += this.pendingDecay;
-    if (this.decayAccumulated >= 255) this.heatActive = false;
-    this.pendingDecay = 0;
 
     // 5. Snapshot current tileTex → prevTileTex for next frame
-    this.blitTileToPrev();
+    for (const r of rects) this.blitTileToPrev(r);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.hot.cool(this.pendingDecay);
+    this.pendingDecay = 0;
   }
 
   /** GPU blit: tileTex → prevTileTex (R16UI, NEAREST). */
-  private blitTileToPrev(): void {
+  private blitTileToPrev(
+    { x, y, w, h }: TerrainRect = { x: 0, y: 0, w: this.mapW, h: this.mapH },
+  ): void {
     const gl = this.gl;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.tileTexReadFbo);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.prevTileFbo);
     gl.blitFramebuffer(
-      0,
-      0,
-      this.mapW,
-      this.mapH,
-      0,
-      0,
-      this.mapW,
-      this.mapH,
+      x,
+      y,
+      x + w,
+      y + h,
+      x,
+      y,
+      x + w,
+      y + h,
       gl.COLOR_BUFFER_BIT,
       gl.NEAREST,
     );
@@ -245,14 +246,12 @@ export class HeatManager {
   }
 
   /**
-   * Activate the heat pipeline: a fallout bit flipped, so the decay pass must
-   * run (transition detection stamps fresh heat / clears recaptured tiles).
-   * Resets the drain window — fresh heat needs a full 255 of decay again.
+   * The fallout bit of that tile flipped: the pass must run there (it stamps
+   * fresh heat, or clears a tile taken back).
    */
-  activate(): void {
-    this.heatActive = true;
+  flipped(x: number, y: number): void {
+    this.hot.touch(x, y);
     this.transitions = true;
-    this.decayAccumulated = 0;
   }
 
   // ---------------------------------------------------------------------------

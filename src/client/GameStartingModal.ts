@@ -1,60 +1,48 @@
-import { assetUrl } from "@sovnation/shared/AssetUrls";
-import { LitElement, html } from "lit";
+import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { playDaLeave } from "./sovnation/Da";
 import { sourceUrl } from "./sovnation/SourceLink";
 import { translateText } from "./Utils";
 
+/** The waiting screen between "play" and the map (styles/da/home-details.css). */
 @customElement("game-starting-modal")
 export class GameStartingModal extends LitElement {
   @state()
   isVisible = false;
+  /** Still drawn while it goes, but takes no click. */
+  @state() private leaving = false;
 
   createRenderRoot() {
     return this;
   }
 
   render() {
-    const isVisible = this.isVisible;
+    if (!this.isVisible && !this.leaving) return nothing;
+    const leaving = this.leaving ? "is-leaving" : "";
     return html`
+      <div class="sn-starting-veil ${leaving}"></div>
       <div
-        class="fixed inset-0 bg-black/30 backdrop-blur-[4px] z-[9998] transition-all duration-150 ${
-          isVisible ? "opacity-100 visible" : "opacity-0 invisible"
-        }"
-      ></div>
-      <div
-        class="sn-starting fixed top-1/2 left-1/2 bg-surface p-8 z-[9999] text-white w-[420px] max-w-[92vw] text-center transition-all duration-150 motion-reduce:transition-[opacity,visibility] -translate-x-1/2 ${
-          isVisible
-            ? "opacity-100 visible -translate-y-1/2"
-            : "opacity-0 invisible -translate-y-[48%]"
-        }"
+        class="sn-starting da-panel ${leaving}"
+        role="status"
+        ?inert=${this.leaving}
       >
-        <div
-          class="sn-emblem sn-starting-emblem mx-auto mb-4"
-          aria-hidden="true"
-        >
-          <span
-            class="sn-emblem-sprite"
-            style="background-image: url(${assetUrl("images/SovEmblemSprite.png")})"
-          ></span>
-        </div>
-        <p class="font-display text-2xl text-white mb-2">
+        <p class="sn-starting-title da-title">
           ${translateText("game_starting_modal.title")}
         </p>
-        <div class="sn-ornament mb-4" aria-hidden="true">
+        <div class="sn-ornament" aria-hidden="true">
           <span></span><i></i><span></span>
         </div>
         <!-- The licence asks for this notice on the loading screen. -->
-        <p class="sn-legal text-sm text-white/55">
+        <p class="sn-legal">
           ${translateText("main.copyright")} ·
           <a
             href=${sourceUrl("CREDITS.md")}
             target="_blank"
             rel="noopener noreferrer"
-            class="underline text-white/70 hover:text-white"
             >${translateText("game_starting_modal.credits")}</a
           >
         </p>
-        <p class="sn-legal text-sm text-white/40 mt-1">
+        <p class="sn-legal">
           ${translateText("game_starting_modal.code_license")}
         </p>
       </div>
@@ -62,12 +50,26 @@ export class GameStartingModal extends LitElement {
   }
 
   show() {
+    if (this.leaving) {
+      // Asked back while it goes: the same panel stays.
+      const panel = this.querySelector(".sn-starting");
+      for (const a of panel?.getAnimations?.() ?? []) a.cancel();
+    }
+    this.leaving = false;
     this.isVisible = true;
-    this.requestUpdate();
   }
 
   hide() {
+    if (!this.isVisible) return;
     this.isVisible = false;
-    this.requestUpdate();
+    void this.letLeave();
+  }
+
+  private async letLeave(): Promise<void> {
+    const panel = this.querySelector(".sn-starting");
+    if (panel === null) return;
+    this.leaving = true;
+    await playDaLeave(panel);
+    if (!this.isVisible) this.leaving = false;
   }
 }

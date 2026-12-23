@@ -31,17 +31,24 @@ import { ClientID, GameID, type Winner } from "@sovnation/engine-api/Schemas";
 import { Config } from "@sovnation/engine-lib/configuration/Config";
 import {
   bridgeLanes,
+  bridgeCauseway,
   crossingLinks,
 } from "@sovnation/engine-lib/game/BridgeRules";
+import { closedGroundAt } from "@sovnation/engine-lib/game/ClosedGround";
 import { unpackMotionPlans } from "@sovnation/engine-lib/game/MotionPlans";
 import {
   PackedUnitUpdateDecoder,
   UNIT_UPDATE_STRIDE,
   unpackUnitUpdates,
 } from "@sovnation/engine-lib/game/PackedUnitUpdates";
+import { rainsReach, type Season } from "@sovnation/engine-lib/game/Seasons";
 import { TerrainMapData } from "@sovnation/engine-lib/game/TerrainMapLoader";
 import { TerraNulliusImpl } from "@sovnation/engine-lib/game/TerraNulliusImpl";
 import { UnitGrid } from "@sovnation/engine-lib/game/UnitGrid";
+import {
+  type ClosedBy,
+  sparedByBridge,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import type { PlayerCard } from "@sovnation/shared/PlayerCardSchemas";
 import { PlayerCosmetics, WirePlayer } from "@sovnation/shared/WireSchemas";
 import { computeAllianceClusters } from "../render/frame/derive/AllianceClusters";
@@ -559,19 +566,29 @@ export class GameView implements GameLike {
       open.push(unit);
       key += `${unit.id()},`;
     }
+    // A bank may have fallen into the water since.
+    if (key !== "") key += this._map.waterVersion();
     if (key === this.openBridges) return;
     this.openBridges = key;
+    const ends = open.flatMap((unit) => {
+      const far = unit.targetTile();
+      return far === undefined ? [] : [[unit.tile(), far] as const];
+    });
+    const causeways = ends.map(([near, far]) =>
+      bridgeCauseway(this._map, near, far),
+    );
     this._map.setCrossings(
       crossingLinks(
-        open.flatMap((unit) => {
-          const far = unit.targetTile();
-          return far === undefined
-            ? []
-            : bridgeLanes(this._map, unit.tile(), far);
-        }),
+        ends.flatMap(([near, far]) => bridgeLanes(this._map, near, far)),
       ),
+      causeways,
     );
+    this.causewayTiles = causeways.flatMap((dry) => [...dry]);
   }
+
+  /** The land that open bridges keep out of the floods, another array each
+   *  time it changes: for whoever draws the water. */
+  causewayTiles: readonly TileRef[] = [];
 
   // ── FrameData population ────────────────────────────────────────────────
 
@@ -1199,8 +1216,14 @@ export class GameView implements GameLike {
   frontsAcross(ref: TileRef): readonly TileRef[] {
     return this._map.frontsAcross(ref);
   }
-  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void {
-    this._map.setCrossings(links);
+  setCrossings(
+    links: ReadonlyMap<TileRef, readonly TileRef[]>,
+    causeways?: readonly ReadonlySet<TileRef>[],
+  ): void {
+    this._map.setCrossings(links, causeways);
+  }
+  isCauseway(ref: TileRef): boolean {
+    return this._map.isCauseway(ref);
   }
   /** SovNation: whether there is unbroken ice on the water at `tile`. */
   isSolidIce(tile: TileRef): boolean {
@@ -1225,6 +1248,32 @@ export class GameView implements GameLike {
       tile,
     );
   }
+  /** SovNation: what keeps attacks on foot off that land now, as the engine
+   *  says (ClosedGround.ts); null almost everywhere. */
+  closedGround(tile: TileRef): ClosedBy | null {
+    const now = this.ticks();
+    if (this.floodAt !== now) {
+      this.floodAt = now;
+      const season = this._config.seasonAt(now);
+      this.flood = season?.flood.some((rank) => rank > 0) ? season : null;
+    }
+    const events = this.worldEvents.all();
+    if (this.flood === null && events.length === 0) return null;
+    return closedGroundAt(this._map, tile, this.flood, events, now);
+  }
+  /** SovNation: whether the land there would be under water, were it not for
+   *  a military bridge. */
+  isKeptDry(tile: TileRef): boolean {
+    if (!this._map.isCauseway(tile)) return false;
+    this.closedGround(tile);
+    return (
+      (this.flood !== null && rainsReach(this._map, tile, this.flood)) ||
+      sparedByBridge(this._map, this.worldEvents.all(), tile, this.ticks())
+    );
+  }
+  private floodAt = -1;
+  /** The season, while it floods some banks. */
+  private flood: Season | null = null;
   setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void {
     this._map.setFootWays(ways, changed);
   }

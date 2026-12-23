@@ -12,6 +12,7 @@ import {
   RESOURCES,
   resourceRegionTiles,
 } from "@sovnation/engine-lib/game/Resources";
+import { STRIKE_KNOCKOUT_TICKS } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   ActiveWorldEvent,
   COUP_MAX_SHARE,
@@ -43,7 +44,7 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
-import { Execution, Game, Player } from "../game/Game";
+import { Execution, Game, Player, Unit } from "../game/Game";
 import {
   ruinedHarvests,
   worldEvents,
@@ -69,6 +70,19 @@ const RUINED_KEYS: Readonly<Partial<Record<WorldEventKind, string>>> = {
   [WorldEventKind.Drought]: "events_display.harvest_ruined_drought",
   [WorldEventKind.Flood]: "events_display.harvest_ruined_flood",
   [WorldEventKind.ForestFire]: "events_display.harvest_ruined_forest_fire",
+  [WorldEventKind.Locusts]: "events_display.harvest_ruined_locusts",
+};
+/** What is said to whom an event stops resource sites. */
+const STOPPED_KEYS: Readonly<Partial<Record<WorldEventKind, string>>> = {
+  [WorldEventKind.Drought]: "events_display.sites_stopped_drought",
+  [WorldEventKind.Flood]: "events_display.sites_stopped_flood",
+  [WorldEventKind.ForestFire]: "events_display.sites_stopped_forest_fire",
+  [WorldEventKind.Locusts]: "events_display.sites_stopped_locusts",
+};
+/** What is said to whom an event damages buildings. */
+const DAMAGE_KEYS: Readonly<Partial<Record<WorldEventKind, string>>> = {
+  [WorldEventKind.Earthquake]: "events_display.buildings_shaken",
+  [WorldEventKind.Tsunami]: "events_display.buildings_flooded",
 };
 /** A coup needs a victim at least this big. */
 const COUP_MIN_TILES = 200;
@@ -373,6 +387,42 @@ export class WorldEventsExecution implements Execution {
     }
   }
 
+  /** The crops and the woods in the zone bring nothing while it lasts. */
+  private stopSites(e: ActiveWorldEvent, types: readonly UnitType[]): void {
+    const mg = this.mg!;
+    const now = mg.ticks();
+    const sites = mg
+      .nearbyUnits(e.tile, e.radius, types)
+      .map(({ unit }) => unit)
+      .filter(
+        (u) =>
+          u.isActive() &&
+          !u.isUnderConstruction() &&
+          inWorldEvent(mg.map(), e, u.tile(), now),
+      )
+      .sort((a, b) => a.id() - b.id());
+    const told = new Map<Player, Unit[]>();
+    for (const site of sites) {
+      site.knockOut(e.endAt - now);
+      told.set(site.owner(), [...(told.get(site.owner()) ?? []), site]);
+    }
+    const key = STOPPED_KEYS[e.kind];
+    if (key === undefined) return;
+    for (const [player, stopped] of told) {
+      if (player.type() !== PlayerType.Human) continue;
+      mg.displayMessage(
+        key,
+        MessageType.WORLD_EVENT,
+        player.id(),
+        undefined,
+        { count: stopped.length, seconds: Math.round((e.endAt - now) / 10) },
+        undefined,
+        undefined,
+        stopped[0].tile(),
+      );
+    }
+  }
+
   /** What happens the moment the event strikes. */
   private strike(e: ActiveWorldEvent): void {
     const mg = this.mg!;
@@ -380,6 +430,7 @@ export class WorldEventsExecution implements Execution {
     this.announce(e, WorldEventPhase.Strike);
     if (info.water !== undefined) this.closeWaters();
     if (info.ruinsHarvest && mg.config().seasons()) this.ruinHarvests(e);
+    if (info.stopsSites !== undefined) this.stopSites(e, info.stopsSites);
     if (info.goldShock !== undefined) {
       const permille = BigInt(Math.round(info.goldShock * 1000));
       for (const p of mg.players()) {
@@ -392,19 +443,48 @@ export class WorldEventsExecution implements Execution {
         .nearbyUnits(e.tile, e.radius, Structures.types)
         .map(({ unit }) => unit)
         .filter(
-          (u) =>
-            u.isActive() &&
-            u.level() > 1 &&
-            (!info.shoreOnly || mg.isShore(u.tile())),
+          (u) => u.isActive() && (!info.shoreOnly || mg.isShore(u.tile())),
         )
         .sort((a, b) => a.id() - b.id());
-      for (let i = 0; i < info.structureHits && hit.length > 0; i++) {
-        const idx = this.random.nextInt(0, hit.length);
-        hit[idx].decreaseLevel();
-        hit.splice(idx, 1);
+      const struck: Unit[] = [];
+      while (struck.length < info.structureHits && hit.length > 0) {
+        struck.push(...hit.splice(this.random.nextInt(0, hit.length), 1));
       }
+      this.damage(e.kind, struck);
     }
     if (info.revolt) this.revolt(e);
+  }
+
+  /** Each loses a level and stops a while: nothing falls in one shock. */
+  private damage(kind: WorldEventKind, struck: Unit[]): void {
+    const told = new Map<Player, { count: number; broken: number }>();
+    for (const unit of struck) {
+      const owner = unit.owner();
+      const toll = told.get(owner) ?? { count: 0, broken: 0 };
+      told.set(owner, toll);
+      toll.count++;
+      if (unit.level() > 1) {
+        unit.decreaseLevel();
+        toll.broken++;
+      }
+      unit.knockOut(STRIKE_KNOCKOUT_TICKS);
+    }
+    const key = DAMAGE_KEYS[kind];
+    if (key === undefined) return;
+    for (const [player, toll] of told) {
+      if (player.type() !== PlayerType.Human) continue;
+      const tile = struck.find((u) => u.owner() === player)!.tile();
+      this.mg!.displayMessage(
+        key,
+        MessageType.WORLD_EVENT,
+        player.id(),
+        undefined,
+        { ...toll, seconds: STRIKE_KNOCKOUT_TICKS / 10 },
+        undefined,
+        undefined,
+        tile,
+      );
+    }
   }
 
   /** A coup: the land around the centre breaks away from its owner. */
@@ -422,7 +502,23 @@ export class WorldEventsExecution implements Execution {
         budget--;
       }
     });
+    // Its buildings go with the land, at the victim's next turn.
+    const gone = new Set(lost);
+    const buildings = victim
+      .units(Structures.types)
+      .filter((u) => gone.has(u.tile())).length;
     for (const tile of lost) victim.relinquish(tile);
+    if (lost.length === 0 || victim.type() !== PlayerType.Human) return;
+    mg.displayMessage(
+      "events_display.coup_lost",
+      MessageType.WORLD_EVENT,
+      victim.id(),
+      undefined,
+      { tiles: lost.length, buildings },
+      undefined,
+      undefined,
+      e.tile,
+    );
   }
 
   /** Every second while the event rages. */

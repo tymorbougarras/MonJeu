@@ -7,6 +7,8 @@ import { PlaySoundEffectEvent } from "../../../src/client/sound/Sounds";
 import { PauseGameIntentEvent } from "../../../src/client/Transport";
 import { listenIn, stubEar } from "../../util/soundStubs";
 
+const ME = { smallID: () => 1 };
+
 describe("IceSoundController", () => {
   let heard: ReturnType<typeof listenIn>;
   let eventBus: EventBus;
@@ -14,10 +16,16 @@ describe("IceSoundController", () => {
   let near: Heard | null;
   let tick: number;
   let cues: { effect: string; tick: number }[];
+  let gains: (number | undefined)[];
+  /** Whether a ship of mine is there. */
+  let mine: boolean;
 
   const game: any = {
     ticks: () => tick,
-    myPlayer: () => ({ smallID: () => 1 }),
+    myPlayer: () => ME,
+    ownerID: () => 0,
+    isValidCoord: () => true,
+    nearbyUnits: () => (mine ? [{ unit: { owner: () => ME } }] : []),
     isCatchingUp: () => false,
     x: (t: number) => t % 100,
     y: (t: number) => Math.floor(t / 100),
@@ -46,9 +54,12 @@ describe("IceSoundController", () => {
     heard = listenIn();
     eventBus = new EventBus();
     cues = [];
-    eventBus.on(PlaySoundEffectEvent, (e) =>
-      cues.push({ effect: e.effect, tick }),
-    );
+    gains = [];
+    mine = true;
+    eventBus.on(PlaySoundEffectEvent, (e) => {
+      cues.push({ effect: e.effect, tick });
+      gains.push(e.options?.gain);
+    });
     near = { gain: 0.7, pan: 0.2 };
     tick = 0;
     controller = new IceSoundController(
@@ -100,6 +111,15 @@ describe("IceSoundController", () => {
       step(5);
     }
     expect(cues.map((c) => c.effect)).toEqual(Array(3).fill("ice/step"));
+  });
+
+  it("murmurs what others break, away from my land and my ships", () => {
+    mine = false;
+    breaks(UnitType.CruiseMissile);
+    breaks(UnitType.Warship, 2);
+    expect(gains.map((g) => g!.toFixed(2))).toEqual(["0.14", "0.14"]);
+    breaks(UnitType.AircraftCarrier, 4);
+    expect(level()).toBeCloseTo(0.14);
   });
 
   it("loses my army under the ice wherever I look, others' in view", () => {

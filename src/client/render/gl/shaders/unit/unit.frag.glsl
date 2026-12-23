@@ -43,6 +43,9 @@ flat in float vGlow;
 flat in float vGone;
 flat in float vWear;
 flat in float vScars;
+#ifdef HEELS
+flat in float vHeel;
+#endif
 
 out vec4 fragColor;
 
@@ -497,6 +500,12 @@ void main() {
   }
   if (max(alpha, halo.a) < 0.01) discard;
   vec3 color = sum.rgb / max(alpha, 1e-4);
+#ifdef HEELS
+  // The side that goes down is in the shade, the other one in the light.
+  vec2 onHull = (floor(vUvA.xy * vSide) + 0.5) / vSide - 0.5;
+  float right = dot(onHull, vec2(-vAxes.y, vAxes.x));
+  color *= 1.0 - 0.24 * vHeel * clamp(right * 8.0, -1.0, 1.0);
+#endif
 
   // Alt-view: solid affiliation color
   if (uAltView != 0) {

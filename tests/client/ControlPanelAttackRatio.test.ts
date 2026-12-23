@@ -5,10 +5,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EventBus } from "@sovnation/shared/EventBus";
 import "../../src/client/hud/layers/ControlPanel";
 import type { ControlPanel } from "../../src/client/hud/layers/ControlPanel";
-import { FORWARDED_CLICK } from "../../src/client/InputHandler";
+import {
+  AttackRatioEvent,
+  FORWARDED_CLICK,
+} from "../../src/client/InputHandler";
 import type { UIState } from "../../src/client/UIState";
 import { UserSettings } from "../../src/client/UserSettings";
 import type { GameView } from "../../src/client/view";
+import { listenIn } from "../util/soundStubs";
 
 // ControlPanel caches the attack ratio for the lifetime of the game. The
 // settings modal is reachable mid-match now, so the cached value has to follow
@@ -45,6 +49,18 @@ describe("control-panel attack ratio", () => {
     new UserSettings().setAttackRatio(0.55);
 
     expect(uiState.attackRatio).toBeCloseTo(0.55);
+  });
+
+  it("ticks with the keys, until there is nothing left to change", () => {
+    const heard = listenIn();
+    panel.eventBus.emit(new AttackRatioEvent(10));
+    expect(uiState.attackRatio).toBeCloseTo(0.3);
+    expect(heard.cues).toEqual(["ui/tick"]);
+    panel.eventBus.emit(new AttackRatioEvent(100));
+    panel.eventBus.emit(new AttackRatioEvent(100));
+    expect(uiState.attackRatio).toBe(1);
+    expect(heard.cues).toEqual(["ui/tick", "ui/tick"]);
+    heard.stop();
   });
 
   it("stops listening once the panel is gone", () => {

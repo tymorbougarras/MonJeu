@@ -1,15 +1,16 @@
+/** The queue's length at first. It doubles for a search that needs more. */
+const QUEUE = 1 << 12;
+
 // 4-direction grid BFS with stamp-based visited tracking
 export class BFSGrid {
-  private stamp = 1;
+  private stamp = 0;
 
-  private readonly visitedStamp: Uint32Array;
-  private readonly queue: Int32Array;
-  private readonly dist: Uint16Array;
+  private readonly visitedStamp: Uint16Array;
+  /** Nodes met, the nearest first. */
+  private queue = new Int32Array(QUEUE);
 
   constructor(numNodes: number) {
-    this.visitedStamp = new Uint32Array(numNodes);
-    this.queue = new Int32Array(numNodes);
-    this.dist = new Uint16Array(numNodes);
+    this.visitedStamp = new Uint16Array(numNodes);
   }
 
   /**
@@ -31,21 +32,29 @@ export class BFSGrid {
     visitor: (node: number, dist: number) => R | null | undefined,
   ): R | null {
     const stamp = this.nextStamp();
+    const visitedStamp = this.visitedStamp;
     const lastRowStart = (height - 1) * width;
     const starts = typeof start === "number" ? [start] : start;
 
+    let queue = this.roomFor(starts.length);
     let head = 0;
     let tail = 0;
 
     for (const s of starts) {
-      this.visitedStamp[s] = stamp;
-      this.dist[s] = 0;
-      this.queue[tail++] = s;
+      visitedStamp[s] = stamp;
+      queue[tail++] = s;
     }
 
+    // The queue holds the starts, then every node one step away, and so on.
+    let dist = 0;
+    let nextRing = tail;
+
     while (head < tail) {
-      const node = this.queue[head++];
-      const dist = this.dist[node];
+      if (head === nextRing) {
+        dist++;
+        nextRing = tail;
+      }
+      const node = queue[head++];
 
       const result = visitor(node, dist);
 
@@ -57,51 +66,46 @@ export class BFSGrid {
         continue;
       }
 
-      const nextDist = dist + 1;
-
-      if (nextDist > maxDistance) {
+      if (dist + 1 > maxDistance) {
         continue;
       }
 
+      if (tail + 4 > queue.length) queue = this.roomFor(tail + 4);
       const x = node % width;
 
       // North
       if (node >= width) {
         const n = node - width;
-        if (this.visitedStamp[n] !== stamp && isValidNode(n)) {
-          this.visitedStamp[n] = stamp;
-          this.dist[n] = nextDist;
-          this.queue[tail++] = n;
+        if (visitedStamp[n] !== stamp && isValidNode(n)) {
+          visitedStamp[n] = stamp;
+          queue[tail++] = n;
         }
       }
 
       // South
       if (node < lastRowStart) {
         const s = node + width;
-        if (this.visitedStamp[s] !== stamp && isValidNode(s)) {
-          this.visitedStamp[s] = stamp;
-          this.dist[s] = nextDist;
-          this.queue[tail++] = s;
+        if (visitedStamp[s] !== stamp && isValidNode(s)) {
+          visitedStamp[s] = stamp;
+          queue[tail++] = s;
         }
       }
 
       // West
       if (x !== 0) {
         const wv = node - 1;
-        if (this.visitedStamp[wv] !== stamp && isValidNode(wv)) {
-          this.visitedStamp[wv] = stamp;
-          this.dist[wv] = nextDist;
-          this.queue[tail++] = wv;
+        if (visitedStamp[wv] !== stamp && isValidNode(wv)) {
+          visitedStamp[wv] = stamp;
+          queue[tail++] = wv;
         }
       }
 
       // East
       if (x !== width - 1) {
         const ev = node + 1;
-        if (this.visitedStamp[ev] !== stamp && isValidNode(ev)) {
-          this.visitedStamp[ev] = stamp;
-          this.dist[ev] = nextDist;
-          this.queue[tail++] = ev;
+        if (visitedStamp[ev] !== stamp && isValidNode(ev)) {
+          visitedStamp[ev] = stamp;
+          queue[tail++] = ev;
         }
       }
     }
@@ -109,14 +113,22 @@ export class BFSGrid {
     return null;
   }
 
-  private nextStamp(): number {
-    const stamp = this.stamp++;
+  /** The queue, made longer if it can't hold `nodes`, with what it held. */
+  private roomFor(nodes: number): Int32Array {
+    let length = this.queue.length;
+    if (nodes <= length) return this.queue;
+    while (length < nodes) length *= 2;
+    const longer = new Int32Array(length);
+    longer.set(this.queue);
+    return (this.queue = longer);
+  }
 
-    if (this.stamp > 0xffffffff) {
+  private nextStamp(): number {
+    this.stamp++;
+    if (this.stamp === 0xffff) {
       this.visitedStamp.fill(0);
       this.stamp = 1;
     }
-
-    return stamp;
+    return this.stamp;
   }
 }

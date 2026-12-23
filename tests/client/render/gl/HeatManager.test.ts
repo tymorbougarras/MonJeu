@@ -22,7 +22,7 @@ function makeHeat() {
 describe("HeatManager", () => {
   it("does nothing for a game that starts with its fallout already cold", () => {
     const { heat, drawArrays } = makeHeat();
-    heat.activate(); // the whole state has just been replaced
+    heat.flipped(3, 3); // the whole state has just been replaced
     heat.updateHeat();
     expect(heat.isHeatActive).toBe(false);
     heat.decayHeat();
@@ -34,7 +34,7 @@ describe("HeatManager", () => {
     const { heat, drawArrays } = makeHeat();
     heat.updateHeat();
     // A bomb: seen on the very next frame.
-    heat.activate();
+    heat.flipped(3, 3);
     heat.updateHeat();
     expect(drawArrays).toHaveBeenCalledTimes(1);
     for (let frame = 0; frame < 6; frame++) heat.updateHeat();
@@ -45,10 +45,14 @@ describe("HeatManager", () => {
       for (let frame = 0; frame < 6; frame++) heat.updateHeat();
       expect(drawArrays).toHaveBeenCalledTimes(1 + tick);
     }
-    // 300 of decay: all of it is cold.
+    // 300 of decay: all of it is cold. Once more, for the picture the heat is
+    // kept in by turns.
+    heat.decayHeat();
+    heat.updateHeat();
+    expect(drawArrays).toHaveBeenCalledTimes(5);
     expect(heat.isHeatActive).toBe(false);
     heat.decayHeat();
     heat.updateHeat();
-    expect(drawArrays).toHaveBeenCalledTimes(4);
+    expect(drawArrays).toHaveBeenCalledTimes(5);
   });
 });

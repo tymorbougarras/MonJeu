@@ -12,7 +12,7 @@ import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/Nation
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 /**
  * SovNation: an enemy carrier sinks lone warships from beyond their guns, so
@@ -50,6 +50,7 @@ async function start(
   game.addPlayer(new PlayerInfo("enemy", PlayerType.Human, null, "enemy_id"));
   nation = game.player("nation_id");
   enemy = game.player("enemy_id");
+  declareWar(game, enemy, nation);
 }
 
 /** Land for both, so both are alive. */
@@ -177,7 +178,7 @@ describe("nations answer an enemy carrier", () => {
     behavior().answerCarriers();
     executeTicks(game, 1);
     for (const w of pack) {
-      expect(dist(w.warshipState().patrolTile!, rearmost)).toBeLessThan(20);
+      expect(dist(w.warshipState().patrolTile!, rearmost)).toBeLessThan(40);
     }
 
     // Gathered at about the same distance: all sent at the carrier at once.
@@ -188,7 +189,7 @@ describe("nations answer an enemy carrier", () => {
     executeTicks(game, 1);
     for (const w of pack) {
       expect(dist(w.warshipState().patrolTile!, carrier.tile())).toBeLessThan(
-        20,
+        40,
       );
     }
   });

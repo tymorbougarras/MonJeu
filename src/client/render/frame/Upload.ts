@@ -61,6 +61,8 @@ export interface FrameUploadTarget {
   playEffects(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
   followUnits(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
   updateStructures(units: ReadonlyMap<number, UnitState>): void;
+  /** Who stands apart from whom, where buildings or their pins have moved. */
+  spreadPins(): void;
   updatePlaces(units: ReadonlyMap<number, UnitState>): void;
   applyDeadUnits(deadUnits: DeadUnitFx[]): void;
   applyConquestEvents(events: ConquestFx[]): void;
@@ -122,6 +124,7 @@ export function uploadSteps(
     ["effects", () => view.playEffects(units, tick)],
     ["followers", () => view.followUnits(units, tick)],
     ...(frame.structuresDirty ? built : []),
+    ["pins", () => view.spreadPins()],
     ["news and names", () => uploadRest(view, frame)],
   ];
 }

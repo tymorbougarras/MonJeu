@@ -3,11 +3,14 @@
  *
  * The game walks a grid: a ship crossing the sea on a slant goes two tiles
  * north, two tiles east, and so on, once a tick. Drawn as it is, it climbs
- * stairs and its bow swings at every step. Here its place is the mean of its
- * tiles over a while, weighed so that no stairs are left of it. What sails or
- * flies along a way that is known from the start (MotionPlanResolver) is where
- * it should be, on the mean of what lies behind and ahead of it; the others
- * come a little behind. Once it stops, it comes to rest on its very tile.
+ * stairs and its bow swings at every step. So ships are steered as ships are
+ * (engine-lib/sea/Helm.ts), those of a fleet by the game itself, which tells
+ * where their hull is: that is where they are drawn. The place of what else
+ * goes from tile to tile is the mean of its tiles over a while, weighed so that
+ * no stairs are left of it. What sails or flies along a way that is known from
+ * the start (MotionPlanResolver) is where it should be, on the mean of what
+ * lies behind and ahead of it; the others come a little behind. Once it stops,
+ * it comes to rest on its very tile.
  *
  * Its bow follows the way it goes, with some slack: it only turns for a turn,
  * gathers way as it does, and never swings to and fro.
@@ -20,18 +23,18 @@
  * selection) goes by its course too, or it would dance around it.
  */
 
+import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import type { ShipHull } from "@sovnation/engine-api/game/GameUpdates";
+import { Helm, type Hull } from "@sovnation/engine-lib/sea/Helm";
+import { HULLS } from "@sovnation/engine-lib/sea/Hulls";
+import { SeaLanes } from "@sovnation/engine-lib/sea/SeaLanes";
 import {
-  UT_AIRCRAFT_CARRIER,
   UT_ATOM_BOMB,
   UT_CRUISE_MISSILE,
   UT_EMP_MISSILE,
   UT_HYDROGEN_BOMB,
   UT_MIRV,
   UT_MIRV_WARHEAD,
-  UT_SUBMARINE,
-  UT_TRADE_SHIP,
-  UT_TRANSPORT,
-  UT_WARSHIP,
   type UnitState,
 } from "../../types";
 import { type Glide, glideAt, type Handover, mixOf, STILL } from "./Glide";
@@ -55,6 +58,8 @@ export interface Course {
   /** Less than half a turn from `heading`. */
   lastHeading: number;
   lastTurn: number;
+  /** What steers it: ships only. */
+  helm?: Helm;
 }
 
 /** Where something is to be at the end of a tick, and how fast it goes. */
@@ -133,12 +138,6 @@ const MISSILE: Gait = {
   strikes: true,
 };
 const GAITS: Readonly<Record<string, Gait>> = {
-  [UT_TRANSPORT]: { over: [6, 5], turn: 0.3, helm: 0.3, looks: 5 },
-  [UT_TRADE_SHIP]: { over: [6, 5], turn: 0.24, helm: 0.26, looks: 5 },
-  [UT_WARSHIP]: { over: [6, 4], turn: 0.24, helm: 0.28, looks: 8 },
-  // These only move every other tick.
-  [UT_SUBMARINE]: { over: [6, 4], turn: 0.2, helm: 0.24, looks: 10 },
-  [UT_AIRCRAFT_CARRIER]: { over: [8, 6], turn: 0.12, helm: 0.18, looks: 10 },
   [UT_ATOM_BOMB]: MISSILE,
   [UT_HYDROGEN_BOMB]: MISSILE,
   [UT_MIRV]: MISSILE,
@@ -159,6 +158,10 @@ const LEAVES = 0.01;
 const SLACK = 0.06;
 /** A unit that is further than this from its last tile didn't travel. */
 const LEAP = 60;
+/** Ticks a merchant is behind its pilot, at its pace. */
+const AHEAD = 8;
+/** Further than this from its tile, it did not sail there. */
+const ASTRAY = 30;
 /** Ticks out of sight after which where it was tells nothing. */
 const LOST = 10;
 /** Ticks between two sweeps of what is known of units that are gone. */
@@ -298,6 +301,7 @@ class Track implements Course {
   /** Ticks it has been on its last tile. */
   private still = 0;
   private bearing: Bearing | null = null;
+  helm?: Helm;
 
   constructor(readonly gait: Gait | undefined) {
     this.weights = gait ? WEIGHTS.get(gait)! : NONE;
@@ -536,10 +540,17 @@ export class Courses {
   /** The weights of a tick from now. */
   private soon: Glide = [0, 0, 1, 0];
 
+  private readonly lanes = new SeaLanes();
+
   /** Used over and over: hundreds of units a tick. */
   private readonly shown: Shown = { x: 0, y: 0, way: 0, vx: 0, vy: 0, turn: 0 };
 
   constructor(private readonly mapW: number) {}
+
+  /** Where the land is, that no ship is drawn sailing over. */
+  setShores(isLand: (x: number, y: number) => boolean): void {
+    this.lanes.setShores(isLand);
+  }
 
   /** A tick comes: what TickClock.tick() said of it. */
   begin(over: Handover, tick: number): void {
@@ -552,6 +563,8 @@ export class Courses {
   /** How this unit is drawn during the tick that begins; once a tick. `way`:
    *  the one it takes, if that is known. */
   step(u: UnitState, tick: number, way?: Way): Course {
+    const hull = HULLS[u.unitType as UnitType];
+    if (hull !== undefined) return this.sail(u, hull, tick, way);
     const known = this.tracks.get(u.id);
     if (known?.tick === tick) return known;
     const x = u.pos % this.mapW;
@@ -590,8 +603,85 @@ export class Courses {
     return t;
   }
 
+  /** The same for a ship: its helm says where it is to be. */
+  private sail(u: UnitState, hull: Hull, tick: number, way?: Way): Course {
+    const known = this.tracks.get(u.id);
+    if (known?.tick === tick) return known;
+    const goesOn = known !== undefined && this.goesOn(known);
+    const helm = (goesOn ? known.helm : null) ?? new Helm(hull, this.lanes);
+    const jumps = u.hull
+      ? this.placeHull(helm, u.hull, goesOn, tick)
+      : this.steer(helm, u, goesOn ? undefined : known, tick, way);
+    const { x, y, heading, yaw: turn, speed } = helm;
+    const [vx, vy] = jumps
+      ? [helm.cosine * speed, helm.sine * speed]
+      : [x - known!.x, y - known!.y];
+    const t = this.put(u.id, { x, y, vx, vy, heading, turn, jumps }, tick);
+    t.helm = helm;
+    return t;
+  }
+
+  /** The game steers it. Whether it was not seen, or not near, before. */
+  private placeHull(
+    helm: Helm,
+    { x, y, heading }: ShipHull,
+    goesOn: boolean,
+    tick: number,
+  ): boolean {
+    const jumps = !goesOn || far(x - helm.x, y - helm.y);
+    helm.put(x, y, heading, tick);
+    return jumps;
+  }
+
+  /** The way of a merchant or a barge is known: its pilot is as far ahead on
+   *  it as the ship is behind him, so that she is where she should be. */
+  private steer(
+    helm: Helm,
+    u: UnitState,
+    before: Track | undefined,
+    tick: number,
+    way: Way | undefined,
+  ): boolean {
+    const { mapW } = this;
+    const at = (t: number) =>
+      way === undefined ? u.pos : tileOn(way, t + AHEAD);
+    const pos = at(tick);
+    const x = pos % mapW;
+    const y = (pos - x) / mapW;
+    const sx = u.pos % mapW;
+    const sy = (u.pos - sx) / mapW;
+    const jumps =
+      !helm.isAimed || Math.abs(sx - helm.x) + Math.abs(sy - helm.y) > ASTRAY;
+    if (jumps && way !== undefined) {
+      const came: [number, number][] = [];
+      for (let t = tick - AHEAD * 2; t < tick; t++) {
+        const px = at(t) % mapW;
+        came.push([px, (at(t) - px) / mapW]);
+      }
+      helm.cameAlong(came, sx, sy);
+      // In port, it already points to the open sea.
+      if (!helm.isAimed) {
+        const out = this.outOf(way, tick);
+        if (out !== null) helm.point(out);
+      }
+    } else if (jumps) {
+      const lastX = u.lastPos % mapW;
+      const lastY = (u.lastPos - lastX) / mapW;
+      const here = far(sx - lastX, sy - lastY);
+      helm.rest(here ? sx : lastX, here ? sy : lastY);
+      const bow = before && this.bowOf(before, sx, sy, tick);
+      if (typeof bow === "number") helm.point(bow);
+    }
+    helm.steer(x, y, tick);
+    return jumps;
+  }
+
   /** The same, for what is placed by something else (Rails.ts, Flights.ts). */
   place(id: number, aim: Aim, tick: number): Course {
+    return this.put(id, aim, tick);
+  }
+
+  private put(id: number, aim: Aim, tick: number): Track {
     let t = this.tracks.get(id);
     if (t?.tick === tick) return t;
     const isNew = t === undefined || !this.goesOn(t);

@@ -22,10 +22,7 @@ export function showFloatingTooltip(
   host ??= document.body.appendChild(document.createElement("div"));
   anchor = target;
   render(
-    html`<div
-      role="tooltip"
-      class="pointer-events-none fixed z-[10030] w-max max-w-64 rounded-lg border border-white/10 bg-zinc-900 px-3 py-2 text-left text-xs normal-case tracking-normal text-white shadow-xl"
-    >
+    html`<div role="tooltip" class="sn-tip fixed z-[10030] w-max max-w-64">
       ${content}
     </div>`,
     host,

@@ -200,9 +200,9 @@ describe("UnitPass", () => {
     const [ship] = send([unit("Warship")]);
     const there = { lastX: 9, lastY: 20, y: 20, there: [1, 1] };
     expect(ship).toMatchObject({ type: "Warship", flags: 0, ...there });
-    // It gathers way.
+    // Heavy, it is still gathering way.
     expect(ship.x).toBeGreaterThan(9);
-    expect(ship.x).toBeLessThan(9.2);
+    expect(ship.x).toBeLessThan(9.5);
     // What homes in on something is off at once.
     const [shell] = send([unit("Shell")]);
     expect(shell).toMatchObject({ x: 10, lastX: 9 });
@@ -314,13 +314,16 @@ describe("wakes", () => {
   const wakes = (u: UnitState, zoom = 6) => play([u], [], 10, zoom).wakes;
 
   it("follow ships under way, and grow with their speed", () => {
-    const [first] = play([unit("Warship")], [], 3).wakes;
+    // None before it has gathered way.
+    expect(play([unit("Warship")]).wakes).toEqual([]);
+    const [first] = play([unit("Warship")], [], 5).wakes;
     const [later] = wakes(unit("Warship"));
-    // Where the ship is drawn, a little behind its tile, and as fast.
-    const { course } = later;
+    const { course, path } = later;
     expect(course.y).toBeCloseTo(20);
-    expect(course.x).toBeGreaterThan(5);
-    expect(course.x - course.lastX).toBeCloseTo(1);
+    expect(course.x).toBeGreaterThan(course.lastX);
+    // Along the way it came, the latest first.
+    expect(path.length).toBeGreaterThan(0);
+    expect(path[0]).toBeLessThanOrEqual(course.x);
     expect(later.to).toBeGreaterThan(first.to);
     expect(first.to).toBeGreaterThan(first.from);
     expect(later.to).toBeLessThanOrEqual(1);
@@ -344,7 +347,10 @@ describe("the time of the game", () => {
   it("runs evenly though its ticks don't, and stops with it", () => {
     vi.useFakeTimers();
     const clock = new TickClock(100);
-    const pass = Object.create(UnitPass.prototype) as UnitPass;
+    const pass = Object.assign(Object.create(UnitPass.prototype), {
+      lastGameTick: -1,
+      clock,
+    }) as Pick<UnitPass, "gameTime"> & { lastGameTick: number };
     const seen: number[] = [];
     const show = (ms: number) => {
       for (let t = 0; t < ms; t += 10) {
@@ -353,7 +359,7 @@ describe("the time of the game", () => {
       }
     };
     [100, 60, 140, 100, 70, 150, 90, 50, 130, 110].forEach((ms, tick) => {
-      Object.assign(pass, { clock, lastGameTick: tick });
+      pass.lastGameTick = tick;
       clock.tick(performance.now());
       show(ms);
     });

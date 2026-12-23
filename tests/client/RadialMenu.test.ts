@@ -8,7 +8,7 @@ import {
 import type {
   WheelItem,
   WheelModel,
-} from "../../src/client/hud/layers/RadialMenuElements";
+} from "../../src/client/hud/layers/WheelItems";
 import {
   CloseViewEvent,
   FORWARDED_CLICK,
@@ -90,6 +90,157 @@ afterEach(() => {
   document.dispatchEvent(new CustomEvent("leave-lobby"));
   document.body.replaceChildren();
   vi.useRealTimers();
+});
+
+describe("the list beside the wheel", () => {
+  const line = (id: string, extra: Partial<WheelItem> = {}) =>
+    item(id, { label: "", title: `do ${id}`, why: `because ${id}`, ...extra });
+  const withNow = (...now: WheelItem[]): WheelModel => ({
+    ...model([item("peace"), item("bomb", { ring: () => [item("atom")] })]),
+    now,
+  });
+  const rows = () =>
+    [...document.querySelectorAll<HTMLElement>(".sov-wheel-row")].map(
+      (row) =>
+        `${row.dataset.id}${row.classList.contains("is-off") ? "-" : ""}`,
+    );
+  const list = () => document.querySelector(".sov-wheel-now")!;
+
+  test("one click gives the order, and the list goes with the first ring", () => {
+    const run = vi.fn();
+    const { menu } = openMenu(withNow(line("repel", { run })));
+    expect(list().classList.contains("is-shown")).toBe(true);
+    expect(button("repel").textContent).toContain("because repel");
+    menu.openSubMenu("bomb");
+    expect(list().classList.contains("is-shown")).toBe(false);
+    tap(button("back"));
+    expect(list().classList.contains("is-shown")).toBe(true);
+    tap(button("repel"));
+    expect(run).toHaveBeenCalledOnce();
+    expect(menu.isMenuVisible()).toBe(false);
+  });
+
+  test("no line moves while it is open: the old go grey, the new come below", () => {
+    const run = vi.fn();
+    const { menu } = openMenu(withNow(line("repel", { run }), line("mass")));
+    menu.setModel(withNow(line("coast"), line("mass")));
+    expect(rows()).toEqual(["repel-", "mass", "coast"]);
+    tap(button("repel"));
+    expect(run).not.toHaveBeenCalled();
+    // Opened again, only what holds now.
+    menu.hideRadialMenu();
+    const later = performance.now() + 1000;
+    vi.spyOn(performance, "now").mockReturnValue(later);
+    menu.showRadialMenu(500, 400);
+    vi.restoreAllMocks();
+    expect(rows()).toEqual(["coast", "mass"]);
+  });
+
+  test("past three, the rest is one click away", () => {
+    openMenu(withNow(...["a", "b", "c", "d", "e"].map((id) => line(id))));
+    expect(document.querySelectorAll(".sov-wheel-row.is-extra")).toHaveLength(
+      2,
+    );
+    const more = document.querySelector<HTMLElement>(".sov-wheel-more")!;
+    expect(more.hidden).toBe(false);
+    tap(more);
+    expect(list().classList.contains("is-all")).toBe(true);
+  });
+
+  test("it goes to the side where the panels aren't", () => {
+    const panel = document.createElement("div");
+    document.body.appendChild(panel);
+    vi.stubGlobal("innerWidth", 1400);
+    (document as any).elementsFromPoint = (x: number) =>
+      x > 700 ? [panel] : [document.body];
+    const { menu } = makeMenu(withNow(line("repel")));
+    menu.showRadialMenu(700, 400);
+    expect((list() as HTMLElement).dataset.side).toBe("left");
+    delete (document as any).elementsFromPoint;
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("the rim", () => {
+  function withShare(percent: number) {
+    let now = percent;
+    const made = openMenu();
+    const set = vi.fn((next: number) => (now = next));
+    const read = () =>
+      made.menu.setModel({
+        ...model([item("peace")]),
+        share: { percent: now, title: "share", tone: "war", set },
+      });
+    read();
+    const scroll = (deltaY: number, deltaMode = 0) => {
+      const event = new WheelEvent("wheel", { deltaY, deltaMode });
+      made.overlay.dispatchEvent(event);
+      read();
+    };
+    return { set, scroll };
+  }
+
+  test("a notch of the mouse is five percent, up or down, to the next five", () => {
+    const { set, scroll } = withShare(22);
+    scroll(-100);
+    expect(set).toHaveBeenLastCalledWith(25);
+    scroll(-3, 1);
+    expect(set).toHaveBeenLastCalledWith(30);
+    scroll(100);
+    expect(set).toHaveBeenLastCalledWith(25);
+  });
+
+  test("a trackpad's small steps add up, and the share stays within reach", () => {
+    const { set, scroll } = withShare(95);
+    scroll(-15);
+    scroll(-15);
+    expect(set).not.toHaveBeenCalled();
+    scroll(-15);
+    expect(set).toHaveBeenLastCalledWith(100);
+    set.mockClear();
+    scroll(-100);
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  test("over an order that takes something else, it is that share", () => {
+    const { menu, overlay } = openMenu();
+    const army = vi.fn();
+    const ships = vi.fn();
+    const share = (percent: number, set: (n: number) => void, label?: string) =>
+      ({ percent, set, label, title: "share", tone: "sea" }) as const;
+    menu.setModel({
+      ...model([{ ...item("support"), share: share(50, ships, "2 ships") }]),
+      share: share(20, army),
+    });
+    const bead = document.querySelector(".sov-wheel-bead")!;
+    const button = document.querySelector('[data-id="support"]')!;
+    const scroll = () =>
+      overlay.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+    button.dispatchEvent(new Event("pointerenter"));
+    expect(bead.textContent).toBe("2 ships");
+    scroll();
+    expect(ships).toHaveBeenLastCalledWith(55);
+    button.dispatchEvent(new Event("pointerleave"));
+    scroll();
+    expect(army).toHaveBeenLastCalledWith(25);
+  });
+
+  test("an order that can't be given says why on its button", () => {
+    const { menu } = openMenu();
+    const support = { ...item("support"), off: "In full.", snag: "no war" };
+    menu.setModel(model([support]));
+    const button = document.querySelector('[data-id="support"]')!;
+    expect(button.classList.contains("is-snag")).toBe(true);
+    expect(button.querySelector(".sov-wheel-note")!.textContent).toBe("no war");
+  });
+
+  test("a wheel without a share has no bead to turn", () => {
+    const { overlay } = openMenu();
+    overlay.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
+    expect(
+      document.querySelector(".sov-wheel")!.classList.contains("has-share"),
+    ).toBe(false);
+  });
 });
 
 describe("a tap beside the wheel", () => {

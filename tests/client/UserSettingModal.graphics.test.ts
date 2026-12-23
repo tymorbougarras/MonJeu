@@ -202,7 +202,6 @@ describe("Graphics tab: advanced options in the graphics panel", () => {
       "highlight-thicken-slider",
       "territory-saturation-slider",
       "territory-alpha-slider",
-      "alt-view-fill-alpha-slider",
       "coordinate-grid-opacity-slider",
       "rail-distance-slider",
       "rail-thickness-slider",
@@ -286,9 +285,6 @@ describe("Graphics tab: advanced options in the graphics panel", () => {
       territoryAlpha: 0.66,
       coordinateGridOpacity: 0.11,
     });
-
-    slide(el, "alt-view-fill-alpha-slider", 0.33);
-    expect(overrides().altView?.fillAlpha).toBe(0.33);
 
     // Draw distance is stored inverted: further out = a lower railMinZoom.
     slide(el, "rail-distance-slider", 7);

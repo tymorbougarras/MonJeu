@@ -5,6 +5,7 @@ import type { AttackLogicInput } from "../configuration/EngineConfig";
 import { isGreatPower } from "../execution/nation/GreatPowers";
 import { armyField } from "./ArmyField";
 import type { Game, Player } from "./Game";
+import { type SeaFire, seaFireAt } from "./SeaFire";
 
 /**
  * What the attack rule (EngineConfig.attackLogic) looks at to take one tile:
@@ -18,6 +19,8 @@ export function attackLogicInput(
   attackTroops: number,
   tile: TileRef,
   borderSize: number,
+  /** The ships that weigh in it (seaFire). */
+  ships: SeaFire | null,
   /** Asked from outside a tick: leaves no trace (ArmyField.densityNow). */
   peek = false,
 ): AttackLogicInput {
@@ -72,6 +75,7 @@ export function attackLogicInput(
     falloutRatio: mg.hasFallout(tile)
       ? mg.numTilesWithFallout() / mg.numLandTiles()
       : null,
+    seaPercent: ships === null ? undefined : seaFireAt(mg, ships, tile),
     borderSize,
   };
 }

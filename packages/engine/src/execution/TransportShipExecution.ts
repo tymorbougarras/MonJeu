@@ -10,6 +10,7 @@ import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import { COASTAL_WALL_LANDING_LOSS } from "@sovnation/engine-lib/game/CoastalBattery";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import { BARGE_WAIT_RANGE } from "@sovnation/engine-lib/game/SeaRules";
 import { LANDING_RADIUS } from "@sovnation/engine-lib/game/StrikeRules";
 import { WORLD_EVENTS } from "@sovnation/engine-lib/game/WorldEvents";
 import {
@@ -96,6 +97,9 @@ export class TransportShipExecution implements Execution {
      * back, and seizes a stretch of the beach instead of one tile.
      */
     private landing = false,
+    /** The mission of the fleet that opens its way (FleetExecution): it waits
+     *  for it out of the guns' reach, and goes home when it gives up. */
+    private convoy: number | null = null,
   ) {
     this.originalOwner = this.attacker;
   }
@@ -415,6 +419,11 @@ export class TransportShipExecution implements Execution {
       }
     }
 
+    if (this.waitsForFleet(this.dst)) {
+      this.lieStill(ticks);
+      return;
+    }
+
     const result = this.pathFinder.next(
       this.boat.tile(),
       this.dst,
@@ -606,6 +615,31 @@ export class TransportShipExecution implements Execution {
     );
   }
 
+  /** Whether the fleet it goes with still fights the guns of its beach. */
+  private waitsForFleet(dst: TileRef): boolean {
+    if (this.convoy === null) return false;
+    if (this.boat.transportShipState().isRetreating) return false;
+    const fleet = this.attacker.fleetMissions.find(
+      (m) => m.id === this.convoy && m.beaches.includes(this.ref),
+    );
+    if (fleet?.stage === "boats") {
+      this.convoy = null;
+      return false;
+    }
+    if (fleet === undefined || fleet.order !== "land") {
+      // Called off, or the guns hold: they go home whole.
+      this.convoy = null;
+      this.turnedBack = true;
+      this.retreatDst = null;
+      this.boat.updateTransportShipState({ isRetreating: true });
+      return true;
+    }
+    return (
+      this.mg.euclideanDistSquared(this.boat.tile(), dst) <=
+      BARGE_WAIT_RANGE * BARGE_WAIT_RANGE
+    );
+  }
+
   private mayLand(dst: TileRef): boolean {
     return canLandOn(this.mg, this.attacker, dst);
   }
@@ -716,6 +750,7 @@ export class TransportShipExecution implements Execution {
       ...(this.from !== null ? { from: this.from } : {}),
       ...(this.turnedBack ? { turnedBack: true } : {}),
       ...(this.landing ? { landing: true, waited: this.waited } : {}),
+      ...(this.convoy !== null ? { convoy: this.convoy } : {}),
     });
   }
 
@@ -748,6 +783,7 @@ export class TransportShipExecution implements Execution {
     this.turnedBack = s.turnedBack ?? false;
     this.landing = s.landing ?? false;
     this.waited = s.waited ?? 0;
+    this.convoy = s.convoy ?? null;
   }
 }
 
@@ -775,6 +811,7 @@ const TransportShipExecutionStateSchema = z.object({
   turnedBack: z.boolean().optional(),
   landing: z.boolean().optional(),
   waited: zInt().optional(),
+  convoy: zInt().optional(),
 });
 type TransportShipExecutionState = z.infer<
   typeof TransportShipExecutionStateSchema

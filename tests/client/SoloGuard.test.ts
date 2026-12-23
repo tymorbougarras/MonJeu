@@ -21,6 +21,7 @@ import {
   AUTOSAVE_EVERY_MS,
   SoloGuard,
 } from "../../src/client/sovnation/SoloGuard";
+import { KeepPlayingEvent } from "../../src/client/story/StoryEvents";
 import { PauseGameIntentEvent } from "../../src/client/Transport";
 import type { GameView } from "../../src/client/view/GameView";
 
@@ -39,6 +40,7 @@ describe("SoloGuard", () => {
   let hidden: boolean;
   let pauses: boolean[];
   let guard: SoloGuard;
+  let eventBus: EventBus;
   const saves = { autosave: vi.fn(), remove: vi.fn() };
   /** How long the engine takes to write a save. */
   let saveTakes: number;
@@ -68,7 +70,7 @@ describe("SoloGuard", () => {
         }),
       },
     } as unknown as GameView;
-    const eventBus = new EventBus();
+    eventBus = new EventBus();
     eventBus.on(PauseGameIntentEvent, (e) => pauses.push(e.paused));
     guard = new SoloGuard(game, eventBus, "game1", saves, () => now);
     guard.start();
@@ -217,6 +219,29 @@ describe("SoloGuard", () => {
     await tick(AUTOSAVE_EVERY_MS);
     expect(saves.autosave).not.toHaveBeenCalled();
     expect(saves.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the game of a winner who plays on, until they are out", async () => {
+    await tick();
+    state.over = true;
+    await tick();
+    expect(saves.remove).toHaveBeenCalledTimes(1);
+    // The end screen is up: nothing is written behind it.
+    await tick(AUTOSAVE_EVERY_MS + 100);
+    expect(saves.autosave).not.toHaveBeenCalled();
+
+    eventBus.emit(new KeepPlayingEvent());
+    await tick();
+    expect(leaveWarningArmed()).toBe(true);
+    expect(saves.autosave).not.toHaveBeenCalled();
+    await tick(AUTOSAVE_EVERY_MS + 100);
+    expect(saves.autosave).toHaveBeenCalledTimes(1);
+    expect(saves.autosave.mock.calls[0][0]).toBe("game1");
+
+    state.alive = false;
+    await tick();
+    expect(leaveWarningArmed()).toBe(false);
+    expect(saves.remove).toHaveBeenCalledTimes(2);
   });
 
   it("warns, but saves nothing, in a game a save can't hold", async () => {

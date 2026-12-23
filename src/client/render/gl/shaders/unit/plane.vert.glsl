@@ -20,6 +20,7 @@ uniform float uShadow;   // 1 = shadow pass: offset by the plane's height
 uniform float uUnitSize; // tiles
 uniform float uZoom;     // screen pixels per tile
 uniform float uDpr;      // screen pixels per CSS pixel
+uniform int   uPassing;  // 0: planes that only pass, those of trade, are left out
 
 // Per plane: size (x uUnitSize), least size (CSS pixels), height above the
 // ground when it flies.
@@ -51,6 +52,10 @@ const float ANGLES[LEANS] = float[LEANS](-0.80285, -0.41888, 0.0, 0.41888, 0.802
 
 void main() {
   int plane = int(aOwner.w);
+  if (uPassing == 0 && plane == 0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // off screen
+    return;
+  }
   vec3 look = uLook[plane];
   vAtlasCol = float(plane);
   vOwnerID = aOwner.x;

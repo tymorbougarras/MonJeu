@@ -39,7 +39,7 @@ export function buildFact(
     case UnitType.City:
       return say({ troops: roundNumber(config.cityTroopIncrease() / 10) });
     case UnitType.Farm:
-      return say({ percent: nextFarmPercent(game, me) });
+      return say({ percent: farmPercent(game, me) });
     case UnitType.DefensePost:
       return say({
         times: DEFENSE_POST_LOSS_MULT.toLocaleString(
@@ -85,15 +85,19 @@ export function roundNumber(n: number): string {
   return renderNumber(n).replace(/\.0+(?=\D|$)/, "");
 }
 
-/** Points of recruitment speed the next farm level adds. */
-function nextFarmPercent(game: GameView, me: PlayerView | null): number {
+/** Points of recruitment speed the next farm levels add. */
+export function farmPercent(
+  game: GameView,
+  me: PlayerView | null,
+  more = 1,
+): number {
   const config = game.config();
   const levels = (me?.units(UnitType.Farm) ?? []).reduce(
     (sum, farm) => sum + (farm.isUnderConstruction() ? 0 : farm.level()),
     0,
   );
   const gain =
-    config.farmRegenBonus(levels + 1) - config.farmRegenBonus(levels);
+    config.farmRegenBonus(levels + more) - config.farmRegenBonus(levels);
   return Math.max(1, Math.round(gain * 100));
 }
 

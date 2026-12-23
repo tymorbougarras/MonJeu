@@ -694,6 +694,9 @@ describe("ColumnPicker", () => {
     expect((menu() as HTMLElement).style.getPropertyValue("--menu-y")).toBe(
       "76px",
     );
+    // Drawn smaller while it comes in: placed for its size at rest.
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(350);
+    expect(await openAt(1400, 100)).toEqual(["1082px", "100px"]);
   });
 
   it("shows the game ID in its footer only when given one", async () => {

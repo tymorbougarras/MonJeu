@@ -25,6 +25,7 @@ import { Crossings, type Tracks } from "../places/Crossings";
 import { HEM } from "../places/Estate";
 import { inDepth } from "../places/order";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
+import type { Pins } from "../places/Pins";
 import { PICTURES, PLACE_MATERIALS, PX } from "../places/PlaceAtlas";
 import {
   type Bounds,
@@ -70,6 +71,7 @@ import { TILE_DEFINES } from "../utils/TileCodec";
 import { CrossingPass, GATES_FROM_ZOOM } from "./CrossingPass";
 import type { EffectLevel } from "./EffectsPass";
 import { RoadLayer } from "./RoadLayer";
+import type { LaidPicture } from "./SeasonsPass";
 
 import groundFragSrc from "../shaders/places/ground.frag.glsl?raw";
 import groundVertSrc from "../shaders/places/ground.vert.glsl?raw";
@@ -411,6 +413,11 @@ export class PlacesPass {
     return this.map.claims;
   }
 
+  /** Where the icon of each building hangs, out of the way of all that. */
+  get pins(): Pins {
+    return this.map.pins;
+  }
+
   /** The ground of all that people have built in that rectangle: buildings,
    *  streets and roads. In tiles. */
   builtIn(x: number, y: number, w: number, h: number): Rect[] {
@@ -506,6 +513,11 @@ export class PlacesPass {
   /** Something blew up there, felt that far around, tiles. */
   struck(x: number, y: number, far: number): void {
     this.map.ravages.struck(x, y, far);
+  }
+
+  /** The woods burn there: so do the houses beside them, a little. */
+  singed(x: number, y: number): void {
+    this.map.ravages.singed(x, y);
   }
 
   /** What war has done so far: it outlives the pass. */
@@ -745,11 +757,12 @@ export class PlacesPass {
     light: Daylight,
     game: number,
     influences: InfluenceBoard,
+    laid: LaidPicture | null,
   ): void {
     const { roads, scenery, zoom } = this;
     roads.drawBridges(camera, this.now(), zoom, game, light);
     if (zoom > scenery.cars) {
-      roads.drawCars(camera, this.now(), zoom, game, light);
+      roads.drawCars(camera, this.now(), zoom, game, light, laid);
     }
     this.drawThings(
       this.standingVao,

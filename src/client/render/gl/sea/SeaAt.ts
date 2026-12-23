@@ -17,6 +17,9 @@ export interface SeaSeen {
   name: string;
   /** `sea.state.*` says it; null when all is well. */
   state: SeaState | null;
+  /** It lies on the ice, and only shows there; the rest only shows in open
+   *  water. */
+  onIce: boolean;
 }
 
 const KINDS: Record<Kin, SeaKind> = {
@@ -88,7 +91,10 @@ export function seaAt(
     if (harm === null || harm.fled > 0) continue;
     least = cost;
     const kind = t.name.startsWith("wreck.") ? "wreck" : KINDS[t.kin];
-    best = { kind, name: `sea.${t.name}`, state: stateOf(t, harm) };
+    best = {
+      ...{ kind, name: `sea.${t.name}`, state: stateOf(t, harm) },
+      onIce: t.way === Way.OnIce,
+    };
   }
   return best;
 }

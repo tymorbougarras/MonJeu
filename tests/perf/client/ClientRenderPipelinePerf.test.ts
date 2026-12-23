@@ -1198,6 +1198,7 @@ export async function setupBuildPreviewFixture(): Promise<BuildPreviewFixture> {
       y: Math.floor(y),
     }),
     screenToWorldCoordinatesFloat: () => ({ x: curX, y: curY }),
+    worldToScreenCoordinates: () => ({ x: curX, y: curY }),
   } as unknown as TransformHandler;
 
   const controller = new BuildPreviewController(

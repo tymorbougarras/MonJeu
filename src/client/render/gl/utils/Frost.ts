@@ -19,6 +19,8 @@ export const TAKES = 1.4;
  *  some tiles beyond the ice. */
 const AROUND = 7;
 const NEAR = 1;
+/** As in season.glsl: a cold wave makes ice from there on. */
+const COLD_ICE = (10 / 24) * 255;
 
 interface Turn {
   /** Seconds after the start, from the banks on. */
@@ -32,6 +34,8 @@ export class Frost {
   readonly texture: WebGLTexture;
   private readonly w: number;
   private readonly h: number;
+  /** Rows of cells north of it. */
+  private readonly equator: number;
   private readonly frost: Uint8Array;
   /** Frost and cold side by side, once there is some. */
   private texels: Uint8Array | null = null;
@@ -45,12 +49,13 @@ export class Frost {
     mapH: number,
     private readonly isLand: (x: number, y: number) => boolean,
   ) {
-    const { width, height, frost } = climateOf({
+    const { width, height, frost, equator } = climateOf({
       width: () => mapW,
       height: () => mapH,
     });
     this.w = width;
     this.h = height;
+    this.equator = equator;
     this.frost = frost;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     this.texture = createTexture2D(gl, {
@@ -112,6 +117,17 @@ export class Frost {
   /** How cold a wave makes that cell, 0..255. */
   coldAt(cell: number): number {
     return this.texels?.[cell * 2 + 1] ?? 0;
+  }
+
+  /** Whether that water is ice, in a winter of these two depths (`Seasons`):
+   *  as season.glsl draws it. */
+  isIce(x: number, y: number, [north, south]: readonly number[]): boolean {
+    const row = Math.floor(y / CLIMATE_CELL);
+    const cell = row * this.w + Math.floor(x / CLIMATE_CELL);
+    return (
+      this.frost[cell] <= (row < this.equator ? north : south) ||
+      this.coldAt(cell) > COLD_ICE
+    );
   }
 
   dispose(): void {

@@ -116,6 +116,9 @@ export function calculateBoundingBox(
   gm: GameMap,
   borderTiles: Iterable<TileRef>,
 ): { min: Cell; max: Cell } {
+  if (borderTiles instanceof TileSet && borderTiles.size > 0) {
+    return boxOfTiles(borderTiles.toArray(), gm.width());
+  }
   let minX = Infinity,
     minY = Infinity,
     maxX = -Infinity,
@@ -135,7 +138,7 @@ export function calculateBoundingBox(
     for (let i = 0; i < borderTiles.length; i++) {
       visit(borderTiles[i]);
     }
-  } else if (borderTiles instanceof Set || borderTiles instanceof TileSet) {
+  } else if (borderTiles instanceof Set) {
     borderTiles.forEach(visit);
   } else {
     for (const tile of borderTiles) {
@@ -144,6 +147,29 @@ export function calculateBoundingBox(
   }
 
   return { min: new Cell(minX, minY), max: new Cell(maxX, maxY) };
+}
+
+/** A country's whole border, thousands of tiles: refs go row by row. */
+function boxOfTiles(
+  tiles: Uint32Array,
+  width: number,
+): { min: Cell; max: Cell } {
+  let first = tiles[0];
+  let last = first;
+  let minX = width;
+  let maxX = 0;
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
+    if (t < first) first = t;
+    else if (t > last) last = t;
+    const x = t % width;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+  }
+  return {
+    min: new Cell(minX, Math.floor(first / width)),
+    max: new Cell(maxX, Math.floor(last / width)),
+  };
 }
 
 export function getMode<T>(counts: Map<T, number>): T | null {

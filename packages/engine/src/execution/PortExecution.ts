@@ -57,7 +57,9 @@ export class PortExecution implements Execution {
       return;
     }
 
-    if (this.port.isUnderConstruction()) {
+    // SovNation: closed by submarines, it still counts the ships it can't
+    // send: whoever holds it takes a share of them (heldByBlockade).
+    if (this.port.isUnderConstruction() && this.port.heldBy() === null) {
       return;
     }
 
@@ -69,9 +71,14 @@ export class PortExecution implements Execution {
     }
 
     // Only check every 10 ticks for performance.
-    if ((this.mg.ticks() + this.checkOffset) % 10 !== 0) {
-      return;
+    const since = (this.mg.ticks() + this.checkOffset) % 10;
+    if (
+      this.port.hasTrainStation() ||
+      this.noFactoryAt === this.mg.structureVersion()
+    ) {
+      this.mg.rest(this, this.mg.ticks() + 10 - since);
     }
+    if (since !== 0) return;
 
     // A strike or sea ice keeps the port's ships at the quay.
     if (
@@ -154,6 +161,8 @@ export class PortExecution implements Execution {
       .filter((p) => p !== this.port!.owner() && p.canTrade(this.port!.owner()))
       .flatMap((p) => p.units(UnitType.Port))
       .filter((p) => {
+        // Nobody sails for a port that is closed.
+        if (p.isUnderConstruction()) return false;
         for (const comp of sourceComponents) {
           if (this.mg.hasWaterComponent(p.tile(), comp)) return true;
         }

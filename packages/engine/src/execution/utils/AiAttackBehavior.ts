@@ -18,6 +18,7 @@ import {
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { Attack, Execution, Game, Player, Unit } from "../../game/Game";
+import { shoresOf } from "../../game/Shores";
 import {
   canBuildTransportShip,
   launchShore,
@@ -320,28 +321,30 @@ export abstract class AiAttackBehavior {
         if (
           map.isLand(neighbor) &&
           !map.isImpassable(neighbor) &&
-          !map.hasOwner(neighbor)
+          !map.hasOwner(neighbor) &&
+          this.canStep(border, neighbor)
         ) {
           return true;
         }
       }
       for (const far of map.frontsAcross(border)) {
-        if (!map.hasOwner(far)) return true;
+        if (!map.hasOwner(far) && this.canStep(border, far)) return true;
       }
     }
     return false;
   }
 
+  /** No flood, fire or sandstorm between the two: else it is for later. */
+  protected canStep(from: TileRef, to: TileRef): boolean {
+    const { game } = this;
+    return game.closedGround(to) === null && game.closedGround(from) === null;
+  }
+
   protected nbuf: TileRef[] = [0, 0, 0, 0];
 
-  /** The player's shore border tiles, in border-set order (one pass, no copy of the whole set). */
-  protected shoreTiles(player: Player): TileRef[] {
-    const game = this.game;
-    const out: TileRef[] = [];
-    player.borderTiles().forEach((t) => {
-      if (game.isShore(t)) out.push(t);
-    });
-    return out;
+  /** The player's shore border tiles, in border-set order. */
+  protected shoreTiles(player: Player): readonly TileRef[] {
+    return shoresOf(this.game, player);
   }
 
   // Scans shore border tiles (every 10th) for unowned land within 5 water tiles
@@ -480,8 +483,8 @@ export abstract class AiAttackBehavior {
   // Landing spots on their coast apart from `tried` and clear of hostile warships, nearest to
   // our coast first: Medium tries 1, Hard 2, Impossible 4
   private otherLandings(
-    ours: TileRef[],
-    theirs: TileRef[],
+    ours: readonly TileRef[],
+    theirs: readonly TileRef[],
     tried: TileRef,
     warships: Unit[],
   ): TileRef[] {

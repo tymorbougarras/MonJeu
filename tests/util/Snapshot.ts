@@ -2,6 +2,8 @@ import { GameMap } from "@sovnation/engine-api/game/GameMap";
 import { MapManifest } from "@sovnation/engine-api/game/MapFiles";
 import { genTerrainFromBin } from "@sovnation/engine-lib/game/TerrainMapLoader";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
+import { Helm } from "@sovnation/engine-lib/sea/Helm";
+import { SeaLanes } from "@sovnation/engine-lib/sea/SeaLanes";
 import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
 import { FlatBinaryHeap } from "@sovnation/engine/execution/utils/FlatBinaryHeap";
 import { Game } from "@sovnation/engine/game/Game";
@@ -133,6 +135,10 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 const DERIVED_FIELDS = new Set<string>([
   // SovNation: the continents under a player's borders, read again on demand.
   "shoresKept",
+  // SovNation, FleetExecution: what a person's screen shows of their fleet,
+  // told again at its next look.
+  "fleet",
+  "shownStatus",
   // SovNation, SeaChart: the cells between two levels of ice, sorted out again
   // when the ice has moved past them.
   "bands",
@@ -141,6 +147,11 @@ const DERIVED_FIELDS = new Set<string>([
   "spots",
   // SovNation, InfluenceBook: what a country's screen shows, made on demand.
   "shownMemo",
+  // SovNation, UnitImpl: where its hull was last told to be; a hundredth of a
+  // tile off its helm at the most.
+  "_hull",
+  // SovNation, SeaTraffic: its crews by ship, looked up only.
+  "byShip",
   // GameImpl
   "updates",
   "tileUpdatePairs",
@@ -162,8 +173,13 @@ const DERIVED_FIELDS = new Set<string>([
   "lastSentUpdate",
   "noFactoryAt", // PortExecution: a restored port looks for one again
   "_mayBeUnsettled", // a restore has the structures looked over once more
+  "_leftBehind", // told by that same look
+  // GameImpl: a restored game's executions all tick once, then rest again
+  "rests",
+  "resting",
+  "restUntil",
+  "builtOn", // GameImpl: marked again from the structures that stand
   "unitsByType",
-  "unitsByTypeVersion",
   "myUnitCountMemo",
   "myUnitsOwnedMemo",
   "nearbyMemo",
@@ -176,15 +192,20 @@ const DERIVED_FIELDS = new Set<string>([
   "wetSeason",
   "day",
   "shutVersion",
+  // GameMapImpl: what answers kept about the water are keyed on, made again
+  // with those answers. The map's own version is saved, and compared there;
+  // SeaChart's counts how often its ice moved, which a restore lays at once.
+  "waterVersion_",
+  "waterStamps",
+  "waterFloor",
   // GameMapImpl: keys nearbyMemo, emptied with it
   "crossingVersion_",
   // MilitaryBridgeExecution: when it last looked at its lanes, which are
   // saved; a restore has it look again
   "lanesVersion",
   // GameMapImpl BFS scratch buffers
-  "bfsVisited",
+  "walks",
   "bfsQueue",
-  "bfsGen",
   "inBfs",
   // SharedWaterCache
   "playerWater",
@@ -208,6 +229,12 @@ const DERIVED_FIELDS = new Set<string>([
   "sentThisTick",
 ]);
 
+// Tables only ever read by key: a resumed game may have filled them in another
+// order, which nothing can see.
+const UNORDERED_MAPS = new Set<string>([
+  "across_", // FootWays: the other banks of each bank, by day the ice took it
+]);
+
 // Search engines whose fields are per-query scratch (stamps, scores, open
 // lists) reset on every query, and the shared water path memo, a pure
 // (from, to) -> path cache per water graph version. Units' own paths are
@@ -224,6 +251,8 @@ const OPAQUE_CLASSES: readonly (abstract new (...args: never[]) => unknown)[] =
     MinHeap,
     BucketQueue,
     WaterPathMemo,
+    // Who is where on the water in this tick: made again from the helms.
+    SeaLanes,
   ];
 
 /**
@@ -268,6 +297,12 @@ export function diffGraphs(
       return;
     }
     if (OPAQUE_CLASSES.some((C) => x instanceof C)) return;
+    if (x instanceof Helm) {
+      // Its rings may start anywhere, and its wake is only drawn.
+      const nameOf = (helm: Helm) => (helm.isGone ? null : 1);
+      walk(x.state(nameOf), (y as Helm).state(nameOf), `${p}<Helm>`);
+      return;
+    }
     if (x instanceof TileSet) {
       walk([...x], [...(y as TileSet)], `${p}<TileSet>`);
       return;
@@ -295,6 +330,11 @@ export function diffGraphs(
     if (x instanceof Map) {
       const xe = [...x];
       const ye = [...(y as Map<unknown, unknown>)];
+      if (UNORDERED_MAPS.has(p.slice(p.lastIndexOf(".") + 1))) {
+        for (const entries of [xe, ye]) {
+          entries.sort(([i], [j]) => Number(i) - Number(j));
+        }
+      }
       if (xe.length !== ye.length) {
         diffs.push(`${p}: Map size ${xe.length} !== ${ye.length}`);
         return;

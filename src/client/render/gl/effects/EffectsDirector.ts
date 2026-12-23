@@ -8,7 +8,12 @@
  */
 
 import { VICTORY } from "../../../sovnation/FinaleTimes";
-import { buildingsOf, moversOf, unitsOfType } from "../../frame/UnitStates";
+import {
+  buildingsOf,
+  moversOf,
+  unitsOfType,
+  worksAt,
+} from "../../frame/UnitStates";
 import type { BonusEvent, DeadUnitFx, UnitState } from "../../types";
 import {
   NUKE_MAGNITUDES,
@@ -121,6 +126,7 @@ import {
   omen,
   type Rgb,
   shellHit,
+  shellPlumes,
   shine,
   shotDown,
   sparks,
@@ -225,6 +231,10 @@ const HEART_PX = 18;
 
 /** Zoom (screen pixels a tile) under which small things aren't drawn. */
 const SMALL_ZOOM = 1.1;
+/** Guns are seen from further out, larger than life: whose fight it is, and
+ *  where, is worth knowing on a map of the whole sea. */
+const GUNS_ZOOM = 0.45;
+const GUNS_FAR_SIZE = 2.4;
 
 /** Seconds of fireworks, and ticks between two rockets. */
 const SHOW_TICKS = VICTORY.ends * 10;
@@ -285,6 +295,8 @@ interface Show {
 /** The air slows a drop: how far it gets, for its speed and its life. */
 const SPLASH_REACH = 0.75;
 
+export type SeaWord = "prize" | "robbed";
+
 export interface EffectOutput {
   /** Where a unit is seen, or was as it went: see Road. */
   roadOf(unitID: number): Road | undefined;
@@ -299,6 +311,8 @@ export interface EffectOutput {
   /** Hired soldiers and tribes: no gold for the land they take. */
   isUnpaid(smallID: number): boolean;
   isLand(x: number, y: number): boolean;
+  /** Written over the sea: a merchant the player takes, or loses. */
+  word(x: number, y: number, word: SeaWord): void;
   emit(p: Particle): void;
   add(b: Blast): void;
   flash(
@@ -441,6 +455,12 @@ export class EffectsDirector {
 
   private get close(): boolean {
     return this.zoom >= SMALL_ZOOM;
+  }
+
+  /** How many times its size a shot is shown, or 0 from too far. */
+  private gunsSize(): number {
+    if (this.zoom < GUNS_ZOOM) return 0;
+    return Math.min(GUNS_FAR_SIZE, Math.max(1, SMALL_ZOOM / this.zoom));
   }
 
   // ---------------------------------------------------------------- fronts
@@ -599,7 +619,7 @@ export class EffectsDirector {
     this.forts.clear();
     const forts = FORTS.flatMap((type) => [...unitsOfType(units, type)]);
     for (const u of forts) {
-      if (!u.isActive || u.underConstruction) continue;
+      if (!worksAt(u, this.gameTick)) continue;
       const x = (u.pos % this.mapW) + 0.5;
       const y = Math.floor(u.pos / this.mapW) + 0.5;
       const key = ((y / FORT_RANGE) | 0) * 8192 + ((x / FORT_RANGE) | 0);
@@ -695,11 +715,15 @@ export class EffectsDirector {
         // A small missile makes a small bang of its own: nothing to add.
         if (!smallCatch) shotDown(k, x, y, 4.5);
         return;
-      case UT_SHELL:
-        if (d.reachedTarget && this.close) {
-          shellHit(k, x, y, d.overLand === false);
-        }
+      case UT_SHELL: {
+        const size = this.gunsSize();
+        const atSea = d.overLand === false;
+        if (size === 0) return;
+        if (d.reachedTarget) shellHit(k, x, y, atSea, size);
+        // Across a merchant's bow, or lost in the water.
+        else if (atSea) shellPlumes(k, x, y, size);
         return;
+      }
       case UT_TRAIN:
         // One inside a station blows up unseen.
         if (!d.reachedTarget && road !== undefined) shotDown(k, x, y, 2.6);
@@ -968,6 +992,11 @@ export class EffectsDirector {
       if (wasOwner !== u.ownerID) {
         // Boarded, or turned round by a fighter.
         captured(k, x, y, drawnSize(type, this.zoom), this.colorOf(u.ownerID));
+        if (type === UT_TRADE_SHIP) {
+          const me = this.sense.me();
+          if (u.ownerID === me) this.out.word(x, y, "prize");
+          else if (wasOwner === me) this.out.word(x, y, "robbed");
+        }
       }
       if (wasUp !== up && close) this.rises(u, x, y, m.heading, up);
     }
@@ -1036,9 +1065,9 @@ export class EffectsDirector {
       type === UT_SUBMARINE
     ) {
       shipLaunched(k, x, y, drawn, this.colorOf(u.ownerID));
-    } else if (!close) {
-      return;
     } else if (type === UT_SHELL) {
+      const shot = this.gunsSize();
+      if (shot === 0) return;
       const gun = this.launcherAt(u);
       const out =
         gun === undefined || STRUCTURE_TYPES.has(gun.unitType)
@@ -1046,8 +1075,10 @@ export class EffectsDirector {
           : drawnSize(gun.unitType, this.zoom).length * 0.3;
       muzzle(k, x + Math.cos(heading) * out, y + Math.sin(heading) * out, {
         heading,
-        size: out > 1 ? 1.5 : 1,
+        size: (out > 1 ? 1.8 : 1.2) * shot,
       });
+    } else if (!close) {
+      return;
     } else if (type === UT_TRANSPORT) {
       putsOff(k, x, y, heading, drawn, this.colorOf(u.ownerID));
     } else if (type === UT_TRADE_SHIP) {
@@ -1221,11 +1252,11 @@ export class EffectsDirector {
       interceptorTrail(k, way, length);
       return;
     }
-    if (!close) return;
     if (type === UT_SHELL) {
-      shellTrail(k, way);
+      if (this.gunsSize() > 0) shellTrail(k, way);
       return;
     }
+    if (!close) return;
     const spell = SPRAY_EVERY[type];
     if (spell !== undefined) {
       if (this.cutsIce(u)) {

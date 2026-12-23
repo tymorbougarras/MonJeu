@@ -8,6 +8,7 @@ import { EventBus, GameEvent } from "@sovnation/shared/EventBus";
 import quickChatData from "resources/QuickChat.json";
 import { CloseViewEvent, ShowChatMenuEvent } from "../../InputHandler";
 import "../../components/OfIcon";
+import { drawerCue } from "../../sound/DeskSounds";
 import { TransformHandler } from "../../TransformHandler";
 import { SendQuickChatEvent } from "../../Transport";
 import { hasOwnTranslation, translateText } from "../../Utils";
@@ -18,7 +19,7 @@ import {
   hudSwitch,
 } from "../HudModal";
 import { showRefusal } from "../Refusal";
-import { ghostLeave } from "./lib/ghostLeave";
+import { ghostLeave, veilLeave } from "./lib/ghostLeave";
 
 export type QuickChatPhrase = {
   key: string;
@@ -140,7 +141,7 @@ export class ChatModal extends LitElement {
     }
     return html`
       <div
-        class="fixed inset-0 z-10002 flex items-start justify-center bg-black/15 pt-4 sm:items-center sm:pt-0"
+        class="sov-veil fixed inset-0 z-10002 flex items-start justify-center bg-black/15 pt-4 sm:items-center sm:pt-0"
         @click=${(e: MouseEvent) =>
           e.target === e.currentTarget && this.close()}
       >
@@ -472,10 +473,15 @@ export class ChatModal extends LitElement {
     this.search = "";
     this.phraseSearch = "";
     this.isOpen = true;
+    drawerCue("open");
   }
 
   public close() {
-    if (this.isOpen) ghostLeave(this.querySelector(".hud-modal"));
+    if (this.isOpen) {
+      drawerCue("close");
+      veilLeave(this.querySelector(".sov-veil"));
+      ghostLeave(this.querySelector(".hud-modal"));
+    }
     this.isOpen = false;
     this.pending = null;
     this.search = "";

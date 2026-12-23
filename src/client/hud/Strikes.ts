@@ -8,6 +8,7 @@ import {
   Structures,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { renderNumber, renderTroops } from "@sovnation/engine-lib/Format";
 import {
   airliftCapacity,
@@ -53,10 +54,13 @@ import { breaksAlliance, ownLandInBlast } from "./Blast";
 import {
   airliftFar,
   continentRefusal,
+  noFuel,
   peaceRefusal,
   planAirlift,
   Refusal,
   siloWait,
+  skyOpen,
+  skyRefusal,
   truceRefusal,
 } from "./Refusal";
 
@@ -252,6 +256,19 @@ function freeBoats(game: GameView, me: PlayerView): number {
   return most - me.units(UnitType.TransportShip).length;
 }
 
+/** By game, when my airborne assault under way drops its soldiers. */
+const assaults = new WeakMap<GameView, number>();
+
+/** Remembers the assault the engine says has left: there is one at a time. */
+export function watchAssault(game: GameView, me: PlayerView): void {
+  const told = game.updatesSinceLastTick()?.[GameUpdateType.DisplayEvent];
+  for (const { message, playerID, params } of told ?? []) {
+    if (message !== "events_display.assault_away") continue;
+    if (playerID !== me.smallID()) continue;
+    assaults.set(game, game.ticks() + 10 * Number(params?.seconds ?? 0));
+  }
+}
+
 const ready = (
   key: string,
   params: Line["params"],
@@ -292,6 +309,8 @@ export function orderStatus(
     case "bombers": {
       const wing = built(me.units(UnitType.Bomber));
       if (wing.length === 0) return missing(game, me, UnitType.Bomber);
+      const dry = noFuel(game, me);
+      if (dry !== null) return wait("no_fuel", { seconds: dry });
       const home = wing.filter((b) => b.targetTile() === undefined);
       const loaded = home.filter((b) => {
         const base = bomberBase(game, b);
@@ -347,6 +366,8 @@ export function orderStatus(
       }
       const now = me.landing();
       if (now !== null && now.phase !== "hold") return wait("under_way");
+      const dry = noFuel(game, me);
+      if (dry !== null) return wait("no_fuel", { seconds: dry });
       const carriers = carriersInService(me);
       if (carriers.length === 0) return wait("repair");
       if (freeBoats(game, me) < 1) return wait("boats");
@@ -361,11 +382,14 @@ export function orderStatus(
           ? wait("repair")
           : missing(game, me, UnitType.Airport);
       }
+      const dry = noFuel(game, me);
+      if (dry !== null) return wait("no_fuel", { seconds: dry });
       if (me.troops() < ONE_TROOP) return wait("no_troops");
       const room = bases.map((b) => airliftCapacity(b)).sort((a, b) => b - a);
       if (order === "airlift") {
         return ready("airlift", { troops: renderTroops(room[0]) });
       }
+      if ((assaults.get(game) ?? 0) > game.ticks()) return wait("under_way");
       const planes = room.slice(0, ASSAULT_PLANES);
       return ready("assault", {
         count: planes.length,
@@ -434,6 +458,24 @@ export function targetRefusal(
   return null;
 }
 
+/** The bombers that would leave for `tile`, or why none does. */
+function wingFor(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): UnitView[] | Refusal {
+  const loaded = readyBombers(game, me.units(UnitType.Bomber), tile, (b) =>
+    bomberBase(game, b),
+  );
+  if (loaded.length === 0) {
+    return { key: "bombers_far", params: { range: BOMBER_RANGE } };
+  }
+  return (
+    skyRefusal(game, tile, loaded) ??
+    loaded.filter((b) => skyOpen(game, b.tile()))
+  );
+}
+
 /** The ice of a frozen sea, opened by a salvo or by bombers. */
 function aimAtIce(
   game: GameView,
@@ -448,16 +490,13 @@ function aimAtIce(
   }
   const detail = { key: "ice_detail" };
   if (kind === "bombers") {
-    const wing = readyBombers(game, me.units(UnitType.Bomber), tile, (b) =>
-      bomberBase(game, b),
-    );
-    return wing.length === 0
-      ? { refusal: { key: "bombers_far", params: { range: BOMBER_RANGE } } }
-      : {
-          refusal: null,
-          title: { key: "ice_bombers", params: { count: wing.length } },
-          detail,
-        };
+    const wing = wingFor(game, me, tile);
+    if ("key" in wing) return { refusal: wing };
+    return {
+      refusal: null,
+      title: { key: "ice_bombers", params: { count: wing.length } },
+      detail,
+    };
   }
   const subs = readySubmarines(game, me.units(UnitType.Submarine), tile);
   if (subs.length === 0) {
@@ -526,10 +565,8 @@ export function aimStrike(
     case "bombers": {
       const sea = continentRefusal(game, me, tile);
       if (sea !== null) return { refusal: sea };
-      const wing = readyBombers(game, me.units(UnitType.Bomber), tile, (b) =>
-        bomberBase(game, b),
-      );
-      if (wing.length === 0) return no("bombers_far", { range: BOMBER_RANGE });
+      const wing = wingFor(game, me, tile);
+      if ("key" in wing) return { refusal: wing };
       const last = wing[wing.length - 1];
       const d = Math.sqrt(game.euclideanDistSquared(last.tile(), tile));
       return {
@@ -591,8 +628,18 @@ export function aimStrike(
     case "assault": {
       const sea = continentRefusal(game, me, tile);
       if (sea !== null) return { refusal: sea };
-      const bases = assaultBases(game, airBases(me), tile);
-      if (bases.length === 0) return { refusal: airliftFar(game, me, tile) };
+      const near = airBases(me);
+      const sky = skyRefusal(game, tile, assaultBases(game, near, tile));
+      const bases = assaultBases(
+        game,
+        near.filter((b) => skyOpen(game, b.tile())),
+        tile,
+      );
+      if (bases.length === 0) {
+        return { refusal: sky ?? airliftFar(game, me, tile) };
+      }
+      // Its nearest bases may be shut and others open: they go.
+      if (!skyOpen(game, tile)) return { refusal: sky! };
       const room = bases.reduce((sum, b) => sum + airliftCapacity(b), 0);
       const troops = Math.min(room, shareOfTroops(me, ui));
       if (troops < ONE_TROOP) return no("no_troops");
@@ -655,11 +702,7 @@ function supportWarning(
     options.salvo &&
     (!isCoastal(game, tile) ||
       readySubmarines(game, me.units(UnitType.Submarine), tile).length === 0);
-  const bombers =
-    options.bombers &&
-    readyBombers(game, me.units(UnitType.Bomber), tile, (b) =>
-      bomberBase(game, b),
-    ).length === 0;
+  const bombers = options.bombers && "key" in wingFor(game, me, tile);
   if (salvo && bombers) return { key: "no_support" };
   if (salvo) return { key: "no_salvo" };
   return bombers ? { key: "no_bombers" } : null;
@@ -679,7 +722,7 @@ function hitWarning(
     if (!u.isActive()) continue;
     if (game.euclideanDistSquared(u.tile(), tile) > spread * spread) continue;
     if (coastOnly && !isCoastal(game, u.tile())) continue;
-    wait = Math.min(wait, shelterLeft(u.conversionEnd(), game.ticks()));
+    wait = Math.min(wait, shelterLeft(u.struckEnd(), game.ticks()));
     if (wait === 0) return null;
   }
   return wait === Infinity

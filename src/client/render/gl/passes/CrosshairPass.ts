@@ -1,14 +1,14 @@
 /**
  * CrosshairPass — renders a red crosshair at the cursor position during
- * warship or MIRV placement (ghost preview), or on the building an EMP
- * missile is aimed at.
+ * MIRV placement (ghost preview), or on the building an EMP missile is aimed
+ * at.
  *
  * Screen-space quad with a crosshair SDF in the fragment shader.
  * Darker red when placement is invalid.
  */
 
 import type { GhostPreviewData } from "../../types";
-import { UT_EMP_MISSILE, UT_MIRV, UT_WARSHIP } from "../../types";
+import { UT_EMP_MISSILE, UT_MIRV } from "../../types";
 import { renderScale } from "../utils/Dpr";
 import { createProgram } from "../utils/GlUtils";
 
@@ -21,12 +21,8 @@ const statusAtlasUrl = assetUrl("atlases/status-atlas.png");
 
 /** Half-size of the crosshair quad in screen pixels. */
 const CROSSHAIR_PX = 20;
-/** What is aimed with it. */
-const AIMED_TYPES: ReadonlySet<string> = new Set([
-  UT_WARSHIP,
-  UT_MIRV,
-  UT_EMP_MISSILE,
-]);
+/** What is aimed with it. (A ship isn't fired at anything: PlacingMark.) */
+const AIMED_TYPES: ReadonlySet<string> = new Set([UT_MIRV, UT_EMP_MISSILE]);
 const QUAD_VERTS = new Float32Array([0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1]);
 
 export class CrosshairPass {

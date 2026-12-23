@@ -628,7 +628,7 @@ export function muzzle(
 
 /** A shell in the air: red-hot, a thread of smoke behind it. */
 export function shellTrail(k: Kitchen, way: Way): void {
-  const n = count(k, 4, 1);
+  const n = count(k, 6, 2);
   for (let i = 0; i < n; i++) {
     const t = i / n;
     const at = {
@@ -636,13 +636,13 @@ export function shellTrail(k: Kitchen, way: Way): void {
       y: way.y + way.dy * t,
       delay: t * way.takes,
     };
-    k.particle({ ...at, life: 0.16, size: 1, ramp: Ramp.Spark });
+    k.particle({ ...at, life: 0.28, size: 1.5, ramp: Ramp.Spark });
     if (i % 2 === 0) {
       k.particle({
         ...at,
         vx: 0.4,
-        life: between(k, 0.4, 0.9),
-        size: 0.5,
+        life: between(k, 0.6, 1.2),
+        size: 1,
         ramp: Ramp.Smoke,
       });
     }

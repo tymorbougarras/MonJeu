@@ -15,9 +15,11 @@ import {
   FRONT_SEARCH_RADIUS,
   frontSegment,
 } from "@sovnation/engine-lib/game/Front";
+import { shutFront } from "@sovnation/engine-lib/game/ShutFront";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
+import { mayClose } from "../hud/Refusal";
 import { ArmyHoldEvent, MouseMoveEvent } from "../InputHandler";
 import type { MapRenderer } from "../render/gl";
 import type { RegionMask } from "../render/types";
@@ -101,6 +103,19 @@ export function frontTargetNear(
   }
   return null;
 }
+/** Those of `front` from where an attack on `target` gets through: no flood,
+ *  fire nor sandstorm there. Of a flooded border, what bridges keep dry. */
+export function openPart(
+  game: GameView,
+  front: readonly TileRef[],
+  target: number,
+): readonly TileRef[] {
+  if (!mayClose(game)) return front;
+  const map = game as unknown as GameMap;
+  const isClosed = (tile: TileRef) => game.closedGround(tile) !== null;
+  return front.filter((t) => shutFront(map, isClosed, [t], target) === null);
+}
+
 /** Mask value the highlight pass draws as a front. */
 export const FRONT_MASK_VALUE = 4;
 
@@ -192,7 +207,11 @@ export class FrontHoverController implements Controller {
     const key = `${target}|${cell.x >> 2}|${cell.y >> 2}|${radius}`;
     if (!force && key === this.lastKey) return;
     const map = this.game as unknown as GameMap;
-    const segment = frontSegment(map, mine, target, tile, target === 0, radius);
+    const segment = openPart(
+      this.game,
+      frontSegment(map, mine, target, tile, target === 0, radius),
+      target,
+    );
     if (segment.length === 0) {
       this.clear();
       return;

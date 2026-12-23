@@ -1,11 +1,14 @@
 """The listening page: every new sound beside the one it replaces, and a
 minute and a half of play mixed at the game's own levels.
 
-python3 page.py <old sounds folder> <output folder>"""
+python3 page.py <old sounds folder> <output folder>
+python3 page.py moments <output folder>: the short page of the second launch
+(moments.py), against what is live."""
 
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -13,7 +16,7 @@ import sys
 import numpy as np
 import soundfile as sf
 
-from catalogue import AM, FAMILIES, MU, SCENES, UI
+from catalogue import AL, AM, FAMILIES, MU, SCENES, UI
 from dsp import SR, n_of
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -165,5 +168,56 @@ def main(old, out):
     print("demo peak", round(20 * np.log10(peak), 1))
 
 
+def louder(key):
+    """Bed and small voices are made to lie under a game: alone, nobody would
+    hear them."""
+    return 7 if key.startswith(("amb/", "life/")) else 4 if key.startswith("ui/") else 6 if key == "war/burning" else 0
+
+
+def moments(out, live="7ff8ec5d"):
+    from moments import MOMENTS, STYLES
+
+    def old(key):
+        """The file as it is live, or None when it is the same or wasn't there."""
+        path = f"resources/sounds/sov/{key}.mp3"
+        r = subprocess.run(["git", "show", f"{live}:{path}"], cwd=os.path.join(HERE, "../../.."), capture_output=True)
+        return r.stdout if r.returncode == 0 and r.stdout != open(f"{NEW}/{key}.mp3", "rb").read() else None
+
+    os.makedirs(out, exist_ok=True)
+    data = []
+    for i, (name, intro, ch, rows) in enumerate(MOMENTS):
+        bank = {}
+        fam = dict(n=name, i=intro, c=ch, s=[], b=f"moment-{i}.json")
+        for keys, label, what in rows:
+            files = keys.split()
+            for k in files:
+                for f in [k.replace("ui/", f"ui/{s}/") for s, _ in STYLES] if k.startswith("ui/") else [k]:
+                    bank[f] = base64.b64encode(mp3(f"{NEW}/{f}.mp3", louder(k))).decode()
+            first = files[0].replace("ui/", "ui/atlas/")
+            x, sr = sf.read(f"{NEW}/{first}.mp3", always_2d=True)
+            row = dict(f=files, l=label, d=what, t=round(len(x) / sr, 1), p=peaks(x, 28))
+            was = None if files[0].startswith("ui/") else old(files[0])
+            if was:
+                with open("/tmp/snd-old.mp3", "wb") as f:
+                    f.write(was)
+                bank["old/" + files[0]] = base64.b64encode(mp3("/tmp/snd-old.mp3", louder(files[0]))).decode()
+                row["o"] = "old/" + files[0]
+            fam["s"].append(row)
+        if any(r[0].startswith("ui/") for r in rows):
+            fam["st"] = [n for _, n in STYLES]
+        json.dump(bank, open(f"{out}/{fam['b']}", "w"), separators=(",", ":"))
+        data.append(fam)
+    d = dict(fam=data, nb=json.load(open(f"{HERE}/counted.json")), level={UI: 1, AL: 1, "effects": 1, AM: 1})
+    html = open(os.path.join(HERE, "moments.html")).read()
+    assert SPOT in html
+    words = re.sub(r"(?<=[\wé»]) (?=[:;!?] |»)", "\u00a0", json.dumps(d, ensure_ascii=False, separators=(",", ":")))
+    open(out + "/index.html", "w").write(html.replace(SPOT, words))
+    for f in sorted(os.listdir(out)):
+        print(f, os.path.getsize(f"{out}/{f}") // 1024, "KB")
+
+
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    if sys.argv[1] == "moments":
+        moments(*sys.argv[2:])
+    else:
+        main(*sys.argv[1:3])

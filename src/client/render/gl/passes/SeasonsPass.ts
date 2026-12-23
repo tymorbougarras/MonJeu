@@ -201,6 +201,13 @@ class Squares {
   }
 }
 
+/** What lies on the ground, for those who draw over it (laid.glsl). */
+export interface LaidPicture {
+  readonly picture: WebGLTexture;
+  /** Seconds of the game, as the shader counts them. */
+  readonly second: number;
+}
+
 /** An area and which of its cells were really laid. */
 interface HeldArea extends LaidArea {
   readonly held: number[];
@@ -256,6 +263,8 @@ export class SeasonsPass {
   /** Whether snow is melting somewhere. */
   private thaws = false;
   private levels = "";
+  /** Whether there is a flood, or a fire, somewhere. */
+  private covered = false;
   /** The soil's version when the squares were last looked at. */
   private version = -1;
   private level: EffectLevel = "full";
@@ -395,6 +404,11 @@ export class SeasonsPass {
     this.looked = -Infinity;
   }
 
+  /** From now on floods spare these cells, and no other. */
+  keep(cells: ReadonlySet<number>): void {
+    this.soil.keep(cells);
+  }
+
   /** Some of what is to come or to go, a frame's worth. */
   private work(): void {
     const { soil } = this;
@@ -464,6 +478,13 @@ export class SeasonsPass {
       const y = (cell - x) / width;
       return Math.round(this.woods.burnable(x * 2 + 1, y * 2 + 1) * MOST_FUEL);
     });
+  }
+
+  /** What floods and fires there are; null without any, or from afar. Made
+   *  anew at times: ask for it at each frame. */
+  laidOver(zoom: number, second: number): LaidPicture | null {
+    if (!this.covered || zoom < FROM_ZOOM) return null;
+    return { picture: this.laid, second: second % 256 };
   }
 
   /** What lies on a tile. */
@@ -555,7 +576,7 @@ export class SeasonsPass {
     gl.useProgram(program);
     gl.uniformMatrix3fv(at("uCamera"), false, camera);
     gl.uniform1f(at("uPixel"), effectPixel(zoom));
-    gl.uniform1f(at("uNow"), second % 256);
+    gl.uniform1f(at("uSecond"), second % 256);
     const time = this.lively ? (performance.now() / 1000) % 3600 : 0;
     gl.uniform1f(at("uTime"), time);
     gl.activeTexture(gl.TEXTURE0);
@@ -597,6 +618,8 @@ export class SeasonsPass {
     for (const n of burning) if (n >= soil.across) licked.add(n - soil.across);
     for (const n of licked) squares.add(n);
     const fire = 1 << Laid.Fire;
+    const covers = fire | (1 << Laid.Flood);
+    this.covered = [...soil.held.keys()].some((n) => soil.kindsOf(n) & covers);
     this.changed.set(
       squares,
       soil.across,

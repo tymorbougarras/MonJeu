@@ -11,11 +11,12 @@ import {
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { isMercenary } from "@sovnation/engine-api/game/Influences";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import { CLOSED_NAMES } from "@sovnation/engine-lib/game/ClosedGround";
 import {
   frontSegment,
   nearestSharedBorderTile,
 } from "@sovnation/engine-lib/game/Front";
-import { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
+import type { Tiles } from "@sovnation/engine-lib/game/ShutFront";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
   SnapshotError,
@@ -39,12 +40,14 @@ import {
 } from "../game/ArmyField";
 import { attackLogicInput } from "../game/AttackInput";
 import { Attack, Execution, Game, Player } from "../game/Game";
+import { seaFire } from "../game/SeaFire";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { livesOnApart } from "./Leftovers";
 import { FlatBinaryHeap } from "./utils/FlatBinaryHeap"; // adjust path if needed
 
 const malusForRetreat = 25;
@@ -54,21 +57,13 @@ const malusForRetreat = 25;
  */
 export const STRIKE_READY = 0.6;
 
-/** A player under this many tiles falls whole to the first tile an attack takes from it */
+/** A player under this many tiles falls whole to the first tile an attack takes
+ *  from it, unless it lives on apart (Leftovers.livesOnApart) */
 export const INSTANT_CONQUEST_TILES = 100;
 
 /** How far (in tiles) a front press may land from an attack's front line and
  * still reinforce it rather than open a new front. */
 const FRONT_MERGE_DISTANCE = 12;
-
-/** How far (tiles) from an attack's front the ground that stopped it lies. */
-const CLOSED_FRONT_REACH = 30;
-/** The end of the message about it, under events_display. */
-const CLOSED_KEYS: Readonly<Record<ClosedBy, string>> = {
-  [ClosedBy.Flood]: "events_display.attack_closed_flood",
-  [ClosedBy.Sandstorm]: "events_display.attack_closed_sandstorm",
-  [ClosedBy.Fire]: "events_display.attack_closed_fire",
-};
 
 /** How often the troops of an attack that crosses the ice are told (2 s). */
 const CROSSING_NEWS_TICKS = 20;
@@ -167,6 +162,28 @@ export class AttackExecution implements Execution {
       return;
     }
 
+    // The shared border nearest the press, looked up once (seedFront too).
+    const sharedStart =
+      this.sourceTile === null && this.frontTile !== null
+        ? nearestSharedBorderTile(
+            this.map,
+            this.ownerSmallID,
+            this.targetSmallID,
+            this.frontTile,
+          )
+        : null;
+    const front = this.frontFrom(sharedStart);
+    // Nor is one that a flood, a fire or the sand stops before its first
+    // step: the troops stay at their posts, and no war begins.
+    if (this.sourceTile === null && this.removeTroops) {
+      const shut = mg.shutFront(front, this.targetSmallID);
+      if (shut !== null) {
+        this.stopForClosedGround(shut);
+        this.active = false;
+        return;
+      }
+    }
+
     if (this.target && this.target.isPlayer()) {
       const targetPlayer = this.target as Player;
       if (
@@ -182,26 +199,16 @@ export class AttackExecution implements Execution {
     this.startTroops ??= this.mg
       .config()
       .attackAmount(this._owner, this.target);
-    // The shared border nearest the press, looked up once (seedFront too).
-    const sharedStart =
-      this.sourceTile === null && this.frontTile !== null
-        ? nearestSharedBorderTile(
-            this.map,
-            this.ownerSmallID,
-            this.targetSmallID,
-            this.frontTile,
-          )
-        : null;
     if (this.removeTroops) {
       const pool = this._owner.troops();
       const wanted = Math.min(pool, this.startTroops);
       const field = armyField(this.mg);
       // The troops leave from our side of the border, where it was clicked.
-      const front =
+      const post =
         this.sourceTile !== null
           ? null
           : (sharedStart ?? this.musterPoint() ?? this.nearestOwnBorderTile());
-      if (field !== null && front !== null) {
+      if (field !== null && post !== null) {
         const targetPlayer = this.target.isPlayer()
           ? (this.target as Player)
           : null;
@@ -214,18 +221,18 @@ export class AttackExecution implements Execution {
           this.startTroops = takeTroopsNear(
             this.mg,
             this._owner,
-            front,
+            post,
             wanted,
             LOCAL_RADIUS,
           );
-          this.lastTile = front;
+          this.lastTile = post;
           // The rest of the group G brought to this front follows the
           // attack and feeds it (no need to send it again).
           // Troops let go over the enemy (G) attack as they are, no more.
           const following = this.pullReinforcements
             ? field.followAttack(
                 this._owner,
-                front,
+                post,
                 this.targetSmallID,
                 ATTACK_FOLLOW_RADIUS,
                 this.startTroops < 1,
@@ -240,7 +247,7 @@ export class AttackExecution implements Execution {
             lacking >= 1 && this.pullReinforcements
               ? field.reinforce(
                   this._owner,
-                  front,
+                  post,
                   this.targetSmallID,
                   lacking,
                   this.startTroops < 1 && following < 1,
@@ -249,7 +256,7 @@ export class AttackExecution implements Execution {
               : 0;
           if (this.startTroops < 1) {
             if (this.startTroops > 0) {
-              returnTroopsAt(this.mg, this._owner, front, this.startTroops);
+              returnTroopsAt(this.mg, this._owner, post, this.startTroops);
             }
             if (following < 1 && coming < 1) {
               this.mg.displayMessage(
@@ -288,13 +295,13 @@ export class AttackExecution implements Execution {
           // the few at hand first only nibbled and died. Massed: the mass
           // near the front leaves at once, what it lacks runs in and joins.
           if (
-            field.restNear(this._owner, front, LOCAL_RADIUS) <
+            field.restNear(this._owner, post, LOCAL_RADIUS) <
             wanted * STRIKE_READY
           ) {
             if (!field.gathering(this._owner, this.targetSmallID)) {
               const massing = field.reinforce(
                 this._owner,
-                front,
+                post,
                 this.targetSmallID,
                 wanted,
                 true,
@@ -310,7 +317,7 @@ export class AttackExecution implements Execution {
                   { name: this._owner.displayName() },
                   undefined,
                   this._owner.id(),
-                  front,
+                  post,
                 );
               }
             }
@@ -320,16 +327,16 @@ export class AttackExecution implements Execution {
           this.startTroops = takeTroopsNear(
             this.mg,
             this._owner,
-            front,
+            post,
             wanted,
             LOCAL_RADIUS,
           );
-          this.lastTile = front;
+          this.lastTile = post;
           const missing = wanted - this.startTroops;
           if (missing >= 1) {
             field.reinforce(
               this._owner,
-              front,
+              post,
               this.targetSmallID,
               missing,
               this.startTroops < 1,
@@ -338,7 +345,7 @@ export class AttackExecution implements Execution {
           if (this.startTroops < 1) {
             // Nothing here yet: the reinforcements open the attack.
             if (this.startTroops > 0) {
-              returnTroopsAt(this.mg, this._owner, front, this.startTroops);
+              returnTroopsAt(this.mg, this._owner, post, this.startTroops);
             }
             this.active = false;
             return;
@@ -349,14 +356,14 @@ export class AttackExecution implements Execution {
           this.startTroops = takeTroopsNear(
             this.mg,
             this._owner,
-            front,
+            post,
             wanted,
             Infinity,
           );
-          this.lastTile = front;
+          this.lastTile = post;
           if (this.startTroops < 1) {
             if (this.startTroops > 0) {
-              returnTroopsAt(this.mg, this._owner, front, this.startTroops);
+              returnTroopsAt(this.mg, this._owner, post, this.startTroops);
             }
             this.active = false;
             return;
@@ -381,10 +388,8 @@ export class AttackExecution implements Execution {
 
     if (this.sourceTile !== null) {
       this.addNeighbors(this.sourceTile);
-    } else if (this.frontTile !== null) {
-      this.seedFront(sharedStart);
     } else {
-      this.refreshToConquer();
+      front.forEach((tile) => this.addNeighbors(tile));
     }
 
     // Record stats
@@ -425,7 +430,6 @@ export class AttackExecution implements Execution {
     // so one such attack per tick kept regen at its peak rate and refunded
     // past maxTroops.
     if (this.toConquer.size() === 0) {
-      this.tellClosedGround();
       this.retreat();
       return;
     }
@@ -508,13 +512,13 @@ export class AttackExecution implements Execution {
   }
 
   /**
-   * Single-front attack: queue only the target tiles along the segment of
-   * the shared border from `start`, the shared-border tile nearest the
-   * press (null: none within reach). The segment
-   * ends where the border does: at the sea or at a third country. It then
-   * advances from the tiles it conquers, never elsewhere.
+   * The tiles of ours it sets out from. Single-front attack: only those along
+   * the segment of the shared border from `start`, the shared-border tile
+   * nearest the press (null: none within reach). The segment ends where the
+   * border does: at the sea or at a third country. It then advances from the
+   * tiles it conquers, never elsewhere.
    */
-  private seedFront(start: TileRef | null) {
+  private frontFrom(start: TileRef | null): Tiles {
     const segment =
       start === null
         ? []
@@ -525,12 +529,8 @@ export class AttackExecution implements Execution {
             start,
             !this.target.isPlayer(),
           );
-    if (segment.length === 0) {
-      // Pressed far from any shared border: attack along all of it.
-      this.refreshToConquer();
-      return;
-    }
-    for (const t of segment) this.addNeighbors(t);
+    // Pressed far from any shared border: attack along all of it.
+    return segment.length > 0 ? segment : this._owner.borderTiles();
   }
 
   /** The shared border nearest where this attack is to gather, if it was told where. */
@@ -564,17 +564,6 @@ export class AttackExecution implements Execution {
       }
     }
     return null;
-  }
-
-  private refreshToConquer() {
-    if (this.attack === null) {
-      throw new Error("Attack not initialized");
-    }
-
-    this.toConquer.clear();
-    this.attack.clearBorder();
-    // forEach over the dense storage — the values() generator showed up in long-game profiles
-    this._owner.borderTiles().forEach((tile) => this.addNeighbors(tile));
   }
 
   private retreat(malusPercent = 0) {
@@ -707,6 +696,7 @@ export class AttackExecution implements Execution {
     const borderSize = this.attack.borderSize() + this.random.nextInt(0, 5);
     // Each tile consumes a fraction of the tick; conquer until it is spent.
     let tickBudget = 1;
+    const ships = seaFire(this.mg, this._owner, targetPlayer);
     // Losses of the defender no troops stood near enough to take: the
     // militia that held the tile is levied from the whole country.
     let levied = 0;
@@ -736,8 +726,16 @@ export class AttackExecution implements Execution {
       if (this.toConquer.size() === 0) {
         payLevy();
         this.reportLosses(sent - troopCount, killed);
-        this.tellClosedGround();
-        this.refreshToConquer();
+        // Those who came by sea or by air had nothing barred to them.
+        if (this.sourceTile === null) {
+          this.stopForClosedGround(
+            this.mg.shutFront(
+              this._owner.borderTiles(),
+              this.targetSmallID,
+              this.frontTile === null ? null : this.lastTile,
+            ),
+          );
+        }
         this.retreat();
         return;
       }
@@ -781,6 +779,7 @@ export class AttackExecution implements Execution {
             troopCount,
             tileToConquer,
             borderSize,
+            ships,
           ),
         );
       tickBudget -= tickFraction;
@@ -837,6 +836,8 @@ export class AttackExecution implements Execution {
     if (this.attack === null) {
       throw new Error("Attack not initialized");
     }
+    // Nobody walks out of closed ground either.
+    if (this.isShut(tile)) return;
 
     const numNeighbors = this.map.neighbors4(tile, this.nbuf);
     for (let i = 0; i < numNeighbors; i++) this.queueTile(this.nbuf[i]);
@@ -845,39 +846,25 @@ export class AttackExecution implements Execution {
     for (const far of this.map.crossings(tile)) this.queueTile(far);
   }
 
-  /** Whether a flood, a sandstorm or a fire keeps this attack off that land
-   *  for now. Those who came by boat don't mind the water. */
+  /** Whether a flood, a sandstorm or a fire bars that land to this attack for
+   *  now, on its way in or out. Those who land from the sea or the sky don't
+   *  mind. */
   private isShut(tile: TileRef): boolean {
-    const by = this.mg.closedGround(tile);
-    return by !== null && (by !== ClosedBy.Flood || this.sourceTile === null);
+    return this.sourceTile === null && this.mg.closedGround(tile) !== null;
   }
 
-  /**
-   * Nothing is left to take: tells whose attack it is when that is because
-   * of closed ground, where this attack was or anywhere along the border for
-   * one that had no front of its own.
-   */
-  private tellClosedGround(): void {
-    if (this._owner.type() !== PlayerType.Human) return;
-    const at = this.lastTile ?? this.sourceTile ?? this.frontTile;
-    const near = (tile: TileRef) =>
-      this.frontTile === null ||
-      at === null ||
-      this.map.manhattanDist(at, tile) <= CLOSED_FRONT_REACH;
-    let shut: TileRef | null = null;
-    const look = (tile: TileRef) => {
-      if (this.map.ownerID(tile) !== this.targetSmallID) return;
-      if (this.map.isLand(tile) && this.isShut(tile)) shut = tile;
-    };
-    this._owner.borderTiles().forEach((tile) => {
-      if (shut !== null || !near(tile)) return;
-      this.map.forEachNeighbor(tile, look);
-      for (const far of this.map.crossings(tile)) look(far);
-    });
+  /** Closed ground at `shut` ends this attack: tells whose it is, and calls
+   *  back those who march to it. */
+  private stopForClosedGround(shut: TileRef | null): void {
     if (shut === null) return;
-    const by = this.mg.closedGround(shut)!;
+    armyField(this.mg)?.cancelReinforcements(
+      this._owner,
+      this.targetSmallID,
+      this.frontTile === null ? null : shut,
+    );
+    if (this._owner.type() !== PlayerType.Human) return;
     this.mg.displayMessage(
-      CLOSED_KEYS[by],
+      `events_display.attack_closed_${CLOSED_NAMES[this.mg.closedGround(shut)!]}`,
       MessageType.ATTACK_CANCELLED,
       this._owner.id(),
       undefined,
@@ -941,7 +928,10 @@ export class AttackExecution implements Execution {
     }
     const target: Player = this.target;
 
-    this.mg.conquerPlayer(this._owner, target);
+    // A country that keeps an islet is not beaten yet: what this attack can
+    // walk to is taken, and nobody says that it fell.
+    const falls = !livesOnApart(this.mg, target, this._owner);
+    if (falls) this.mg.conquerPlayer(this._owner, target);
 
     const MAX_PASSES = 100;
     for (let pass = 0; pass < MAX_PASSES; pass++) {
@@ -970,6 +960,10 @@ export class AttackExecution implements Execution {
         }
       }
       if (!progressed) break;
+    }
+    // The rocks and corners nobody touches go with the rest.
+    if (falls) {
+      for (const tile of [...target.tiles()]) this._owner.conquer(tile);
     }
   }
 

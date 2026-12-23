@@ -20,6 +20,7 @@ flat in int vWild;
 flat in uint vOwner;
 flat in float vSeed;
 flat in float vOpen;
+flat in float vFar;
 out vec4 fragColor;
 
 const int YARD = 0;
@@ -71,6 +72,49 @@ vec4 yard(vec2 px, float strong) {
   vec3 c = paint(vPaint.x);
   c *= 0.97 + 0.08 * step(0.72, dice(floor(px) + vSeed)) - 0.06 * step(0.8, cloud(px * 0.5));
   return vec4(c, strong * min(1.0, 0.65 + a * 0.4));
+}
+
+// How far inside a town that is: 0 at its ragged edge.
+float insideAt(vec2 px) {
+  vec2 q = (px - vRect.xy - vRect.zw * 0.5) / (vRect.zw * 0.5);
+  float d = length(q) * 1.4 + (cloud(px * 0.19 + vSeed) - 0.5) * 0.7;
+  return (1.0 - d) * (2.4 + float(vDress));
+}
+
+// The roofs of a town seen from afar, two tiles wide, where its real houses
+// are too small to be drawn. Whichever part of the town asks, the same ones.
+vec4 roofs(ivec2 t) {
+  int row = t.y >= 0 ? t.y / 3 : (t.y - 2) / 3;
+  t.x += int(dice(vec2(row, 7)) * 3.0);
+  ivec2 cell = ivec2(t.x >= 0 ? t.x / 3 : (t.x - 2) / 3, row);
+  ivec2 at = t - cell * 3;
+  // A house stands whole or not at all.
+  float a = insideAt((vec2(cell * 3) + 1.0) * float(PX));
+  if (dice(vec2(cell)) > clamp(a * 0.55, 0.0, 0.5 + 0.1 * float(vDress))) return vec4(0.0);
+  if (at.x < 2 && at.y < 2) {
+    float kind = dice(vec2(cell) + 17.0);
+    vec3 roof = paint(kind < 0.55 ? M_ROOF : kind < 0.8 ? M_ROOF2 : M_FLAT);
+    return vec4(at.y == 0 ? roof * 1.06 : paint(M_WALL) * (at.x == 0 ? 0.94 : 0.8), 0.9);
+  }
+  return at.y == 1 || at.y == 2 && at.x > 0 ? vec4(0.1, 0.08, 0.14, 0.26) : vec4(0.0);
+}
+
+// What a whole town lies on (Plan.ts, Paved). From afar the pale ground sinks
+// into the country's colour, or it would be taken for a crater.
+vec4 town(vec2 px) {
+  ivec2 t = ivec2(floor(px / float(PX)));
+  if (vFar > 0.5) px = (vec2(t) + 0.5) * float(PX);
+  if (vFar > 0.0) {
+    vec4 house = roofs(t);
+    if (house.a > 0.0 && dice(px + 3.0) < vFar) return house;
+  }
+  float a = insideAt(px);
+  float edge = mix(step(sieve(px), a), clamp(a * 0.8, 0.0, 1.0), vFar);
+  if (edge <= 0.0) discard;
+  vec3 c = paint(vPaint.x);
+  c *= 0.97 + 0.08 * step(0.72, dice(floor(px) + vSeed)) - 0.06 * step(0.8, cloud(px * 0.5));
+  float strong = (0.5 + 0.13 * float(vDress)) * mix(1.0, 0.5, vFar);
+  return vec4(c, edge * strong * min(1.0, 0.65 + a * 0.4));
 }
 
 vec4 street(vec2 px, float blur) {
@@ -371,7 +415,7 @@ void main() {
     if (owner == 0u && (vWild == 0 || texelFetch(uTerrain, t, 0).r < 128u)) discard;
   }
   vec4 c;
-  if (vKind == YARD) c = yard(px, 0.5);
+  if (vKind == YARD) c = vDress > 0 ? town(px) : yard(px, 0.5);
   else if (vKind == PLAZA) c = plaza(px);
   else if (vKind == DOWN || vKind == UP) c = street(px, blur);
   else if (vKind == RUNWAY || vKind == RUNWAY_UP) c = runway(px, blur);

@@ -19,6 +19,7 @@ import {
 } from "./DesktopShell";
 import { gamePortal, type GamePortalName } from "./GamePortal";
 import { showInGameAlert } from "./InGameModal";
+import { isSoloOnlyBuild } from "./sovnation/SoloOnly";
 import type { SteamTicketResult } from "./SteamSDK";
 import { steamSDK } from "./SteamSDK";
 import { generateCryptoRandomUUID, translateText } from "./Utils";
@@ -808,6 +809,12 @@ async function doRefreshJwt(): Promise<void> {
       // below.
       return doPortalLogin(portal, token);
     }
+  }
+  if (isSoloOnlyBuild()) {
+    // There is no server to ask.
+    __jwt = null;
+    __lastExchange = "unreachable";
+    return;
   }
   try {
     console.log("Refreshing jwt");

@@ -100,7 +100,7 @@ describe("SinglePlayerModal saved games", () => {
     await modal.startSavedGame(SAVE_ID, true);
 
     expect(api.downloadSavedGame).toHaveBeenCalledWith(SAVE_ID, true);
-    expect(worker.readSnapshotHeader).toHaveBeenCalledWith(SNAPSHOT);
+    expect(worker.readSnapshotHeader).toHaveBeenCalledWith(SNAPSHOT, true);
     expect(events).toHaveLength(1);
     const detail = events[0];
     expect(detail.source).toBe("singleplayer");

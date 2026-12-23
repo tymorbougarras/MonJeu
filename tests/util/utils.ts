@@ -35,3 +35,9 @@ export function executeTicks(game: Game, numTicks: number): void {
     game.executeNextTick();
   }
 }
+
+/** `a` and `b` are at war, and stay so though neither strikes the other. */
+export function declareWar(game: Game, a: Player, b: Player): void {
+  game.wars().hostile(a, b, game.ticks());
+  game.wars().hostile(a, b, game.ticks() + 100_000);
+}

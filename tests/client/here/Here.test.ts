@@ -1,5 +1,6 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
+  ClosedBy,
   WORLD_EVENTS,
   WorldEventKind,
 } from "@sovnation/engine-lib/game/WorldEvents";
@@ -62,12 +63,28 @@ describe("what the corner card tells", () => {
   });
 
   test("what lies in the water, and what the war did to it", () => {
-    const seen = { kind: "reef", name: "sea.reef", state: "bleached" };
+    const seen = {
+      ...{ kind: "reef", name: "sea.reef", state: "bleached" },
+      onIce: false,
+    };
     const view = bareView({ seaAt: () => seen as never });
     const { subject, lines, more } = told({ land: () => false }, { view });
     expect(subject?.title).toBe("sea.reef");
     expect(lines.map((l) => l.text)).toEqual(["sea.state.bleached"]);
     expect(more.map((l) => l.text)).toContain("here.house.only_looks");
+  });
+
+  test("nothing that the ice or a drought hides, and seals only on ice", () => {
+    const named = (onIce: boolean, water: Fake) => {
+      const thing = { kind: "beast", name: "sea.any", state: null, onIce };
+      const view = bareView({ seaAt: () => thing as never });
+      return told({ land: () => false, ...water }, { view }).subject?.title;
+    };
+    expect(named(false, {})).toBe("sea.any");
+    expect(named(false, { ice: true })).not.toBe("sea.any");
+    expect(named(false, { dry: true })).not.toBe("sea.any");
+    expect(named(true, { ice: true })).toBe("sea.any");
+    expect(named(true, {})).not.toBe("sea.any");
   });
 
   test("four lines at once, the rest when the cursor stays", () => {
@@ -84,6 +101,36 @@ describe("what the corner card tells", () => {
     expect(shownLines(all, true).length).toBeLessThanOrEqual(8);
     // Under another country's block there is room for two.
     expect(told({ owner: italy, events }).lines).toHaveLength(2);
+  });
+
+  test("who gets over a bridge, and what stops them", () => {
+    const spain = country("Spain", 3);
+    const bridge = fakeUnit(UnitType.MilitaryBridge, italy, 2700, 420, {
+      targetTile: () => at + 6,
+    });
+    const over = (f: Fake = {}, to = spain) => {
+      const owners = (x: number) => (x > 2703 ? to : italy);
+      const { lines } = told({ units: [bridge], owners, ticks: 100, ...f });
+      return lines.map(({ text, left }) => [text, left]);
+    };
+    const said = (key: string, left?: number | null) => [
+      `here.bridge.${key}`,
+      left,
+    ];
+    expect(over()).toContainEqual(said("joins"));
+    expect(over({ keptDry: true })).toContainEqual(said("dry"));
+    expect(
+      over({ closed: ClosedBy.Fire, season: { kind: "fire", until: 400 } }),
+    ).toContainEqual(said("shut", 30));
+    const peace = country("Portugal", 4);
+    const friend = country("Greece", 5);
+    Object.assign(italy, {
+      peaceUntil: (p: object) => (p === peace ? 1100 : 0),
+      isFriendly: (p: object) => p === friend,
+    });
+    expect(over({}, peace)).toContainEqual(said("barred", 100));
+    expect(over({}, friend)).toContainEqual(said("friends"));
+    Object.assign(italy, { peaceUntil: () => 0, isFriendly: () => false });
   });
 
   test("a submarine under water to its own side only", () => {
@@ -146,6 +193,9 @@ describe("the events told at a spot", () => {
     const info = WORLD_EVENTS[WorldEventKind.Drought];
     expect(effectsOf(info, true, true)).toContain("here.does.harvest");
     expect(effectsOf(info, true, false)).not.toContain("here.does.harvest");
+    // Ash, and storms, ground the planes of a carrier as well.
+    const ash = WORLD_EVENTS[WorldEventKind.Volcano];
+    expect(effectsOf(ash, false, false)).toContain("here.does.planes");
   });
 });
 

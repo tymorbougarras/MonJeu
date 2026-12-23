@@ -30,6 +30,7 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { CARRIER_SERVICE_HEALTH } from "@sovnation/engine-lib/game/Balance";
+import { FLEET } from "@sovnation/engine-lib/sea/Hulls";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { type KnownWays, NO_WAYS } from "../../../view/MotionPlanResolver";
 import { moversOf, unitsOfType } from "../../frame/UnitStates";
@@ -218,6 +219,7 @@ const UNIFORMS = [
   "uFlickerSpeed",
   "uAngryColor",
   "uAltView",
+  "uPassing",
   "uSelfColor",
   "uAllyColor",
   "uGlowScale",
@@ -237,6 +239,9 @@ const SHIPS: ReadonlySet<string> = new Set([
 ]);
 /** CSS pixels a tile under which ships leave no wake. */
 const WAKE_ZOOM = 1.1;
+/** They are whole from this zoom on; how much of them shows at that one. */
+const WAKE_WHOLE = 2.8;
+const WAKE_FAR = 0.35;
 /** Tiles a tick a ship makes along its own axis to leave one. */
 const ADVANCES = 0.12;
 
@@ -409,9 +414,11 @@ export class UnitPass {
         TINY,
         GLOW_FIRST_COL,
         GLOW_LAST_COL,
+        SHIP_COLS: SHIPS.size,
+        FULL_LEAN: 0.22,
         ...FLAGS,
       }),
-      shaderSrc(unitFragSrc, paints),
+      shaderSrc(unitFragSrc, { ...paints, HEELS: 1 }),
       "UnitPass",
     );
     this.u = this.uniformsOf(this.program);
@@ -695,6 +702,17 @@ export class UnitPass {
     const wakes: Wake[] = [];
     const zoom = this.zoom / displayDpr();
     const plans = ways.plans;
+    // The ships that have a hull in the game first: merchants keep clear of
+    // them.
+    for (const type of FLEET) {
+      for (const unit of unitsOfType(units, type)) {
+        const x = unit.pos % this.mapW;
+        if (!this.scope.has(x, (unit.pos - x) / this.mapW)) continue;
+        if (unit.isActive && unit.waitTicks <= 0 && this.shown(unit)) {
+          this.courses.step(unit, gameTick);
+        }
+      }
+    }
     // Trains first: they go under the buildings.
     for (const unit of unitsOfType(units, UT_TRAIN)) {
       this.listUnit(unit, gameTick, plans, zoom, wakes);
@@ -904,9 +922,19 @@ export class UnitPass {
     const medal = UNIT_LOOKS[unit.unitType as keyof typeof UNIT_LOOKS].medal;
     if (medal > 0 && this.fromAfar()) return;
     const { length, width } = drawnSize(unit.unitType, zoom);
-    // Traffic stays discreet.
-    const share = medal > 0 ? 1 : 0.5;
-    into.push({ course, length, width, from: from * share, to: to * share });
+    // Traffic stays discreet, and so does the sea seen from afar.
+    const near = (zoom - WAKE_ZOOM) / (WAKE_WHOLE - WAKE_ZOOM);
+    const calm = WAKE_FAR + (1 - WAKE_FAR) * Math.min(1, near);
+    const share = calm * (medal > 0 ? 1 : 0.5);
+    into.push({
+      ...{ course, length, width, path: course.helm?.wake() ?? [] },
+      ...{ from: from * share, to: to * share },
+    });
+  }
+
+  /** Where the land is: no ship is drawn sailing over it. */
+  setShores(isLand: (x: number, y: number) => boolean): void {
+    this.courses.setShores(isLand);
   }
 
   /** Whether medals stand for what fights, or would once so many times
@@ -1035,6 +1063,7 @@ export class UnitPass {
     gl.uniform1f(u.uFlickerSpeed, us.flickerSpeed);
     gl.uniform3f(u.uAngryColor, us.angryR, us.angryG, us.angryB);
     gl.uniform1i(u.uAltView, this.altView ? 1 : 0);
+    gl.uniform1i(u.uPassing, 1);
     const af = this.settings.affiliation;
     gl.uniform3f(u.uSelfColor, af.selfR, af.selfG, af.selfB);
     gl.uniform3f(u.uAllyColor, af.allyR, af.allyG, af.allyB);
@@ -1085,11 +1114,12 @@ export class UnitPass {
     this.drawWithShadow(to - from);
   }
 
-  /** Draw what is at sea, and planes seen from afar. Render below structures. */
-  drawGround(cameraMatrix: Float32Array): void {
+  /** Draw what is at sea, and planes seen from afar. `studied`: for the study
+   *  view, with no wakes and none of those that only pass. */
+  drawGround(cameraMatrix: Float32Array, studied = false): void {
     const wrecks = this.uploadWrecks();
     if (this.groundCount - this.trainsTo + wrecks === 0) return;
-    if (!this.altView) {
+    if (!this.altView && !studied) {
       const now = performance.now();
       this.wakes.draw(
         cameraMatrix,
@@ -1100,6 +1130,7 @@ export class UnitPass {
       );
     }
     this.bindProgram(cameraMatrix);
+    this.gl.uniform1i(this.u.uPassing, studied ? 0 : 1);
     this.drawListed(this.trainsTo, this.groundCount);
     if (wrecks > 0) {
       this.gl.bindVertexArray(this.wreckVao);
@@ -1112,23 +1143,27 @@ export class UnitPass {
     pass: TrainPass | PlanePass,
     u: Uniforms,
     cameraMatrix: Float32Array,
+    studied = false,
   ): void {
     pass.draw(
-      () => this.bindProgram(cameraMatrix, pass.program, u),
+      () => {
+        this.bindProgram(cameraMatrix, pass.program, u);
+        if (studied) this.gl.uniform1i(u.uPassing, 0);
+      },
       this.altView ? null : (on) => this.gl.uniform1f(u.uShadow, on ? 1 : 0),
     );
   }
 
   /** What flies, over all that is on the ground and at sea; after
-   *  drawGround(). */
-  drawPlanes(cameraMatrix: Float32Array): void {
+   *  drawGround(). `studied`: with no trails, and none that only pass. */
+  drawPlanes(cameraMatrix: Float32Array, studied = false): void {
     if (!this.near) return;
     if (this.planesNow.length === 0 && !this.contrails.shows) return;
-    if (!this.altView) {
+    if (!this.altView && !studied) {
       const now = this.gameTime() - 0.5;
       this.contrails.draw(cameraMatrix, now, this.zoom / displayDpr());
     }
-    this.drawNear(this.planes, this.planeUniforms, cameraMatrix);
+    this.drawNear(this.planes, this.planeUniforms, cameraMatrix, studied);
   }
 
   private uploadWrecks(): number {
@@ -1172,10 +1207,11 @@ export class UnitPass {
   }
 
   /** Draw missiles/projectiles (nukes, shells, SAM, MIRV warheads). Render above structures. */
-  drawMissiles(cameraMatrix: Float32Array): void {
+  drawMissiles(cameraMatrix: Float32Array, studied = false): void {
     if (this.missileCount === 0) return;
     this.bindProgram(cameraMatrix);
     const gl = this.gl;
+    gl.uniform1i(this.u.uPassing, studied ? 0 : 1);
     gl.bindVertexArray(this.missileVao);
     this.drawWithShadow(this.missileCount);
   }

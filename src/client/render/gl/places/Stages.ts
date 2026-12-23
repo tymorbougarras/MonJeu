@@ -13,3 +13,10 @@ export const STAGE_LEVELS = [1, 3, 6] as const;
 export function stageOf(level: number): Stage {
   return level >= STAGE_LEVELS[2] ? 3 : level >= STAGE_LEVELS[1] ? 2 : 1;
 }
+
+/** An enlarged building stands behind scaffolding that long, seconds: the old
+ *  one comes down, the new one goes up when it is over. */
+export const SCAFFOLD_LASTS = 2.4;
+
+/** The scaffolding a building goes up behind, on its way to a stage. */
+export const scaffoldOf = (stage: Stage): string => `works${stage}`;

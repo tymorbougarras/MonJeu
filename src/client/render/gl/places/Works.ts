@@ -44,6 +44,7 @@ const jetty: Part = { how: "pier", ship: "boats" };
 const moored: Part = { how: "moored", name: "boats" };
 const light: Part = { how: "ashore", name: "lighthouse" };
 const quay = stand("paving", "tar", ["gantry", "stacks"], ["stacks"]);
+const crates = stand("paving", "tar", ["stacks"]);
 const boxes = stand("paving", "tar", ["stacks2", "stacks"], ["stacks2"]);
 
 const tanks = stand("paving", "tar", ["tanks"]);
@@ -101,6 +102,16 @@ const work = (
   more,
 });
 
+/** Another picture at each stage it goes through as it is enlarged. */
+const staged =
+  (...names: readonly [string, string, string]): Work["main"] =>
+  (level) =>
+    names[stageOf(level) - 1];
+
+/** The farm of a region, the great farm, the estate (place_estates.py). */
+const farmhouse: Work["main"] = (level, { farms }) =>
+  farms.house + ["", "2", "3"][stageOf(level) - 1];
+
 /** A country station, a town's, the great one of a capital, built the way of
  *  its region (place_rail.py): their tracks run right over its tile. */
 const RAIL_SIZES = ["halt", "station", "terminus"] as const;
@@ -115,28 +126,38 @@ const railStation: Work = {
 
 export const WORKS: Readonly<Record<string, Work>> = {
   Airport: work(
-    "terminal",
+    staged("terminal", "terminal2", "terminal3"),
     "paving",
     [RUNWAY, jets, hangars, radar],
     [hangars, RUNWAY, jets],
   ),
   Port: work(
-    "harbour",
+    staged("harbour", "harbour2", "harbour3"),
     "paving",
-    [freight, quay, light, moored],
-    [boxes, freight, jetty],
+    [freight, crates, moored],
+    [quay, freight, light, boxes, jetty],
   ),
   Factory: railStation,
   "Missile Silo": work(
-    (level) => (level > 1 ? "silo2" : "silo"),
+    staged("silo", "base", "strategic"),
     "soil",
     [bunker, radar],
     [launcher, bunker, tower],
   ),
-  "SAM Launcher": work("sam", "soil", [launcher], [radar, launcher, pits]),
+  "SAM Launcher": work(
+    staged("sam", "sam2", "shield"),
+    "soil",
+    [launcher],
+    [radar, launcher, pits],
+  ),
   "Defense Post": work("fort", "soil", [pits, tower], [pits, bunker, tower]),
-  "Coastal Battery": work("battery", "soil", [bunker], [pits, tower]),
-  Farm: work((_level, style) => style.farms.house, "soil", [], []),
+  "Coastal Battery": work(
+    staged("battery", "fort2", "fortress"),
+    "soil",
+    [bunker],
+    [pits, tower],
+  ),
+  Farm: work(farmhouse, "soil", [], []),
   "Oil Well": work("oil", "soil", [pump, pump, flare], [pump]),
   "Gas Field": work("gas", "soil", [flare, tanks], [tanks]),
   "Gold Mine": work("goldmine", "soil", [digger, logs], [digger]),

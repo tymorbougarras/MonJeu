@@ -14,6 +14,7 @@ import { GameConfig } from "@sovnation/engine-api/Schemas";
 import { pow } from "../DetMath";
 import {
   CARRIER_MAX_HEALTH,
+  SUBMARINE_MAX_HEALTH,
   ENDGAME_MINUTE,
   ENDGAME_UNITS,
   ENDGAME_URANIUM_MINUTE,
@@ -269,7 +270,7 @@ export class Config {
         info = { maxHealth: CARRIER_MAX_HEALTH };
         break;
       case UnitType.Submarine:
-        info = { maxHealth: 600 };
+        info = { maxHealth: SUBMARINE_MAX_HEALTH };
         break;
       case UnitType.Airport:
         info = {
@@ -602,14 +603,6 @@ export class Config {
       ? Ground.Polar
       : Ground.Firm;
   }
-  /** groundAt() for many tiles of the same moment. */
-  groundOn(map: GameMap, ticks: Tick): (tile: TileRef) => Ground {
-    const season = this.seasonAt(ticks);
-    if (season !== null) return (tile) => groundAt(map, tile, season);
-    const polar = this.polarClimate();
-    return (tile) =>
-      isFrozenTile(map, tile, polar) ? Ground.Polar : Ground.Firm;
-  }
   /** SovNation: world events, on the Earth map unless the host turned them off. */
   worldEvents(): boolean {
     return (
@@ -857,6 +850,20 @@ export class Config {
   // a nuke must cover before it breaks the alliance.
   nukeAllianceBreakThreshold(unitType: UnitType): number {
     return unitType === UnitType.HydrogenBomb ? 1000 : 150;
+  }
+
+  /** Tiles a bomb flies in a tick. */
+  nukeSpeed(unitType: UnitType): number {
+    switch (unitType) {
+      case UnitType.AtomBomb:
+      case UnitType.HydrogenBomb:
+        return 10;
+      case UnitType.MIRV:
+        return 15;
+      case UnitType.MIRVWarhead:
+        return 22;
+    }
+    throw new Error(`Unknown nuke type: ${unitType}`);
   }
 
   samRange(level: number): number {

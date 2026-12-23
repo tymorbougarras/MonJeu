@@ -52,6 +52,24 @@ export class ConquestLedger {
     return this.recent.get(victim * ID_SPAN + taker) ?? 0;
   }
 
+  /** Who took the most land from `victim` lately, beyond what `victim` took
+   *  back from them (a small id), or null when nobody did. */
+  invaderOf(victim: number, tick: number): number | null {
+    this.catchUp(tick);
+    let invader: number | null = null;
+    let most = 0;
+    for (const [key, tiles] of this.recent) {
+      if (Math.floor(key / ID_SPAN) !== victim) continue;
+      const taker = key % ID_SPAN;
+      const net = tiles - (this.recent.get(taker * ID_SPAN + victim) ?? 0);
+      if (net > most) {
+        most = net;
+        invader = taker;
+      }
+    }
+    return invader;
+  }
+
   /** Tiles `taker` ever took from `victim`. */
   totalTaken(victim: number, taker: number): number {
     return this.total.get(victim * ID_SPAN + taker) ?? 0;

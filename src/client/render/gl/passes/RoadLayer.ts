@@ -8,10 +8,13 @@
 import { QUEUES } from "../places/Crossings";
 import { CELL, CELLS, type Drivers, LEAD_IN } from "../places/Drivers";
 import type { Road, Span } from "../places/Plan";
+import { COMES } from "../seasons/Soil";
 import roadFragSrc from "../shaders/places/road.frag.glsl?raw";
 import roadVertSrc from "../shaders/places/road.vert.glsl?raw";
+import laidSrc from "../shaders/seasons/laid.glsl?raw";
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
 import type { Daylight } from "../utils/SunPosition";
+import type { LaidPicture } from "./SeasonsPass";
 
 const FLOATS = 10;
 /** What is drawn at a time (road.vert.glsl). */
@@ -47,7 +50,11 @@ export class RoadLayer {
     this.program = createProgram(
       gl,
       shaderSrc(roadVertSrc, defines),
-      shaderSrc(roadFragSrc, { ...defines, ...cells }),
+      shaderSrc(roadFragSrc.replace("#include_laid", laidSrc), {
+        ...defines,
+        ...cells,
+        COMES,
+      }),
       "RoadLayer",
     );
     this.vao = gl.createVertexArray()!;
@@ -148,8 +155,9 @@ export class RoadLayer {
     zoom: number,
     game: number,
     light: Daylight,
+    laid: LaidPicture | null,
   ): void {
-    this.draw(Part.Cars, camera, now, zoom, game, light);
+    this.draw(Part.Cars, camera, now, zoom, game, light, laid);
   }
 
   drawCables(
@@ -177,6 +185,7 @@ export class RoadLayer {
     zoom: number,
     game: number,
     light: Daylight | null,
+    laid: LaidPicture | null = null,
   ): void {
     if (this.count === 0) return;
     const { gl } = this;
@@ -204,6 +213,14 @@ export class RoadLayer {
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.queues);
     gl.uniform1i(this.uniform("uQueues"), 2);
+    // Never read without one, but a picture of whole numbers left there by
+    // another pass would have the whole drawing refused.
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, laid?.picture ?? this.paints);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(this.uniform("uLaid"), 3);
+    gl.uniform1i(this.uniform("uCovered"), laid === null ? 0 : 1);
+    gl.uniform1f(this.uniform("uSecond"), laid?.second ?? 0);
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
     gl.bindVertexArray(null);

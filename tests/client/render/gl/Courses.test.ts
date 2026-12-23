@@ -42,51 +42,54 @@ function sail(route: string, unitType = "Warship"): Course[] {
 }
 
 const steps = (drawn: readonly Course[]) =>
-  drawn.slice(1).map((c, i) => [c.x - drawn[i].x, c.y - drawn[i].y]);
+  drawn.map((c) => [c.x - c.lastX, c.y - c.lastY]);
 
 /** How much the heading changes in a tick, at the most. */
 const swing = (drawn: readonly Course[]) =>
-  Math.max(
-    ...drawn
-      .slice(1)
-      .map((c, i) => Math.abs(shortWay(c.heading - drawn[i].heading))),
-  );
+  Math.max(...drawn.map((c) => Math.abs(shortWay(c.heading - c.lastHeading))));
+
+const made = (drawn: readonly Course[]) =>
+  steps(drawn).map(([dx, dy]) => Math.hypot(dx, dy));
 
 describe("courses", () => {
   it("go straight where the pathfinder climbs stairs", () => {
-    const drawn = sail("EENN".repeat(16)).slice(40);
-    for (const [dx, dy] of steps(drawn)) {
-      expect(dx).toBeCloseTo(0.5);
-      expect(dy).toBeCloseTo(-0.5);
+    for (const unitType of ["Warship", "Trade Ship"]) {
+      const drawn = sail("EENN".repeat(25), unitType).slice(50);
+      expect(swing(drawn), unitType).toBeLessThan(0.035);
+      const [dx, dy] = [0, 1].map(
+        (i) => steps(drawn).reduce((sum, s) => sum + s[i], 0) / drawn.length,
+      );
+      expect(dx, unitType).toBeCloseTo(0.5, 1);
+      expect(dy, unitType).toBeCloseTo(-0.5, 1);
     }
-    expect(swing(drawn)).toBeLessThan(0.01);
-    // Give or take the slack of its bow.
-    expect(Math.abs(drawn[0].heading + Math.PI / 4)).toBeLessThan(0.07);
   });
 
   it("don't hiccup when the ship only moves every other tick", () => {
-    const route = "E.E.N.N.".repeat(6);
-    const drawn = sail(route, "Aircraft Carrier").slice(34);
-    for (const [dx, dy] of steps(drawn)) {
-      expect(dx).toBeCloseTo(0.25);
-      expect(dy).toBeCloseTo(-0.25);
-    }
-    expect(swing(drawn)).toBeLessThan(0.02);
+    const route = "E.E.N.N.".repeat(24);
+    const drawn = sail(route, "Aircraft Carrier").slice(96);
+    const speeds = made(drawn);
+    expect(Math.max(...speeds) - Math.min(...speeds)).toBeLessThan(0.15);
+    expect(swing(drawn)).toBeLessThan(0.04);
   });
 
   it("hardly sway on any other slant", () => {
     for (const leg of ["EEEENN", "EEEEEENN", "EEEEEEEENN"]) {
       const drawn = sail(leg.repeat(8)).slice(20);
-      expect(swing(drawn), leg).toBeLessThan(0.18);
+      expect(swing(drawn), leg).toBeLessThan(0.1);
     }
   });
 
-  it("end on the very tile where the ship stops, heading as it came", () => {
-    const drawn = sail("E".repeat(12) + ".".repeat(16));
+  it("gather way, and end on the very tile where the ship stops", () => {
+    const drawn = sail("E".repeat(40) + ".".repeat(60));
+    const speeds = made(drawn);
+    expect(speeds[0]).toBeLessThan(0.3);
+    expect(speeds[30]).toBeGreaterThan(0.8);
     const last = drawn[drawn.length - 1];
-    expect(last).toMatchObject({ x: 212, y: 200, vx: 0, vy: 0, turn: 0 });
-    expect(last.lastX).toBeCloseTo(212);
+    expect(last).toMatchObject({ x: 240, y: 200, lastX: 240, lastY: 200 });
     expect(last.heading).toBeCloseTo(0);
+    // Slower and slower on the way there.
+    expect(speeds[44]).toBeLessThan(speeds[38]);
+    expect(speeds[52]).toBeLessThan(speeds[44]);
   });
 
   it("follow each other without a gap", () => {
@@ -103,30 +106,29 @@ describe("courses", () => {
     }
   });
 
-  it("turn round in a curve, a carrier slower than a warship", () => {
-    const ticks = (unitType: string) => {
-      const drawn = sail("E".repeat(20) + "W".repeat(80), unitType).slice(20);
-      const turned = drawn.map((c) => Math.abs(shortWay(c.heading)));
-      // Always the same way round, never back.
-      const signs = new Set(
-        drawn
-          .map((c) => c.turn)
-          .filter((d) => Math.abs(d) > 0.01)
-          .map(Math.sign),
+  it("turn round in a wide curve, a carrier wider than a warship", () => {
+    const wide = (unitType: string) => {
+      const drawn = sail("E".repeat(40) + "W".repeat(150), unitType);
+      let top = 0;
+      for (const [i, c] of drawn.entries()) {
+        const turned = Math.abs(shortWay(c.heading - c.lastHeading));
+        // It never spins on the spot: the slower it goes, the less it turns.
+        expect(turned).toBeLessThanOrEqual(made([drawn[i]])[0] * 0.35 + 0.01);
+        top = Math.max(top, Math.abs(c.y - 200));
+      }
+      expect(Math.abs(shortWay(drawn[drawn.length - 1].heading))).toBeCloseTo(
+        Math.PI,
+        1,
       );
-      expect(signs.size).toBe(1);
-      const starts = turned.findIndex((a) => a > 0.05);
-      return turned.findIndex((a) => a > Math.PI - 0.3) - starts;
+      return top;
     };
-    // Under two seconds.
-    expect(ticks("Warship")).toBeGreaterThanOrEqual(8);
-    expect(ticks("Warship")).toBeLessThanOrEqual(18);
-    expect(ticks("Aircraft Carrier")).toBeGreaterThan(ticks("Warship"));
+    expect(wide("Warship")).toBeGreaterThan(6);
+    expect(wide("Aircraft Carrier")).toBeGreaterThan(wide("Warship"));
   });
 
   it("don't spin a ship that shuffles on the spot", () => {
-    const drawn = sail("E".repeat(10) + "WEEWNSSNEWWE".repeat(4)).slice(16);
-    expect(swing(drawn)).toBeLessThan(0.01);
+    const drawn = sail("E".repeat(10) + "WEEWNSSNEWWE".repeat(8)).slice(50);
+    expect(swing(drawn)).toBeLessThan(0.05);
   });
 
   it("face the way the ship leaves at once", () => {

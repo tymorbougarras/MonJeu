@@ -599,7 +599,7 @@ def djenne(f=0):
     return p
 
 
-def kraal(f=0):
+def thatched(f=0):
     """A great thatched hall in a ring of huts."""
     p = Plot(25, 14, 22)
     for x, y in ((3, 4), (21, 4), (3, 10), (22, 10)):
@@ -789,7 +789,7 @@ NATIONS = [
     ("himeji", himeji, 4),
     ("torii", torii, 1),
     ("djenne", djenne, 4),
-    ("kraal", kraal, 4),
+    ("thatched", thatched, 4),
     ("opera", opera, 1),
     ("meeting", meeting, 1),
     ("steppyramid", steppyramid, 4),

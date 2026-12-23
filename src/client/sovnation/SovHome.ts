@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import manifest from "resources/maps/world4000/manifest.json";
-import { whenModalLoaded } from "../LazyModals";
+import { loadModal } from "../LazyModals";
 import {
   LOCAL_SAVES_CHANGED_EVENT,
   type LocalSavedGame,
@@ -9,7 +9,7 @@ import {
 } from "../LocalSavedGames";
 import type { SinglePlayerModal } from "../SinglePlayerModal";
 import type { UsernameInput } from "../UsernameInput";
-import { renderDuration, translateText } from "../Utils";
+import { renderDuration, showToast, translateText } from "../Utils";
 import { currentDa, onDaChange, type Da } from "./Da";
 import { DA_GLOBE, daIcon } from "./DaIcons";
 import { PLAY_AGAIN_KEY } from "./PlayAgain";
@@ -31,6 +31,8 @@ export class SovHome extends LitElement {
   @state() private da: Da = currentDa();
   /** The last solo game left unfinished in this browser. */
   @state() private unfinished: LocalSavedGame | null = null;
+  /** The button pressed, while the window it opens still loads. */
+  @state() private busy: string | null = null;
   private stopDa?: () => void;
 
   createRenderRoot() {
@@ -50,17 +52,48 @@ export class SovHome extends LitElement {
     super.disconnectedCallback();
   }
 
-  private canPlay(): boolean {
+  /** True when the name can't start a game: its field then says why. */
+  private refused(): boolean {
     const input = document.querySelector(
       "username-input",
     ) as UsernameInput | null;
-    return input ? input.canPlay() : true;
+    if (input === null || input.canPlay()) return false;
+    input.refuseLaunch();
+    return true;
   }
 
-  private open(tag: string) {
-    if (!this.canPlay()) return;
-    whenModalLoaded(tag, () => {
-      (document.querySelector(tag) as { open?: () => void } | null)?.open?.();
+  /**
+   * Loads a window's module and hands the window to `go`. Until then `button`
+   * shows it was heard: on a slow line that is a while. Another button
+   * pressed meanwhile takes over: the last click is the one that opens.
+   */
+  private async launch(
+    button: string,
+    tag: string,
+    go: (modal: Element | null) => void,
+  ): Promise<void> {
+    if (this.refused()) return;
+    this.busy = button;
+    try {
+      await loadModal(tag);
+      if (this.busy === button) go(document.querySelector(tag));
+    } catch (err) {
+      console.error(`${tag} failed to load:`, err);
+      if (this.busy === button) {
+        showToast(translateText("common.backend_unreachable"), "red");
+      }
+    } finally {
+      if (this.busy === button) this.busy = null;
+    }
+  }
+
+  private isBusy(button: string) {
+    return this.busy === button ? "true" : nothing;
+  }
+
+  private open(button: string, tag: string) {
+    void this.launch(button, tag, (modal) => {
+      (modal as { open?: () => void } | null)?.open?.();
     });
   }
 
@@ -72,17 +105,14 @@ export class SovHome extends LitElement {
 
   private resume = () => {
     const save = this.unfinished;
-    if (save === null || !this.canPlay()) return;
-    whenModalLoaded("single-player-modal", () => {
-      const modal = document.querySelector("single-player-modal");
+    if (save === null) return;
+    void this.launch("resume", "single-player-modal", (modal) => {
       void (modal as SinglePlayerModal | null)?.resumeLocalSave(save.id);
     });
   };
 
   private testPc = () => {
-    if (!this.canPlay()) return;
-    whenModalLoaded("single-player-modal", () => {
-      const modal = document.querySelector("single-player-modal");
+    void this.launch("test", "single-player-modal", (modal) => {
       void (modal as SinglePlayerModal | null)?.startPcTest();
     });
   };
@@ -94,6 +124,7 @@ export class SovHome extends LitElement {
       type="button"
       class="da-btn da-home-resume"
       data-resume-game
+      aria-busy=${this.isBusy("resume")}
       @click=${this.resume}
     >
       ${daIcon("replay", 22)}
@@ -112,7 +143,7 @@ export class SovHome extends LitElement {
     </button>`;
   }
 
-  private solo = () => this.open("single-player-modal");
+  private solo = () => this.open("solo", "single-player-modal");
 
   /** "Play again" on a solo end screen lands here: the solo window opens. */
   protected firstUpdated(): void {
@@ -125,10 +156,21 @@ export class SovHome extends LitElement {
     }
     if (again) setTimeout(this.solo, 600);
   }
-  private host = () => this.open("host-lobby-modal");
-  private join = () => this.open("join-lobby-modal");
+  private host = () => this.open("host", "host-lobby-modal");
+  private join = () => this.open("join", "join-lobby-modal");
+  /** Not open yet: the click says so, and the "Soon" tag is stamped again. */
+  private notYet = (e: Event) => {
+    showToast(translateText("sovnation.online_soon"), "red");
+    const tag = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(
+      ".da-soon",
+    );
+    if (tag === null) return;
+    tag.classList.remove("is-pressed");
+    void tag.offsetWidth;
+    tag.classList.add("is-pressed");
+  };
   private tutorial = () => {
-    if (!this.canPlay()) return;
+    if (this.refused()) return;
     document.dispatchEvent(new CustomEvent("start-tutorial"));
   };
 
@@ -208,7 +250,12 @@ export class SovHome extends LitElement {
           <sov-country-picker></sov-country-picker>
 
           ${this.renderResume()}
-          <button type="button" class="da-play" @click=${this.solo}>
+          <button
+            type="button"
+            class="da-play"
+            aria-busy=${this.isBusy("solo")}
+            @click=${this.solo}
+          >
             <span class="da-play-icon">${daIcon("play", 24)}</span>
             <span class="da-play-text">
               <b>${translateText("sovnation.play_solo")}</b>
@@ -224,8 +271,9 @@ export class SovHome extends LitElement {
             <button
               type="button"
               class="da-btn da-home-sec"
-              ?disabled=${soloOnly}
-              @click=${this.host}
+              aria-disabled=${soloOnly ? "true" : nothing}
+              aria-busy=${this.isBusy("host")}
+              @click=${soloOnly ? this.notYet : this.host}
             >
               ${daIcon("team", 20)} ${translateText("sovnation.create_game")}
               ${soon}
@@ -233,8 +281,9 @@ export class SovHome extends LitElement {
             <button
               type="button"
               class="da-btn da-home-sec"
-              ?disabled=${soloOnly}
-              @click=${this.join}
+              aria-disabled=${soloOnly ? "true" : nothing}
+              aria-busy=${this.isBusy("join")}
+              @click=${soloOnly ? this.notYet : this.join}
             >
               ${daIcon("enter", 20)}
               ${translateText("sovnation.home.join_short")} ${soon}
@@ -249,6 +298,7 @@ export class SovHome extends LitElement {
               type="button"
               class="da-home-tuto"
               data-test-pc
+              aria-busy=${this.isBusy("test")}
               @click=${this.testPc}
             >
               ${daIcon("gauge", 20)}

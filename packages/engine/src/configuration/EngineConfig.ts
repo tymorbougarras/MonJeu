@@ -103,6 +103,11 @@ export interface AttackLogicInput {
   ground?: Ground;
   /** Fraction of land tiles with fallout, or null if the tile has no fallout. */
   falloutRatio: number | null;
+  /**
+   * SovNation: what the ships of both sides off that coast make of its price
+   * (game/SeaFire.ts), percent; 100 if left out.
+   */
+  seaPercent?: number;
   /** Tiles on the attack front this tick (plus jitter); fixed for the tick. */
   borderSize: number;
 }
@@ -166,16 +171,15 @@ const LARGE_ATTACKER_SPEED_DEPTH = BALANCE_LARGE_ATTACKER_SPEED_DEPTH;
  * Logistic in log(tiles): ~1 for small territories, easing down to
  * 1 - depth for huge ones, halfway at LARGE_TERRITORY_MIDPOINT.
  */
-function largeTerritoryBonus(numTiles: number, depth: number): number {
-  return (
-    1 -
-    depth *
-      sigmoid(
-        log(numTiles),
-        LARGE_TERRITORY_STEEPNESS,
-        log(LARGE_TERRITORY_MIDPOINT),
-      )
-  );
+function largeTerritoryBonus(hugeness: number, depth: number): number {
+  return 1 - depth * hugeness;
+}
+
+const LOG_LARGE_TERRITORY = log(LARGE_TERRITORY_MIDPOINT);
+
+/** 0 for a small territory, 1 for a huge one, half at the midpoint. */
+function hugenessOf(numTiles: number): number {
+  return sigmoid(log(numTiles), LARGE_TERRITORY_STEEPNESS, LOG_LARGE_TERRITORY);
 }
 
 export function terrainAttackBase(terrain: TerrainType): {
@@ -746,6 +750,10 @@ export class EngineConfig extends Config {
       mag *= fallout;
       tileCost *= fallout;
     }
+    if (input.seaPercent !== undefined) {
+      mag *= input.seaPercent / 100;
+      tileCost *= input.seaPercent / 100;
+    }
 
     if (defender === null) {
       const tickBudget = input.borderSize * 2;
@@ -780,12 +788,13 @@ export class EngineConfig extends Config {
 
     // Big territories are cheaper and faster to attack from and into, so
     // late games stay dynamic. The attacker's bonus is the stronger one.
+    const hugeness = hugenessOf(attacker.numTiles);
     const largeAttackerBonus = largeTerritoryBonus(
-      attacker.numTiles,
+      hugeness,
       LARGE_ATTACKER_DEPTH,
     );
     const largeDefenderBonus = largeTerritoryBonus(
-      defender.numTiles,
+      hugenessOf(defender.numTiles),
       LARGE_DEFENDER_DEPTH,
     );
 
@@ -832,7 +841,7 @@ export class EngineConfig extends Config {
         slowdown) /
       SPEED_COST_DIVISOR;
     const largeAttackerSpeedBonus = largeTerritoryBonus(
-      attacker.numTiles,
+      hugeness,
       LARGE_ATTACKER_SPEED_DEPTH,
     );
     return {
@@ -912,19 +921,6 @@ export class EngineConfig extends Config {
     return BigInt(Math.floor((work + resourceIncome(player)) * multiplier));
   }
 
-  nukeSpeed(unitType: UnitType): number {
-    switch (unitType) {
-      case UnitType.AtomBomb:
-      case UnitType.HydrogenBomb:
-        return 10;
-      case UnitType.MIRV:
-        return 15;
-      case UnitType.MIRVWarhead:
-        return 22;
-    }
-    throw new Error(`Unknown nuke type: ${unitType}`);
-  }
-
   mirvNormalizeTargetTicks(): number {
     return 14;
   }
@@ -997,8 +993,10 @@ export class EngineConfig extends Config {
     return 20;
   }
 
+  /** A ship is fourteen tiles long, and none lies on another: the third in
+   *  port is moored alongside the others. */
   warshipDockingRange(): number {
-    return 5;
+    return 24;
   }
 
   warshipPortHealingBonusPerLevel(): number {

@@ -397,7 +397,9 @@ export class UsernamePanel extends LitElement {
               .value=${this.draft}
               @input=${this.handleInput}
               @keydown=${(e: KeyboardEvent) => {
-                if (e.key === "Enter" && canSave) void this.handleSave();
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                if (canSave) void this.handleSave();
               }}
               placeholder=${translateText("account_modal.username_placeholder")}
               maxlength=${MAX_ACCOUNT_USERNAME_LENGTH}

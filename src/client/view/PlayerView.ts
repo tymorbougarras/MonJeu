@@ -1,3 +1,4 @@
+import type { FleetMissionStatus } from "@sovnation/engine-api/game/Fleets";
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   BuildableUnit,
@@ -656,6 +657,11 @@ export class PlayerView implements PlayerLike {
   /** SovNation: this person's landing under way, if any. */
   landing(): LandingStatus | null {
     return this.state.landing ?? null;
+  }
+
+  /** SovNation: this person's missions at sea. */
+  fleetMissions(): readonly FleetMissionStatus[] {
+    return this.state.fleet ?? [];
   }
 
   /** SovNation: known for people only, the engine sends no nation's. */

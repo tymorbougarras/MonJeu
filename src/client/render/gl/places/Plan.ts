@@ -162,6 +162,16 @@ export const enum Dress {
   Ruts = 3,
 }
 
+/** How much of the ground a town covers. The numbers are ground.frag.glsl's. */
+export const enum Paved {
+  /** The yard of a house. */
+  Yard = 0,
+  /** All that lies between the houses of a large city... */
+  City = 1,
+  /** ...and of a metropolis. */
+  Metropolis = 2,
+}
+
 /** How flowers grow. */
 export const enum Bed {
   /** One crop, cut and ploughed after it. */
@@ -177,8 +187,9 @@ export interface Patch extends Rect {
   material: number;
   /** Pixels across, for streets. */
   wide: number;
-  /** For fields, how they are cut (Lay), for flowers how they grow. */
-  dress: Dress | Lay | Bed;
+  /** For fields, how they are cut (Lay), for flowers how they grow, for the
+   *  ground of a town how much it covers. */
+  dress: Dress | Lay | Bed | Paved;
   /** The only country it shows on, 0 all of them. */
   only: number;
   seed: number;
@@ -283,6 +294,8 @@ export interface Claim extends Rect {
   bundle: Bundle;
   /** Trees, a field or the garden of a wonder: a road may run through it. */
   soft?: boolean;
+  /** What a large building needs around its core (Estate.widen). */
+  hem?: boolean;
 }
 
 /** A wonder's ground (Landmarks.ts): a street may run under it. */
@@ -368,6 +381,10 @@ export interface Stage {
   /** Puts a bundle up, `delay` seconds after what caused it. */
   raise(bundle: Bundle, delay: number): void;
   raze(bundle: Bundle, delay: number): void;
+  /** What was to come down later comes down at once. */
+  hurry(bundle: Bundle): void;
+  /** Has a place look again at what it is missing, `wait` seconds from now. */
+  again(site: number, wait: number): void;
   /** War went over that point too lately for anybody to build there again;
    *  `luck`: some come back sooner than others. */
   unsafe(x: number, y: number, luck: number): boolean;
@@ -382,6 +399,10 @@ export interface Place {
   tend(site: Site, rank: Rank, now: number): void;
   /** Everything of it that stands. */
   bundles(): Bundle[];
+  /** ...the building itself first of all, if it does. */
+  readonly core: Bundle | null;
+  /** The scaffolding its building went up behind the last time. */
+  readonly works: Bundle | null;
   /** ...and those of them that war may break: the houses of a town. */
   homes(): Iterable<Bundle>;
   /** Something it wants had no room: worth another look later. */

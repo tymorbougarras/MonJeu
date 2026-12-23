@@ -38,6 +38,8 @@ export class PlayerModerationModal extends LitElement {
   private handleKeydown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
       e.preventDefault();
+      // This window only: the country's sheet under it stays.
+      e.stopPropagation();
       this.closeModal();
     }
   };
@@ -93,31 +95,22 @@ export class PlayerModerationModal extends LitElement {
       : translateText("player_panel.kick");
 
     return html`
-      <div class="absolute inset-0 z-1200 flex items-center justify-center p-4">
-        <div
-          class="absolute inset-0 bg-black/60 rounded-hud-modal"
-          @click=${() => this.closeModal()}
-        ></div>
+      <div class="sov-sub">
+        <div class="sov-sub-veil" @click=${() => this.closeModal()}></div>
 
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="moderation-title"
-          class="relative z-10 w-full max-w-120 focus:outline-hidden"
+          class="hud-modal sov-sub-card"
           tabindex="0"
           @keydown=${this.handleKeydown}
         >
-          <div
-            class="hud-modal p-5 max-h-[calc(90vh/var(--hud-zoom,1))] text-zinc-200"
-            @click=${(e: MouseEvent) => e.stopPropagation()}
-          >
+          <div @click=${(e: MouseEvent) => e.stopPropagation()}>
             <div class="mb-3 flex items-center justify-between relative">
               <div class="flex items-center gap-2">
                 <of-icon name="shield" size="16"></of-icon>
-                <h2
-                  id="moderation-title"
-                  class="text-lg font-semibold tracking-tight text-zinc-100"
-                >
+                <h2 id="moderation-title" class="da-title sov-sub-title">
                   ${moderationTitle}
                 </h2>
               </div>

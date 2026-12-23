@@ -22,6 +22,7 @@ vi.mock("lit/decorators.js", () => ({
 
 vi.mock("../../../../src/client/Utils", () => ({
   translateText: vi.fn((key: string) => key),
+  renderDecimal: (n: number) => String(n),
 }));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";

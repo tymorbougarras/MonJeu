@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   EffectsDirector,
   iceOpens,
+  type SeaWord,
 } from "../../../../../src/client/render/gl/effects/EffectsDirector";
 import type { FrontSense } from "../../../../../src/client/render/gl/effects/FrontLines";
 import {
@@ -56,6 +57,8 @@ class Stage {
   blasts: Blast[] = [];
   wrecks: Wreck[] = [];
   scorched: Scorch[] = [];
+  words: { x: number; y: number; word: SeaWord }[] = [];
+  me = 0;
   readonly director: EffectsDirector;
   readonly roads = new Map<number, Road>();
   isLand = (_x: number, _y: number): boolean => false;
@@ -73,6 +76,7 @@ class Stage {
         dayAt: () => 1,
         isUnpaid: () => false,
         isLand: (x, y) => this.isLand(x, y),
+        word: (x, y, word) => this.words.push({ x, y, word }),
         flash: () => {},
         cancel: () => {},
         wreck: (w) => this.wrecks.push(w),
@@ -81,7 +85,7 @@ class Stage {
       },
       W,
       () => [0.8, 0.2, 0.2],
-      nobody,
+      { ...nobody, me: () => this.me },
       () => (n = (n * 16807 + 11) % 2147483647) / 2147483647,
     );
     this.look(4);
@@ -220,6 +224,56 @@ describe("what the map shows of an event", () => {
     expect(fire).toMatchObject({ x: 500.5, y: 500.5 });
     expect(fire.quiet).toBeGreaterThan(0.3);
     expect(fire.spread).toBeGreaterThan(1);
+  });
+
+  it("shows guns at sea from far, larger than life", () => {
+    const seen = [4, 0.6, 0.3].map((zoom) => {
+      const s = new Stage();
+      s.look(zoom);
+      s.dies("Shell", { reachedTarget: true, overLand: false });
+      return s.particles.length + s.blasts.length;
+    });
+    expect(seen[0]).toBeGreaterThan(0);
+    expect(seen[1]).toBeGreaterThan(0);
+    expect(seen[2]).toBe(0);
+  });
+
+  it("raises a column of water where a shell is lost", () => {
+    stage.dies("Shell", { reachedTarget: false, overLand: false });
+    expect(stage.kinds(BlastKind.Splash)).toHaveLength(3);
+    const ashore = new Stage();
+    ashore.dies("Shell", { reachedTarget: false, overLand: true });
+    expect(ashore.blasts).toHaveLength(0);
+  });
+
+  it("says when a cargo ship is taken, to those it concerns only", () => {
+    const words = [1, 2, 3].map((me) => {
+      const s = new Stage();
+      s.me = me;
+      [1, 1, 2, 2].forEach((ownerID, i) =>
+        s.director.tick(
+          new Map([
+            [
+              1,
+              {
+                id: 1,
+                unitType: "Trade Ship",
+                ownerID,
+                isActive: true,
+                targetable: true,
+                targetTile: null,
+                health: null,
+                pos: 500 * W + 500 + i,
+                lastPos: 500 * W + 499 + i,
+              } as unknown as UnitState,
+            ],
+          ]),
+          i,
+        ),
+      );
+      return s.words.map((w) => w.word);
+    });
+    expect(words).toEqual([["robbed"], ["prize"], []]);
   });
 
   it("sinks each ship its own way, the carrier longest of all", () => {

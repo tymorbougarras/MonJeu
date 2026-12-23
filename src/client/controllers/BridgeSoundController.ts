@@ -7,6 +7,7 @@ import {
 import { bridgeDeck } from "@sovnation/engine-lib/game/BridgeRules";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
+import { FRESH, LIVELY, NEARBY } from "../render/gl/effects/bridgeTimes";
 import { setBed } from "../sound/CuePlayer";
 import { span, type Ear } from "../sound/Ear";
 import { PlaySoundEffectEvent } from "../sound/Sounds";
@@ -14,11 +15,10 @@ import { PauseGameIntentEvent } from "../Transport";
 import type { GameView, PlayerView, UnitView } from "../view";
 
 /** How much of the map a bridge covers, in tiles, and the least that is left
- *  of mine as long as some of it shows. */
+ *  of mine as long as some of it shows. Other people's is a murmur, close by
+ *  (sound/Ear.ts). */
 const DECK = 14;
 const MINE = 0.5;
-/** Other people's wars pass over theirs lower. */
-const OTHERS = 0.55;
 
 /** What an attack sounds like on a bridge, from a patrol to a whole army. */
 const PATROL = 0.4;
@@ -34,6 +34,8 @@ const EMPTIES = 0.8;
 /** The far bank taken, the rest of the attack still goes over for so long, in
  *  ticks. */
 const FLOWS = 60;
+/** So many of the tiles that changed hands in a tick are looked at. */
+const LOOKS = 256;
 
 interface Crossing {
   /** The middle of the deck. */
@@ -45,6 +47,11 @@ interface Crossing {
   moves: number;
   /** The last attack over it, and when it still had a bank to take. */
   attack: { by: PlayerView; foe: PlayerView; tick: number } | null;
+  /** When land last changed hands near by, and when those of its two banks
+   *  last began to fight: without either, their war is elsewhere. */
+  livelyAt: number;
+  freshAt: number;
+  fights: boolean;
   /** How crowded it sounds, 0–1. */
   crowd: number;
   /** Peace holds between its two banks: both barriers are down. Unknown until
@@ -90,6 +97,7 @@ export class BridgeSoundController implements Controller {
     this.follow();
     if (this.bridges.size === 0) return this.hush();
     this.march();
+    this.listen();
     let level = 0;
     let pan = 0;
     for (const [id, bridge] of this.bridges) {
@@ -107,10 +115,11 @@ export class BridgeSoundController implements Controller {
       if (bridge.crowd < 0.02) continue;
       const at = this.ear.at(bridge.middle, {
         size: DECK,
-        least: mine ? MINE : 0,
+        least: MINE,
+        others: !mine,
       });
       if (at === null) continue;
-      const loud = bridge.crowd * at.gain * (mine ? 1 : OTHERS);
+      const loud = bridge.crowd * at.gain;
       level += loud;
       pan += loud * at.pan;
     }
@@ -136,6 +145,9 @@ export class BridgeSoundController implements Controller {
           shade: new Map(),
           moves: 0,
           attack: null,
+          livelyAt: -Infinity,
+          freshAt: -Infinity,
+          fights: false,
           crowd: 0,
           barred: null,
         });
@@ -169,7 +181,8 @@ export class BridgeSoundController implements Controller {
     if (this.game.isCatchingUp()) return;
     const at = this.ear.at(bridge.middle, {
       size: DECK,
-      least: mine ? MINE : 0,
+      least: MINE,
+      others: !mine,
     });
     if (at === null) return;
     const cue = barred ? "bridge/barred" : "bridge/reopen";
@@ -216,6 +229,24 @@ export class BridgeSoundController implements Controller {
     }
   }
 
+  /** Near which bridges land changes hands. */
+  private listen(): void {
+    const { game } = this;
+    const tiles = game.recentlyUpdatedTiles();
+    const step = Math.max(1, Math.ceil(tiles.length / LOOKS));
+    for (let i = 0; i < tiles.length; i += step) {
+      const [x, y] = [game.x(tiles[i]), game.y(tiles[i])];
+      for (const b of this.bridges.values()) {
+        if (
+          Math.abs(game.x(b.middle) - x) <= NEARBY &&
+          Math.abs(game.y(b.middle) - y) <= NEARBY
+        ) {
+          b.livelyAt = game.ticks();
+        }
+      }
+    }
+  }
+
   /** How crowded an open bridge is. */
   private crowd(unit: UnitView, bridge: Crossing): number {
     const a = this.game.owner(unit.tile());
@@ -235,7 +266,13 @@ export class BridgeSoundController implements Controller {
     const other = b as PlayerView;
     const out = attackOn(one, other);
     const back = attackOn(other, one);
-    if (out > 0 || back > 0) {
+    const fights = out > 0 || back > 0;
+    if (fights && !bridge.fights) bridge.freshAt = tick;
+    bridge.fights = fights;
+    if (tick - bridge.livelyAt >= LIVELY && tick - bridge.freshAt >= FRESH) {
+      return 0;
+    }
+    if (fights) {
       const [by, foe] = out >= back ? [one, other] : [other, one];
       bridge.attack = { by, foe, tick };
     }

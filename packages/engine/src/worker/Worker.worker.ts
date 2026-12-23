@@ -25,6 +25,7 @@ import {
   SnapshotResultMessage,
   TransportShipSpawnResultMessage,
   ArmyFrontResultMessage,
+  FleetForecastsResultMessage,
   GroundForecastResultMessage,
   InfluenceAimsResultMessage,
   WorkerMessage,
@@ -34,7 +35,7 @@ import {
   createGameRunnerFromSnapshot,
   GameRunner,
 } from "../GameRunner";
-import { readSnapshotHeader } from "../snapshot/GameSnapshot";
+import { OpenedSnapshot } from "../snapshot/GameSnapshot";
 import { extractSnapshot } from "../snapshot/SnapshotExtractor";
 
 const ctx: Worker = self as any;
@@ -42,6 +43,8 @@ const ctx: Worker = self as any;
 // handed over (connect).
 let out: Pick<MessagePort, "postMessage"> = ctx;
 let gameRunner: Promise<GameRunner> | null = null;
+/** The last snapshot whose header was read: a game may start from it. */
+let opened: OpenedSnapshot | null = null;
 // Set by init: only the scenario editor's engine takes editor commands.
 let editor = false;
 // Yield threshold; not a backlog cap. Used to avoid monopolizing the worker task
@@ -181,20 +184,22 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
       out = message.port;
       message.port.onmessage = onMessage;
       break;
-    case "init":
+    case "init": {
       editor = message.editor === true;
+      const snapshot = message.snapshot === "read" ? opened! : message.snapshot;
+      opened = null;
       try {
         gameRunner = (
-          editor && message.snapshot !== undefined
+          editor && snapshot !== undefined
             ? // The editing engine is built by replaying the document
               // (docs/ScenarioEditor.md), never restored from a snapshot.
               Promise.reject<GameRunner>(
                 new Error("an editor engine can't start from a snapshot"),
               )
-            : message.snapshot !== undefined
+            : snapshot !== undefined
               ? createGameRunnerFromSnapshot(
                   message.gameStartInfo,
-                  message.snapshot,
+                  snapshot,
                   message.clientID,
                   message.map,
                   gameUpdate,
@@ -218,6 +223,8 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
               id: message.id,
               turnsPlayed: gr.game.ticks(),
             } as InitializedMessage);
+            // The page still has to draw the game: use the time.
+            gr.getReady();
             return gr;
           },
           (error: unknown) => {
@@ -237,6 +244,7 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
         throw error;
       }
       break;
+    }
 
     case "turn":
       // The editing engine never ticks.
@@ -505,6 +513,23 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
         console.error("Failed to read the army front:", error);
       }
       break;
+    case "fleet_forecasts":
+      if (!gameRunner) {
+        throw new Error("Game runner not initialized");
+      }
+      try {
+        sendMessage({
+          type: "fleet_forecasts_result",
+          id: message.id,
+          forecasts: (await gameRunner).fleetForecasts(
+            message.playerID,
+            message.asks,
+          ),
+        } as FleetForecastsResultMessage);
+      } catch (error) {
+        console.error("Failed to forecast an order to the fleet:", error);
+      }
+      break;
     case "ground_forecast":
       if (!gameRunner) {
         throw new Error("Game runner not initialized");
@@ -566,10 +591,11 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
       // Needs no game: the page asks before it knows what to start.
       let result: ReadSnapshotHeaderResultMessage;
       try {
+        opened = new OpenedSnapshot(message.snapshot);
         result = {
           type: "read_snapshot_header_result",
           id: message.id,
-          header: readSnapshotHeader(message.snapshot),
+          header: opened.header(),
         };
       } catch (error) {
         result = {

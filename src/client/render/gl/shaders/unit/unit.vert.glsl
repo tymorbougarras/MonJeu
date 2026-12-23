@@ -19,8 +19,9 @@ uniform float uDpr;      // screen pixels per CSS pixel
 uniform float uGlowScale; // how much wider than the unit its halo reaches
 
 // Per atlas column: size (x uUnitSize), least size (CSS pixels), height above
-// the ground (for its shadow), size of its medal (0: none).
+// the ground (for its shadow), size of its medal (0: none, -1: it only passes).
 uniform vec4 uLook[ATLAS_COLS];
+uniform int  uPassing;    // 0: what only passes is left out, and medals
 
 #include_glide
 #include_pictures
@@ -36,11 +37,16 @@ flat out float vGone;    // a wreck: 0..1, how far gone it is
 flat out float vWear;    // how hurt it is, 0..3 (units/Wear.ts)
 flat out float vScars;   // 0..3, which set of scars it wears
 flat out float vLean;    // for planes only
+flat out float vHeel;    // a ship that turns leans out of its curve: -1..1, to the right
 
 void main() {
   float col = aFlags.x;
   int c = int(col + 0.5);
   vec4 look = uLook[c];
+  if (uPassing == 0 && look.w < 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // off screen
+    return;
+  }
   vAtlasCol = col;
   vOwnerID = aOwner.x;
   vFlags = mod(aFlags.y, 16.0);
@@ -61,6 +67,10 @@ void main() {
   vGone = wreck ? aFlags.w / 255.0
                 : 1.0 - clamp(mix(aOwner.y, aOwner.z, uPart), 0.0, 1.0);
   bool medal = !wreck && look.w > 0.0 && uUnitSize < float(MEDAL_BELOW_PX) * css;
+  if (medal && uPassing == 0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   if (medal) vWear = 0.0;
   float size = medal
     ? look.w * float(MEDAL_PX) * css * mix(0.65, 1.0, smoothstep(0.4, 0.9, 1.0 / css))
@@ -110,7 +120,10 @@ void main() {
   vTexel = float(b.x) / max(size * zoom, 1e-3);
   // So small, or a medal: nobody sees it go from one picture to the next.
   bool one = (wreck && !whole) || medal || vTexel > float(TINY);
-  picture(b, way, one, p, vec2(1.0));
+  // A hull that leans is seen narrower.
+  bool ship = !medal && !wreck && c < SHIP_COLS;
+  vHeel = ship ? clamp(-mix(aWay.w, aWay.y, uPart) / float(FULL_LEAN), -1.0, 1.0) : 0.0;
+  picture(b, way, one, p, vec2(1.0 + 0.14 * abs(vHeel)));
   vHalo = p / uGlowScale * 2.0;
   vWorldPos = at + p * size;
   vec3 clip = uCamera * vec3(vWorldPos, 1.0);

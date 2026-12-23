@@ -1,7 +1,7 @@
 import { renderClock, renderPercent, translateText } from "../../Utils";
 import { type BombKind, type Chronicle, countOf } from "../Chronicle";
-import { agreement, capital, theCountry } from "../Countries";
-import { battleLines, type Place, type StoryLang } from "../Places";
+import { agreement, capital, inCountry, theCountry } from "../Countries";
+import { atPlace, battleLines, type Place, type StoryLang } from "../Places";
 import { onTheMap } from "../Words";
 import type { FilmWords } from "./FilmPainter";
 import type { FilmScript, Star } from "./FilmScript";
@@ -196,6 +196,18 @@ function starWords(
               { who: capital(the(m.by)) },
             );
       return { title, line, map: null };
+    }
+    case "landing": {
+      const near = placeOf({ place: m.place, sea: false });
+      return {
+        title: translateText("film.landing", {
+          who: capital(the(m.by)),
+          many: agreement(nameOf(m.by), lang).plural ? "yes" : "no",
+          where: inCountry(nameOf(m.on), lang),
+        }),
+        line: near === undefined ? "" : capital(atPlace(near, m.far, lang)),
+        map: null,
+      };
     }
     default:
       return { title: "", line: "", map: null };

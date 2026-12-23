@@ -34,6 +34,7 @@ export class MissileSiloExecution implements Execution {
     // frontTime is the time the earliest missile fired.
     const frontTime = this.silo.missileTimerQueue()[0];
     if (frontTime === undefined) {
+      this.mg.rest(this, Infinity);
       return;
     }
 

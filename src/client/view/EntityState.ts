@@ -72,6 +72,7 @@ export function unitStateFromUpdate(u: UnitUpdate): UnitState {
     conversionEnd: captured?.end ?? null,
     disabledStart: disabled?.start ?? null,
     disabledEnd: disabled?.end ?? null,
+    disabledBy: disabled?.by ?? null,
     targetUnitId: u.targetUnitId ?? null,
     targetTile: u.targetTile ?? null,
     troops: u.troops,
@@ -86,6 +87,7 @@ export function unitStateFromUpdate(u: UnitUpdate): UnitState {
     samUpgradeStartRange: u.samUpgrade?.startRange ?? null,
     samUpgradeTargetLevel: u.samUpgrade?.targetLevel ?? null,
     samUpgradeDuration: u.samUpgrade?.duration ?? null,
+    hull: u.hull,
   };
 }
 
@@ -111,6 +113,7 @@ export function applyUnitUpdateInPlace(target: UnitState, u: UnitUpdate): void {
   target.conversionEnd = captured?.end ?? null;
   target.disabledStart = disabled?.start ?? null;
   target.disabledEnd = disabled?.end ?? null;
+  target.disabledBy = disabled?.by ?? null;
   target.targetUnitId = u.targetUnitId ?? null;
   target.targetTile = u.targetTile ?? null;
   target.troops = u.troops;
@@ -124,6 +127,7 @@ export function applyUnitUpdateInPlace(target: UnitState, u: UnitUpdate): void {
   target.samUpgradeStartRange = u.samUpgrade?.startRange ?? null;
   target.samUpgradeTargetLevel = u.samUpgrade?.targetLevel ?? null;
   target.samUpgradeDuration = u.samUpgrade?.duration ?? null;
+  target.hull = u.hull;
 }
 
 function gamePlayerTypeToEnum(t: PlayerType): PlayerTypeEnum {
@@ -193,6 +197,7 @@ export function playerStateFromUpdate(pu: PlayerUpdate): PlayerState {
     betrayals: pu.betrayals!,
     continents: pu.continents,
     landing: pu.landing ?? null,
+    fleet: pu.fleet ?? null,
     diplomacy: pu.diplomacy ?? null,
     influence: pu.influence ?? null,
     hasSpawned: pu.hasSpawned!,

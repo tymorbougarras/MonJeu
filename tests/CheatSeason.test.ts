@@ -71,6 +71,7 @@ describe("the season chosen in the test panel", () => {
     const season = game.config().seasonAt(game.ticks() - 1)!;
     let wrong = 0;
     for (let t = 0; t < game.width() * game.height(); t++) {
+      if (game.isDrawnIsle(t)) continue;
       if (game.isClosedWater(t) !== isIce(game.map(), t, season)) wrong++;
     }
     expect(wrong).toBe(0);

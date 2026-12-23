@@ -15,7 +15,7 @@ import { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 export function borderCluster(
   map: GameMap,
   start: TileRef,
-  stamps: Uint32Array,
+  stamps: Uint16Array,
   border: number,
   taken: number,
   stack: TileRef[],

@@ -31,10 +31,8 @@ function installEnglishTranslations() {
   selector.currentLang = "en";
   selector.translations = {};
   selector.defaultTranslations = {
-    "user_setting.performance_overlay_desc":
-      en.user_setting.performance_overlay_desc,
-    "user_setting.performance_overlay_keybind_desc":
-      en.user_setting.performance_overlay_keybind_desc,
+    "user_setting.show_stats_desc": en.user_setting.show_stats_desc,
+    "user_setting.show_stats_desc_key": en.user_setting.show_stats_desc_key,
     "user_setting.keybind_shift_prefix": "Shift+",
   };
   document.body.appendChild(selector);
@@ -62,14 +60,13 @@ describe("user-setting tabs", () => {
     vi.unstubAllGlobals();
   });
 
-  it("groups the settings as Gameplay, Graphics, Audio, Keybinds and Crowd Control, in that order", async () => {
+  it("groups the settings as Gameplay, Graphics, Audio and Keybinds, in that order", async () => {
     const el = await mount(false);
     expect(el.modalConfig().tabs?.map((t) => t.key)).toEqual([
       "gameplay",
       "graphics",
       "audio",
       "keybinds",
-      "crowd_control",
     ]);
   });
 
@@ -135,7 +132,8 @@ describe("user-setting tabs", () => {
   const GRAPHICS_CONTROLS = [
     "graphics-preset-selector",
     "#emoji-toggle",
-    "#performance-overlay-toggle",
+    "#show-stats-toggle",
+    "#unlocked-fps-toggle",
   ];
 
   // Everything that changes how the game is played, or what the game tells
@@ -186,9 +184,9 @@ describe("user-setting tabs", () => {
     expect(el.querySelector(selector)).not.toBeNull();
   });
 
-  it("updates the performance overlay toggle when its visibility changes elsewhere", async () => {
+  it("updates the stats toggle when its visibility changes elsewhere", async () => {
     const userSettings = new UserSettings();
-    userSettings.setPerformanceOverlay(true);
+    userSettings.setShowStats(true);
 
     const el = await mount(false);
     el.open({ tab: "graphics" });
@@ -196,45 +194,41 @@ describe("user-setting tabs", () => {
 
     const getToggleInput = () =>
       el.querySelector<HTMLInputElement>(
-        "#performance-overlay-toggle input[type=checkbox]",
+        "#show-stats-toggle input[type=checkbox]",
       );
     expect(getToggleInput()?.checked).toBe(true);
 
-    userSettings.setPerformanceOverlay(false);
+    userSettings.setShowStats(false);
     await el.updateComplete;
 
     expect(getToggleInput()?.checked).toBe(false);
   });
 
-  it("uses the configured performance overlay key in its Graphics description", async () => {
+  it("uses the configured stats key in its Graphics description", async () => {
     installEnglishTranslations();
     const el = await mount(false);
     el.open({ tab: "graphics" });
     await el.updateComplete;
 
     const description = () =>
-      el
-        .querySelector("#performance-overlay-toggle")
-        ?.getAttribute("description");
+      el.querySelector("#show-stats-toggle")?.getAttribute("description");
     expect(description()).toBe(
-      "Toggles the in-game performance overlay. Press Shift+D during game to toggle.",
+      "An FPS counter at the top of the screen. Click it for more. Key during a game: Shift+D.",
     );
 
     el.setActiveTab("keybinds");
     await el.updateComplete;
-    const keybind = el.querySelector(
-      'setting-keybind[action="performanceOverlay"]',
-    );
+    const keybind = el.querySelector('setting-keybind[action="showStats"]');
     expect(keybind).not.toBeNull();
     expect(keybind?.getAttribute("defaultkey")).toBe("Shift+KeyD");
     expect(keybind?.getAttribute("description")).toBe(
-      "Toggles the in-game performance overlay.",
+      "An FPS counter at the top of the screen. Click it for more.",
     );
 
     keybind!.dispatchEvent(
       new CustomEvent("change", {
         detail: {
-          action: "performanceOverlay",
+          action: "showStats",
           value: "Shift+KeyF",
           key: "Shift+F",
         },
@@ -247,14 +241,14 @@ describe("user-setting tabs", () => {
     el.setActiveTab("graphics");
     await el.updateComplete;
     expect(description()).toBe(
-      "Toggles the in-game performance overlay. Press Shift+F during game to toggle.",
+      "An FPS counter at the top of the screen. Click it for more. Key during a game: Shift+F.",
     );
   });
 
   it("omits the keybind hint from the Graphics description when unbound", async () => {
     installEnglishTranslations();
     new UserSettings().setKeybinds({
-      performanceOverlay: { value: "Null", key: "" },
+      showStats: { value: "Null", key: "" },
     });
 
     const el = await mount(false);
@@ -262,10 +256,8 @@ describe("user-setting tabs", () => {
     await el.updateComplete;
 
     expect(
-      el
-        .querySelector("#performance-overlay-toggle")
-        ?.getAttribute("description"),
-    ).toBe("Toggles the in-game performance overlay.");
+      el.querySelector("#show-stats-toggle")?.getAttribute("description"),
+    ).toBe("An FPS counter at the top of the screen. Click it for more.");
   });
 
   it.each(GRAPHICS_CONTROLS)(

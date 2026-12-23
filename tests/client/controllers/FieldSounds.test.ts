@@ -44,6 +44,7 @@ describe("FrontSoundController", () => {
   let incoming: object[];
   let myTroops: number;
   let foeTroops: number;
+  let owner: (tile: number) => number;
   let controller: FrontSoundController;
   const level = (bed: string) => heard.beds.get(bed)?.level ?? 0;
   const run = (n: number) => {
@@ -86,13 +87,17 @@ describe("FrontSoundController", () => {
     foeTroops = 5000;
     outgoing = [blow(1, 2, 1000)];
     incoming = [];
+    owner = () => 1;
     controller = new FrontSoundController(
       {
         myPlayer: () => me,
         isCatchingUp: () => false,
         ticks: () => tick,
         recentlyUpdatedTiles: () => taken,
-        ownerID: () => 1,
+        ownerID: (t: number) => owner(t),
+        ref: (x: number, y: number) => y * 1000 + x,
+        isValidCoord: (x: number, y: number) =>
+          x >= 0 && x < 1000 && y >= 0 && y < 1000,
         x: (t: number) => t % 1000,
         y: (t: number) => Math.floor(t / 1000),
         width: () => 1000,
@@ -125,6 +130,21 @@ describe("FrontSoundController", () => {
     outgoing = [];
     run(5);
     expect(heard.beds.size).toBe(0);
+  });
+
+  it("hears what they take from me, not what they take from others", () => {
+    outgoing = [];
+    incoming = [blow(2, 1, 9000)];
+    foeTroops = 50000;
+    owner = () => 2;
+    run(100);
+    for (const { level: l } of heard.beds.values()) expect(l).toBe(0);
+    // My land starts four tiles further down.
+    owner = (t) => (t >= 4000 ? 1 : 2);
+    run(100);
+    expect(
+      Math.max(...[...heard.beds.values()].map((b) => b.level)),
+    ).toBeGreaterThan(0.4);
   });
 
   it("melts one step into the next at the same loudness", () => {
@@ -237,6 +257,7 @@ describe("BurningGroundController", () => {
   let controller: BurningGroundController;
   let updates: object[];
   let events: object[];
+  let mine: boolean;
   const level = () => heard.beds.get("war/burning")?.level ?? 0;
   const falls = (unitType: UnitType, pos: number, more = {}) => {
     updates = [
@@ -257,11 +278,19 @@ describe("BurningGroundController", () => {
     eventBus = new EventBus();
     tick = 0;
     sea = false;
+    mine = true;
     updates = [];
     events = [];
     controller = new BurningGroundController(
       {
         worldEvents: { all: () => events },
+        myPlayer: () => ({ smallID: () => 1, units: () => [] }),
+        ownerID: () => (mine ? 1 : 2),
+        isValidCoord: () => true,
+        ref: () => 0,
+        x: () => 0,
+        y: () => 0,
+        nearbyUnits: () => [],
         ticks: () => tick,
         updatesSinceLastTick: () => ({ [GameUpdateType.Unit]: updates }),
         isWater: () => sea,
@@ -310,6 +339,14 @@ describe("BurningGroundController", () => {
     expect(level()).toBeGreaterThan(0.2);
     run(140);
     expect(level()).toBe(0);
+  });
+
+  it("only murmurs over somebody else's land", () => {
+    mine = false;
+    falls(UnitType.HydrogenBomb, 100);
+    run(25);
+    expect(level()).toBeGreaterThan(0.1);
+    expect(level()).toBeLessThan(0.21);
   });
 
   it("doesn't burn at sea, nor where the bomb was stopped", () => {

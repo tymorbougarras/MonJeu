@@ -44,7 +44,7 @@ import { CoastalStrikeExecution } from "../strike/CoastalStrikeExecution";
 import { LandingExecution } from "../strike/LandingExecution";
 import { isSheltered } from "../strike/Strike";
 import { StrikeSupport } from "../strike/SupportFire";
-import { SUBMARINE_DETECTION_RANGE } from "../SubmarineExecution";
+import { areFoesAtSea } from "../utils/NavalCombat";
 import { nearestWater } from "../utils/NavalFormation";
 import type { NationEmp } from "./NationEmp";
 import { bountyLure } from "./NationInfluence";
@@ -194,6 +194,8 @@ const CARELESS_LOOKS = 5;
 const BUSY_AT_HOME = 0.35;
 /** A submarine waits this far from the coast it is to strike (tiles). */
 const SUBMARINE_STATION = 70;
+/** Hostile warships this close to a spot would soon hear a submarine there. */
+const WARY_RANGE = 60;
 /** How far off a port its ships lie to close it (tiles), up a narrow river at the quay: the first clear of its guns. */
 const BLOCKADE_STANDOFF = [30, 45, 60, 0];
 /** Room they keep from the water those guns cover (tiles). */
@@ -384,6 +386,7 @@ export class NationStrikeBehavior {
     const baseOf = (b: Unit) => b.targetUnit();
     const ready = bombers.filter(
       (b) =>
+        !this.grounded(b.tile()) &&
         readyBombers(this.game, [b], b.targetUnit()?.tile() ?? b.tile(), baseOf)
           .length > 0,
     );
@@ -396,6 +399,7 @@ export class NationStrikeBehavior {
         BOMB_SPREAD,
         (tile) =>
           canLandOn(this.game, this.player, tile) &&
+          !this.grounded(tile) &&
           // One launcher stops one plane, then reloads.
           (!t.careful ||
             this.launchersOver(tile) <
@@ -539,11 +543,8 @@ export class NationStrikeBehavior {
 
   /** Whether a hostile warship would soon have a submarine there on its sonar. */
   private hunted(tile: TileRef): boolean {
-    return this.game.anyUnitNearby(
-      tile,
-      SUBMARINE_DETECTION_RANGE * 2,
-      [UnitType.Warship],
-      (w) => w.owner().canAttackPlayer(this.player, true),
+    return this.game.anyUnitNearby(tile, WARY_RANGE, [UnitType.Warship], (w) =>
+      areFoesAtSea(this.game, w.owner(), this.player),
     );
   }
 
@@ -627,6 +628,7 @@ export class NationStrikeBehavior {
 
   private airlift(t: StrikeTuning): void {
     if (this.game.config().isUnitDisabled(UnitType.TransportPlane)) return;
+    if (isGrounded(this.game, this.player)) return;
     const bases = this.airBases();
     if (bases.length === 0) return;
     if (t.supportOdds === 1 && this.reinforceBridgehead(bases)) return;
@@ -851,9 +853,10 @@ export class NationStrikeBehavior {
     if (t.careful) {
       // Its planes first: they sink what bars the way, then the boats leave.
       const post = this.outpost(carrier, plan);
-      if (post !== null) return this.sendAhead(carrier, post);
+      if (post !== null) this.sendAhead(carrier, post);
+      if (post !== null && plan.blocker === null) return;
     }
-    if (plan.blocker !== null) return;
+    if (plan.blocker !== null) return this.sinks(carrier, plan.blocker);
     stance?.noteWar(this.game.owner(goal) as Player, troops, 0);
     this.game.addExecution(
       new LandingExecution(
@@ -885,6 +888,14 @@ export class NationStrikeBehavior {
       if (post !== undefined) return post;
     }
     return null;
+  }
+
+  /** War with the country of the ship in the way: its fighters go at it. */
+  private sinks(carrier: Unit, blocker: Unit): void {
+    const d = this.game.euclideanDistSquared(carrier.tile(), blocker.tile());
+    if (d > CARRIER_AIR_ZONE * CARRIER_AIR_ZONE) return;
+    const now = this.game.ticks();
+    this.game.wars().hostile(this.player, blocker.owner(), now);
   }
 
   /** How far from the boats a hostile warship is a danger to them. */

@@ -63,6 +63,19 @@ describe("createProgram", () => {
     expect(createProgram(fakeGL(), "vert", "frag", "TestPass")).toBeTruthy();
   });
 
+  it("asks the driver a single question when all is well", () => {
+    // Each answer is waited for, and a game opens with ~90 programs.
+    const asked: string[] = [];
+    const gl = new Proxy(fakeGL(), {
+      get: (real, name: string) => {
+        if (/^(get(?!Extension)|is)/.test(name)) asked.push(name);
+        return Reflect.get(real, name) as unknown;
+      },
+    });
+    createProgram(gl, "vert", "frag", "TestPass");
+    expect(asked).toEqual(["getProgramParameter"]);
+  });
+
   it("reports a real link failure with the driver's info log", () => {
     const gl = fakeGL({ linkOk: false, programLog: "varying count exceeded" });
     expect(() => createProgram(gl, "vert", "frag", "TestPass")).toThrow(
@@ -96,6 +109,7 @@ describe("createProgram", () => {
   it("names which shader of the program failed to compile", () => {
     const gl = fakeGL({
       compileOk: false,
+      linkOk: false,
       shaderLog: "",
       renderer: "Mali-G52",
     });
