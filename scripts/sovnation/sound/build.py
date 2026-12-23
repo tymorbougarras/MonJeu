@@ -24,7 +24,7 @@ LOOP_PAD = 0.2
 # Never louder than this between samples, once turned into an mp3.
 CEILING = 10 ** (-1.5 / 20)
 
-for m in ("cues_ui", "cues_build", "cues_orders", "cues_state", "cues_finale", "cues_war", "cues_world", "cues_globe", "cues_wonders", "cues_bridge", "cues_story", "cues_influence", "cues_ice", "cues_amb", "cues_life"):
+for m in ("cues_ui", "cues_ui_more", "cues_build", "cues_orders", "cues_state", "cues_finale", "cues_war", "cues_world", "cues_globe", "cues_wonders", "cues_bridge", "cues_story", "cues_influence", "cues_ice", "cues_amb", "cues_life", "cues_more"):
     if os.path.exists(os.path.join(HERE, m + ".py")):
         importlib.import_module(m)
 
