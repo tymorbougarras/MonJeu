@@ -1,6 +1,7 @@
 /**
  * Storms — the season's great weather that crosses a stretch of the map:
- * hurricanes, storms at sea, sandstorms, cold waves. Unlike the everyday sky
+ * hurricanes, storms at sea, sandstorms, cold waves, and the smoke that hangs
+ * over a forest on fire. Unlike the everyday sky
  * (sky/Weather.ts) the engine decides them and they hurt, so what is drawn is
  * where and when it says. No WebGL here.
  */
@@ -9,7 +10,7 @@ import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { Dice } from "../places/Dice";
 import type { Strike } from "../sky/Weather";
 
-export type StormKind = "hurricane" | "sea" | "sand" | "cold";
+export type StormKind = "hurricane" | "sea" | "sand" | "cold" | "smoke";
 
 export interface Storm {
   id: number;
@@ -29,6 +30,9 @@ export interface Storm {
   over: number;
 }
 
+/** How far ahead of its middle the front of a storm at sea is, in radii: its
+ *  clouds go round the edge of what it touches. */
+export const FRONT = 0.88;
 /** Seconds it takes to go once it is over. */
 const GOES = 4;
 /** Seconds from one flash to the next at the least, and at the most. */
@@ -47,6 +51,8 @@ export function stormOf(kind: number): StormKind | null {
     case WorldEventKind.SeaIce:
     case WorldEventKind.GreatCold:
       return "cold";
+    case WorldEventKind.ForestFire:
+      return "smoke";
     default:
       return null;
   }
@@ -58,8 +64,7 @@ export function isSeasons(kind: number): boolean {
   return (
     stormOf(kind) !== null ||
     kind === WorldEventKind.Flood ||
-    kind === WorldEventKind.Drought ||
-    kind === WorldEventKind.ForestFire
+    kind === WorldEventKind.Drought
   );
 }
 
@@ -86,6 +91,8 @@ export function gone(s: Storm, second: number): boolean {
 
 /** The way it goes, a unit vector: with the wind when it stands still. */
 export function wayOf(s: Storm): readonly [number, number] {
+  // As the smoke of each flame (laid.glsl, WIND).
+  if (s.kind === "smoke") return [0.86, -0.51];
   const far = Math.hypot(s.toX - s.x, s.toY - s.y);
   if (far < 1) return s.kind === "cold" ? [0.45, 0.89] : [0.96, 0.28];
   return [(s.toX - s.x) / far, (s.toY - s.y) / far];
@@ -115,7 +122,7 @@ function inBank(s: Storm, d: Dice): [number, number] {
   const side = wx < 0 ? -s.turn : s.turn;
   const y = d.next() * 0.75 - 0.45;
   const wide = 0.16 + 0.34 * Math.min(1, Math.max(0, 0.64 - y * 0.9));
-  const x = 0.42 - (0.75 * y + (seedOf(s) - 0.5) * 0.4) * y - wide;
+  const x = FRONT - (0.75 * y + (seedOf(s) - 0.5) * 0.4) * y - wide;
   return [wx * x - wy * side * y, wy * x + wx * side * y];
 }
 

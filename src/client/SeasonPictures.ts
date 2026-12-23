@@ -208,7 +208,8 @@ export class SeasonPictures {
         over: until,
       };
       this.storms = [...this.storms.filter((s) => s.id !== e.id), storm];
-      return true;
+      // Under its smoke, the fire itself.
+      if (kind !== "smoke") return true;
     }
     switch (e.kind) {
       case WorldEventKind.Flood:

@@ -185,6 +185,20 @@ describe("the pictures of the seasons", () => {
 });
 
 describe("a forest fire", () => {
+  it("lays its smoke over all the ground the engine closes, as long", () => {
+    const map = game.map();
+    const tile = tileNear(game, 100, 60, (t) => map.isLand(t));
+    const e = event(WorldEventKind.ForestFire, tile, 32);
+    const p = new SeasonPictures(map);
+    const { storms, fires } = p.next({ ...NOTHING, events: [e] })!;
+    expect(fires).toHaveLength(1);
+    expect(storms).toHaveLength(1);
+    const [smoke] = storms;
+    expect(smoke).toMatchObject({ kind: "smoke", radius: 32, over: 995 });
+    expect(smoke).toMatchObject({ announced: 900, strikes: 905 });
+    expect(placeOf(smoke, 950)).toEqual({ x: map.x(tile), y: map.y(tile) });
+  });
+
   const fire = { id: 8, x: 300, y: 200, radius: 32, from: 500, until: 560 };
   const size = { width: 400, height: 300 };
 

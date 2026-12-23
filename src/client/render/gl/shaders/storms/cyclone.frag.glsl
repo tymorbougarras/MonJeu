@@ -69,14 +69,14 @@ float arms(vec2 at) {
 float comma(vec2 at) {
   vec2 p = own * at / uRadius;
   float bent = (uSeed - 0.5) * 0.4;
-  behind = 0.42 - (0.75 * p.y + bent) * p.y - p.x;
+  behind = FRONT - (0.75 * p.y + bent) * p.y - p.x;
   float wide = 0.16 + 0.34 * clamp(0.64 - p.y * 0.9, 0.0, 1.0);
   float thin = 1.0 / wide;
   float aside = behind * thin - 1.0;
   vec2 s = own * SHADE / uRadius;
   slope = clamp(aside * 2.5, -1.0, 1.0) * ((1.5 * p.y + bent) * s.y + s.x) * thin * 0.9;
   grain = own / 88.0;
-  return 0.9 - abs(aside) * 0.9 - max(p.y - 0.25, 0.0) * 0.45 - smoothstep(0.5, 1.1, dot(p, p));
+  return 0.9 - abs(aside) * 0.9 - max(p.y - 0.25, 0.0) * 0.45 - smoothstep(0.8, 1.2, dot(p, p));
 }
 
 float room(vec2 at) {
@@ -210,7 +210,7 @@ void main() {
   }
 
   // Behind the bank of a storm at sea, a low grey sheet.
-  float sheet = clamp(behind * 5.0, 0.0, 1.0) * (1.0 - smoothstep(0.2, 1.0, far)) * uStrength;
+  float sheet = clamp(behind * 5.0, 0.0, 1.0) * (1.0 - smoothstep(0.45, 1.05, far)) * uStrength;
   // How thick the cloud is that takes the light from here.
   float over = -1.0;
   if (space - slope > -0.25) {

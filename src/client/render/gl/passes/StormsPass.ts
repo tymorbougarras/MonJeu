@@ -1,6 +1,6 @@
 /**
- * StormsPass — hurricanes, storms at sea, sandstorms and cold waves
- * (storms/Storms.ts), each in one rectangle that travels with it. Over all
+ * StormsPass — hurricanes, storms at sea, sandstorms, cold waves and the smoke
+ * of forest fires (storms/Storms.ts), each in one rectangle that travels with it. Over all
  * that stands, under all that moves and all that is read: nothing one plays
  * with is hidden by the weather. No storm, no cost.
  */
@@ -10,6 +10,7 @@ import type { Strike } from "../sky/Weather";
 import { NOISE, noisePicture } from "../storms/Noise";
 import {
   flashesOf,
+  FRONT,
   gone,
   placeOf,
   seedOf,
@@ -32,6 +33,7 @@ import sieveSrc from "../shaders/sky/sieve.glsl?raw";
 import coldFragSrc from "../shaders/storms/cold.frag.glsl?raw";
 import cycloneFragSrc from "../shaders/storms/cyclone.frag.glsl?raw";
 import sandFragSrc from "../shaders/storms/sand.frag.glsl?raw";
+import smokeFragSrc from "../shaders/storms/smoke.frag.glsl?raw";
 import stormSrc from "../shaders/storms/storm.glsl?raw";
 import stormVertSrc from "../shaders/storms/storm.vert.glsl?raw";
 
@@ -52,6 +54,7 @@ const LOOKS: Readonly<Record<StormKind, Look>> = {
   sea: CYCLONE,
   sand: { frag: sandFragSrc, reach: 1.25 },
   cold: { frag: coldFragSrc, reach: 1.2 },
+  smoke: { frag: smokeFragSrc, reach: 1.15 },
 };
 
 interface Program {
@@ -72,6 +75,8 @@ export class StormsPass {
     private readonly gl: WebGL2RenderingContext,
     private readonly mapW: number,
     private readonly mapH: number,
+    /** The engine's bytes, a texel to a tile (R8UI). */
+    private readonly terrain: WebGLTexture,
   ) {
     const source = (text: string) =>
       shaderSrc(
@@ -79,7 +84,7 @@ export class StormsPass {
           "#include_sieve",
           sieveSrc,
         ),
-        { NOISE },
+        { NOISE, FRONT },
       );
     const vert = source(stormVertSrc);
     for (const look of new Set(Object.values(LOOKS))) {
@@ -87,6 +92,7 @@ export class StormsPass {
       const at = uniformsOf(gl, program);
       gl.useProgram(program);
       gl.uniform1i(at("uNoise"), 0);
+      gl.uniform1i(at("uTerrain"), 1);
       this.programs.set(look, { program, at });
     }
     this.noise = createTexture2D(gl, {
@@ -189,6 +195,11 @@ export class StormsPass {
       );
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.noise);
+      if (s.kind === "smoke") {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.terrain);
+        gl.activeTexture(gl.TEXTURE0);
+      }
       gl.bindVertexArray(this.vao);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       gl.bindVertexArray(null);
