@@ -70,6 +70,11 @@ const LOOKS_EVERY = 5;
  *  ticks the building stands out once done, the last ones shrinking. */
 const SITE = 0.6;
 const NEW_TICKS = 60;
+/** In the place of the mark: not there yet. */
+const AWAITED = -1;
+/** Ticks the sign of a click on the map lasts (ghostLeave.ts, half a second):
+ *  the pin of what was ordered there comes after it, never on it. */
+const SIGN_TICKS = 6;
 const SHRINKS = 15;
 /** Seconds a pin takes to move most of the way when its building grows, and
  *  where it is as good as there, tiles. */
@@ -355,8 +360,9 @@ export class StructurePass {
 
   /** Which building each place in the buffer holds. */
   private ids: number[] = [];
-  /** The player's building sites, and when those that are done were, by id. */
-  private readonly sites = new Set<number>();
+  /** The player's building sites, by id, with when they were first seen, and
+   *  when those that are done were. */
+  private readonly sites = new Map<number, number>();
   private readonly done = new Map<number, number>();
   /** Places where an EMP missile struck, dark or already coming back. */
   private readonly outages = new Map<number, { dark: boolean }>();
@@ -702,6 +708,8 @@ export class StructurePass {
         ? 1
         : 0;
     d[off + 6] = unit.level + this.newness(unit, tick);
+    const begun = this.sites.get(unit.id) ?? -Infinity;
+    if (d[off + 5] === 0 && tick - begun < SIGN_TICKS) d[off + 5] = AWAITED;
     return (
       d[off + 2] !== owner ||
       d[off + 3] !== ring ||
@@ -723,7 +731,7 @@ export class StructurePass {
     const { sites, done } = this;
     if (unit.ownerID !== this.localPlayerID) return 0;
     if (unit.underConstruction) {
-      sites.add(unit.id);
+      if (!sites.has(unit.id)) sites.set(unit.id, tick);
       return SITE;
     }
     if (sites.delete(unit.id)) done.set(unit.id, tick);

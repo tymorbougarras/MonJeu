@@ -4,7 +4,7 @@ precision highp float;
 layout(location = 0) in vec2 aPos;
 
 layout(location = 1) in vec4 aInst0; // x, y, ownerID, state (see StructurePass.ts)
-layout(location = 2) in vec4 aInst1; // atlasIdx, markedForDeletion, level, room (TokenRoom.ts)
+layout(location = 2) in vec4 aInst1; // atlasIdx, markedForDeletion (-1: not there yet), level, room (TokenRoom.ts)
 layout(location = 3) in vec3 aHang;  // where a pin hangs from (Pins.ts), how many buildings it stands for
 
 uniform mat3  uCamera;
@@ -60,7 +60,8 @@ void main() {
   bool told = (ring != 0 && ring < POWER_CUT) || ring == BURNING || aInst1.y > 0.0 || fract(aInst1.z) > 0.0;
   if (aInst1.y >= 2.0 || ring == OUTAGE || (watched && told)) shown = 1.0;
   if (css < uWorldZoom && !watched) shown = 0.0;
-  if (shown < 0.01) {
+  // Its order was given a moment ago: the sign of the click is still there.
+  if (shown < 0.01 || aInst1.y < 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // off screen
     return;
   }
