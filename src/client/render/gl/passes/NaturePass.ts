@@ -476,7 +476,11 @@ export class NaturePass {
     }
     if (this.count === 0) return;
     this.bringUp(flora, now);
-    if (moved || now <= this.fading) this.tell(flora, now);
+    if (moved || this.fading > 0) {
+      this.tell(flora, now);
+      // Told once more after the last has come, or it stays half there.
+      if (now >= this.fading) this.fading = 0;
+    }
     // Where nobody marched, what was sent last still holds.
     const most = 0.8 - 0.4 * between(5, 9, zoom);
     const { army } = this;

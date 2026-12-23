@@ -1526,7 +1526,10 @@ export class PlayerPanel extends LitElement implements Controller {
               }
 
               <!-- What the country is under -->
-              ${cardBadgeRow(influenceBadges(this.g, other), true)}
+              ${cardBadgeRow(
+                influenceBadges(this.g, other),
+                other === my ? "me" : "them",
+              )}
 
               <!-- Alliances list -->
               ${

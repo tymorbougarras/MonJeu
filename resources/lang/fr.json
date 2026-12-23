@@ -5311,12 +5311,28 @@
     "on_head": "{gold} d'or sur sa tête",
     "price_on_head": "prime",
     "under": {
-      "guerrilla": "Des combattants se sont levés sur vos nouvelles terres. Gardez-y des soldats ou vous les perdez.",
-      "mobilization": "Plus de soldats pour un moment, mais vos terres et vos trains ne rapportent rien.",
-      "mercenaries": "Une armée sans drapeau vous attaque. Battez-la, ou tenez jusqu'à ce qu'on ne la paie plus.",
-      "bounty": "Qui prend vos terres est payé. La prime baisse à mesure.",
-      "embargo": "Plus personne ne commerce avec vous. Sans puits de pétrole, navires de guerre et bombardiers restent chez vous.",
-      "cyberattack": "Vos bâtiments sont éteints. Vos soldats défendent toujours."
+      "guerrilla": "Des combattants se sont levés sur des terres que vous venez de prendre.",
+      "mobilization": "Vos villes vous prêtent des soldats, mais vos terres et vos trains ne rapportent plus d'or.",
+      "mercenaries": "Une armée sans drapeau vous attaque. Les terres qu'elle prend n'appartiennent plus à personne.",
+      "bounty": "Il y a {gold} d'or sur votre tête : tout pays qui prend vos terres en gagne une part.",
+      "embargo": "Plus personne ne commerce avec vous. Sans puits de pétrole, vos navires de guerre et vos bombardiers restent à la base.",
+      "cyberattack": "Vos bâtiments sont éteints : villes, fermes, usines, ports, aéroports, silos et antimissiles."
+    },
+    "cope": {
+      "guerrilla": "Envoyez-y des soldats avant la fin, sinon ces terres retournent à leur ancien pays.",
+      "mobilization": "À la fin, les survivants rentrent chez eux et l'or revient.",
+      "mercenaries": "Battez-la, ou tenez : elle part dès que personne ne la paie plus.",
+      "bounty": "Gardez bien vos frontières. La somme baisse à mesure qu'elle est gagnée.",
+      "embargo": "Un seul puits de pétrole suffit à les faire repartir. Les sous-marins naviguent toujours.",
+      "cyberattack": "Vos soldats défendent toujours. Tout se rallume à la fin."
+    },
+    "on_them": {
+      "guerrilla": "Des combattants essaient de lui reprendre des terres qu'il vient de gagner.",
+      "mobilization": "Ses villes lui prêtent des soldats, mais ses terres et ses trains ne rapportent plus d'or.",
+      "mercenaries": "Une armée sans drapeau l'attaque.",
+      "bounty": "Prenez ses terres : vous gagnez une part des {gold} d'or.",
+      "embargo": "Personne ne commerce avec ce pays. Sans puits de pétrole, ses navires de guerre et ses bombardiers restent à la base.",
+      "cyberattack": "Ses bâtiments sont éteints, antimissiles compris. Ses soldats défendent toujours."
     }
   },
   "here": {

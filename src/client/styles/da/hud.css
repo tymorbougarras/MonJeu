@@ -2489,16 +2489,16 @@ body.in-game .sov-fly-close of-icon {
    tightens for one, as the goal's small bar does, and from two on its rank
    line goes too (the ranking card has it). */
 @media (min-width: 64rem) {
-  :root.hud-lt1500 sov-top-stats .sov-nation:has(> .sov-fx-row) {
+  :root.hud-lt1500 sov-top-stats .sov-nation:has(> .sov-under-row) {
     gap: 10px;
     padding-right: 12px;
   }
-  :root.hud-lt1500 #sov-top-bar:has(.sov-fx-row) .sov-goal-mini {
+  :root.hud-lt1500 #sov-top-bar:has(.sov-under-row) .sov-goal-mini {
     width: 24px;
   }
   :root.hud-lt1500
     sov-top-stats
-    .sov-nation:has(> .sov-fx-row > :nth-child(2)) {
+    .sov-nation:has(> .sov-under-row > :nth-child(2)) {
     .sov-nation-who > span {
       display: none;
     }
