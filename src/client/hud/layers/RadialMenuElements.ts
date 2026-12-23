@@ -38,6 +38,7 @@ import {
   context,
   defendItem,
   drawing,
+  fleetShare,
   growth,
   influenceItem,
   influenceOf,
@@ -74,6 +75,19 @@ import type { Way } from "./WheelSpot";
  */
 export function buildWheel(p: WheelParams): WheelModel {
   if (p.game.inSpawnPhase()) return spawnWheel(p);
+  const model = wheelOf(p);
+  // Clicked on its deck, my bridge can be pulled down whatever it leads to.
+  const deck = p.spot?.deck;
+  if (deck?.owner() === p.myPlayer && deck.isActive()) {
+    const raze = razeItem(p, deck);
+    if (!model.items.some((item) => item.id === raze.id)) {
+      model.items.push(raze);
+    }
+  }
+  return model;
+}
+
+function wheelOf(p: WheelParams): WheelModel {
   if (!p.game.isLand(p.tile)) return seaWheel(p);
   const owner = p.selected;
   if (owner === null) return freeLandWheel(p);
@@ -116,50 +130,73 @@ function freeLandWheel(p: WheelParams): WheelModel {
   };
 }
 
+const SHIPS: readonly UnitType[] = [
+  UnitType.Warship,
+  UnitType.Submarine,
+  UnitType.AircraftCarrier,
+];
+
 function seaWheel(p: WheelParams): WheelModel {
   const { game, myPlayer: me } = p;
-  const ctx = context(p);
-  const status = orderStatus(game, me, "fleet");
-  const reading = readOrder(ctx, "fleet", p.tile);
-  const ships = [
-    UnitType.Warship,
-    UnitType.Submarine,
-    UnitType.AircraftCarrier,
-  ];
-  const items = [
-    ...bridgeItem(p),
-    ...buildItems(p, (type) => ships.includes(type)),
-  ];
+  const items = [...bridgeItem(p), shipyardItem(p)];
   // Bombs fall at sea too: on ships, and on the ice that bars the way.
   items.push(bombItem(p));
   if (ownCoastNear(game, me, p.tile) !== null) items.push(defendItem(p));
   const ice = game.isSolidIce(p.tile);
+  const centre = fleetItem(p);
   return {
     head: {
       name: text("sea"),
       state: text(ice ? "state_ice" : "state_sea"),
       tone: "sea",
     },
-    centre: {
-      id: "fleet",
-      icon: drawing("fleet-order"),
-      tone: "sea",
-      label: text("fleet"),
-      title:
-        status.state === "ready" && reading.refusal === null
-          ? lineText("strikes.aim", reading.title)
-          : text("fleet_title"),
-      detail: text("fleet_detail"),
-      ...(status.state === "ready"
-        ? {}
-        : {
-            off: lineText("strikes.status", status.note),
-            locked: true,
-            fix: status.buy === undefined ? null : buyAction(ctx, status.buy),
-          }),
-      run: () => placeOrder(ctx, "fleet", p.tile),
-    },
+    centre,
     items,
+    share: centre.off === undefined ? fleetShare(p) : undefined,
+  };
+}
+
+/** My ships come and hold that water; without any, what it takes to. */
+function fleetItem(p: WheelParams): WheelItem {
+  const { game, myPlayer: me } = p;
+  const ctx = context(p);
+  const status = orderStatus(game, me, "fleet");
+  const reading = readOrder(ctx, "fleet", p.tile);
+  return {
+    id: "fleet",
+    icon: drawing("fleet-order"),
+    tone: "sea",
+    label: text("fleet"),
+    title:
+      status.state === "ready" && reading.refusal === null
+        ? text("fleet_count", reading.title.params)
+        : text("fleet_title"),
+    detail: text("fleet_detail"),
+    ...(status.state === "ready"
+      ? {}
+      : {
+          off: lineText("strikes.status", status.note),
+          locked: true,
+          fix: status.buy === undefined ? null : buyAction(ctx, status.buy),
+        }),
+    run: () => placeOrder(ctx, "fleet", p.tile),
+  };
+}
+
+/** The ships for sale, one step away: the first ring is for orders. */
+function shipyardItem(p: WheelParams): WheelItem {
+  return {
+    id: Ring.Ships,
+    icon: drawing("warship"),
+    tone: "sea",
+    label: text("buy_ships"),
+    title: text("buy_ships_title"),
+    detail: text("buy_ships_detail"),
+    ring: () =>
+      buildItems(p, (type) => SHIPS.includes(type)).map((ship) => ({
+        ...ship,
+        stay: true,
+      })),
   };
 }
 

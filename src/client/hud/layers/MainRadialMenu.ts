@@ -15,6 +15,7 @@ import {
 import { TransformHandler } from "../../TransformHandler";
 import { UIState } from "../../UIState";
 import { GameView, PlayerView } from "../../view";
+import { bankMeant, BRIDGE_HALF, deckAt } from "../BridgeAt";
 import { influenceDesk } from "../Influence";
 import { clickedLand } from "../Overseas";
 import { giftRefusal, showRefusal } from "../Refusal";
@@ -111,10 +112,10 @@ export class MainRadialMenu implements Controller {
     if (!this.game.isValidCoord(worldCoords.x, worldCoords.y)) {
       return;
     }
+    this.spot = newSpot();
     const clickedTile = this.meant(this.game.ref(worldCoords.x, worldCoords.y));
     this.clickedTile = clickedTile;
     this.lastActions = null;
-    this.spot = newSpot();
 
     // Spectators (replay, dead, pre-spawn): skip the action radial and open
     // the read-only PlayerPanel directly when right-clicking on a player.
@@ -143,10 +144,22 @@ export class MainRadialMenu implements Controller {
       });
   }
 
-  /** A click on the water right beside a small island means the island. */
+  /**
+   * On the water: the deck of a bridge stands for the bridge, and the edge of
+   * a small island for the island.
+   */
   private meant(tile: TileRef): TileRef {
     const me = this.game.myPlayer();
     if (me === null || this.game.isLand(tile)) return tile;
+    const deck = deckAt(
+      this.game,
+      tile,
+      Math.max(BRIDGE_HALF, this.reach() / 2),
+    );
+    if (deck !== null) {
+      this.spot.deck = deck;
+      return bankMeant(this.game, me, deck);
+    }
     return clickedLand(
       this.game,
       me.smallID(),

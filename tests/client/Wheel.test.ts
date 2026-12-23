@@ -8,8 +8,10 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import type { InfluenceOrder } from "@sovnation/engine-api/game/Influences";
+import { BRIDGE_BUILD_TICKS } from "@sovnation/engine-lib/game/BridgeRules";
 import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
 import { peaceInfo } from "@sovnation/engine/execution/nation/NationPeace";
 import { PeaceOfferExecution } from "@sovnation/engine/execution/peace/PeaceOfferExecution";
 import { PeaceReplyExecution } from "@sovnation/engine/execution/peace/PeaceReplyExecution";
@@ -19,6 +21,7 @@ import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
 import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { bankMeant, deckAt } from "../../src/client/hud/BridgeAt";
 import { PlayerActionHandler } from "../../src/client/hud/layers/PlayerActionHandler";
 import { buildWheel } from "../../src/client/hud/layers/RadialMenuElements";
 import type {
@@ -30,6 +33,7 @@ import {
   readSpot,
   type WheelSpot,
 } from "../../src/client/hud/layers/WheelSpot";
+import { aimedTile } from "../../src/client/hud/MapOrders";
 import { buildRefusal } from "../../src/client/hud/Refusal";
 import {
   AttackRatioEvent,
@@ -56,7 +60,7 @@ import {
   SendUpgradeStructureIntentEvent,
 } from "../../src/client/Transport";
 import type { UIState } from "../../src/client/UIState";
-import type { GameView, PlayerView } from "../../src/client/view";
+import type { GameView, PlayerView, UnitView } from "../../src/client/view";
 import { rageAt } from "../util/Events";
 import { setup } from "../util/Setup";
 import { executeTicks } from "../util/utils";
@@ -845,6 +849,70 @@ describe("where the water is narrow", () => {
     expect(ids(home)).toContain(bridge);
   });
 
+  /** Thrown from `from`'s side, open, and clicked in the middle of it. */
+  const bridged = (from: Player, side: [number, number], to: TileRef) => {
+    from.addGold(1_000_000n);
+    game.addExecution(
+      new ConstructionExecution(from, UnitType.MilitaryBridge, to),
+    );
+    executeTicks(game, BRIDGE_BUILD_TICKS + 20);
+    const [unit] = from.units(UnitType.MilitaryBridge);
+    const far = unit.targetTile()!;
+    expect(game.owner(unit.tile())).toBe(from);
+    expect(game.manhattanDist(unit.tile(), game.ref(...side))).toBeLessThan(20);
+    const mid = game.ref(
+      (game.x(unit.tile()) + game.x(far)) >> 1,
+      (game.y(unit.tile()) + game.y(far)) >> 1,
+    );
+    expect(game.isLand(mid)).toBe(false);
+    const mine = playerView(me) as unknown as PlayerView;
+    const deck = deckAt(gameView(), mid)!;
+    const tile = bankMeant(gameView(), mine, deck);
+    const open = () =>
+      wheel(tile, undefined, 5, {
+        ...newSpot(),
+        deck: deckAt(gameView(), mid)!,
+      });
+    return { unit, far, mid, tile, open };
+  };
+
+  test("the deck of my bridge: over it, or down with it", () => {
+    land(me, MOROCCO, 8);
+    land(them, GIBRALTAR, 6);
+    const { unit, far, tile, open } = bridged(me, MOROCCO, of(them, GIBRALTAR));
+    expect(tile).toBe(far);
+    const w = open();
+    expect(w.centre.id).toBe("attack");
+    expect(w.centre.off).toBeUndefined();
+    expect(ids(w).length).toBeLessThanOrEqual(8);
+    pick(w, "raze").run!();
+    expect(sent[0]).toEqual(new SendDeleteUnitIntentEvent(unit.id()));
+    // Both banks mine: it is only a building of mine.
+    for (const t of Array.from(them.tiles())) me.conquer(t);
+    const mine = playerView(me) as unknown as PlayerView;
+    const deck = unitView(unit) as unknown as UnitView;
+    expect(bankMeant(gameView(), mine, deck)).toBe(unit.tile());
+  });
+
+  test("the deck of an enemy's bridge: what breaks it, and the way over it", () => {
+    land(me, MOROCCO, 8);
+    land(them, GIBRALTAR, 6);
+    const { unit, mid, tile, open } = bridged(them, GIBRALTAR, of(me, MOROCCO));
+    expect(tile).toBe(unit.tile());
+    const w = open();
+    expect(w.head.state).toBe("unit_type.military_bridge");
+    expect(w.centre.id).toBe("attack");
+    expect(w.centre.off).toBeUndefined();
+    expect(ids(w)).toContain("bomb");
+    expect(ids(w)).not.toContain("raze");
+    // The strikes aimed over the water hit it at the bank it is held from.
+    const ctx = { game: gameView(), me: playerView(me) as never };
+    for (const order of ["salvo", "bombers", "saturation"] as const) {
+      expect(aimedTile(ctx, order, mid)).toBe(unit.tile());
+    }
+    expect(aimedTile(ctx, "fleet", mid)).toBe(mid);
+  });
+
   test("not where the sea is wide, nor toward a country at peace", () => {
     expect(lines(wheel(of(them, SICILY)))).not.toContain("bridge");
     land(me, [1890, 680], 12);
@@ -876,7 +944,8 @@ describe("on free land and at sea", () => {
     const empty = wheel(tile);
     expect(empty.centre.id).toBe("fleet");
     expect(empty.centre.off).toBeDefined();
-    expect(ids(empty).slice(0, 3)).toEqual([
+    expect(empty.share).toBeUndefined();
+    expect(ids(pick(empty, "ships").ring!())).toEqual([
       "build_Warship",
       "build_Submarine",
       "build_Aircraft Carrier",
@@ -889,10 +958,13 @@ describe("on free land and at sea", () => {
     const order = sent[0] as MoveWarshipIntentEvent;
     expect(order).toBeInstanceOf(MoveWarshipIntentEvent);
     expect(order.unitIds).toEqual([ship.id()]);
+    // The rim: how much of the fleet goes.
+    expect(w.share?.percent).toBe(50);
 
     vi.spyOn(game.config(), "endgameOpensAtSeconds").mockReturnValue(1200);
     elapsed = 60;
-    const early = pick(wheel(tile), "build_Aircraft Carrier");
+    const sale = pick(wheel(tile), "ships").ring!();
+    const early = pick(sale, "build_Aircraft Carrier");
     expect(early.locked).toBe(true);
     expect(early.off).toBeDefined();
   });
@@ -1044,6 +1116,27 @@ describe("at home", () => {
     me.removeGold(me.gold());
     expect(open().share?.percent).toBe(40);
     expect(open().centre.off).toBeDefined();
+  });
+
+  test("away from any building: the nearest one my gold makes larger", () => {
+    const tile = inland();
+    const city = me.buildUnit(UnitType.City, tile, {});
+    executeTicks(game, 2);
+    const away = near(
+      TUNIS,
+      (t) => game.owner(t) === me && game.manhattanDist(t, tile) > 12,
+    );
+    const w = wheel(away);
+    expect(w.centre.id).toBe("gather");
+    const line = said(w, "grow");
+    expect(line.off).toBeUndefined();
+    line.run!();
+    expect(sent[0]).toEqual(
+      new SendUpgradeStructureIntentEvent(city.id(), UnitType.City),
+    );
+    // Nothing to say when it can't be paid.
+    me.removeGold(me.gold());
+    expect(lines(wheel(away))).not.toContain("grow");
   });
 
   test("a building under works doesn't take the middle, nor a defense post", () => {

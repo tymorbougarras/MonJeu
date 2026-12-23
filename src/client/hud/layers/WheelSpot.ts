@@ -17,6 +17,8 @@ import { askGrowth, canGrow } from "../BuildingGrowth";
  * wheel opens, kept until it closes.
  */
 export interface WheelSpot {
+  /** Whether all of this is known by now. */
+  looked: boolean;
   /** How the centre goes there: it stays the same while the wheel is open. */
   way?: Way;
   /** How many steps its building grows by, of how many paid for at first. */
@@ -29,6 +31,8 @@ export interface WheelSpot {
   /** What a nation thinks of the others. */
   profile: PlayerProfile | null;
   growth: Growth | null;
+  /** The bridge whose deck was clicked. */
+  deck?: UnitView;
 }
 
 /** My building under the click, if it can grow. */
@@ -62,6 +66,7 @@ const GUARDS: readonly PlayerBuildableUnitType[] = [
 
 export function newSpot(): WheelSpot {
   return {
+    looked: false,
     fronts: new Map(),
     coast: null,
     guard: null,
@@ -72,6 +77,14 @@ export function newSpot(): WheelSpot {
 
 /** Fills `spot` for a click at `tile`, `reach` tiles wide. */
 export async function readSpot(
+  spot: WheelSpot,
+  ...at: [GameView, PlayerView, TileRef, number]
+): Promise<void> {
+  await lookAround(spot, ...at);
+  spot.looked = true;
+}
+
+async function lookAround(
   spot: WheelSpot,
   game: GameView,
   me: PlayerView,
@@ -122,6 +135,7 @@ export function nearestBuilding(
   owner: PlayerView,
   tile: TileRef,
   reach: number,
+  fits: (building: UnitView) => boolean = () => true,
 ): UnitView | null {
   let best: UnitView | null = null;
   let bestD = reach + 1;
@@ -130,7 +144,7 @@ export function nearestBuilding(
       continue;
     }
     const d = game.manhattanDist(unit.tile(), tile);
-    if (d < bestD) {
+    if (d < bestD && fits(unit)) {
       best = unit;
       bestD = d;
     }

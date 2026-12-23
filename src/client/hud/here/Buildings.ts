@@ -30,6 +30,7 @@ import { WORLD_EVENTS } from "@sovnation/engine-lib/game/WorldEvents";
 import type { OfIconName } from "../../components/OfIcon";
 import { renderDecimal, renderPercent } from "../../Utils";
 import type { GameView, PlayerView, UnitView } from "../../view";
+import { BRIDGE_HALF, bridgeAt } from "../BridgeAt";
 import { BUILD_CATEGORIES, unitTypeName } from "../BuildCategories";
 import { roundNumber } from "../BuildFacts";
 import { beingBuilt, iceAround } from "../Refusal";
@@ -66,7 +67,8 @@ function buildingUnder(look: Look): UnitView | null {
   const drawn = id === null ? undefined : game.unit(id);
   if (drawn?.isActive()) return drawn;
   // A bridge has no token: it is what it is drawn as, from bank to bank.
-  const bridge = bridgeUnder(look);
+  const wide = Math.max(BRIDGE_HALF, 8 / Math.max(scale, 1e-3));
+  const bridge = bridgeAt(game, x, y, wide);
   if (bridge !== null) return bridge;
   // Its own tile counts even before its picture is there; where nothing tells
   // what is drawn, whatever stands a few pixels away.
@@ -87,28 +89,6 @@ function buildingUnder(look: Look): UnitView | null {
     }
   }
   return best;
-}
-
-/** How far from the line between its banks one is on a bridge (tiles). */
-const BRIDGE_HALF = 2.5;
-
-function bridgeUnder({ game, x, y, scale }: Look): UnitView | null {
-  const reach = Math.max(BRIDGE_HALF, 8 / Math.max(scale, 1e-3));
-  for (const unit of game.units(UnitType.MilitaryBridge)) {
-    const far = unit.targetTile();
-    if (!unit.isActive() || far === undefined) continue;
-    const ax = game.x(unit.tile()) + 0.5;
-    const ay = game.y(unit.tile()) + 0.5;
-    const dx = game.x(far) + 0.5 - ax;
-    const dy = game.y(far) + 0.5 - ay;
-    const long = dx * dx + dy * dy;
-    const t =
-      long === 0
-        ? 0
-        : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / long));
-    if (Math.hypot(ax + dx * t - x, ay + dy * t - y) <= reach) return unit;
-  }
-  return null;
 }
 
 /** The card of a building. */

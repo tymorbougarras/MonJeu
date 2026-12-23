@@ -386,17 +386,6 @@ def _():
     return join(rim, hub, *spokes) - circ(24, 24, 1.9)
 
 
-@icon("pressure")
-def _():
-    # A warship holding right in front of a coast.
-    hull = path("M1.4 21.4 H31.4 L24.4 33.6 H1.4 Z", r=1.1)
-    tower = path("M1.4 6 H10.4 L14.4 18 H1.4 Z", r=1) - rr(4.4, 9.6, 4.6, 3.2, 0.8)
-    gun = line("M18 16.4 L25.6 12", 4.2)
-    cliff = path("M46.6 42.6 H31.4 C32.4 39.4 35.4 38 35.2 33.6 C35 29.4 38 27.4 37.2 22.6 C36.6 18.4 39 15 40.4 11 C41.2 8.6 42.6 7.6 46.6 7.6 Z", r=1)
-    sea = waves(1.8, 25.6, 40.4, 1.9, 2, 4.2)
-    return join(hull, tower, gun, cliff, sea)
-
-
 @icon("strait")
 def _():
     # Two shores and the chain that bars the water between them.
@@ -407,6 +396,19 @@ def _():
     )
     shores = both(shore) - rr(5, 18.4, 38, 11.2, 3)
     return join(shores, links)
+
+
+@icon("war-support")
+def _():
+    # A warship and a soldier, side by side in the same war.
+    hull = poly((1.2, 22.4), (26, 22.4), (42, 18), (36.6, 33), (6.4, 33), r=1.1)
+    house = poly((5.6, 20), (5.6, 14.6), (9.6, 14.6), (11, 6.8), (21, 6.8), (22.4, 14.6), (24.6, 20), r=0.9)
+    house -= rr(12.8, 9.8, 6.2, 2.8, 0.8)
+    gun = line("M29.4 15.4 L38.4 9.6", 4)
+    ship = join(hull, house, gun)
+    head = join(helmet(33, 33.4, 23), path("M26.2 31.8 H39.8 V35 C39.8 39.8 37 42.4 33 42.4 C29 42.4 26.2 39.8 26.2 35 Z", r=0.8))
+    chest = path("M19.4 48 C19.8 44.2 24 42 28 41.2 H38 C42 42 46.4 44.2 46.8 48 Z", r=0.8)
+    return over(ship, over(chest, head, 1.8), 2.4)
 
 
 # ---- nuclear --------------------------------------------------------------------
