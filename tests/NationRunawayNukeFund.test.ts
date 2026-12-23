@@ -90,7 +90,7 @@ function nukeBehavior(
   return new NationNukeBehavior(random, game, nation, attack, emoji, nukeFund);
 }
 
-/** What the nation builds, without the hydrogen bomb and the MIRV a rich one saves up for on its own account. */
+/** What the nation builds, without the hydrogen bomb, the MIRV and the metropolis a rich one saves up for on its own account. */
 function structuresFor(game: Game, nation: Player): NationStructureBehavior {
   const structures = new NationStructureBehavior(
     new PseudoRandom(7),
@@ -103,6 +103,7 @@ function structuresFor(game: Game, nation: Player): NationStructureBehavior {
   };
   vi.spyOn(savings, "hydrogenBomb").mockReturnValue(null);
   vi.spyOn(savings, "mirv").mockReturnValue(null);
+  vi.spyOn(structures as any, "metropolisGoal").mockReturnValue(null);
   return structures;
 }
 
