@@ -339,9 +339,10 @@ onboarding-overlay {
     flex: 0 1 auto;
     min-width: 0;
   }
+  /* Its small progress bar gives way first, before the card on its left. */
   body.in-game #sov-top-bar sov-objective {
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: 0 9 auto;
+    min-width: min-content;
     margin-inline: auto;
   }
   body.in-game #sov-top-bar game-right-sidebar {
@@ -634,7 +635,8 @@ sov-objective .sov-goal[data-overtime] .sov-goal-btn > of-icon {
 sov-objective .sov-goal-mini {
   position: relative;
   display: block;
-  width: 64px;
+  flex: 0 1 64px;
+  min-width: 24px;
   height: 6px;
   overflow: hidden;
   border-radius: var(--da-bar-radius, 9px);
@@ -877,15 +879,21 @@ body.in-game game-right-sidebar aside > button.sov-top-btn:disabled {
 }
 
 /* Once the game has ended, the button to its summary is one more: the same,
-   for the narrower windows a price on your head already fills. */
-@media (max-width: 93.74rem) {
-  body.in-game game-right-sidebar aside[data-ended] .sov-top-lab {
-    display: none;
-  }
-  body.in-game game-right-sidebar aside[data-ended] > button.sov-top-btn {
-    min-width: 38px;
-    padding: 0 4px;
-  }
+   where the row has no room for the names of six. */
+:root.hud-lt1500
+  body.in-game
+  game-right-sidebar
+  aside[data-ended]
+  .sov-top-lab {
+  display: none;
+}
+:root.hud-lt1500
+  body.in-game
+  game-right-sidebar
+  aside[data-ended]
+  > button.sov-top-btn {
+  min-width: 38px;
+  padding: 0 4px;
 }
 
 /* The smallest windows: the same for everybody. */
@@ -2437,6 +2445,25 @@ body.in-game .sov-fly-close of-icon {
     sov-objective
     .sov-goal-lab {
     display: none;
+  }
+}
+/* What others did to you (a price on your head) stands in your card: it
+   tightens for one, and from two on its rank line goes too (the ranking card
+   has it). */
+@media (min-width: 64rem) {
+  :root.hud-lt1500 sov-top-stats .sov-nation:has(> .sov-fx-row) {
+    gap: 10px;
+    padding-right: 12px;
+  }
+  :root.hud-lt1500
+    sov-top-stats
+    .sov-nation:has(> .sov-fx-row > :nth-child(2)) {
+    .sov-nation-who > span {
+      display: none;
+    }
+    .sov-nation-bar {
+      min-width: 84px;
+    }
   }
 }
 /* Up to 1360px the goal's small progress bar goes too (the panel has it):

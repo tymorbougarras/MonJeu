@@ -250,7 +250,7 @@ describe("applyHudScale", () => {
     resize(1440, 900);
     const settings = new UserSettings();
     applyHudScale(settings);
-    expect(rooms()).toEqual(["hud-lt1570"]);
+    expect(rooms()).toEqual(["hud-lt1500", "hud-lt1570"]);
     settings.setHudScale(1.1);
     applyHudScale(settings);
     // 1309 pixels of its own: as a window of that width at its size.
@@ -258,12 +258,13 @@ describe("applyHudScale", () => {
       "hud-lt1361",
       "hud-lt1401",
       "hud-lt1420",
+      "hud-lt1500",
       "hud-lt1570",
     ]);
     resize(1309, 900);
     settings.setHudScale(1);
     applyHudScale(settings);
-    expect(rooms()).toHaveLength(4);
+    expect(rooms()).toHaveLength(5);
     resize(1920, 1080);
     expect(rooms()).toEqual([]);
   });

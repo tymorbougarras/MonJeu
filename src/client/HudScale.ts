@@ -65,7 +65,9 @@ const HUD_MIN_HEIGHT = 600;
  * on <html> say so to the styles: a media query only knows the window, and an
  * enlarged HUD would keep the layout of a window it no longer fits.
  */
-export const HUD_ROOMS: readonly number[] = [1280, 1361, 1401, 1420, 1570];
+export const HUD_ROOMS: readonly number[] = [
+  1280, 1361, 1401, 1420, 1500, 1570,
+];
 
 /** The `hud-lt<n>` classes of a HUD drawn at `scale` in a window this wide. */
 export function hudRoomClasses(width: number, scale: number): string[] {
