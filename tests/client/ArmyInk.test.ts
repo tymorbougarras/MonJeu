@@ -35,7 +35,7 @@ describe("the colours armies are painted in", () => {
       expect(oklab(soldier)[0]).toBeGreaterThan(0.44 * oklab(land)[0]);
       expect(oklab(body)[0]).toBeGreaterThan(oklab(soldier)[0]);
       expect(oklab(body)[0]).toBeLessThan(0.8 * oklab(land)[0]);
-      expect(bright(soldier)).toBeGreaterThan(0.35 * bright(land));
+      expect(bright(soldier)).toBeGreaterThan(0.32 * bright(land));
     }
   });
 

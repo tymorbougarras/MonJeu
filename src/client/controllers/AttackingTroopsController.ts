@@ -1,3 +1,4 @@
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 /**
  * AttackingTroopsController — one figure beside each front of mine: how many
  * soldiers are there, and how many are still on their way ("1,2M at the
@@ -6,7 +7,6 @@
  * the same.
  */
 import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
-import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   type ArmyColumn,
   ColumnState,
