@@ -24,6 +24,9 @@ export class OModal extends LitElement {
   // Which closing the exit belongs to: opening again makes it stale.
   private closing = 0;
 
+  /** What the keyboard was on before the window opened. */
+  private focusBefore: Element | null = null;
+
   // The page's motion-reduce variants look for reduce-motion on an ancestor,
   // and <html> isn't one inside this shadow root: the <aside> carries it too.
   @state() private reduceMotion = prefersReducedMotion();
@@ -133,7 +136,33 @@ export class OModal extends LitElement {
       }
       this.comeBack();
       this.isModalOpen = true;
+      if (!this.inline && !this.sidePanel) void this.takeFocus();
       drawerCue("open");
+    }
+  }
+
+  /**
+   * The keyboard goes with the window: the arrows scroll it, Tab walks its own
+   * controls, and Space no longer presses the button that opened it.
+   */
+  private async takeFocus(): Promise<void> {
+    const before = document.activeElement;
+    // Not a button the mouse pressed: Space must stay the game's.
+    this.focusBefore = before?.matches(":focus-visible") ? before : null;
+    await this.updateComplete;
+    // Closed meanwhile, or something in it asked for the focus already.
+    if (!this.isModalOpen || this.contains(document.activeElement)) return;
+    this.scrollContainer?.focus({ preventScroll: true });
+  }
+
+  /** The keyboard goes back where it was, unless it went elsewhere meanwhile. */
+  private giveFocusBack(): void {
+    const before = this.focusBefore;
+    this.focusBefore = null;
+    const now = document.activeElement;
+    const free = now === null || now === document.body || this.contains(now);
+    if (free && before instanceof HTMLElement && before.isConnected) {
+      before.focus({ preventScroll: true });
     }
   }
 
@@ -180,6 +209,7 @@ export class OModal extends LitElement {
       drawerCue("close");
       this.resetScrollToTop();
       giveKeysBack(this);
+      this.giveFocusBack();
       this.onClose?.();
       if (!this.inline) {
         OModal.openCount = Math.max(0, OModal.openCount - 1);

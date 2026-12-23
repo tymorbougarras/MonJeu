@@ -111,6 +111,39 @@ describe("a window that closes", () => {
   });
 });
 
+describe("the focus of a window over the game", () => {
+  async function openAndClose(byKeyboard: boolean) {
+    const opener = document.createElement("button");
+    // jsdom can't tell a key from the mouse.
+    vi.spyOn(opener, "matches").mockReturnValue(byKeyboard);
+    const modal = document.createElement(
+      "test-leaving-modal",
+    ) as TestLeavingModal;
+    document.body.append(opener, modal);
+    await modal.updateComplete;
+    const win = modal.querySelector("o-modal") as OModal;
+    opener.focus();
+    modal.open();
+    await win.updateComplete;
+    await Promise.resolve();
+    expect(document.activeElement).toBe(win);
+    expect(
+      win.shadowRoot?.activeElement?.hasAttribute("data-modal-scroll"),
+    ).toBe(true);
+    modal.close();
+    await modal.updateComplete;
+    return document.activeElement === opener;
+  }
+
+  it("comes to the window, and goes back where the keyboard was", async () => {
+    expect(await openAndClose(true)).toBe(true);
+  });
+
+  it("does not go back on a button the mouse pressed: Space is the game's", async () => {
+    expect(await openAndClose(false)).toBe(false);
+  });
+});
+
 describe("the keys of a window over the game", () => {
   it("stay in it, Escape aside, and its releases too once it is closed", async () => {
     const modal = document.createElement(
