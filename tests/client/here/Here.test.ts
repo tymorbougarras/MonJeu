@@ -40,6 +40,17 @@ describe("what the corner card tells", () => {
     expect(tell(lookAt(fakeGame(sea), 9, 9, { scale: 0 }), none)).toBeNull();
   });
 
+  test("a train is under the cursor where it is drawn, not where the game has it", () => {
+    const train = fakeUnit(UnitType.Train, italy, 2720, 420);
+    const seen = (x: number) =>
+      told(
+        { units: [train] },
+        { view: bareView({ drawnAt: () => ({ x, y: 420.5 }) }) },
+      ).subject?.key;
+    expect(seen(2700.5)).toBe("u7");
+    expect(seen(2740.5)).not.toBe("u7");
+  });
+
   test("an animal on my land; under the country on another's", () => {
     const mine = told({ owner: me }, { view: herd });
     expect(mine.subject?.key).toBe("beast-deer");
