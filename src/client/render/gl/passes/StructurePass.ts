@@ -63,8 +63,9 @@ const FLOATS_PER_INSTANCE = 11;
 const HANGS = 8;
 const COUNTS = 10;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
-/** Ticks between two looks at a building whose ring is still. */
-const LOOKS_EVERY = 3;
+/** Ticks between two looks at a building whose ring is still, and at whether
+ *  any is on fire. */
+const LOOKS_EVERY = 5;
 /** How new a building site of the player's is, for token.glsl, then how many
  *  ticks the building stands out once done, the last ones shrinking. */
 const SITE = 0.6;
@@ -77,8 +78,10 @@ const THERE = 0.02;
 /** How far from the point it hangs from the middle of a pin is, tiles, from the
  *  zoom on that houses show: what has to be clear of the next one. */
 const PIN_MIDDLE = 3;
-/** Seconds between two looks at the room of all, while pins move. */
-const ROOMS_EVERY = 0.3;
+/** Seconds between two looks at the room of all pins, while they move, and
+ *  without a tick before the game must be standing still. */
+const PINS_EVERY = 1;
+const STILL = 1;
 /** A pin speaks for those within so many times its own width, and is counted
  *  again each time the zoom has changed by a step. */
 const SPEAKS = 3;
@@ -420,10 +423,13 @@ export class StructurePass {
     if (pins === null) return;
     const now = performance.now() / 1000;
     const news = pins.version !== this.pinned;
-    if (!news && gliding.size === 0 && !this.roomsStale) return;
+    // The game stands still, and no tick will do it.
+    if (this.pinsMoved && now - this.spreadAt > STILL) this.spread();
+    if (!news && gliding.size === 0) return;
     const step = 1 - Math.exp(-Math.min(0.1, now - this.glidAt) / GLIDE);
     this.glidAt = now;
     this.pinned = pins.version;
+    this.pinsMoved ||= news;
     const d = this.instanceBuf.float32;
     let from = Infinity;
     let to = -1;
@@ -448,20 +454,21 @@ export class StructurePass {
       to = slot;
     }
     if (to >= 0) this.hung++;
-    this.roomsStale ||= news;
-    if (this.roomsStale && now - this.roomsAt > ROOMS_EVERY) {
-      this.reckonRooms();
-      [from, to] = [0, this.instanceCount - 1];
-    }
     this.send(from, to);
   }
 
-  /** Room of each building by its id, and what it was worked out from. */
-  private rooms = new Map<number, number>();
+  /** Room of each building by its id, as a pip over it and as a pin beside
+   *  it, and what that was worked out from. */
+  private readonly pipRooms = new Map<number, number>();
+  private readonly pinRooms = new Map<number, number>();
+  /** They stand in this order, what matters most first. */
+  private order: { x: number; y: number; id: number }[] = [];
   private roomsOf = "";
-  private roomsAt = 0;
-  /** Pins have moved since. */
-  private roomsStale = false;
+  /** What has changed since, and when it was last looked at. */
+  private placesMoved = false;
+  private pinsMoved = false;
+  private pinsAt = 0;
+  private spreadAt = 0;
 
   /**
    * The building whose token is under that point of the map (tiles, and parts
@@ -546,10 +553,10 @@ export class StructurePass {
 
   /** How far a building is from the nearest that matters more, tiles. */
   roomOf(id: number): number {
-    return this.rooms.get(id) ?? 0;
+    return Math.min(this.pipRooms.get(id) ?? 0, this.pinRooms.get(id) ?? ROOMY);
   }
 
-  /** After an update, the rooms are worked out again if they have changed. */
+  /** After an update: whether the rooms have to be worked out again. */
   private makeRoom(): void {
     const { ids, instanceCount: count, localPlayerID: mine } = this;
     const d = this.instanceBuf.float32;
@@ -564,45 +571,70 @@ export class StructurePass {
     const key = `${count}:${sum}`;
     if (key !== this.roomsOf) {
       this.roomsOf = key;
-      this.reckonRooms();
-      return;
+      this.placesMoved = true;
+      // The first ones ever show at once.
+      if (this.pipRooms.size === 0) this.spread();
     }
     for (let slot = 0; slot < count; slot++) {
       d[slot * FLOATS_PER_INSTANCE + 7] = this.roomOf(ids[slot]);
     }
   }
 
-  private reckonRooms(): void {
+  /**
+   * Once a tick, a part of its own: who stands apart from whom, where that has
+   * changed. As pips over their buildings, from afar; the next time as pins
+   * beside them, which move all the time: once a second does for those.
+   */
+  spread(): void {
+    const now = performance.now() / 1000;
+    this.spreadAt = now;
+    if (this.placesMoved) {
+      this.placesMoved = false;
+      this.pinsMoved = true;
+      this.pinsAt = -Infinity;
+      this.sortPlaces();
+      this.reckon(this.pipRooms, this.order);
+    } else if (this.pinsMoved && now - this.pinsAt > PINS_EVERY) {
+      this.pinsMoved = false;
+      this.pinsAt = now;
+      this.reckon(this.pinRooms, this.order.map(this.pinOf));
+    } else return;
+    const d = this.instanceBuf.float32;
+    for (let slot = 0; slot < this.instanceCount; slot++) {
+      d[slot * FLOATS_PER_INSTANCE + 7] = this.roomOf(this.ids[slot]);
+    }
+    // count() goes by them, and sends it all.
+    this.roomsKnown++;
+  }
+
+  /** Mine first, then by kind and by size. */
+  private sortPlaces(): void {
     const { ids, instanceCount: count, localPlayerID: mine } = this;
     const d = this.instanceBuf.float32;
-    this.roomsAt = performance.now() / 1000;
-    this.roomsStale = false;
-    // Mine first, then by kind and by size.
-    const order = Array.from({ length: count }, (_, slot) => {
+    this.order = Array.from({ length: count }, (_, slot) => {
       const off = slot * FLOATS_PER_INSTANCE;
       const own = d[off + 2] === mine && mine !== 0 ? 1e6 : 0;
       const rank = own + WEIGHTS[d[off + 4]] * 1000 + Math.floor(d[off + 6]);
-      return { x: d[off], y: d[off + 1], slot, id: ids[slot], rank };
+      return { x: d[off], y: d[off + 1], id: ids[slot], rank };
     }).sort((a, b) => b.rank - a.rank || a.id - b.id);
-    // Apart from afar, as pips over their buildings, and nearer, as pins.
-    const pips = roomOf(order);
-    const pins = roomOf(
-      order.map(({ x, y, id }) => {
-        const hang = this.pins?.get(id) ?? HANG;
-        const way = hang.y < 0 ? -PIN_MIDDLE : PIN_MIDDLE;
-        return {
-          x: Math.max(0, x + hang.x),
-          y: Math.max(0, y + hang.y + way),
-        };
-      }),
-    );
-    this.rooms.clear();
-    this.roomsKnown++;
-    order.forEach(({ id, slot }, i) => {
-      const room = Math.min(pips[i], pins[i]);
-      this.rooms.set(id, room);
-      d[slot * FLOATS_PER_INSTANCE + 7] = room;
-    });
+  }
+
+  /** The middle of a building's pin, on the map. */
+  private readonly pinOf = (b: { x: number; y: number; id: number }) => {
+    const hang = this.pins?.get(b.id) ?? HANG;
+    const way = hang.y < 0 ? -PIN_MIDDLE : PIN_MIDDLE;
+    return {
+      x: Math.max(0, b.x + hang.x),
+      y: Math.max(0, b.y + hang.y + way),
+    };
+  };
+
+  private reckon(
+    into: Map<number, number>,
+    places: readonly { x: number; y: number }[],
+  ): void {
+    into.clear();
+    roomOf(places).forEach((room, i) => into.set(this.order[i].id, room));
   }
 
   /**
@@ -622,9 +654,11 @@ export class StructurePass {
         d[off + 5] < 2 &&
         d[off + 6] % 1 === 0 &&
         dark === undefined;
-      if (idle && (slot + tick) % LOOKS_EVERY !== 0) continue;
+      const due = (slot + tick) % LOOKS_EVERY === 0;
+      if (idle && !due) continue;
       const unit = units.get(this.ids[slot]);
       if (unit === undefined) continue;
+      if (due) this.smell(unit.id, d[off], d[off + 1]);
       if (this.dress(unit, slot, tick)) {
         from = Math.min(from, slot);
         to = slot;
@@ -660,9 +694,7 @@ export class StructurePass {
     // A fire goes first, but for what it cannot change.
     const busy = now >= Ring.Building && now < Ring.Reloading;
     const alight =
-      !busy &&
-      Math.floor(now) !== Ring.Demolition &&
-      this.burning(d[off], d[off + 1]);
+      !busy && Math.floor(now) !== Ring.Demolition && this.fires.has(unit.id);
     d[off + 3] = alight ? Ring.Burning : now;
     d[off + 5] = converting
       ? 2 + Math.min(0.999, Math.max(0, (tick - start) / (end - start)))
@@ -676,6 +708,14 @@ export class StructurePass {
       d[off + 5] !== mark ||
       d[off + 6] !== level
     );
+  }
+
+  /** Those that were on fire when last looked at. */
+  private readonly fires = new Set<number>();
+
+  private smell(id: number, x: number, y: number): void {
+    if (this.burning(x, y)) this.fires.add(id);
+    else this.fires.delete(id);
   }
 
   /** How new a building of the player's is: 0 to just under 1. */

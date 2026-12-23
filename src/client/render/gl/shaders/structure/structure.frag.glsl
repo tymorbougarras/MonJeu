@@ -144,6 +144,16 @@ vec4 pinHere() {
 
 void main() {
   int kind = int(vAtlasIdx + 0.5);
+  float underScale = uGhostAlpha * uIconAlpha *
+      (uHighlightMask != 0 && (uHighlightMask & (1 << kind)) == 0 ? uHighlightDimAlpha : 1.0);
+  if (vPinned >= 0.75) {
+    // Beside its building nothing is left of the piece.
+    vec4 alone = pinHere() * underScale;
+    if (alone.a <= 0.002) discard;
+    fragColor = vec4(alone.rgb / alone.a, alone.a * vPresence);
+    return;
+  }
+
   int ring = int(vState);
   float dist = length(vLocalPos);
   float radius = 0.45;
@@ -357,9 +367,6 @@ void main() {
   // Under the face: the token's side (the rim colour in shade, a little
   // lighter toward its middle) over its cast shadow.
   float faceA = outerAlpha <= 0.0 ? 0.0 : finalAlpha;
-  float underScale = uGhostAlpha * uIconAlpha *
-      (uHighlightMask != 0 && (uHighlightMask & (1 << int(vAtlasIdx + 0.5))) == 0
-           ? uHighlightDimAlpha : 1.0);
   vec3 sideRGB = borderColor.rgb * (0.5 + 0.18 * (1.0 - abs(vLocalPos.x) / radius));
   float sideA = sideAlpha * underScale;
   float shA = shadowAlpha * underScale * (1.0 - sideAlpha);

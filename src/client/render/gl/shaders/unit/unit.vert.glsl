@@ -17,9 +17,9 @@ uniform float uDpr;      // screen pixels per CSS pixel
 uniform float uGlowScale; // how much wider than the unit its halo reaches
 
 // Per atlas column: size (x uUnitSize), least size (CSS pixels), height above
-// the ground (for its shadow), size of its medal (0: none, -1: it only trades).
+// the ground (for its shadow), size of its medal (0: none, -1: it only passes).
 uniform vec4 uLook[ATLAS_COLS];
-uniform int  uTraffic;    // 0: what only trades is left out, and medals
+uniform int  uPassing;    // 0: what only passes is left out, and medals
 
 out vec2 vQuadPos;  // quad coords [0,1], halo included
 out vec2 vCellUV;   // cell coords [0,1]; outside is halo only
@@ -40,7 +40,7 @@ void main() {
   float col = aInstFlags.x;
   int c = int(col + 0.5);
   vec4 look = uLook[c];
-  if (uTraffic == 0 && look.w < 0.0) {
+  if (uPassing == 0 && look.w < 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // off screen
     return;
   }
@@ -68,7 +68,7 @@ void main() {
   float turn = way / 256.0 * 6.2831853;
   vAxis = vec2(cos(turn), sin(turn));
   bool medal = !wreck && look.w > 0.0 && uUnitSize < float(MEDAL_BELOW_PX) * css;
-  if (medal && uTraffic == 0) {
+  if (medal && uPassing == 0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }

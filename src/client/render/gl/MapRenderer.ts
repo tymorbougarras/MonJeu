@@ -496,6 +496,9 @@ export class MapRenderer {
   updateStructures(units: Map<number, UnitState>): void {
     this.renderer?.updateStructures(units);
   }
+  spreadPins(): void {
+    this.renderer?.spreadPins();
+  }
   updatePlaces(units: Map<number, UnitState>): void {
     this.renderer?.updatePlaces(units);
   }

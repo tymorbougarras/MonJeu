@@ -47,7 +47,8 @@ function mapOf(...sites: Site[]): PlaceMap {
 
 function shows(map: PlaceMap, ...sites: Site[]): void {
   map.update(new Map(sites.map((s) => [s.id, s])));
-  map.work(EVERYWHERE, 1, Infinity);
+  // A few icons a frame.
+  for (let i = 0; i < 60; i++) map.work(EVERYWHERE, 1, Infinity);
 }
 
 const TREES = new Set(STYLES.flatMap((s) => s.trees));

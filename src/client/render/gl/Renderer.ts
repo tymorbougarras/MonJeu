@@ -1412,6 +1412,10 @@ export class GPURenderer {
     this.defenseCoveragePass.updateDefensePosts(posts);
   }
 
+  spreadPins(): void {
+    this.structurePass.spread();
+  }
+
   /** What grows around the buildings, on the ground. */
   updatePlaces(units: Map<number, UnitState>): void {
     this.placesPass.update(units, this.sunTick);
@@ -2237,7 +2241,7 @@ export class GPURenderer {
     // Bombs are never hidden.
     this.nukeTelegraphPass.draw(cam);
     if (pe.trail) this.trailPass.draw(cam);
-    if (pe.unit) this.unitPass.drawMissiles(cam);
+    if (pe.unit) this.unitPass.drawMissiles(cam, true);
     if (pe.fx) {
       this.fxPass.tick();
       this.fxPass.draw(cam, zoom);

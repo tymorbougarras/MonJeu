@@ -4,7 +4,7 @@
  */
 
 import { currentDa } from "../../../sovnation/Da";
-import borderVertSrc from "../shaders/day-night/border-stamp.vert.glsl?raw";
+import mapVertSrc from "../shaders/map-overlay/overlay.vert.glsl?raw";
 import mapFragSrc from "../shaders/study/map.frag.glsl?raw";
 import { getPaletteSize } from "../utils/ColorUtils";
 import {
@@ -51,7 +51,7 @@ export class StudyMap {
   ) {
     this.program = createProgram(
       gl,
-      borderVertSrc,
+      mapVertSrc,
       shaderSrc(mapFragSrc, { OWNER_MASK: TILE_DEFINES.OWNER_MASK }),
       "StudyMap",
     );

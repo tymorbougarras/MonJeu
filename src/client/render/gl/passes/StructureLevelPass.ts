@@ -298,6 +298,14 @@ export class StructureLevelPass {
 
   updateStructures(units: Map<number, UnitState>): void {
     this.lastUnits = units;
+    this.stale = true;
+  }
+
+  /** Laid out only when they show. */
+  private stale = false;
+
+  private layOut(units: Map<number, UnitState>): void {
+    this.stale = false;
     const classic = this.settings.structureLevel.classicFont;
     this.layoutClassic = classic;
     this.layoutHung = this.tokens.hung;
@@ -365,9 +373,9 @@ export class StructureLevelPass {
     const classic = this.settings.structureLevel.classicFont;
     // Re-layout if the font toggled since the buffer was built — digit advances
     // (and so cursor positions) differ between the two fonts — or pins moved.
-    const moved = this.layoutHung !== this.tokens.hung;
+    const moved = this.stale || this.layoutHung !== this.tokens.hung;
     if (this.lastUnits !== null && (this.layoutClassic !== classic || moved)) {
-      this.updateStructures(this.lastUnits);
+      this.layOut(this.lastUnits);
     }
 
     const font = classic ? this.classic : this.msdf;

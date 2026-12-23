@@ -69,6 +69,8 @@ const CROWN_INITIAL_LAYERS = 32;
 
 /** Mirrors name.vert.glsl: the tallest a name gets, in clip units. */
 const NAME_MAX_SCREEN = 0.04;
+/** Milliseconds between two looks at what names cover, the camera at rest. */
+const COVERS_EVERY = 100;
 /** Most boxes `covered` gives: two a name (COVERED in token.glsl). */
 export const MAX_COVERED = 48;
 
@@ -966,19 +968,41 @@ export class NamePass {
     return 0;
   }
 
-  /** What `covered` gives, kept from one frame to the next. */
+  /** What `covered` gives, kept from one frame to the next: for how many
+   *  names, since when, and for which camera. */
   private readonly boxes = new Float32Array(MAX_COVERED * 4);
+  private boxed = 0;
+  private boxedAt = -Infinity;
+  private readonly boxedFor = new Float32Array(9);
 
   /**
    * The parts of the map under the names that are drawn and under their
    * troops: middle x and y, half width and half height, in tiles, one after
    * the other. Not the one the cursor is on: it fades to show what is there.
+   * Names drift: ten times a second does when the camera rests.
    */
   covered(cameraMatrix: Float32Array, view: View): Float32Array {
+    const now = performance.now();
+    const rests = cameraMatrix.every((v, i) => v === this.boxedFor[i]);
+    if (!rests || now - this.boxedAt >= COVERS_EVERY) {
+      this.boxedAt = now;
+      this.boxedFor.set(cameraMatrix);
+      this.boxed = this.cover(cameraMatrix, view);
+    }
+    return this.boxes.subarray(0, this.boxed * 4);
+  }
+
+  /** How many boxes there are. */
+  private cover(cameraMatrix: Float32Array, view: View): number {
     const cameraScale = Math.hypot(cameraMatrix[0], cameraMatrix[3]);
+    const { boxes } = this;
     let count = 0;
     const add = (x: number, y: number, halfW: number, halfH: number) => {
-      if (count < MAX_COVERED) this.boxes.set([x, y, halfW, halfH], count * 4);
+      if (count >= MAX_COVERED) return;
+      boxes[count * 4] = x;
+      boxes[count * 4 + 1] = y;
+      boxes[count * 4 + 2] = halfW;
+      boxes[count * 4 + 3] = halfH;
       count++;
     };
     for (const p of this.plates(cameraScale, view)) {
@@ -990,7 +1014,7 @@ export class NamePass {
       const troops = p.line * this.settings.name.troopSizeMultiplier * 0.5;
       add(p.x, p.y + p.line * 1.1, p.halfTroops, troops);
     }
-    return this.boxes.subarray(0, Math.min(count, MAX_COVERED) * 4);
+    return count;
   }
 
   /** The names drawn in that part of the map, as large as they are there. */

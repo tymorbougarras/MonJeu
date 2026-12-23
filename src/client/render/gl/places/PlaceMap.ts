@@ -93,6 +93,9 @@ const WISPS_FROM_ZOOM = 3;
 const HOT = 12;
 /** What the icons may take of the time to lay places out. */
 const HANGS = 0.25;
+/** Icons moved in a frame, at least, and in how many frames all of them are. */
+const HANG_EACH_FRAME = 2;
+const HANG_WITHIN = 30;
 /** A view that stays still is looked over again after this, seconds. */
 const LOOK_AGAIN = 0.25;
 const CITY = "City";
@@ -1133,12 +1136,14 @@ export class PlaceMap implements Stage, Wilderness {
     }
   }
 
-  /** Moves the icons of the places that have changed, then those in the way,
-   *  for at most `budget` milliseconds. */
+  /** Moves the icons of the places that have changed, then those in the way:
+   *  a few a frame, more when many wait, for at most `budget` milliseconds. */
   private hang(budget: number): void {
     const { changing, crowded, pins } = this;
-    if (changing.size + crowded.size === 0) return;
+    const waiting = changing.size + crowded.size;
+    if (waiting === 0) return;
     const until = performance.now() + budget;
+    let left = Math.max(HANG_EACH_FRAME, Math.ceil(waiting / HANG_WITHIN));
     const reach = REACH * PX;
     for (const id of changing) {
       changing.delete(id);
@@ -1151,20 +1156,19 @@ export class PlaceMap implements Stage, Wilderness {
       for (const other of pins.covering(all)) {
         if (!changing.has(other)) crowded.add(other);
       }
-      if (performance.now() > until) return;
+      if (--left <= 0 || performance.now() > until) return;
     }
     for (const id of crowded) {
       crowded.delete(id);
       const known = this.known.get(id);
       if (known !== undefined) this.hangOne(known);
-      if (performance.now() > until) return;
+      if (--left <= 0 || performance.now() > until) return;
     }
   }
 
   private hangOne({ site, place, ground }: Known): void {
     if (place === null) return;
-    const main = place.bundles().find((b) => b.main);
-    const tall = main?.things[0]?.picture.foot[1] ?? CORE_H;
+    const tall = place.core?.things[0]?.picture.foot[1] ?? CORE_H;
     const tile = { x: (site.x + 0.5) * PX, y: (site.y + 0.5) * PX };
     const wet =
       site.type === PORT ? (room: Rect) => this.seaIn(room) : undefined;
