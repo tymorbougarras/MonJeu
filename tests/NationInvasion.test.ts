@@ -5,6 +5,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { BOAT_WAIT } from "@sovnation/engine-lib/game/Balance";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
@@ -94,9 +95,15 @@ describe("A second wave over the sea", () => {
     expect(orders().some((e) => e instanceof TransportShipExecution)).toBe(
       true,
     );
+    // Its soldiers walk to the coast first, like a person's.
     game.executeNextTick();
-    game.executeNextTick();
-    const [boat] = nation.units(UnitType.TransportShip);
+    expect(nation.units(UnitType.TransportShip)).toHaveLength(0);
+    expect(nation.boatsWaiting()).toHaveLength(1);
+    let boat = nation.units(UnitType.TransportShip)[0];
+    for (let i = 0; i < BOAT_WAIT + 10 && boat === undefined; i++) {
+      game.executeNextTick();
+      boat = nation.units(UnitType.TransportShip)[0];
+    }
     expect(boat).toBeDefined();
     expect(game.x(boat.tile())).toBeLessThan(HOME + 8);
     expect(boat.troops()).toBeGreaterThan(30_000);
@@ -117,14 +124,14 @@ describe("A second wave over the sea", () => {
     expect(boat.troops()).toBeGreaterThan(40_000);
   });
 
-  it("a column gathers only the troops that can walk to its front", () => {
-    const { nation, enemy, field, beach } = setupBeach(Difficulty.Hard);
-    const atRest = () =>
-      [...field.field(nation).rest.values()].reduce((a, b) => a + b, 0);
-    const before = atRest();
-    const sent = field.reinforce(nation, beach, enemy.smallID(), 50_000, true);
-    expect(sent).toBeLessThanOrEqual(100);
-    expect(atRest()).toBeCloseTo(before - sent);
+  it("an attack takes only the soldiers who can walk to its front", () => {
+    const { game, nation, enemy, beach } = setupBeach(Difficulty.Hard);
+    const before = nation.troops();
+    game.addExecution(
+      new AttackExecution(50_000, nation, enemy.id(), null, true, beach),
+    );
+    game.executeNextTick();
+    expect(before - nation.troops()).toBeLessThanOrEqual(100);
   });
 
   it.each([Difficulty.Hard, Difficulty.Impossible])(

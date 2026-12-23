@@ -21,9 +21,19 @@ export function isIslet(map: GameMap, tile: TileRef): boolean {
 
 interface Fleet {
   units(type: UnitType): readonly { targetTile(): TileRef | undefined }[];
+  /** Where the boats that wait for their soldiers on the coast will land. */
+  boatsWaiting(): readonly TileRef[];
 }
 
-/** Most boats a country may have at sea to land at `landing`. */
+/** Where each boat of `me` goes, those that wait for their soldiers too. */
+function boatsOut(me: Fleet): (TileRef | undefined)[] {
+  return [
+    ...me.units(UnitType.TransportShip).map((b) => b.targetTile()),
+    ...me.boatsWaiting(),
+  ];
+}
+
+/** Most boats a country may have, at sea or about to leave, for `landing`. */
 export function mostBoats(
   map: GameMap,
   landing: TileRef,
@@ -43,9 +53,9 @@ export function boatsLeft(
   landing: TileRef,
   most: number = MAX_BOATS,
 ): number {
-  const boats = me.units(UnitType.TransportShip);
   if (most > 0 && isIslet(map, landing)) {
-    return most + ISLET_BOATS - boats.length;
+    const out = me.units(UnitType.TransportShip).length;
+    return most + ISLET_BOATS - out - me.boatsWaiting().length;
   }
   return boatsLeftForMainland(map, me, most);
 }
@@ -56,11 +66,10 @@ export function boatsLeftForMainland(
   me: Fleet,
   most: number = MAX_BOATS,
 ): number {
-  const boats = me.units(UnitType.TransportShip);
+  const boats = boatsOut(me);
   if (boats.length === 0) return most;
   let toIslets = 0;
-  for (const boat of boats) {
-    const target = boat.targetTile();
+  for (const target of boats) {
     if (target !== undefined && isIslet(map, target)) toIslets++;
   }
   return most - (boats.length - Math.min(ISLET_BOATS, toIslets));

@@ -127,6 +127,7 @@ function makeRunner(overrides: {
     incomingAttacks: () => [],
     smallID: () => 1,
     units: () => new Array(overrides.boatsAtSea ?? 0).fill({}),
+    boatsWaiting: () => [],
     buildables: vi.fn(async () => overrides.actions?.buildableUnits ?? []),
     isFriendly: () => false,
     peaceUntil: () => 0,

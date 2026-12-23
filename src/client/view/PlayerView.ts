@@ -654,6 +654,14 @@ export class PlayerView implements PlayerLike {
     return this.state.continents ?? ALL_SHORES;
   }
 
+  /** SovNation: where its boats that wait for their soldiers will land. */
+  boatsWaiting(): readonly TileRef[] {
+    const waiting = this.game.boatsWaiting.filter(
+      (b) => b.owner === this.smallID(),
+    );
+    return waiting.map((b) => b.to);
+  }
+
   /** SovNation: this person's landing under way, if any. */
   landing(): LandingStatus | null {
     return this.state.landing ?? null;

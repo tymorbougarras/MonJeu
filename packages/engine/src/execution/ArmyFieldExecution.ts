@@ -73,10 +73,13 @@ export class ArmyFieldExecution implements Execution {
       tile: TileRef,
       troops: number,
       from: TileRef,
+      ordered = false,
     ) => {
       if (!p.isAlive()) return;
       // The troops are on the coast: the boat leaves at once.
-      mg.addExecution(new TransportShipExecution(p, tile, troops, true, from));
+      mg.addExecution(
+        new TransportShipExecution(p, tile, troops, true, from, false, ordered),
+      );
     };
   }
 
@@ -203,6 +206,7 @@ const OrderSchema = z.object({
   prog: z.array(z.number()).optional(),
   embark: zInt().optional(),
   landed: z.number().optional(),
+  boat: z.object({ coast: zInt(), to: zInt(), by: zInt() }).optional(),
   pull: z
     .object({
       phase: zInt(),

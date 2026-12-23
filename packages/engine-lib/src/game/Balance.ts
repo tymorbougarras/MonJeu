@@ -108,6 +108,10 @@ export const STALL_SECONDS = 15;
  *  back. */
 export const PUSH_BACK_SECONDS = 20;
 
+/** Ticks a boat waits at most for the soldiers called to its coast: those who
+ *  can walk there by then are called, nobody else. */
+export const BOAT_WAIT = 150;
+
 /** Over what the land feeds, this share of those too many leaves each tick:
  *  half of them in 3 s. */
 export const OVER_CAP_LEAVE = 0.02;

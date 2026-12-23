@@ -1,10 +1,12 @@
 import {
+  type ArmyBoat,
   type ArmyColumn,
   type ArmyFieldUpdate,
   ColumnState,
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { Column } from "./ArmyColumns";
 import type { ArmyField, Walkers } from "./ArmyField";
+import { sum } from "./ArmyPull";
 import type { Game } from "./Game";
 
 /**
@@ -15,9 +17,10 @@ import type { Game } from "./Game";
 export function armyNews(
   mg: Game,
   field: ArmyField,
-): Pick<ArmyFieldUpdate, "walkers" | "columns" | "fights"> {
+): Pick<ArmyFieldUpdate, "walkers" | "columns" | "boats" | "fights"> {
   const walkers: number[] = [];
   const columns: ArmyColumn[] = [];
+  const boats: ArmyBoat[] = [];
   const fights: number[] = [];
   for (const f of field.allFields()) {
     const p = mg.playerBySmallID(f.smallID);
@@ -39,7 +42,19 @@ export function armyNews(
         );
       }
     };
-    for (const o of f.orders) tell(o, 0);
+    for (const o of f.orders) {
+      tell(o, 0);
+      if (o.boat === null) continue;
+      const all = sum(o.carried);
+      boats.push({
+        owner: f.smallID,
+        at: o.boat.coast,
+        to: o.boat.to,
+        there: Math.round(o.landed),
+        coming: Math.round(Math.max(0, all - o.landed)),
+        left: field.boatLeavesIn(o),
+      });
+    }
     for (const col of f.columns) {
       if (col.gone || col.total() < 1) continue;
       tell(col, col.id);
@@ -59,7 +74,7 @@ export function armyNews(
       }
     }
   }
-  return { walkers, columns, fights };
+  return { walkers, columns, boats, fights };
 }
 
 function stateOf(col: Column): ColumnState {

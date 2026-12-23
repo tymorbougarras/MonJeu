@@ -3,6 +3,7 @@ import { MessageType, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
+  BOAT_WAIT,
   GUARD_SECONDS,
   GUARD_SHARE,
   MARCH_SPEED,
@@ -20,7 +21,7 @@ import {
   HeldCells,
 } from "./ArmyCells";
 import { ArmyColumns, type Column, type ColumnSave } from "./ArmyColumns";
-import { ArmyPull, type PullState } from "./ArmyPull";
+import { ArmyPull, type PullState, sum } from "./ArmyPull";
 import { bridges } from "./Bridges";
 import type { Game, Player } from "./Game";
 import { iceDecks } from "./IceDecks";
@@ -137,6 +138,17 @@ export enum OrderKind {
   Pull = 4,
 }
 
+/** Cells around the shore a boat leaves from where one is there for it. */
+export const BOARD_REACH = 1;
+/** Cells apart at most, two landings are the same one. */
+const SAME_LANDING = 3;
+/** With less than this share of those asked for near enough, no boat leaves. */
+const CALL_LEAST = 0.05;
+/** A boat about to leave takes nobody more: ticks. */
+const BOAT_JOIN = 50;
+
+const restOf = (f: PlayerField, c: number): number => f.rest.get(c) ?? 0;
+
 /** Soldiers on the way somewhere. */
 export interface Walkers {
   /** How many, by the cell they are in. */
@@ -145,6 +157,16 @@ export interface Walkers {
   prog: Map<number, number>;
   /** Not stored: the cell those of each cell walk into next. */
   next: Map<number, number>;
+}
+
+/** A boat about to leave. */
+export interface BoatWait {
+  /** The shore it leaves from. */
+  coast: TileRef;
+  /** The shore it lands on. */
+  to: TileRef;
+  /** The field step at which it leaves with those who are there. */
+  by: number;
 }
 
 export interface FieldOrder extends Walkers {
@@ -165,6 +187,8 @@ export interface FieldOrder extends Walkers {
    */
   embark: TileRef;
   landed: number;
+  /** An order to a boat: it waits on the coast for them, not for ever. */
+  boat: BoatWait | null;
   /** Pull: how the charge stands (null for every other order). */
   pull: PullState | null;
   // Not stored: recomputed on demand.
@@ -978,6 +1002,7 @@ export class ArmyField {
       prog: new Map(),
       embark: -1,
       landed: 0,
+      boat: null,
       pull: null,
       next: new Map(),
       dist: null,
@@ -1023,46 +1048,143 @@ export class ArmyField {
   }
 
   /**
-   * A player's boat from `coast` to `tile`: `amount` troops, nearest first,
-   * walk to that coast; once all there they sail (onEmbark), so no troop
-   * appears in a boat out of nowhere. Returns the mass set on the march.
+   * A boat from the shore `coast` to `tile`, on the shore `to`: `amount`
+   * troops, nearest first, walk to that coast, and nobody appears in a boat
+   * out of nowhere. Only those who can be there before it leaves are called,
+   * BOAT_WAIT after the first order at the latest; an order to the same
+   * landing meanwhile adds its own. Returns the mass set on the march, and in
+   * how many ticks at most the boat leaves (onEmbark).
    */
   orderEmbark(
     p: Player,
     coast: TileRef,
     tile: TileRef,
+    to: TileRef,
     amount: number,
-  ): number {
+  ): { sent: number; left: number } {
+    this.ensureLand();
+    const f = this.field(p);
+    const same = f.orders.find(
+      (o) =>
+        o.boat !== null &&
+        this.boatLeavesIn(o) >= BOAT_JOIN &&
+        this.mg.owner(o.boat.to) === this.mg.owner(to) &&
+        this.cheb(this.cellOf(o.boat.to), this.cellOf(to)) <= SAME_LANDING,
+    );
+    const c0 = this.cellOf(coast);
+    const goal = f.land.has(c0) ? c0 : this.nearestOwnCell(f, c0, 2);
+    const goals = same?.goals ?? (goal === null ? [] : [goal]);
+    const left = same ? this.boatLeavesIn(same) : BOAT_WAIT;
+    if (goals.length === 0) return { sent: 0, left };
+    const dist = this.distances(f, goals);
+    const aim = this.cellOf(same?.target ?? tile);
+    const carried = this.callTo(f, dist, aim, amount, left);
+    const sent = sum(carried);
+    if (sent < 1) return { sent, left };
+    if (same !== undefined) {
+      for (const [c, m] of carried) {
+        // Those who meet walk on together, as far as they are on average.
+        const had = same.carried.get(c) ?? 0;
+        const q = same.prog.get(c) ?? 0;
+        same.carried.set(c, had + m);
+        if (q > 0) same.prog.set(c, (q * had) / (had + m));
+      }
+      return { sent, left };
+    }
+    const o = this.newOrder(OrderKind.Move, tile, goals, false, carried);
+    o.embark = tile;
+    o.boat = { coast, to, by: this.stepCount + BOAT_WAIT / FIELD_STEP };
+    this.setDistances(f, o, dist);
+    this.addOrder(f, o);
+    return { sent, left };
+  }
+
+  /**
+   * `amount` troops, nearest first, walk to `coast` and wait there for the
+   * boats of a landing: those who can be there in BOAT_WAIT. Returns how many.
+   */
+  orderMuster(p: Player, coast: TileRef, amount: number): number {
     this.ensureLand();
     const f = this.field(p);
     const c0 = this.cellOf(coast);
     const goal = f.land.has(c0) ? c0 : this.nearestOwnCell(f, c0, 2);
     if (goal === null) return 0;
     const dist = this.distances(f, [goal]);
-    const carried = this.takeNearest(f, dist, amount);
-    let sent = 0;
-    for (const v of carried.values()) sent += v;
+    const carried = this.callTo(f, dist, goal, amount, BOAT_WAIT);
     if (carried.size === 0) return 0;
-    const o = this.newOrder(OrderKind.Move, tile, [goal], false, carried);
-    o.embark = tile;
+    const at = this.cellCentre(goal);
+    const o = this.newOrder(OrderKind.Move, at, [goal], false, carried);
     this.setDistances(f, o, dist);
     this.addOrder(f, o);
-    return sent;
+    return sum(carried);
   }
 
-  /** Up to `amount` of the mass at rest, nearest first by `dist`. */
+  /** The troops of `p` around `tile` are the guard's again (orderMuster). */
+  dismiss(p: Player, tile: TileRef): void {
+    const f = this.field(p);
+    this.forCellsAround(this.cellOf(tile), BOARD_REACH, (c) =>
+      f.stay.delete(c),
+    );
+  }
+
+  /**
+   * Up to `amount` of the mass at rest, nearest first, who can walk the way
+   * `dist` in `ticks`. Nobody rather than a handful (CALL_LEAST).
+   */
+  private callTo(
+    f: PlayerField,
+    dist: CellDistances,
+    aim: number,
+    amount: number,
+    ticks: number,
+  ): Map<number, number> {
+    // One step to spare: the first may be a part of one.
+    const reach = MARCH_CELLS * (ticks / FIELD_STEP - 1);
+    const carried = this.takeNearest(f, dist, amount, reach, aim);
+    if (sum(carried) >= Math.max(1, amount * CALL_LEAST)) return carried;
+    for (const [c, m] of carried) this.setRest(f, c, restOf(f, c) + m);
+    return new Map();
+  }
+
+  /** In how many ticks at most the boat `o` waits on leaves. */
+  boatLeavesIn(o: FieldOrder): number {
+    if (o.boat === null) return 0;
+    return Math.max(0, o.boat.by - this.stepCount) * FIELD_STEP;
+  }
+
+  /** Where the boats of `p` that wait for their soldiers will land. */
+  boatsWaiting(p: Player): TileRef[] {
+    const orders = this.players.get(p.smallID())?.orders ?? [];
+    return orders.flatMap((o) => (o.boat === null ? [] : [o.boat.to]));
+  }
+
+  /**
+   * Up to `amount` of the mass at rest, nearest first by `dist`. With `reach`:
+   * only those who walk no more than that, in cells of plain, towards `aim`.
+   */
   private takeNearest(
     f: PlayerField,
     dist: CellDistances,
     amount: number,
+    reach = Infinity,
+    aim = -1,
   ): Map<number, number> {
     const near: number[] = [];
-    for (const [c, m] of f.rest) if (m > 0 && dist.has(c)) near.push(c);
+    for (const [c, m] of f.rest) {
+      if (m > 0 && dist.has(c) && dist.get(c)! - BOARD_REACH <= reach) {
+        near.push(c);
+      }
+    }
     near.sort((a, b) => dist.get(a)! - dist.get(b)! || a - b);
+    const walks = new Map<number, number>();
+    if (reach < Infinity) this.keepCosts();
     const taken = new Map<number, number>();
     let total = 0;
     for (const c of near) {
       if (total >= amount) break;
+      if (reach < Infinity && this.walkOf(c, dist, aim, walks) > reach) {
+        continue;
+      }
       const m = f.rest.get(c)!;
       const t = Math.min(m, amount - total);
       this.setRest(f, c, m - t);
@@ -1070,6 +1192,30 @@ export class ArmyField {
       total += t;
     }
     return taken;
+  }
+
+  /** How long the way from `c` to a boat is, in cells of plain. */
+  private walkOf(
+    c: number,
+    dist: CellDistances,
+    aim: number,
+    known: Map<number, number>,
+  ): number {
+    const way: [number, number][] = [];
+    let at = c;
+    let d = dist.get(c)!;
+    while (d > BOARD_REACH && !known.has(at)) {
+      const n = this.nextCell(at, d, dist, aim);
+      way.push([at, this.stepCost(at, n)]);
+      at = n;
+      d--;
+    }
+    let long = known.get(at) ?? 0;
+    for (let i = way.length - 1; i >= 0; i--) {
+      long += way[i][1];
+      known.set(way[i][0], long);
+    }
+    return long;
   }
 
   /**
@@ -2129,6 +2275,10 @@ export class ArmyField {
         o.carried.delete(c);
         this.setRest(f, c, (f.rest.get(c) ?? 0) + m);
       }
+      if (o.boat !== null) {
+        if (this.boards(p, f, o, o.dist)) done.push(o);
+        continue;
+      }
       let landedAt = -1;
       this.walk(
         f,
@@ -2161,6 +2311,41 @@ export class ArmyField {
     this.columns.step(p, f, this.stepCount);
     // Every way now covers the cells gained so far.
     f.gained.length = 0;
+  }
+
+  /**
+   * A step of those a boat waits for. True once it leaves: they are all there,
+   * or it waited long enough. Those who are late stay where they stand.
+   */
+  private boards(
+    p: Player,
+    f: PlayerField,
+    o: FieldOrder,
+    dist: CellDistances,
+  ): boolean {
+    const boat = o.boat!;
+    const there = new Map<number, number>();
+    const rest = (c: number, m: number) => this.setRest(f, c, restOf(f, c) + m);
+    this.walk(
+      f,
+      o,
+      dist,
+      this.cellOf(o.target),
+      (c, m) => there.set(c, (there.get(c) ?? 0) + m),
+      rest,
+      BOARD_REACH,
+    );
+    o.landed = sum(there);
+    if (o.carried.size > 0 && this.stepCount < boat.by) {
+      // They wait on the shore for the others.
+      for (const [c, m] of there) o.carried.set(c, m);
+      return false;
+    }
+    this.stop(f, o);
+    for (const [c, m] of there) rest(c, m);
+    if (this.onEmbark === null) return true;
+    this.onEmbark(p, o.embark, o.landed, boat.coast, true);
+    return true;
   }
 
   /** Forgets marchCostTo's answers once the season or the land changed. */
@@ -2288,10 +2473,17 @@ export class ArmyField {
 
   /**
    * Set by ArmyFieldExecution: boats take `troops` (the army just gathered
-   * on the coast) to `tile` beyond the sea.
+   * on the coast) to `tile` beyond the sea. `ordered`: the boat was waiting
+   * for them, and has its place among those at sea.
    */
   onEmbark:
-    | ((p: Player, tile: TileRef, troops: number, from: TileRef) => void)
+    | ((
+        p: Player,
+        tile: TileRef,
+        troops: number,
+        from: TileRef,
+        ordered?: boolean,
+      ) => void)
     | null = null;
 
   /**
@@ -2575,6 +2767,7 @@ export class ArmyField {
           ...(o.embark >= 0 ? { embark: o.embark } : {}),
           // Boats: mass on the coast.
           ...(o.landed !== 0 ? { landed: o.landed } : {}),
+          ...(o.boat !== null ? { boat: { ...o.boat } } : {}),
           ...(o.pull !== null
             ? {
                 pull: {
@@ -2643,6 +2836,7 @@ export class ArmyField {
           prog,
           embark: os.embark ?? -1,
           landed: os.landed ?? 0,
+          boat: os.boat !== undefined ? { ...os.boat } : null,
           pull: os.pull !== undefined ? { ...os.pull } : null,
           next: new Map(),
           dist: null,
@@ -2682,6 +2876,7 @@ export interface ArmyFieldState {
       prog?: number[];
       embark?: number;
       landed?: number;
+      boat?: BoatWait;
       pull?: PullState;
     }[];
   }[];

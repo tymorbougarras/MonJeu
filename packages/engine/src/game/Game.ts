@@ -468,6 +468,8 @@ export interface Player extends PlayerLike {
   /** SovNation: its landing under way, for its owner's screen. */
   setLanding(landing: LandingStatus | null): void;
   readonly landing: LandingStatus | null;
+  /** SovNation: where its boats that wait for their soldiers will land. */
+  boatsWaiting(): readonly TileRef[];
   lastTileChange(): Tick;
   /** Has its land looked at again: an attack may find it walled in. */
   stirLand(): void;
