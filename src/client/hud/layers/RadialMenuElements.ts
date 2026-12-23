@@ -79,6 +79,10 @@ export function buildWheel(p: WheelParams): WheelModel {
   if (deck?.owner() === p.myPlayer && deck.isActive()) {
     const raze = razeItem(p, deck);
     if (!model.items.some((item) => item.id === raze.id)) {
+      // Eight around the middle at most: the sheet of a country can wait.
+      if (model.items.length >= 8) {
+        model.items = model.items.filter((item) => item.id !== "info");
+      }
       model.items.push(raze);
     }
   }

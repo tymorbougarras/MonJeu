@@ -23,7 +23,7 @@ import { landingBeaches } from "../strike/LandingExecution";
 import { areFoesAtSea } from "../utils/NavalCombat";
 import { isFit, pickShips } from "./Crew";
 import { huntersFor } from "./FleetOrderExecution";
-import { type Aim, aimAt, noneFound } from "./FleetOrders";
+import { type Aim, aimAt, missionLike, noneFound } from "./FleetOrders";
 import { cargoOf, paysToll } from "./Tolls";
 import { gunsCovering } from "./Waters";
 
@@ -50,10 +50,13 @@ export function forecastFleet(
   const going = taken.filter(isFit);
   const count: FleetCount = [0, 0, 0];
   for (const ship of going) count[fleetIndex(ship.type())]++;
+  const same = missionLike(mg, owner, order, aim, prey?.id() ?? null);
+  const stays = [null, same?.id];
   const forecast: FleetForecast = {
     refusal: null,
     ships: count,
     mending: taken.length - going.length,
+    leaving: taken.filter((s) => !stays.includes(s.missionId())).length,
     ticks: ticksToSail(mg, going, aim.place),
     place: aim.place,
   };
@@ -79,7 +82,8 @@ export function forecastFleet(
 }
 
 function refused(refusal: FleetRefusal): FleetForecast {
-  return { refusal, ships: [0, 0, 0], mending: 0, ticks: 0, place: 0 };
+  const none: FleetCount = [0, 0, 0];
+  return { refusal, ships: none, mending: 0, leaving: 0, ticks: 0, place: 0 };
 }
 
 /** How long the nearest of `ships` takes to be there, at their pace. */
@@ -156,8 +160,11 @@ function trafficAt(
     UnitType.TradeShip,
   )) {
     if (!unit.isActive() || !paysToll(mg, owner, unit)) continue;
+    const toll = tollOf(cargoOf(mg, unit));
+    // Empty, or out of a save made before the tolls.
+    if (toll <= 0) continue;
     merchants++;
-    gold += tollOf(cargoOf(mg, unit));
+    gold += toll;
   }
   return {
     merchants,

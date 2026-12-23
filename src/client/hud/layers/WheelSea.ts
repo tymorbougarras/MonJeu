@@ -4,7 +4,7 @@ import type {
 } from "@sovnation/engine-api/game/Fleets";
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
-import { PASSAGE_RANGE } from "@sovnation/engine-lib/game/Passages";
+import { PASSAGE_RANGE, passageAt } from "@sovnation/engine-lib/game/Passages";
 import { DEFAULT_FLEET_ORDER } from "../../UIState";
 import { translateText } from "../../Utils";
 import type { PlayerView, UnitView } from "../../view";
@@ -41,7 +41,7 @@ import {
   type WheelParams,
   type WheelShare,
 } from "./WheelItems";
-import type { SeaSpot } from "./WheelSpot";
+import { newSpot, type SeaSpot } from "./WheelSpot";
 
 /**
  * SovNation: the five orders to the fleet in the wheel, and "Sink" on an
@@ -133,10 +133,14 @@ function titleOf(
 ): string {
   const { game } = p;
   const owner = prey?.owner() ?? game.owner(tile);
-  const passage = what === "hold" ? nearestPassage(game, tile) : null;
+  if (what === "hold") {
+    const passage = passageAt(game, tile);
+    return passage === null
+      ? text("fleet_hold_any")
+      : text("fleet_hold_title", { passage: passageName(passage) });
+  }
   return text(`fleet_${what}_title`, {
     name: owner.isPlayer() ? (owner as PlayerView).displayName() : "",
-    passage: passage === null ? "" : passageName(passage.i),
   });
 }
 
@@ -342,9 +346,11 @@ export function passageNear(
  * said of an earlier one may be over: nothing is settled by it.
  */
 export function askAhead(click: WheelParams): Promise<void> {
-  const p = { ...click, spot: undefined };
+  // Ships move: the one clicked is looked for at once.
+  const sea = click.game.isLand(click.tile) ? undefined : seaSpot(click);
+  const p = { ...click, spot: { ...newSpot(), sea } };
   const { selected: other, myPlayer: me } = p;
-  if (!p.game.isLand(p.tile)) seaOrders(p);
+  if (sea !== undefined) seaOrders(p);
   else if (other !== null && other !== me && !other.isFriendly(me)) {
     if (hasNavy(p)) supportItem(p);
     landsWithFleet(p);

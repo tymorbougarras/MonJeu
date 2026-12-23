@@ -3243,7 +3243,8 @@
       "no_carrier": "sans porte-avions",
       "no_passage": "trop loin",
       "no_sea": "loin de la mer"
-    }
+    },
+    "fleet_hold_any": "Bloquer un passage"
   },
   "relation": {
     "default": "Défaut",
@@ -5890,7 +5891,8 @@
     "there_in": "{count, plural, one {# navire} other {# navires}}, sur place dans {time}.",
     "there": "{count, plural, one {# navire} other {# navires}}, déjà sur place.",
     "mending": "{count, plural, one {Un autre suit, une fois réparé.} other {# autres suivent, une fois réparés.}}",
-    "mend_first": "Ils partent une fois réparés."
+    "mend_first": "Ils partent une fois réparés.",
+    "leaving": "{count, plural, one {Un navire quitte une autre mission.} other {# navires quittent une autre mission.}}"
   },
   "fleet_mission": {
     "send": "Ils tiennent ces eaux",

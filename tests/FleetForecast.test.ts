@@ -127,6 +127,22 @@ describe("the ships", () => {
     expect(a.missionId()).toBe(1);
   });
 
+  test("on another mission are told to leave it, not those of the same", () => {
+    fleet(3);
+    const there = at(700, 380);
+    game.addExecution(
+      new FleetOrderExecution(me, {
+        order: "send",
+        tile: there,
+        ships: [2, 0, 0],
+      }),
+    );
+    executeTicks(game, 2);
+    expect(ask("send", there, [3, 0, 0]).leaving).toBe(0);
+    expect(ask("hunt", there, [1, 0, 0]).leaving).toBe(0);
+    expect(ask("hunt", there, [3, 0, 0]).leaving).toBe(2);
+  });
+
   test("that sink one are picked by the engine", () => {
     fleet(5);
     const prey = ship(foe, 640, 400);

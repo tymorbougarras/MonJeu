@@ -906,7 +906,11 @@ describe("where the water is narrow", () => {
     const w = open();
     expect(w.centre.id).toBe("attack");
     expect(w.centre.off).toBeUndefined();
-    expect(ids(w).length).toBeLessThanOrEqual(8);
+    expect(ids(w)).toContain("info");
+    // With a port, my ships can support a war there: the ring stays whole.
+    me.buildUnit(UnitType.Port, of(me, MOROCCO), {});
+    expect(ids(open())).toContain("fleet_support");
+    expect(ids(open()).length).toBeLessThanOrEqual(8);
     pick(w, "raze").run!();
     expect(sent[0]).toEqual(new SendDeleteUnitIntentEvent(unit.id()));
     // Both banks mine: it is only a building of mine.

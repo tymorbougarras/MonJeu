@@ -186,15 +186,20 @@ export function forecastText(
 }
 
 /** The ships that go, and how long they take. */
-export function trip({ ships, mending, ticks }: FleetForecast): string {
-  const count = shipsIn(ships);
-  if (count === 0) return say("mend_first");
-  const time = tripTime(ticks);
-  const going =
-    time === null ? say("there", { count }) : say("there_in", { count, time });
-  return mending === 0
-    ? going
-    : `${going} ${say("mending", { count: mending })}`;
+export function trip(forecast: FleetForecast): string {
+  const { mending, leaving } = forecast;
+  const count = shipsIn(forecast.ships);
+  const time = tripTime(forecast.ticks);
+  const said = [
+    count === 0
+      ? say("mend_first")
+      : time === null
+        ? say("there", { count })
+        : say("there_in", { count, time }),
+  ];
+  if (count > 0 && mending > 0) said.push(say("mending", { count: mending }));
+  if (leaving > 0) said.push(say("leaving", { count: leaving }));
+  return said.join(" ");
 }
 
 /** Closer than that (s), they are there already. */

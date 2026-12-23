@@ -175,9 +175,7 @@ function assign(
   extra: { share: number; prey: number | null },
   byHand = false,
 ): FleetMission {
-  const same = owner.fleetMissions.find(
-    (m) => m.order === order && isSameAim(mg, m, aim, extra.prey),
-  );
+  const same = missionLike(mg, owner, order, aim, extra.prey);
   const mission: FleetMission = same ?? {
     id: nextId(owner),
     order,
@@ -219,6 +217,19 @@ function assign(
   command(mg, owner);
   if (isGrounded(mg, owner)) refuse(mg, owner, "events_display.grounded_fleet");
   return mission;
+}
+
+/** The mission that such an order would only add ships to. */
+export function missionLike(
+  mg: Game,
+  owner: Player,
+  order: FleetOrder,
+  aim: Aim,
+  prey: number | null,
+): FleetMission | undefined {
+  return owner.fleetMissions.find(
+    (m) => m.order === order && isSameAim(mg, m, aim, prey),
+  );
 }
 
 function isSameAim(

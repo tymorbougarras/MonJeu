@@ -180,7 +180,8 @@
 }
 /* Why it can't be done: said on the item itself, in the colour of a refusal. */
 .sov-wheel .is-snag .sov-wheel-note {
-  max-width: calc(100% - 8px);
+  /* Low in a round button there is less room than across its middle. */
+  max-width: calc(100% - 20px);
   font-family: var(--da-font);
   font-size: 10px;
   text-align: center;

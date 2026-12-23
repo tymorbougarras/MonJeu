@@ -94,6 +94,8 @@ export interface FleetForecast {
   ships: FleetCount;
   /** ...and those that finish mending first. */
   mending: number;
+  /** How many of both leave another mission for it. */
+  leaving: number;
   /** Until the first of them are there (ticks). */
   ticks: number;
   /** Where they gather. */
