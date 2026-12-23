@@ -1424,6 +1424,9 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
       .outgoingAttacks()
       .map((a) => a.troops)
       .reduce((a, b) => a + b, 0);
+    // Whole percents, so the bar rests between two of them (BarGlide.ts).
+    const home = Math.round(Math.min(100, (troops / maxTroops) * 100));
+    const gone = Math.round(Math.min(100 - home, (out / maxTroops) * 100));
     const land = Math.max(
       1,
       this.game.numLandTiles() - this.game.numTilesWithFallout(),
@@ -1598,10 +1601,10 @@ export class PlayerInfoOverlay extends LitElement implements Controller {
           </span>
         </div>
         <div class="sov-hc-bar" aria-hidden="true">
-          <i style="width:${Math.min(100, (troops / maxTroops) * 100)}%"></i>
+          <i style="transform:scaleX(${home / 100})"></i>
           <i
             class="is-out"
-            style="width:${Math.min(100, (out / maxTroops) * 100)}%"
+            style="transform:translateX(${home}%) scaleX(${gone / 100})"
           ></i>
         </div>
         ${

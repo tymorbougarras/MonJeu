@@ -97,6 +97,32 @@ export function ghostLeave(
 /** The last fold asked of each panel, so a quick second click wins. */
 const folds = new WeakMap<HTMLElement, number>();
 
+/** The shade behind a window lifts as the window goes: only its colour, so it
+ * costs one flat layer. Call it with ghostLeave, before the change. */
+export function veilLeave(el: Element | null | undefined): void {
+  if (!(el instanceof HTMLElement) || !el.isConnected) return;
+  if (motionReduced() || typeof el.animate !== "function") return;
+  const shade = document.createElement("div");
+  shade.className = "sov-ghost";
+  shade.setAttribute("aria-hidden", "true");
+  Object.assign(shade.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "10049",
+    pointerEvents: "none",
+    background: getComputedStyle(el).backgroundColor,
+  });
+  document.body.appendChild(shade);
+  shade
+    .animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 180,
+      easing: "ease-out",
+      fill: "forwards",
+    })
+    .finished.catch(() => {})
+    .finally(() => shade.remove());
+}
+
 /**
  * Folds or unfolds a HUD panel without a jump: what leaves fades out first,
  * the panel glides to its new size, and what arrives fades in. `apply` makes

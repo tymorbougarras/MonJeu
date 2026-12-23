@@ -32,6 +32,7 @@ import { translateText } from "../../Utils";
 import { GameView, PlayerView, UnitView } from "../../view";
 import { invasionTile } from "../FrontTile";
 import { getColoredSprite } from "../SpriteLoader";
+import { ghostLeave } from "./lib/ghostLeave";
 
 // Look. Sizes, colours, radii and spacing of each part live here, so a
 // change of look is one edit. The templates below only hold structure.
@@ -81,6 +82,9 @@ const RETREATING_WORD =
 const RETREATING_MARK =
   "relative me-0.5 grid size-5.5 shrink-0 place-items-center text-white/70";
 
+/** How long a pressed end button answers for the game. */
+const PRESSED_MS = 1500;
+
 const incomingAttackKey = (attack: AttackUpdate) => `in-attack-${attack.id}`;
 const incomingBoatKey = (boat: UnitView) => `in-boat-${boat.id()}`;
 
@@ -116,6 +120,9 @@ export class AttacksDisplay extends LitElement implements Controller {
   // Incoming rows that came in while the list showed. Each keeps its mark
   // while it lasts: its element is kept, so the flash plays once.
   private arrived: Set<string> = new Set();
+  // Rows whose end button was just pressed, and when: they answer at once,
+  // before the game does. A press the game does not take is forgotten.
+  private pressed: Map<string, number> = new Map();
   @state() private _isVisible: boolean = false;
   @state() private incomingAttacks: AttackUpdate[] = [];
   @state() private outgoingAttacks: AttackUpdate[] = [];
@@ -144,6 +151,7 @@ export class AttacksDisplay extends LitElement implements Controller {
     this.spriteDataURLCache.clear();
     this.incomingSeen = undefined;
     this.arrived.clear();
+    this.pressed.clear();
     this.incomingAttacks = [];
     this.outgoingAttacks = [];
     this.outgoingLandAttacks = [];
@@ -235,6 +243,28 @@ export class AttacksDisplay extends LitElement implements Controller {
       if (!incoming.has(key)) this.arrived.delete(key);
     }
     this.incomingSeen = incoming;
+  }
+
+  private press(key: string, act: () => void) {
+    this.pressed.set(key, performance.now());
+    act();
+    this.requestUpdate();
+  }
+
+  private wasPressed(key: string): boolean {
+    const at = this.pressed.get(key);
+    if (at === undefined) return false;
+    if (performance.now() - at < PRESSED_MS) return true;
+    this.pressed.delete(key);
+    return false;
+  }
+
+  /** A row whose attack is over leaves; the others close up behind it. */
+  private leaveRows(kept: ReadonlySet<string>) {
+    if (this.game.isCatchingUp()) return;
+    for (const row of this.querySelectorAll<HTMLElement>("[data-attack-key]")) {
+      if (!kept.has(row.dataset.attackKey!)) ghostLeave(row, "toast");
+    }
   }
 
   private emitCancelAttackIntent(id: string) {
@@ -418,7 +448,10 @@ export class AttacksDisplay extends LitElement implements Controller {
 
   private renderRow(row: AttackRow) {
     let end: TemplateResult | typeof nothing = nothing;
-    if (row.retreating) {
+    const pressed = this.wasPressed(row.key);
+    const { onRetaliate, onCancel } = row;
+    const retreating = row.retreating || (pressed && onCancel !== undefined);
+    if (retreating) {
       const label = translateText("events_display.retreating");
       end = html`<span aria-hidden="true" class=${RETREATING_WORD}
           >${label}</span
@@ -432,25 +465,26 @@ export class AttacksDisplay extends LitElement implements Controller {
         >
           <of-icon name="hourglass" size=${ICON_SIZE.retreating}></of-icon>
         </span>`;
-    } else if (row.onRetaliate) {
+    } else if (onRetaliate) {
       const label = translateText("user_setting.retaliate_attack");
       end = html`<button
         data-attack-action="retaliate"
         class="${END_BUTTON} ${RETALIATE}"
         aria-label=${label}
         title=${label}
-        @click=${row.onRetaliate}
+        ?disabled=${pressed}
+        @click=${() => this.press(row.key, onRetaliate)}
       >
         <of-icon name="sword" size=${ICON_SIZE.retaliate}></of-icon>
       </button>`;
-    } else if (row.onCancel) {
+    } else if (onCancel) {
       const label = translateText("common.cancel");
       end = html`<button
         data-attack-action="cancel"
         class="${END_BUTTON} ${CANCEL}"
         aria-label=${label}
         title=${label}
-        @click=${row.onCancel}
+        @click=${() => this.press(row.key, onCancel)}
       >
         <of-icon name="close" size=${ICON_SIZE.cancel}></of-icon>
       </button>`;
@@ -461,9 +495,10 @@ export class AttacksDisplay extends LitElement implements Controller {
     return html`
       <div
         data-attack-row
+        data-attack-key=${row.key}
         data-attack-dir=${row.dir}
         data-attack-kind=${row.kind}
-        ?data-retreating=${row.retreating}
+        ?data-retreating=${retreating}
         ?data-attack-arrived=${arrived}
         translate="no"
         class=${ROW}
@@ -478,7 +513,7 @@ export class AttacksDisplay extends LitElement implements Controller {
         }
         <button
           data-attack-action="goto"
-          class="${GO_TO} ${row.retreating ? RETREATING_ROW : ""}"
+          class="${GO_TO} ${retreating ? RETREATING_ROW : ""}"
           ?disabled=${!row.onGoTo}
           @click=${row.onGoTo}
         >
@@ -526,6 +561,7 @@ export class AttacksDisplay extends LitElement implements Controller {
       ...this.landAttackRows(),
       ...this.outgoingBoatRows(),
     ];
+    this.leaveRows(new Set(rows.map((row) => row.key)));
     if (rows.length === 0) {
       return html``;
     }

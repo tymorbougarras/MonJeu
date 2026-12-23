@@ -132,6 +132,7 @@ import {
   type EndScreenCard,
   winnerCard,
 } from "./EndScreenCard";
+import { ghostLeave } from "./lib/ghostLeave";
 import {
   type LoadoutItem,
   loadoutItems,
@@ -1610,6 +1611,7 @@ export class WinModal extends LitElement implements Controller {
   }
 
   hide() {
+    if (this.isVisible) ghostLeave(this.querySelector(".hud-modal"));
     this.isVisible = false;
     this.storeTracker?.flush();
     this.requestUpdate();

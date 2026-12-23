@@ -37,6 +37,7 @@ import { keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
 import { peaceReason } from "../PeaceText";
 import { timeLeftLine } from "../TimeLeftLine";
 import { TINT } from "../Tint";
+import { ghostLeave } from "./lib/ghostLeave";
 
 type CardAction = "focus" | "accept" | "reject" | "renew" | "ignore";
 
@@ -365,6 +366,14 @@ export class ActionableEvents extends LitElement implements Controller {
     );
 
     if (this.events.length !== remainingEvents.length) {
+      // Time ran out, or the offer was taken back: the card leaves.
+      for (const event of this.events) {
+        if (remainingEvents.includes(event)) continue;
+        ghostLeave(
+          this.querySelector(`[data-event-card][data-card-id="${event.id}"]`),
+          "toast",
+        );
+      }
       this.events = remainingEvents;
       this.requestUpdate();
     } else if (this.events.length > 0) {
@@ -689,6 +698,7 @@ export class ActionableEvents extends LitElement implements Controller {
                   <div class="min-h-0">
                     <div
                       data-event-card
+                      data-card-id=${event.id}
                       data-answered=${ifDefined(answered)}
                       data-card-kind=${renewal ? "renewal" : "request"}
                       role="group"

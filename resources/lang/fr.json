@@ -4861,7 +4861,8 @@
     "balanced": "Afrique du Nord",
     "balanced_why": "Moyen : quelques voisins",
     "crowded": "Europe",
-    "crowded_why": "Difficile : des voisins partout"
+    "crowded_why": "Difficile : des voisins partout",
+    "no_room": "Plus de place pour commencer là. Choisissez un autre endroit, ou cliquez sur la carte."
   },
   "small_screen": {
     "title": "Jouable sur ordinateur",

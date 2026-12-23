@@ -112,7 +112,7 @@
   }
 
   /* Alliance requests and renewals: the same cards, with their buttons. */
-  body.in-game #sov-feed [data-event-card] {
+  body.in-game [data-event-card] {
     margin-top: 0 !important;
     margin-bottom: 8px;
     padding: 11px 12px !important;
@@ -585,10 +585,11 @@ player-info-overlay .sov-hc-bar {
   border-radius: var(--da-bar-radius);
 }
 player-info-overlay .sov-hc-bar i {
-  display: block;
-  height: 100%;
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
   background: var(--nation);
-  transition: width 300ms var(--da-ease);
+  transition: transform 300ms var(--da-ease);
 }
 player-info-overlay .sov-hc-bar i.is-out {
   background: var(--da-acc);

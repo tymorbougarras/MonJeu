@@ -5593,7 +5593,8 @@
     "or_click": "Or click any free land on the map.",
     "roomy": "South America",
     "roomy_why": "Easy: plenty of free land",
-    "title": "Where do you start?"
+    "title": "Where do you start?",
+    "no_room": "No room to start there. Pick another place, or click the map."
   },
   "steam_awards": {
     "cta": "Nominate",

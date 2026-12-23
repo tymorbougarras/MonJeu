@@ -233,15 +233,16 @@ body.in-game :is(button, [role="button"]) {
     color var(--da-t-fast) var(--da-ease),
     opacity var(--da-t-fast) var(--da-ease),
     transform var(--da-t-fast) var(--da-ease),
+    filter var(--da-t-fast) var(--da-ease),
     box-shadow var(--da-t-fast) var(--da-ease);
 }
 
 /* Filled buttons write in the colour that reads on their fill. */
 body.in-game
   :is(
-    [class*="bg-malibu-blue"]:not([class*="bg-malibu-blue/"]),
     [class*="bg-blue-5"]:not([class*="/"]),
     [class*="bg-blue-6"]:not([class*="/"]),
+    [class*="bg-green-7"]:not([class*="/"]),
     [class*="bg-red-5"]:not([class*="/"]),
     [class*="bg-red-6"]:not([class*="/"]),
     [class*="bg-green-5"]:not([class*="/"]),
@@ -250,6 +251,12 @@ body.in-game
   ) {
   --color-white: #fff;
   color: #fff;
+}
+
+/* The direction's accent has its own ink: white on amber is not read. */
+body.in-game [class*="bg-malibu-blue"]:not([class*="bg-malibu-blue/"]) {
+  --color-white: var(--da-acc-ink);
+  color: var(--da-acc-ink);
 }
 
 /* The onboarding cards are dark with yellow buttons in every direction:
@@ -543,13 +550,10 @@ sov-top-stats .sov-nation-bar {
 }
 sov-top-stats .sov-nation-bar i {
   position: absolute;
-  inset-block: 0;
-  left: 0;
-  border-radius: inherit;
+  inset: 0;
+  transform-origin: 0 50%;
   background: var(--da-acc);
-  transition:
-    width 420ms var(--da-ease),
-    left 420ms var(--da-ease);
+  transition: transform 420ms var(--da-ease);
 }
 sov-top-stats .sov-nation-bar i.is-out {
   background: var(--da-warn);
@@ -1076,8 +1080,13 @@ sov-ranking .sov-rank-add:hover:not(:disabled) {
   background: var(--da-pri-bg);
   box-shadow: var(--da-pri-shadow);
 }
-sov-ranking .sov-rank-add:disabled {
+sov-ranking .sov-rank-add[hidden] {
+  display: grid;
   visibility: hidden;
+}
+/* Not now, but the click says why. */
+sov-ranking .sov-rank-add[aria-disabled="true"] {
+  opacity: 0.45;
 }
 
 /* ----------------------------------------------------------- command bar */
@@ -1541,8 +1550,16 @@ body.in-game .sov-guide-btn.is-main {
   background: var(--da-pri-bg);
   box-shadow: var(--da-pri-shadow);
 }
-body.in-game .sov-guide-btn:hover {
+body.in-game .sov-guide-btn:hover:not(:disabled) {
   transform: var(--da-hover);
+  filter: var(--da-hover-filter);
+}
+body.in-game .sov-guide-btn:active:not(:disabled) {
+  transform: var(--da-press);
+}
+body.in-game :is(.sov-guide-btn, .sov-start-place):disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 /* From lg the bottom HUD it sits in has no height (its panel is the command
    bar): it stands over the bar on its own. */
@@ -1618,11 +1635,11 @@ body.in-game .sov-start-place span {
   line-height: 1.3;
   color: var(--da-sub);
 }
-body.in-game .sov-start-place:hover {
+body.in-game .sov-start-place:hover:not(:disabled) {
   color: var(--da-pri-ink);
   background: var(--da-pri-bg);
 }
-body.in-game .sov-start-place:hover span {
+body.in-game .sov-start-place:hover:not(:disabled) span {
   color: inherit;
 }
 
@@ -1654,11 +1671,13 @@ body.in-game [data-attack-row] [data-attack-action="goto"] {
   gap: 7px !important;
   border-radius: inherit !important;
 }
-body.in-game [data-attack-row] .text-aquarius {
-  color: var(--da-bad) !important;
+/* Mine in ink, theirs in red: two attacks between the same countries are told
+   apart by their colour, not only by their little sign. */
+body.in-game [data-attack-row][data-attack-dir="out"] .text-aquarius {
+  color: var(--da-attack-mine, var(--da-acc)) !important;
 }
-body.in-game [data-attack-row][data-attack-dir="in"] .text-aquarius {
-  color: var(--da-warn) !important;
+body.in-game [data-attack-row][data-attack-dir="in"] .text-red-300 {
+  color: var(--da-bad) !important;
 }
 
 /* ----------------------------------------------------------- build dock */
@@ -1845,7 +1864,11 @@ body.in-game .sov-fly-close {
   cursor: var(--da-cursor-pointer);
 }
 body.in-game .sov-fly-close:hover {
+  background: var(--da-ctl-hover-bg);
   transform: var(--da-hover);
+}
+body.in-game .sov-fly-close:active {
+  transform: var(--da-press);
 }
 body.in-game .sov-fly-scroll {
   min-height: 0;
@@ -1906,6 +1929,7 @@ body.in-game .sov-fly-more of-icon {
   rotate: 90deg;
 }
 body.in-game .sov-fly-more:hover {
+  background: var(--da-ctl-hover-bg);
   transform: var(--da-hover);
 }
 /* The open list stands where the hover card shows: one at a time. */
@@ -1976,7 +2000,12 @@ body.in-game .sov-fly-list > div > [role="button"][aria-pressed="true"] {
 body.in-game
   .sov-fly-list
   > div:has(> [aria-pressed="true"])
-  :is(.unit-display-name, .unit-display-desc, .unit-display-price) {
+  :is(
+    .unit-display-name,
+    .unit-display-desc,
+    .unit-display-price,
+    .unit-display-price of-icon
+  ) {
   color: var(--da-sel-ink) !important;
 }
 /* The icon in its own lens. */
@@ -2246,6 +2275,10 @@ body.in-game .unit-display-qty {
 }
 body.in-game .unit-display-qty:hover:not(:disabled) {
   transform: var(--da-hover);
+  filter: var(--da-hover-filter);
+}
+body.in-game .unit-display-qty:active:not(:disabled) {
+  transform: var(--da-press);
 }
 body.in-game .unit-display-qty.is-picked {
   color: var(--da-pri-ink);

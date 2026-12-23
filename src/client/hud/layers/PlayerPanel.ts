@@ -73,7 +73,7 @@ import "./PlayerModerationModal";
 import "./PlayerReportModal";
 import "./SendResourceModal";
 import { EmojiTable, ShowPlayerEmojiMenuEvent } from "./EmojiTable";
-import { ghostLeave } from "./lib/ghostLeave";
+import { ghostLeave, veilLeave } from "./lib/ghostLeave";
 import { visiblePlayerCard } from "./VisiblePlayerCard";
 
 /** The pill's colour for each tone of a nation's attitude. */
@@ -306,6 +306,7 @@ export class PlayerPanel extends LitElement implements Controller {
     this.suppressNextHide = false;
     this.actions = actions;
     this.tile = tile;
+    this.country = this.g.owner(tile) as PlayerView;
     this.sendMode = "none";
     this.sendTarget = null;
     this.moderationTarget = null;
@@ -313,6 +314,21 @@ export class PlayerPanel extends LitElement implements Controller {
     this.isVisible = true;
     this.eventBus.emit(new PanelOpenedEvent("country"));
     this.requestUpdate();
+  }
+
+  /** The country the sheet was opened on. */
+  private country: PlayerView | null = null;
+
+  /** The tile it was opened from changed hands: the sheet stays with its
+   * country, from the middle of its lands, not with the ground. */
+  private followCountry() {
+    const { country, tile } = this;
+    if (country === null || tile === null || !country.isAlive()) return;
+    if (this.g.ownerID(tile) === country.smallID()) return;
+    const at = country.nameLocation?.();
+    if (at === undefined || !this.g.isValidCoord(at.x, at.y)) return;
+    const home = this.g.ref(Math.floor(at.x), Math.floor(at.y));
+    if (this.g.ownerID(home) === country.smallID()) this.tile = home;
   }
 
   public openSendGoldModal(
@@ -325,6 +341,7 @@ export class PlayerPanel extends LitElement implements Controller {
     this.suppressNextHide = suppressNextHide;
     this.actions = actions;
     this.tile = tile;
+    this.country = target;
     this.sendTarget = target;
     this.sendMode = "gold";
     this.moderationTarget = null;
@@ -336,6 +353,7 @@ export class PlayerPanel extends LitElement implements Controller {
 
   public hide() {
     if (this.isVisible && this.isConnected) {
+      veilLeave(this.querySelector(".sov-veil"));
       ghostLeave(this.querySelector('[role="dialog"]'));
     }
     this.pendingOpenRequest = null;
@@ -441,13 +459,28 @@ export class PlayerPanel extends LitElement implements Controller {
     this.hide();
   }
 
+  /** When trade with every enemy was last stopped or resumed: both buttons
+   * wait at once, before the game answers. */
+  private embargoAllAt = -Infinity;
+
+  private canEmbargoAll(): boolean {
+    return (
+      this.actions?.canEmbargoAll === true &&
+      performance.now() - this.embargoAllAt > 1500
+    );
+  }
+
   private onStopTradingEnemiesClick(e: Event) {
     e.stopPropagation();
+    this.embargoAllAt = performance.now();
+    this.requestUpdate();
     this.eventBus.emit(new SendEmbargoAllIntentEvent("start"));
   }
 
   private onStartTradingEnemiesClick(e: Event) {
     e.stopPropagation();
+    this.embargoAllAt = performance.now();
+    this.requestUpdate();
     this.eventBus.emit(new SendEmbargoAllIntentEvent("stop"));
   }
 
@@ -1373,8 +1406,8 @@ export class PlayerPanel extends LitElement implements Controller {
             ? html`<div class="grid auto-cols-fr grid-flow-col gap-1">
                 ${actionButton({
                   onClick: (e: MouseEvent) => this.onStopTradingEnemiesClick(e),
-                  icon: !this.actions?.canEmbargoAll ? "hourglass" : "embargo",
-                  title: !this.actions?.canEmbargoAll
+                  icon: !this.canEmbargoAll() ? "hourglass" : "embargo",
+                  title: !this.canEmbargoAll()
                     ? translateText("player_panel.cooldown", {
                         action: translateText(
                           "player_panel.stop_trade_enemies",
@@ -1383,13 +1416,13 @@ export class PlayerPanel extends LitElement implements Controller {
                     : translateText("player_panel.stop_trade_enemies"),
                   label: translateText("player_panel.stop_trade_enemies"),
                   type: "yellow",
-                  disabled: !this.actions?.canEmbargoAll,
+                  disabled: !this.canEmbargoAll(),
                 })}
                 ${actionButton({
                   onClick: (e: MouseEvent) =>
                     this.onStartTradingEnemiesClick(e),
-                  icon: !this.actions?.canEmbargoAll ? "hourglass" : "trade",
-                  title: !this.actions?.canEmbargoAll
+                  icon: !this.canEmbargoAll() ? "hourglass" : "trade",
+                  title: !this.canEmbargoAll()
                     ? translateText("player_panel.cooldown", {
                         action: translateText(
                           "player_panel.start_trade_enemies",
@@ -1398,7 +1431,7 @@ export class PlayerPanel extends LitElement implements Controller {
                     : translateText("player_panel.start_trade_enemies"),
                   label: translateText("player_panel.start_trade_enemies"),
                   type: "green",
-                  disabled: !this.actions?.canEmbargoAll,
+                  disabled: !this.canEmbargoAll(),
                 })}
               </div>`
             : ""
@@ -1416,6 +1449,7 @@ export class PlayerPanel extends LitElement implements Controller {
     if (!my && !isSpectator) return html``;
     if (!this.tile) return html``;
 
+    this.followCountry();
     const owner = this.g.owner(this.tile);
     if (!owner || !owner.isPlayer()) {
       this.hide();
@@ -1430,7 +1464,7 @@ export class PlayerPanel extends LitElement implements Controller {
 
     return html`
       <div
-        class="fixed inset-0 z-10001 flex items-center justify-center overflow-auto
+        class="sov-veil fixed inset-0 z-10001 flex items-center justify-center overflow-auto
                bg-black/15 backdrop-brightness-110 pointer-events-auto"
         @contextmenu=${(e: MouseEvent) => e.preventDefault()}
         @wheel=${(e: MouseEvent) => e.stopPropagation()}

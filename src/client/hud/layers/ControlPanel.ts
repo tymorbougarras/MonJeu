@@ -24,6 +24,7 @@ import { BarGlide } from "../BarGlide";
 import { TICKS_PER_SECOND, ticksToSeconds } from "../GameTicks";
 import { OnboardingLowTroopsEvent } from "../Onboarding";
 import { TutorialHighlight, TutorialHighlightEvent } from "../Tutorial";
+import { ghostLeave } from "./lib/ghostLeave";
 // Safari before 17 has no popovers; the gold gain pop falls back to sitting
 // inside the gold box there.
 const supportsPopover = "showPopover" in HTMLElement.prototype;
@@ -412,6 +413,13 @@ export class ControlPanel extends LitElement implements Controller {
           ${pop}
         </div>`
       : pop;
+  }
+
+  /** The hint over the attack share goes in the direction's way. */
+  willUpdate() {
+    if (this._notification === null) {
+      ghostLeave(this.querySelector("[data-hint]"));
+    }
   }
 
   updated() {

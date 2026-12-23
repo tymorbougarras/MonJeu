@@ -223,18 +223,6 @@ body.in-game.sov-army-hold player-info-overlay :is(.sov-hover-card, .sov-hc) {
   color: var(--da-sub);
 }
 
-/* A HUD card leaving the screen (e.g. the tutorial after its X). */
-.sov-leaving {
-  animation: sov-leave 0.22s var(--da-ease) forwards;
-  pointer-events: none;
-}
-@keyframes sov-leave {
-  to {
-    opacity: 0;
-    transform: translateY(10px) scale(0.97);
-  }
-}
-
 /* While an order waits for its spot (move the army, or one picked on the
    Operations board), the pointer over the map is an aim ring with the
    order's badge: the next click places it. OperationsBoard toggles the
