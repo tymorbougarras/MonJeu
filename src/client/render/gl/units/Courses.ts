@@ -61,13 +61,13 @@ const afloat = (
 ): Gait => ({
   over: 0,
   turn: 0,
-  hull: { length, width, radius, top, heavy, lane },
+  hull: { length, width, radius, top, heavy, lane, isSmall: length < 10 },
 });
 
 const ALOFT = 3;
 const GAITS: Readonly<Record<string, Gait>> = {
   [UT_TRANSPORT]: afloat(7.4, 2, 5, 1.2, 6),
-  [UT_TRADE_SHIP]: afloat(6.4, 1.7, 7, 1.2, 12, 1.8),
+  [UT_TRADE_SHIP]: afloat(6.4, 1.7, 7, 1.2, 12, 2.1),
   [UT_WARSHIP]: afloat(14.2, 3.7, 13, 3, 11),
   [UT_SUBMARINE]: afloat(11.7, 3.1, 8, 3, 9),
   [UT_AIRCRAFT_CARRIER]: afloat(24.2, 8.9, 24, 2, 22),
@@ -77,6 +77,10 @@ const GAITS: Readonly<Record<string, Gait>> = {
   [UT_FIGHTER_JET]: { over: ALOFT, turn: 0.8 },
 };
 
+/** Those of a fleet, the greatest first: they take their step in this order,
+ *  for the small ones make way for the great. */
+export const FLEET = [UT_AIRCRAFT_CARRIER, UT_WARSHIP, UT_SUBMARINE];
+
 /** Share of the way to its new heading a unit turns in one tick. */
 const EASE = 0.4;
 /** Tiles it must have gone meanwhile to be heading anywhere: a ship that
@@ -84,9 +88,11 @@ const EASE = 0.4;
 const UNDER_WAY = 2.2;
 /** Any move at all tells which way it leaves. */
 const LEAVES = 0.01;
-/** A unit that is further than this from its last tile didn't travel: a ship
- *  sent back at full speed is up to 70 behind while it turns round. */
+/** A unit that is further than this from its last tile didn't travel... */
 const LEAP = 90;
+/** ...but a ship of a fleet sent back at full speed, that turns round and
+ *  waits for the others to do so, may be far behind. */
+const LEFT_BEHIND = 170;
 /** Ticks out of sight after which where it was tells nothing. */
 const LOST = 10;
 /** Ticks between two sweeps of what is known of units that are gone. */
@@ -248,7 +254,8 @@ export class Courses {
       const lastX = u.lastPos % this.mapW;
       t.rest(lastX, (u.lastPos - lastX) / this.mapW);
     }
-    if (Math.abs(x - t.x) + Math.abs(y - t.y) > LEAP) t.rest(x, y);
+    const leap = t.helm === undefined ? LEAP : LEFT_BEHIND;
+    if (Math.abs(x - t.x) + Math.abs(y - t.y) > leap) t.rest(x, y);
     t.step(x, y, t.gait);
     return t;
   }

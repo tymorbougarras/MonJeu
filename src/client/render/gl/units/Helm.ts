@@ -23,6 +23,9 @@ export interface Hull {
   heavy: number;
   /** Tiles it keeps to the right of its way, for those that come across. */
   lane: number;
+  /** Small craft, that slip past each other in a canal where two have no room
+   *  to pass, and don't wait long for the others either. */
+  isSmall: boolean;
 }
 
 /** Points kept of the way it follows, and of the way it was drawn. */
@@ -53,6 +56,8 @@ const LEFT_BEHIND = 0.6;
 /** The straight way to the game's place is this much shorter than its trail:
  *  that turned back, no use sailing to the bend. */
 const SHORT_CUT = 0.6;
+/** Radians off its way from which a turn is a turn back. */
+const TURNS_BACK = 2;
 /** Share of full rudder it takes more or less of in a tick. */
 const RUDDER = 0.3;
 /** Ticks before it is on its course that it eases the rudder. */
@@ -76,6 +81,35 @@ const TOWED_SWING = 0.3;
 /** A wake has a point every so many lengths of its ship. */
 const WAKE_STEP = 0.3;
 
+/** Another hull on its place, it lies this close to it at the most (tiles). */
+const BESIDE = 12;
+/** Tiles a tick two ships at rest on the same spot draw apart. */
+const NUDGE = 0.2;
+/** Ticks it waits for a way round another hull. After that, where two have no
+ *  room to pass, it goes on all the same: the ships of a fleet hardly ever,
+ *  small craft soon, or a canal would fill up. */
+const PATIENCE = 200;
+const PATIENCE_TIGHT = 12;
+const PATIENCE_SMALL = 8;
+/** Tiles a tick it moves aside at the most, to let another hull pass. */
+const SIDLES = 0.6;
+/** Ticks ahead it hails those that have to let it pass. */
+const HAILS = 6;
+/** Tiles a tick a greater ship can shove it aside. */
+const SHOVED = 3;
+/** What it tries when another hull is in its way: the share of its speed, how
+ *  much it moves aside, and the share of its turn. */
+const WAYS_ROUND: ReadonlyArray<readonly [number, number, number]> = [
+  [0.7, 1, 1],
+  [0.7, 1, 0],
+  [0.4, 1, 0],
+  [0.4, 0, 1],
+  [0.4, 0, 0],
+  [0, 1, 0],
+  [-0.2, 0, 0],
+  [0, 0, 1],
+];
+
 const TAU = Math.PI * 2;
 
 const wrapped = (angle: number) => angle - Math.round(angle / TAU) * TAU;
@@ -92,6 +126,12 @@ export class Helm {
   private readonly wakeX = new Float32Array(WAKE);
   private readonly wakeY = new Float32Array(WAKE);
   private wakeN = 0;
+  /** Ticks another hull has been in its way. */
+  private waited = 0;
+  /** A ship that can't move for this one, and must go first. */
+  private hailer: Helm | null = null;
+  /** Of its last turn to move. */
+  tick = -1;
   /** Steering clear of others, tiles to its right. */
   aside = 0;
 
@@ -130,7 +170,7 @@ export class Helm {
   rest(x: number, y: number): void {
     this.x = x;
     this.y = y;
-    this.speed = this.yaw = this.aside = 0;
+    this.speed = this.yaw = this.aside = this.waited = 0;
     this.rawX = this.meanX = x;
     this.rawY = this.meanY = y;
     this.last = this.aim = 0;
@@ -147,8 +187,14 @@ export class Helm {
   /** One tick more, that ends with the game's ship on (x, y). */
   steer(x: number, y: number, tick: number): void {
     const moved = this.rawX !== x || this.rawY !== y;
+    this.giveWay();
     this.still = moved ? 0 : this.still + 1;
-    if (this.still > SPAN && this.speed === 0) {
+    if (
+      this.still > SPAN &&
+      this.speed === 0 &&
+      Math.hypot(x - this.x, y - this.y) < BESIDE
+    ) {
+      this.makeRoom();
       this.lanes.add(this, tick);
       return;
     }
@@ -162,6 +208,25 @@ export class Helm {
     this.sail(tick);
     this.lanes.add(this, tick);
     this.leaveWake();
+  }
+
+  /** At rest, two on the same spot draw apart. */
+  private makeRoom(): void {
+    const other = this.lanes.touched(this);
+    if (other === null || other.hull.length < this.hull.length) return;
+    let dx = this.x - other.x;
+    let dy = this.y - other.y;
+    if (Math.hypot(dx, dy) < 0.1) {
+      dx = -Math.sin(this.heading);
+      dy = Math.cos(this.heading);
+    }
+    const far = Math.hypot(dx, dy);
+    const x = this.x + (dx / far) * NUDGE;
+    const y = this.y + (dy / far) * NUDGE;
+    if (!this.lanes.isWater(x, y)) return;
+    if (!this.lanes.isFree(this, x, y, this.heading)) return;
+    this.x = x;
+    this.y = y;
   }
 
   /** The game's ship has gone on. */
@@ -297,7 +362,13 @@ export class Helm {
     const dx = toX - this.x;
     const dy = toY - this.y;
     const d = Math.max(1, Math.hypot(dx, dy));
-    const off = wrapped(Math.atan2(dy, dx) - this.heading - this.yaw * EASES);
+    let off = wrapped(Math.atan2(dy, dx) - this.heading - this.yaw * EASES);
+    if (Math.abs(off) > TURNS_BACK && !hull.isSmall) {
+      // Right round: the side it is already turning to, or that of the others.
+      const side =
+        Math.abs(this.yaw) > 0.02 ? this.yaw : lanes.turning(this) || off;
+      if (side * off < 0) off -= Math.sign(off) * TAU;
+    }
     // The slower, the tighter.
     const radius =
       hull.radius * (0.5 + 0.5 * Math.min(1, this.speed / hull.top));
@@ -315,12 +386,135 @@ export class Helm {
       this.speed * (1 - (most > 0 ? Math.abs(this.yaw) / most : 0) * TURN_COST);
     const x = this.x + Math.cos(this.heading) * made;
     const y = this.y + Math.sin(this.heading) * made;
+    if (!hull.isSmall) this.hailAhead(made);
     if (lanes.isWater(x, y)) {
-      this.x = x;
-      this.y = y;
+      this.goTo(x, y);
       return;
     }
     this.towed(made);
+  }
+
+  /**
+   * There, with the heading it has now, unless another hull is in the way: it
+   * steers clear of it, or waits. Whether it is there.
+   */
+  private goTo(x: number, y: number): boolean {
+    const { lanes, hull } = this;
+    const to = this.heading;
+    const was = to - this.yaw;
+    this.heading = was;
+    let other = lanes.blocker(this, x, y, to);
+    for (let i = 0; i < 4 && other !== null; i++) {
+      if (!this.goesBefore(other) || !other.makeWay(this, x, y, to, 0)) break;
+      other = lanes.blocker(this, x, y, to);
+    }
+    if (other === null || this.waited > this.patience(other)) {
+      if (other === null) this.waited = Math.max(0, this.waited - 2);
+      this.x = x;
+      this.y = y;
+      this.heading = to;
+      return true;
+    }
+    const cos = Math.cos(was);
+    const sin = Math.sin(was);
+    // Away from the other's side, and on, the more the smaller it is.
+    this.waited++;
+    if (this.goesBefore(other)) other.hailer = this;
+    const across = (other.y - this.y) * cos - (other.x - this.x) * sin;
+    const side = across > 0 ? -1 : 1;
+    const gives = Math.min(
+      SIDLES,
+      (SIDLES * other.hull.length) / (hull.length + 1),
+    );
+    for (const [on, aside, turned] of WAYS_ROUND) {
+      const heading = was + this.yaw * turned;
+      const nx = this.x + cos * this.speed * on - sin * side * gives * aside;
+      const ny = this.y + sin * this.speed * on + cos * side * gives * aside;
+      if (!lanes.isWater(nx, ny)) continue;
+      if (!lanes.isFree(this, nx, ny, heading)) continue;
+      this.x = nx;
+      this.y = ny;
+      this.heading = heading;
+      this.yaw *= turned;
+      this.speed *= Math.max(on, 0.6);
+      return false;
+    }
+    this.yaw = 0;
+    this.speed *= 0.6;
+    return false;
+  }
+
+  /** The greater first, then the one that has waited longer. */
+  private goesBefore(other: Helm): boolean {
+    return (
+      this.hull.length > other.hull.length ||
+      (this.hull.length === other.hull.length && this.waited > other.waited)
+    );
+  }
+
+  /** Those that will be in its way in a moment and must let it go first. */
+  private hailAhead(made: number): void {
+    const heading = this.heading + this.yaw * HAILS;
+    const on = Math.max(made, 0.5) * HAILS;
+    const x = this.x + Math.cos(heading) * on;
+    const y = this.y + Math.sin(heading) * on;
+    const other = this.lanes.blocker(this, x, y, heading);
+    if (other !== null && this.goesBefore(other)) other.hailer = this;
+  }
+
+  /** Hailed by a ship that must go first, it draws away from her. */
+  private giveWay(): void {
+    const { hailer } = this;
+    if (hailer === null) return;
+    this.hailer = null;
+    const d = Math.max(0.1, Math.hypot(this.x - hailer.x, this.y - hailer.y));
+    this.drift(
+      ((this.x - hailer.x) / d) * SIDLES,
+      ((this.y - hailer.y) / d) * SIDLES,
+      1,
+    );
+  }
+
+  /**
+   * Out of the way of `other`, that comes to (x, y) in this tick, before it is
+   * this ship's turn to move. Whether it could.
+   */
+  makeWay(
+    other: Helm,
+    x: number,
+    y: number,
+    heading: number,
+    depth: number,
+  ): boolean {
+    if (this.lanes.hasMoved(this)) return false;
+    const { dx, dy } = this.lanes.wayOut(this, other, x, y, heading);
+    const far = Math.hypot(dx, dy);
+    const most = other.hull.length > this.hull.length ? SHOVED : SIDLES;
+    return far <= most && this.drift(dx, dy, depth);
+  }
+
+  /** It moves aside, and so do those behind it. */
+  private drift(dx: number, dy: number, depth: number): boolean {
+    const { lanes, heading } = this;
+    const x = this.x + dx;
+    const y = this.y + dy;
+    if (!lanes.isWater(x, y)) return false;
+    for (let i = 0; ; i++) {
+      const next = lanes.blocker(this, x, y, heading);
+      if (next === null) break;
+      const yields = i < 2 && depth < 3 && next.hull.length <= this.hull.length;
+      if (!yields || !next.makeWay(this, x, y, heading, depth + 1)) {
+        return false;
+      }
+    }
+    this.x = x;
+    this.y = y;
+    return true;
+  }
+
+  private patience(other: Helm): number {
+    if (this.hull.isSmall || other.hull.isSmall) return PATIENCE_SMALL;
+    return this.lanes.isTight(this.x, this.y) ? PATIENCE_TIGHT : PATIENCE;
   }
 
   /**
@@ -329,9 +523,10 @@ export class Helm {
    */
   private towed(made: number): void {
     const { trailX, trailY } = this;
+    let { x, y } = this;
     let near = this.aim;
     const far = (i: number) =>
-      Math.hypot(trailX[i % TRAIL] - this.x, trailY[i % TRAIL] - this.y);
+      Math.hypot(trailX[i % TRAIL] - x, trailY[i % TRAIL] - y);
     const first = Math.max(this.last - TRAIL + 1, this.aim - LEG * 2, 0);
     for (let i = this.aim - 1; i >= first; i--) {
       if (far(i) < far(near)) near = i;
@@ -342,32 +537,36 @@ export class Helm {
     const off = far(near);
     if (off > go) {
       const k = go / off;
-      this.x += (trailX[near % TRAIL] - this.x) * k;
-      this.y += (trailY[near % TRAIL] - this.y) * k;
+      x += (trailX[near % TRAIL] - x) * k;
+      y += (trailY[near % TRAIL] - y) * k;
     } else {
       go -= off;
-      this.x = trailX[near % TRAIL];
-      this.y = trailY[near % TRAIL];
+      x = trailX[near % TRAIL];
+      y = trailY[near % TRAIL];
       while (go > 0 && at < this.last) {
         at++;
         const d = far(at);
         const k = d <= go ? 1 : go / d;
-        this.x += (trailX[at % TRAIL] - this.x) * k;
-        this.y += (trailY[at % TRAIL] - this.y) * k;
+        x += (trailX[at % TRAIL] - x) * k;
+        y += (trailY[at % TRAIL] - y) * k;
         go -= Math.max(d, 1e-3);
       }
     }
-    this.aim = Math.max(this.aim, at);
     let to = at;
     while (to < this.last && far(to) < TOWED_LOOKS) to++;
-    if (far(to) < 1) return;
-    const bearing = Math.atan2(
-      trailY[to % TRAIL] - this.y,
-      trailX[to % TRAIL] - this.x,
-    );
-    const swing = wrapped(bearing - this.heading) * 0.35;
-    this.yaw = Math.max(-TOWED_SWING, Math.min(TOWED_SWING, swing));
-    this.heading += this.yaw;
+    let swing = 0;
+    if (far(to) >= 1) {
+      const bearing = Math.atan2(
+        trailY[to % TRAIL] - y,
+        trailX[to % TRAIL] - x,
+      );
+      swing = wrapped(bearing - this.heading) * 0.35;
+      this.yaw = Math.max(-TOWED_SWING, Math.min(TOWED_SWING, swing));
+      this.heading += this.yaw;
+    } else {
+      this.yaw = 0;
+    }
+    if (this.goTo(x, y)) this.aim = Math.max(this.aim, at);
   }
 
   /** The last tiles to its place, `dx` and `dy` away: without a turn. */
@@ -380,21 +579,21 @@ export class Helm {
     this.speed +=
       (Math.min(go, Math.max(this.speed, ASTERN)) - this.speed) * 0.4;
     const drift = Math.max(-SIDEWAYS, Math.min(SIDEWAYS, aside));
-    const x = this.x + cos * this.speed - sin * drift;
-    const y = this.y + sin * this.speed + cos * drift;
+    let x = this.x + cos * this.speed - sin * drift;
+    let y = this.y + sin * this.speed + cos * drift;
     if (!this.lanes.isWater(x, y)) {
       this.towed(ASTERN);
       return;
     }
-    this.x = x;
-    this.y = y;
     this.yaw *= 0.7;
     this.heading += this.yaw;
     this.aside = 0;
-    if (this.still <= SPAN || Math.hypot(dx, dy) > 0.1) return;
-    this.x += dx - cos * this.speed + sin * drift;
-    this.y += dy - sin * this.speed - cos * drift;
-    this.speed = this.yaw = 0;
+    const isThere = this.still > SPAN && Math.hypot(dx, dy) <= 0.1;
+    if (isThere) {
+      x = this.x + dx;
+      y = this.y + dy;
+    }
+    if (this.goTo(x, y) && isThere) this.speed = this.yaw = 0;
   }
 
   /** Where it was, the latest first: x, y, x, y... */

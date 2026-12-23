@@ -14,6 +14,7 @@ const DESTROYER: Hull = {
   top: 3,
   heavy: 11,
   lane: 0,
+  isSmall: false,
 };
 const CARGO: Hull = {
   length: 6.4,
@@ -22,6 +23,7 @@ const CARGO: Hull = {
   top: 1.2,
   heavy: 12,
   lane: 1.8,
+  isSmall: true,
 };
 
 type Way = (tick: number) => [number, number];

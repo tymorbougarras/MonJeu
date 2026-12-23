@@ -24,7 +24,7 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { CARRIER_SERVICE_HEALTH } from "@sovnation/engine-lib/game/Balance";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
-import { moversOf } from "../../frame/UnitStates";
+import { moversOf, unitsOfType } from "../../frame/UnitStates";
 import type { RendererConfig, UnitState } from "../../types";
 import {
   TrainType,
@@ -49,7 +49,7 @@ import type { Guest } from "../influence/convoy";
 import type { RenderSettings } from "../RenderSettings";
 import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
-import { type Course, Courses } from "../units/Courses";
+import { type Course, Courses, FLEET } from "../units/Courses";
 import { drawnSize, headingByte, UNIT_LOOKS } from "../units/UnitLooks";
 import { healthLeft, wearOf } from "../units/Wear";
 import { Ending, type Wreck, Wrecks } from "../units/Wrecks";
@@ -518,6 +518,14 @@ export class UnitPass {
     this.missileCount = 0;
     const wakes: Wake[] = [];
     const zoom = this.zoom / displayDpr();
+    // The great ships first: the small ones make way for them.
+    for (const type of FLEET) {
+      for (const unit of unitsOfType(units, type)) {
+        if (unit.isActive && unit.waitTicks <= 0 && this.shown(unit)) {
+          this.courses.step(unit, gameTick);
+        }
+      }
+    }
 
     for (const unit of moversOf(units)) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
