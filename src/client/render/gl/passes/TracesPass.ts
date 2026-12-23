@@ -156,13 +156,13 @@ export class TracesPass {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.border);
     gl.uniform1i(at("uBorder"), 1);
+    // Never read without one, but a picture of whole numbers left there by
+    // another pass would have the whole drawing refused.
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, laid?.picture ?? this.border);
     gl.uniform1i(at("uLaid"), 2);
     gl.uniform1i(at("uCovered"), laid === null ? 0 : 1);
-    if (laid !== null) {
-      gl.uniform1f(at("uSecond"), laid.second);
-      gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, laid.picture);
-    }
+    gl.uniform1f(at("uSecond"), laid?.second ?? 0);
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
     gl.bindVertexArray(null);

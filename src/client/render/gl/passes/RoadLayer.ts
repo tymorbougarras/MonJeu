@@ -169,15 +169,14 @@ export class RoadLayer {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.paints);
     gl.uniform1i(this.uniform("uPaints"), 1);
-    // Its own unit even without one: two kinds of pictures can't share one.
+    // Never read without one, but a picture of whole numbers left there by
+    // another pass would have the whole drawing refused.
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, laid?.picture ?? this.paints);
+    gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(this.uniform("uLaid"), 2);
     gl.uniform1i(this.uniform("uCovered"), laid === null ? 0 : 1);
-    if (laid !== null) {
-      gl.uniform1f(this.uniform("uSecond"), laid.second);
-      gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, laid.picture);
-      gl.activeTexture(gl.TEXTURE0);
-    }
+    gl.uniform1f(this.uniform("uSecond"), laid?.second ?? 0);
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
     gl.bindVertexArray(null);
