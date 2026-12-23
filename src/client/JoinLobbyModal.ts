@@ -247,7 +247,7 @@ export class JoinLobbyModal extends BaseModal {
       titleContent: html`<div
         class="flex flex-1 min-w-0 flex-wrap items-center gap-x-4 gap-y-2"
       >
-        <span class="${DEFAULT_TITLE_CLASS}"
+        <span class="sn-modal-title ${DEFAULT_TITLE_CLASS}"
           >${translateText("public_lobby.title")}</span
         >
         <div class="ml-auto flex items-center gap-2 shrink-0">
@@ -273,14 +273,9 @@ export class JoinLobbyModal extends BaseModal {
     if (this.isConnecting) return html``;
     const spectating = this.isSpectating;
     const playBlocked = this.clanOverflowBlocked;
-    const cls = (on: boolean) =>
-      `px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-widest transition ${
-        on
-          ? "bg-white text-black"
-          : "text-white/60 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-white/60"
-      }`;
+    const cls = (on: boolean) => `sn-seg-key ${on ? "is-on" : ""}`;
     return html`
-      <div class="flex items-center gap-1 rounded-xl bg-white/5 p-1">
+      <div class="sn-seg">
         <button
           class=${cls(!spectating)}
           ?disabled=${!spectating || playBlocked}
@@ -330,7 +325,7 @@ export class JoinLobbyModal extends BaseModal {
     if (this.scheduledQueue === null || this.isConnecting) return nothing;
     if (this.boosted) {
       return html`<span
-        class="px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full bg-green-500/15 text-green-400 border border-green-500/30 shrink-0"
+        class="sn-pill is-good"
         title=${translateText("public_lobby.boosted_tooltip")}
         >${translateText("public_lobby.boosted")}</span
       >`;
@@ -350,7 +345,7 @@ export class JoinLobbyModal extends BaseModal {
       return nothing;
     }
     return html`<button
-      class="flex items-center gap-1.5 px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full bg-green-500/15 text-green-400 border border-green-500/30 hover:bg-green-500/25 transition-all shrink-0 disabled:opacity-50"
+      class="sn-pill is-good"
       title=${translateText("public_lobby.boost_tooltip")}
       ?disabled=${this.boostRequestInFlight}
       @click=${() => (this.showBoostConfirm = true)}
@@ -686,7 +681,7 @@ export class JoinLobbyModal extends BaseModal {
             gold: "text-amber-300",
             blue: "text-sky-300",
             green: "text-emerald-300",
-            red: "text-rose-300",
+            red: "text-red-300",
           }[lobby.accent ?? "gold"];
     const subtitle = c ? getGameModeLabel(c) : "";
     // The map name only moves down here when a label has taken the title line.
@@ -703,7 +698,7 @@ export class JoinLobbyModal extends BaseModal {
       <button
         type="button"
         @click=${() => this.joinHostedLobby(lobby)}
-        class="w-full px-3 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 active:bg-white/15 transition-all flex items-center gap-3 text-left"
+        class="sn-row-btn sn-lobby-row w-full px-3 py-2 flex items-center gap-3 text-left"
       >
         <img
           src=${thumbnailUrl}
@@ -720,8 +715,7 @@ export class JoinLobbyModal extends BaseModal {
             >
             ${
               lobby.custom
-                ? html`<span
-                    class="px-1.5 py-0.5 bg-orange-500 text-white text-[10px] rounded font-bold uppercase tracking-wider shrink-0"
+                ? html`<span class="sn-pill is-warn"
                     >${translateText("public_lobby.custom")}</span
                   >`
                 : ""
@@ -732,15 +726,13 @@ export class JoinLobbyModal extends BaseModal {
             settings.length > 0 || disabledUnitCount > 0
               ? html`<div class="flex flex-wrap gap-1 mt-1">
                   ${settings.map((s) => {
-                    return html`<span
-                      class="px-1.5 py-0.5 bg-white/10 text-white/70 text-[10px] rounded font-bold"
+                    return html`<span class="sn-pill"
                       >${lobbySettingTagText(s)}</span
                     >`;
                   })}
                   ${
                     disabledUnitCount > 0
-                      ? html`<span
-                          class="px-1.5 py-0.5 bg-red-500/20 text-red-200 text-[10px] rounded font-bold border border-red-500/30"
+                      ? html`<span class="sn-pill is-bad"
                           >${translateText("private_lobby.disabled_units")}:
                           ${disabledUnitCount}</span
                         >`

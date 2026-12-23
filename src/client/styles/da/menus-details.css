@@ -169,6 +169,10 @@ button.sn-obtn-danger:not(:disabled) {
   background: var(--sn-danger-bg) !important;
   box-shadow: var(--da-danger-shadow) !important;
 }
+/* Under 19px, white words need the deeper blue. */
+button.sn-obtn-primary:not(:disabled, .sn-obtn-lg) {
+  background: var(--sn-small-pri) !important;
+}
 button.sn-obtn-warning:not(:disabled) {
   color: var(--sn-warn-ink) !important;
   background: var(--sn-warn-bg) !important;
@@ -318,7 +322,7 @@ button.sn-obtn[aria-busy="true"] {
 .da-btn.is-done > :is(of-icon, .da-ic) {
   animation: var(--da-anim-stamp);
 }
-:is(.page-content, o-modal) .da-btn.is-pri:not(.is-done) {
+:is(.page-content, o-modal, sov-pc-test, .da-ask) .da-btn.is-pri:not(.is-done) {
   background: var(--sn-small-pri);
 }
 /* Throws something away: quiet until pointed at. */
@@ -764,6 +768,140 @@ input:focus-visible + .da-switch {
   opacity: 0.5;
 }
 
+/* -------------------------------------------------- lobbies (le salon) */
+
+/* Two or three words side by side, one of them chosen: private or public,
+   play or watch. */
+.sn-seg {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--da-track);
+  border-radius: calc(var(--da-radius-sm) + 3px);
+}
+.sn-seg-key {
+  min-height: 28px;
+  padding: 0 12px;
+  font: 700 12.5px/1.2 var(--da-font-label);
+  letter-spacing: var(--da-label-tracking);
+  text-transform: var(--da-label-case);
+  color: var(--da-ink);
+  border-radius: var(--da-radius-sm);
+  transition:
+    transform var(--da-t-fast) var(--da-spring),
+    background var(--da-t-fast) var(--da-ease),
+    color var(--da-t-fast) var(--da-ease);
+}
+.sn-seg.is-sm .sn-seg-key {
+  min-height: 24px;
+  font-size: 11.5px;
+}
+.sn-seg-key:hover:not(:disabled, .is-on) {
+  color: var(--sn-small-acc);
+  background: var(--da-acc-soft);
+}
+.sn-seg-key:active:not(:disabled) {
+  transform: var(--da-press);
+}
+.sn-seg-key.is-on,
+.sn-seg-key.is-on:disabled {
+  color: var(--da-sel-ink);
+  background: var(--da-sel-bg);
+  box-shadow: var(--da-sel-shadow);
+  opacity: 1;
+  animation: var(--da-anim-stamp);
+}
+/* A word in a small frame: queued, boosted, a setting that is not the usual. */
+.sn-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 0 8px;
+  font: 700 11.5px/1.2 var(--da-font-label);
+  letter-spacing: var(--da-label-tracking);
+  text-transform: var(--da-label-case);
+  color: var(--da-ink);
+  background: rgb(var(--da-ink-rgb) / 0.08);
+  border-radius: min(var(--da-radius-sm), 8px);
+}
+.sn-pill.is-good {
+  color: color-mix(in srgb, var(--da-good) 55%, var(--da-ink));
+  background: var(--da-good-soft);
+}
+.sn-pill.is-warn {
+  color: color-mix(in srgb, var(--da-gold-ink) 55%, var(--da-ink));
+  background: var(--da-gold-soft);
+}
+.sn-pill.is-bad {
+  color: color-mix(in srgb, var(--da-bad) 74%, var(--da-ink));
+  background: var(--da-bad-soft);
+}
+button.sn-pill {
+  transition:
+    transform var(--da-t-fast) var(--da-spring),
+    filter var(--da-t-fast) var(--da-ease);
+}
+button.sn-pill:hover:not(:disabled) {
+  filter: var(--da-hover-filter);
+}
+button.sn-pill:active:not(:disabled) {
+  transform: var(--da-press);
+}
+/* What a button of a window drops under itself (Préréglages). */
+.sn-pop {
+  color: var(--da-ink);
+  background: var(--da-surface-solid);
+  background-size: var(--da-surface-size);
+  box-shadow: var(--da-surface-shadow);
+  border-radius: var(--da-radius-md);
+  transform-origin: top;
+  animation: var(--da-anim-pop);
+}
+.da-btn.is-on,
+.da-btn.is-on:hover:not(:disabled) {
+  color: var(--da-sel-ink);
+  background: var(--da-sel-bg);
+  box-shadow: var(--da-sel-shadow);
+}
+.sn-lobby-row {
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+  border-radius: var(--da-radius-sm);
+  animation: var(--da-anim-item);
+}
+/* The players and the teams: panes of the page, not grey boxes. */
+lobby-player-view {
+  --color-gray-700: color-mix(in srgb, var(--da-ink) 15%, transparent);
+  --color-gray-800: color-mix(in srgb, var(--da-ink) 5%, transparent);
+  --color-green-300: color-mix(in srgb, var(--da-good) 34%, var(--da-ink));
+}
+lobby-player-view .host-badge {
+  color: var(--color-green-300);
+}
+/* Small words in the signal colours need more ink than the lamps do. */
+:host,
+.page-content {
+  --color-green-300: color-mix(in srgb, var(--da-good) 55%, var(--da-ink));
+  --color-green-400: var(--color-green-300);
+  --color-emerald-300: var(--color-green-300);
+  --color-emerald-400: var(--color-green-300);
+  --color-red-200: color-mix(in srgb, var(--da-bad) 74%, var(--da-ink));
+  --color-red-300: var(--color-red-200);
+  --color-red-400: var(--color-red-200);
+  --color-amber-200: color-mix(in srgb, var(--da-gold-ink) 78%, var(--da-ink));
+  --color-amber-300: var(--color-amber-200);
+  --color-yellow-300: var(--color-amber-200);
+  --color-slate-300: var(--da-sub);
+  --color-slate-400: var(--da-sub);
+}
+:is(.page-content, o-modal) ::placeholder {
+  color: var(--da-sub);
+}
+
 /* ------------------------------------------- waiting, copying, tooltips */
 
 .sn-wait {
@@ -920,4 +1058,28 @@ sov-pc-test[data-done] {
 }
 .da-pc-test-card[data-verdict="fair"] h2 {
   color: color-mix(in srgb, var(--da-warn) 76%, var(--da-ink));
+}
+/* The archive stamps its verdict; the control room's cursor waits after it. */
+:root[data-da="dossier"] .da-pc-test-card h2 {
+  width: fit-content;
+  margin: 10px 0 14px;
+  padding: 3px 16px 5px;
+  font-size: 32px;
+  box-shadow:
+    inset 0 0 0 2.5px currentColor,
+    inset 0 0 0 4.5px var(--da-card, transparent),
+    inset 0 0 0 5.5px currentColor;
+  border-radius: 6px;
+  --tilt: -3deg;
+  transform: rotate(var(--tilt));
+  mix-blend-mode: multiply;
+}
+:root[data-da="crise"] .da-pc-test-card h2::after {
+  content: "";
+  display: inline-block;
+  width: 0.42em;
+  height: 0.78em;
+  margin-inline-start: 0.25em;
+  background: currentColor;
+  animation: da-crise-blink 900ms steps(2) 6 forwards;
 }

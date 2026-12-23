@@ -261,14 +261,9 @@ export class HostLobbyModal extends BaseModal {
     if (!this.lobbyId) return html``;
     const spectating = this.isSpectating;
     const playBlocked = this.clanOverflowBlocked;
-    const cls = (on: boolean) =>
-      `px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-widest transition ${
-        on
-          ? "bg-white text-black"
-          : "text-white/60 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-white/60"
-      }`;
+    const cls = (on: boolean) => `sn-seg-key ${on ? "is-on" : ""}`;
     return html`
-      <div class="flex items-center gap-1 rounded-xl bg-white/5 p-1 shrink-0">
+      <div class="sn-seg">
         <button
           class=${cls(!spectating)}
           ?disabled=${!spectating || playBlocked}
@@ -502,9 +497,7 @@ export class HostLobbyModal extends BaseModal {
   protected renderHeaderSlot() {
     return modalHeader({
       titleContent: html`
-        <span
-          class="text-white text-xl lg:text-2xl font-bold uppercase tracking-widest break-words hyphens-auto"
-        >
+        <span class="sn-modal-title break-words hyphens-auto">
           ${translateText("host_modal.title")}
         </span>
         ${this.renderVisibilityToggle()}
@@ -553,20 +546,16 @@ export class HostLobbyModal extends BaseModal {
   private renderVisibilityToggle() {
     const segment = (labelKey: string, isPublic: boolean) => html`
       <button
-        class="px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full transition-all ${
-          this.publiclyListed === isPublic
-            ? "bg-malibu-blue text-white"
-            : "text-white/50 hover:text-white"
-        }"
+        type="button"
+        class="sn-seg-key ${this.publiclyListed === isPublic ? "is-on" : ""}"
+        aria-pressed=${this.publiclyListed === isPublic}
         @click=${() => this.handleVisibilitySelect(isPublic)}
       >
         ${translateText(labelKey)}
       </button>
     `;
     return html`
-      <div
-        class="flex items-center rounded-full border border-white/10 bg-white/5 p-0.5 shrink-0"
-      >
+      <div class="sn-seg is-sm">
         ${
           this.publiclyListed
             ? nothing
@@ -583,8 +572,7 @@ export class HostLobbyModal extends BaseModal {
   private renderQueueButton() {
     if (!this.publiclyListed) return nothing;
     if (this.queued) {
-      return html`<span
-        class="px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full bg-green-500/15 text-green-400 border border-green-500/30 shrink-0"
+      return html`<span class="sn-pill is-good"
         >${translateText("host_modal.queued")}</span
       >`;
     }
@@ -605,7 +593,7 @@ export class HostLobbyModal extends BaseModal {
       return nothing;
     }
     return html`<button
-      class="flex items-center gap-1.5 px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full bg-green-500/15 text-green-400 border border-green-500/30 hover:bg-green-500/25 transition-all shrink-0 disabled:opacity-50"
+      class="sn-pill is-good"
       title=${translateText("host_modal.queue_tooltip")}
       ?disabled=${this.queueRequestInFlight}
       @click=${() => (this.showQueueConfirm = true)}

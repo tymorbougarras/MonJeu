@@ -470,7 +470,7 @@ export class GameConfigSettings extends LitElement {
             html`
               ${
                 settings.difficulty.disabled
-                  ? html`<p class="sn-why" role="status">
+                  ? html`<p class="sn-why mb-3" role="status">
                       <of-icon name="info" size="14"></of-icon>
                       ${translateText("difficulty.no_nations")}
                     </p>`

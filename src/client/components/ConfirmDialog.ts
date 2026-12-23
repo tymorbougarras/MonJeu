@@ -34,6 +34,31 @@ function watchReleases(): void {
   );
 }
 
+/** The answer is given at once; what is seen leaves in its own way. */
+export function leaveAsk(portal: HTMLElement): void {
+  const veil = portal.querySelector<HTMLElement>(".da-ask");
+  const card = portal.querySelector<HTMLElement>(".da-ask-card");
+  const remove = () => {
+    litRender(html``, portal);
+    portal.remove();
+  };
+  if (!veil || !card || daLeave() === null || !card.animate) {
+    remove();
+    return;
+  }
+  portal.inert = true;
+  veil.dataset.leaving = "";
+  veil.style.pointerEvents = "none";
+  veil.animate(
+    [
+      { backgroundColor: getComputedStyle(veil).backgroundColor },
+      { backgroundColor: "transparent" },
+    ],
+    { duration: VEIL_OUT_MS, easing: "ease-out", fill: "forwards" },
+  );
+  void playDaLeave(card).finally(remove);
+}
+
 /**
  * A reusable inline confirmation / acknowledgement dialog.
  *
@@ -107,7 +132,7 @@ export class ConfirmDialog extends LitElement {
     super.disconnectedCallback();
     window.removeEventListener("keydown", this.onKeyDown, { capture: true });
     window.removeEventListener("keypress", this.onKeyPress, { capture: true });
-    if (this.portal) this.clear(this.portal);
+    if (this.portal) leaveAsk(this.portal);
     this.portal = null;
     if (
       this.focusBefore instanceof HTMLElement &&
@@ -116,31 +141,6 @@ export class ConfirmDialog extends LitElement {
       this.focusBefore.focus({ preventScroll: true });
     }
     this.focusBefore = null;
-  }
-
-  /** The answer is given at once; what is seen leaves in its own way. */
-  private clear(portal: HTMLElement): void {
-    const veil = portal.querySelector<HTMLElement>(".da-ask");
-    const card = portal.querySelector<HTMLElement>(".da-ask-card");
-    const remove = () => {
-      litRender(html``, portal);
-      portal.remove();
-    };
-    if (!veil || !card || daLeave() === null || !card.animate) {
-      remove();
-      return;
-    }
-    portal.inert = true;
-    veil.dataset.leaving = "";
-    veil.style.pointerEvents = "none";
-    veil.animate(
-      [
-        { backgroundColor: getComputedStyle(veil).backgroundColor },
-        { backgroundColor: "transparent" },
-      ],
-      { duration: VEIL_OUT_MS, easing: "ease-out", fill: "forwards" },
-    );
-    void playDaLeave(card).finally(remove);
   }
 
   protected firstUpdated(): void {
