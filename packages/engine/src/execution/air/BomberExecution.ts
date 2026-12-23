@@ -1,9 +1,5 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import {
-  MessageType,
-  PlayerType,
-  UnitType,
-} from "@sovnation/engine-api/game/GameTypes";
+import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
   BOMB_SPREAD,
   BOMBER_REARM_SECONDS,
@@ -27,7 +23,7 @@ import type {
 import {
   bombImpact,
   noToll,
-  tollParams,
+  reportBombs,
   resentStrike,
   strikeTarget,
   strikeTargets,
@@ -179,31 +175,7 @@ export class BomberExecution implements Execution {
     this.load = by.buildUnit(UnitType.CruiseMissile, dst, { targetTile: dst });
     bombImpact(mg, by, dst, building, toll);
     resentStrike(victim, by);
-    const params = tollParams(toll);
-    if (by.type() === PlayerType.Human) {
-      mg.displayMessage(
-        "events_display.bomb_report",
-        MessageType.CAPTURED_ENEMY_UNIT,
-        by.id(),
-        undefined,
-        { ...params, name: victim.displayName() },
-        undefined,
-        victim.id(),
-        dst,
-      );
-    }
-    if (victim.type() === PlayerType.Human) {
-      mg.displayMessage(
-        "events_display.bomb_suffered",
-        MessageType.UNIT_DESTROYED,
-        victim.id(),
-        undefined,
-        { ...params, name: by.displayName() },
-        undefined,
-        by.id(),
-        dst,
-      );
-    }
+    reportBombs(mg, by, victim, toll, dst);
   }
 
   /** Its base is gone: another one with room, or it is lost. */

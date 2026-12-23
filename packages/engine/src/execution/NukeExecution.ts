@@ -14,6 +14,7 @@ import {
   computeNukeBlastCounts,
   listNukeBreakAlliance,
 } from "@sovnation/engine-lib/execution/NukeAlliance";
+import { addHit, Harm } from "@sovnation/engine-lib/game/StrikeRules";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -41,6 +42,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { noToll, reportBombs, type StrikeToll } from "./strike/Strike";
 
 const SPRITE_RADIUS = 16;
 
@@ -508,6 +510,8 @@ export class NukeExecution implements Execution {
 
     // Retrieve all impacted players and the number of tiles
     const tilesPerPlayers = new Map<Player, number>();
+    // What it did to each, for the report.
+    const tolls = new Map<Player, StrikeToll>();
     for (const tile of toDestroy) {
       const owner = mg.owner(tile);
       // The test panel's invincibility: this land shrugs it off.
@@ -534,6 +538,8 @@ export class NukeExecution implements Execution {
     // Then compute the explosion effect on each player
     for (const [player, numImpactedTiles] of tilesPerPlayers) {
       const tilesBeforeNuke = player.numTilesOwned() + numImpactedTiles;
+      const toll = noToll();
+      tolls.set(player, toll);
       const transportShips = player.units(UnitType.TransportShip);
       const transportShipTroops = new Map<Unit, number>();
       for (const unit of transportShips) {
@@ -545,7 +551,7 @@ export class NukeExecution implements Execution {
       for (let i = 0; i < numImpactedTiles; i++) {
         // Diminishing effect as each affected tile has been nuked
         const numTilesLeft = tilesBeforeNuke - i;
-        player.removeTroops(
+        toll.troops += player.removeTroops(
           config.nukeDeathFactor(
             this.nukeType,
             player.troops(),
@@ -562,6 +568,7 @@ export class NukeExecution implements Execution {
             maxTroops,
           );
           attack.setTroops(attackTroops - deaths);
+          toll.troops += attackTroops - attack.troops();
         }
         for (const unit of transportShips) {
           const unitTroops = transportShipTroops.get(unit) ?? unit.troops();
@@ -575,6 +582,7 @@ export class NukeExecution implements Execution {
         }
       }
       for (const [unit, troops] of transportShipTroops) {
+        toll.troops += unit.troops() - troops;
         unit.setTroops(troops);
       }
     }
@@ -598,6 +606,10 @@ export class NukeExecution implements Execution {
         // treatAFKFriendly matches warship targeting: a disconnected
         // teammate's or ally's units are still not kills.
         const friendly = this.player.isFriendly(unit.owner(), true);
+        const toll = tolls.get(unit.owner());
+        if (toll && Structures.has(type)) {
+          addHit(toll.hits, unit.id(), Harm.Razed);
+        }
         unit.delete(true, friendly ? undefined : this.player);
       }
     }
@@ -626,6 +638,9 @@ export class NukeExecution implements Execution {
           this.player.id(),
           this.dst,
         );
+      }
+      for (const [victim, toll] of tolls) {
+        reportBombs(mg, this.player, victim, toll, this.dst);
       }
     }
 
