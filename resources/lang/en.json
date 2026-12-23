@@ -330,6 +330,50 @@
     "upgrade_amount": "x{amount}",
     "warship_shift_hint": "Hold Shift and drag to select multiple warships at once"
   },
+  "building_gain": {
+    "airport": "+{bombers} bombers, +{troops} soldiers per flight",
+    "city": "+{troops} max soldiers",
+    "coastal_battery": "+{range} tiles of coast defended",
+    "factory": "more trains",
+    "farm": "your soldiers come back {percent}% faster",
+    "missile_silo": "+{n} {n, plural, one {bomb} other {bombs}} before reloading",
+    "port": "more merchant ships",
+    "sam_launcher": "+{range} tiles of range, +{n} {n, plural, one {shot} other {shots}} before reloading"
+  },
+  "building_stage": {
+    "airport": {
+      "2": "Large Airport",
+      "3": "International Airport"
+    },
+    "city": {
+      "2": "Large City",
+      "3": "Metropolis"
+    },
+    "coastal_battery": {
+      "2": "Coastal Fort",
+      "3": "Coastal Fortress"
+    },
+    "factory": {
+      "2": "Large Station",
+      "3": "Central Station"
+    },
+    "farm": {
+      "2": "Large Farm",
+      "3": "Farming Estate"
+    },
+    "missile_silo": {
+      "2": "Missile Base",
+      "3": "Strategic Base"
+    },
+    "port": {
+      "2": "Large Port",
+      "3": "International Port"
+    },
+    "sam_launcher": {
+      "2": "SAM Site",
+      "3": "Missile Shield"
+    }
+  },
   "card_preview": {
     "sample_name": "Your Name"
   },
@@ -4872,7 +4916,6 @@
     "build": "Build",
     "build_detail": "What this ground can hold.",
     "build_title": "Build here",
-    "building": "{unit}, level {level}",
     "cant_give": "Gifts are not possible here.",
     "defend": "Defend",
     "drop": "Drop",
@@ -4894,7 +4937,11 @@
     "lean_closed": "against",
     "lean_hesitant": "unsure",
     "lean_open": "willing",
+    "mass_title": "Gather the army facing them",
     "not_now": "Not possible for now.",
+    "now": "Right now",
+    "now_more": "{count, plural, one {# other order} other {# other orders}}",
+    "now_over": "Too late: this is over.",
     "order_bombers": "Bombers",
     "order_salvo": "Salvo",
     "order_saturation": "Saturation",
@@ -4906,6 +4953,9 @@
     "peace_refused": "They have just said no. Ask again in {time}.",
     "peace_title": "Offer peace",
     "peace_waiting": "They are thinking about your offer.",
+    "protect": "Protect",
+    "protect_detail": "Army, defense post, anti-air and coast.",
+    "protect_title": "Hold out against them",
     "raze": "Demolish",
     "raze_building": "Wait until it is built.",
     "raze_detail": "Gone in {time}. Nothing is refunded.",
@@ -4915,25 +4965,36 @@
     "renew_off": "Already asked: waiting for their answer.",
     "renew_title": "Renew the alliance",
     "sea": "Open sea",
+    "share_ships": "Share of your fleet that these orders send",
+    "share_steps": "How many steps at once",
+    "share_troops": "Share of your army that these orders send",
     "soldiers": "{troops} soldiers, {percent} of your army",
+    "soldiers_against": "{troops} soldiers against {theirs} facing",
     "spawn": "Start here",
     "spawn_off": "Pick a free piece of land.",
     "spawn_title": "Start your country here",
     "state_ally": "Your ally",
+    "state_attacking": "Attacking you for {time}",
     "state_calm": "Not at war with you",
     "state_free": "Nobody lives here",
     "state_home": "Your land",
     "state_ice": "Frozen: a bomb or a carrier opens it",
+    "state_mood": "Not at war with you · {mood}",
     "state_peace": "At peace, {time} left",
     "state_sea": "Your ships can come here",
     "state_team": "In your team",
     "state_war": "At war with you for {time}",
+    "steps": "×{n}",
     "take": "Take",
     "take_title": "Take this free land",
     "troops": "Soldiers",
     "troops_title": "Send soldiers",
     "upgrade": "Upgrade",
-    "upgrade_title": "{unit}: up to level {level}"
+    "upgrade_becomes": "Becomes \"{name}\"",
+    "upgrade_missing": "{gold} gold short",
+    "upgrade_price": "{price} gold",
+    "upgrade_soon": "\"{name}\" in {n} steps",
+    "upgrade_title": "{n, plural, one {Upgrade} other {Upgrade # times}}: {unit}"
   },
   "ranked_modal": {
     "casual_1v1": "Casual 1v1",
@@ -6548,6 +6609,63 @@
       "intro": "Your browser doesn't support WebGL2, which this game requires. Here is how to enable it across the most popular web browsers:",
       "title": "WebGL2 not supported"
     }
+  },
+  "wheel_now": {
+    "aim_airlift": "Fly soldiers out",
+    "aim_airlift_why": "Then click where",
+    "aim_atom": "Aim an atom bomb",
+    "aim_atom_why": "Then click its target",
+    "aim_bombers": "Send the bombers",
+    "aim_bombers_why": "Then click their target",
+    "aim_saturation": "Fire several bombs at once",
+    "aim_saturation_why": "Then click their target",
+    "atom": "Atom bomb on it",
+    "atom_why": "Destroys everything around",
+    "bounty": "Put a price on their head",
+    "bounty_why": "{percent} of the land, wins at {win}",
+    "bridge": "Throw a military bridge",
+    "bridge_why": "The water is narrow here",
+    "buy_bomber": "Buy a bomber",
+    "buy_bomber_why": "Based here",
+    "buy_warship": "Buy a warship",
+    "buy_warship_why": "Out of this port",
+    "coast": "Defend the coast they aim at",
+    "coast_why": "{count, plural, one {A boat} other {# boats}} with {troops} soldiers",
+    "emp": "Switch it off: {unit}",
+    "emp_why": "Out of order for {seconds} s",
+    "fortify": "Fortify this border",
+    "fortify_why": "No post here",
+    "from_here": "Attack {name} from here",
+    "from_here_why": "{theirs} facing, {mine} of yours",
+    "guerrilla": "Raise the land you lost",
+    "guerrilla_why": "{tiles} tiles taken",
+    "help": "Attack {name}",
+    "help_why": "They are attacking your friend",
+    "mass": "Gather the army facing them",
+    "mass_why": "{theirs} facing, {mine} of yours",
+    "peace_ends": "Peace ends in {time}",
+    "point": "Point them out to the others",
+    "point_why": "Allies will see the target",
+    "recall": "Call your soldiers back",
+    "recall_boat": "{count, plural, one {Call the boat back} other {Call the boats back}}",
+    "recall_boat_why": "{troops} soldiers at sea",
+    "recall_why": "{troops} are fighting there",
+    "repel": "Repel their attack",
+    "repel_name": "Repel: {name}",
+    "repel_name_why": "{troops} soldiers are coming in",
+    "repel_why": "{troops} soldiers are coming in",
+    "shot_bombers": "Bombers on it",
+    "shot_bombers_why": "Damages: {unit}",
+    "shot_salvo": "Submarine missiles on it",
+    "shot_salvo_why": "From the sea: {unit}",
+    "shot_saturation": "Overwhelm it with bombs",
+    "shot_saturation_why": "Several at once: it can't stop all",
+    "stop_trade": "Stop trading",
+    "stop_trade_why": "They still trade with you",
+    "trade": "Trade again",
+    "trade_why": "Your ports are closed to them",
+    "write": "Write to them",
+    "write_why": "A message to {name}"
   },
   "win_modal": {
     "conquered_by": "Conquered by {name}",
