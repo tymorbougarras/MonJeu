@@ -11,6 +11,7 @@ import {
   type Beast,
   Beasts,
   type Bounds,
+  EIGHTHS,
   FADES,
   FALLS,
   type Herd,
@@ -95,7 +96,8 @@ export class BeastsPass {
   private readonly atlas: WebGLTexture;
   private atlasReady = false;
   private count = 0;
-  private sent = "";
+  private sent = -1;
+  private sentVersion = -1;
   private zoom = 1;
   private nearer = NEARER.full;
   private light = DAY;
@@ -167,7 +169,7 @@ export class BeastsPass {
     gl.bindVertexArray(null);
     // A driver that refuses the shader costs the animals, never the game.
     try {
-      const defines = { PX, FADES, FALLS, M_SHADOW: 1, ...framesOf() };
+      const defines = { PX, FADES, FALLS, EIGHTHS, M_SHADOW: 1, ...framesOf() };
       this.program = createProgram(
         gl,
         shaderSrc(vertSrc, defines),
@@ -209,7 +211,7 @@ export class BeastsPass {
   setLevel(level: EffectLevel, still: boolean): void {
     this.nearer = NEARER[level];
     this.beasts.still = still;
-    this.sent = "";
+    this.sent = -1;
   }
 
   /** Looks at the fronts again, and at what they have torn up by now. */
@@ -245,7 +247,7 @@ export class BeastsPass {
 
   hide(): void {
     this.count = 0;
-    this.sent = "";
+    this.sent = -1;
     this.view = null;
   }
   private view: Bounds | null = null;
@@ -269,10 +271,12 @@ export class BeastsPass {
     };
     this.view = view;
     this.lookOut(this.now());
-    beasts.work(view, this.now(), performance.now() + BUDGET);
+    const until = performance.now() + BUDGET;
+    beasts.work(view, this.now(), until, this.zoom);
     const framing = beasts.framing(view, this.zoom);
-    if (framing === this.sent) return;
+    if (framing === this.sent && beasts.version === this.sentVersion) return;
     this.sent = framing;
+    this.sentVersion = beasts.version;
     const list = beasts.shown(view, this.zoom);
     this.count = list.length;
     if (this.data.length < list.length * FLOATS) {
@@ -352,7 +356,7 @@ function sceneOf({ least }: Herd, b: Beast): number[] {
     ...[b.fromX, b.fromY, b.toX, b.toY],
     ...[b.start, b.pace, b.begin, until],
     b.species.row + (b.young ? 1 : 0),
-    b.act + (b.runs ? 8 : 0) + (b.left ? 16 : 0) + 32 * b.turns,
+    b.act + (b.runs ? 8 : 0) + (b.left ? 16 : 0) + 32 * EIGHTHS * b.turns,
     b.coat,
     b.seed + 256 * Math.round(least * 10),
     ...[b.rx, b.ry, b.born, b.gone],

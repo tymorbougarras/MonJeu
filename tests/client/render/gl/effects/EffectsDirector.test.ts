@@ -50,6 +50,7 @@ class Stage {
   wrecks: Wreck[] = [];
   scorched: Scorch[] = [];
   readonly director: EffectsDirector;
+  isLand = (_x: number, _y: number): boolean => false;
 
   constructor() {
     let n = 0;
@@ -60,6 +61,7 @@ class Stage {
         courseOf: () => undefined,
         dayAt: () => 1,
         isUnpaid: () => false,
+        isLand: (x, y) => this.isLand(x, y),
         flash: () => {},
         cancel: () => {},
         wreck: (w) => this.wrecks.push(w),
@@ -340,5 +342,42 @@ describe("units on their way out", () => {
     const wrecks = new Wrecks(() => 0);
     for (let i = 0; i < 500; i++) wrecks.add(wreck);
     expect(wrecks.size).toBeLessThanOrEqual(60);
+  });
+});
+
+describe("The spray of ships", () => {
+  const sails = (isLand: (x: number, y: number) => boolean): Particle[] => {
+    const stage = new Stage();
+    stage.isLand = isLand;
+    for (let t = 0; t < 40; t++) {
+      const ship = {
+        id: 1,
+        unitType: "Warship",
+        ownerID: 1,
+        pos: 500 * W + 481 + t,
+        lastPos: 500 * W + 480 + t,
+        isActive: true,
+        targetable: true,
+        health: null,
+        targetTile: null,
+        trainType: null,
+      } as Partial<UnitState> as UnitState;
+      stage.director.tick(new Map([[1, ship]]));
+    }
+    return stage.particles.filter((p) => p.ramp === Ramp.Foam);
+  };
+
+  it("flies at sea", () => {
+    expect(sails(() => false).length).toBeGreaterThan(20);
+  });
+
+  it("never falls on the banks of a river", () => {
+    const bank = (_x: number, y: number) => y < 499 || y > 501;
+    for (const p of sails(bank)) {
+      expect(bank(p.x, Math.floor(p.y))).toBe(false);
+      const end = p.y + (p.vy ?? 0) * p.life * 0.7;
+      expect(bank(p.x, Math.floor(end))).toBe(false);
+    }
+    expect(sails((_x, y) => y !== 500)).toHaveLength(0);
   });
 });

@@ -95,6 +95,26 @@ describe("TickSteps", () => {
       expect(Math.max(...done)).toBe(2);
     });
 
+    it("doesn't load the frames that follow a few late ones", () => {
+      vi.useFakeTimers({ toFake: ["performance"] });
+      const steps = new TickSteps();
+      let n = 0;
+      const tick = (frames: number, frameMs: number) => {
+        steps.plan(
+          Array.from({ length: 6 }, (_, i) => [`${i}`, () => void n++]),
+        );
+        return Array.from({ length: frames }, () => {
+          n = 0;
+          steps.next();
+          vi.advanceTimersByTime(frameMs);
+          return n;
+        });
+      };
+      for (let i = 0; i < 10; i++) tick(6, 17);
+      for (let i = 0; i < 3; i++) tick(2, 51);
+      expect(tick(6, 17)).toEqual([1, 1, 1, 1, 1, 1]);
+    });
+
     it("shares the work out by what each part takes", () => {
       vi.useFakeTimers({ toFake: ["performance"] });
       const steps = new TickSteps();

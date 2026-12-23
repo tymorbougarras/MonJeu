@@ -5,6 +5,10 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import {
+  homeMarchCost,
+  MAX_MARCH_COST,
+} from "@sovnation/engine-lib/game/Climate";
 import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
@@ -17,8 +21,6 @@ import {
   FIELD_STEP,
   ENEMY_BORDER_WEIGHT,
   GUARD_EVERY,
-  homeMarchCost,
-  MAX_MARCH_COST,
   MILITIA_SHARE,
   OrderKind,
 } from "@sovnation/engine/game/ArmyField";
