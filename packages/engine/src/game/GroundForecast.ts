@@ -45,8 +45,7 @@ interface Place extends Around {
 
 interface Front {
   places: Place[];
-  /** All the defenders around them, each once. */
-  theirs: number;
+  sides: Sides;
 }
 
 interface Foreseen {
@@ -153,7 +152,7 @@ function frontOf(
     const ratio = contactRatio(near.a, weight, near.d + near.militia);
     places.push({ ...near, ground, weight, ratio });
   }
-  return { places, theirs: sides.facing(places) };
+  return { places, sides };
 }
 
 /**
@@ -161,10 +160,11 @@ function frontOf(
  * better and half worse. On real saves that was right more often than all the
  * soldiers together, where one crowd at the end of the line hides the rest.
  */
-function battleOf({ places, theirs }: Front) {
+function battleOf({ places, sides }: Front) {
   const ratios = places.map((x) => x.ratio).sort((a, b) => a - b);
   return {
-    theirs,
+    /** All the defenders around them, each once. */
+    theirs: sides.facing(places),
     post: places.some((x) => x.ground.post),
     ratio: ratios[ratios.length >> 1],
   };
@@ -215,15 +215,18 @@ export function groundForecast(
   out.open = true;
   out.troops = seen.click.sent + seen.click.joined;
   if (foe === null) return { ...out, ...freeLand(mg, p, tile, out.troops) };
-  const { places } = seen.front!;
-  for (const { a, d, militia, weight, ground, ratio } of places) {
-    const { attacker, defender } = contactLosses(a, d, militia, weight);
-    out.loss += attacker;
-    out.kill += defender;
+  const { places, sides } = seen.front!;
+  const here = new Set(places.filter((x) => x.a > 0).map((x) => x.at));
+  for (const { at, a, d, militia, weight, ground, ratio } of places) {
     out.pace +=
       lineSpeed(ratio) /
       groundSlowness(ground.terrain, ground.ground, ground.fallout) /
       places.length;
+    if (!(a > 0)) continue;
+    const { attacker, defender } = contactLosses(a, d, militia, weight);
+    const shared = sides.shared(at, here);
+    out.loss += attacker / shared;
+    out.kill += defender / shared;
   }
   return out;
 }

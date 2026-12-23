@@ -330,11 +330,7 @@ export class FrontBattle {
     const here = new Set(live.map((l) => l.at));
     for (let k = 0; k < live.length; k++) {
       const { at, land, ours, a, part, d } = live[k];
-      let shared = 0;
-      box.around(at, (i) => {
-        if (here.has(i)) shared++;
-      });
-      const time = COUNT_EVERY / TICKS_PER_SECOND / shared;
+      const time = COUNT_EVERY / TICKS_PER_SECOND / sides.shared(at, here);
       const mine = (losses[k].attacker * time) / a;
       const his = d > 0 ? (losses[k].defender * time * part) / a / d : 0;
       box.around(at, (i, cell) => {
@@ -664,7 +660,8 @@ export interface Around {
   militia: number;
 }
 
-/** Both armies around the places of a front, cell by cell. */
+/** Both armies around the places of a front, cell by cell. To be read at once:
+ *  the next one asked for is written over it. */
 export class Sides {
   readonly box: Box;
   readonly ourLands: CellLandmasses;
@@ -725,6 +722,16 @@ export class Sides {
     });
     if (this.deserted) d = tiles = 0;
     return { at, land, ours, a, part, x, d, militia: MILITIA * tiles };
+  }
+
+  /** How many of the places `here` lie around the one `at`, itself included:
+   *  each strikes a share of the soldiers they have in common. */
+  shared(at: number, here: ReadonlySet<number>): number {
+    let n = 0;
+    this.box.around(at, (i) => {
+      if (here.has(i)) n++;
+    });
+    return n;
   }
 
   /** All of theirs around these places, each soldier once. */

@@ -207,6 +207,19 @@ describe("before a click", () => {
     expect(ask(400_000).sent).toBe(0);
   });
 
+  test("the dead it tells of are those of the battle's first second", () => {
+    face(200_000, 50_000);
+    const f = groundForecast(game, me, at(102), 200_000)!;
+    click(200_000);
+    run(2);
+    const ours = () => me.troops() + column().total();
+    while (column().fights.length === 0) run(1);
+    const [mine, theirs] = [ours(), enemy.troops()];
+    run(10);
+    expect((mine - ours()) / f.loss).toBeCloseTo(1, 1);
+    expect((theirs - enemy.troops()) / f.kill).toBeCloseTo(1, 1);
+  });
+
   test("the card of the corner says what both sides lose, and the pace", () => {
     face(600_000, 50_000);
     const f = groundForecast(game, me, at(102), 600_000)!;
