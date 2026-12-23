@@ -40,6 +40,9 @@ export const BRAKING_TILES = 5;
 /** ...which it reaches at its fighting pace, from this far. */
 export const LAST_TILES = 6;
 
+/** What its hull loses to turn and get under way, on a crossing (ticks). */
+const GATHERS_WAY = 12;
+
 /** The pace a ship of this type may keep up `left` tiles from its spot. */
 export function paceNear(type: UnitType, top: number, left: number): number {
   const { fight } = seaPace(type);
@@ -62,7 +65,8 @@ export function sailingTicks(
   );
   const slow = Math.min(...types.map((t) => seaPace(t).fight));
   const braking = Math.min(tiles, LAST_TILES + (pace - slow) * BRAKING_TILES);
-  return Math.ceil(
-    ((tiles - braking) * 2) / pace + (braking * 4) / (pace + slow),
+  return (
+    GATHERS_WAY +
+    Math.ceil(((tiles - braking) * 2) / pace + (braking * 4) / (pace + slow))
   );
 }

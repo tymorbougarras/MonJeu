@@ -236,7 +236,8 @@ describe("wakes", () => {
     expect(play([unit("Warship")]).wakes).toEqual([]);
     const [first] = play([unit("Warship")], [], 5).wakes;
     const [later] = wakes(unit("Warship"));
-    expect(later).toMatchObject({ y: 20, lastY: 20 });
+    expect(later.y).toBeCloseTo(20);
+    expect(later.lastY).toBeCloseTo(20);
     expect(later.x).toBeGreaterThan(later.lastX);
     // Along the way it came, the latest first.
     expect(later.path.length).toBeGreaterThan(0);

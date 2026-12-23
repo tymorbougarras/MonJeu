@@ -104,6 +104,24 @@ describe("the helm of a ship", () => {
     }
   });
 
+  it("is under way as it comes into view, on a way that is known", () => {
+    const lanes = new SeaLanes();
+    const helm = new Helm(CARGO, lanes);
+    // Its pilot is some ticks ahead of it.
+    const way = (t: number) => [300 + t, 200] as const;
+    const came = Array.from({ length: 16 }, (_, i) => way(i - 8));
+    helm.cameAlong(came, 300, 200);
+    expect(helm.isAimed).toBe(true);
+    expect(helm.heading).toBeCloseTo(0);
+    for (let t = 0; t < 30; t++) {
+      const { x } = helm;
+      helm.steer(...way(t + 8), t);
+      expect(helm.x - x).toBeGreaterThan(0.6);
+      expect(helm.x - x).toBeLessThan(1.4);
+      expect(Math.abs(helm.x - way(t + 1)[0])).toBeLessThan(2);
+    }
+  });
+
   it("keeps to the water up a river that bends", () => {
     // Three tiles wide: east, then south, then back west.
     const isLand = (x: number, y: number) =>

@@ -18,6 +18,8 @@ import { formationTile } from "./NavalFormation";
 
 /** Other ships' posts are looked at this close to the spot (tiles). */
 const POSTS_AROUND = 160;
+/** A ship this close to its post lies there (tiles). */
+const LIES_AT = 8;
 /** A fleet this close to where it is sent keeps facing up. */
 const FACING_FROM = 6;
 
@@ -48,8 +50,17 @@ function postsNear(
     const post = ship.warshipState().patrolTile;
     if (post === undefined || !mg.isValidRef(post)) continue;
     if (mg.manhattanDist(post, spot) > POSTS_AROUND) continue;
-    // Which way its bow will point, nobody knows: as clear as abeam.
-    posts.push({ x: mg.x(post), y: mg.y(post), dx: 0, dy: -1 });
+    const [x, y] = [mg.x(post), mg.y(post)];
+    const vx = x - mg.x(ship.tile());
+    const vy = y - mg.y(ship.tile());
+    const far = Math.sqrt(vx * vx + vy * vy);
+    const { cosine, sine } = mg.sea().bowOf(ship);
+    // It lies there as it came, or as it comes.
+    posts.push(
+      far < LIES_AT
+        ? { x, y, dx: cosine, dy: sine }
+        : { x, y, dx: vx / far, dy: vy / far },
+    );
   }
   return posts;
 }

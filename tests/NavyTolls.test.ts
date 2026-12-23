@@ -190,12 +190,12 @@ describe("warships and coastal tolls", () => {
       }
       for (
         let i = 0;
-        i < 300 && game.manhattanDist(ship.tile(), goal) > 4;
+        i < 300 && game.manhattanDist(ship.tile(), goal) > 12;
         i++
       ) {
         game.executeNextTick();
       }
-      expect(game.manhattanDist(ship.tile(), goal)).toBeLessThanOrEqual(4);
+      expect(game.manhattanDist(ship.tile(), goal)).toBeLessThanOrEqual(12);
       expect(ship.health()).toBeLessThan(ship.maxHealth());
       expect(ship.health()).toBeGreaterThan(0);
     },

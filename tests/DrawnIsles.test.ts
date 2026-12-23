@@ -74,7 +74,8 @@ describe("Djerba", () => {
       patrolTile: at(2120, 650),
     });
     game.addExecution(new WarshipExecution(ship));
-    executeTicks(game, 14);
+    // It gathers way first.
+    executeTicks(game, 40);
     expect(game.isDrawnIsle(ship.tile())).toBe(false);
     executeTicks(game, 60);
     expect(game.manhattanDist(ship.tile(), at(2120, 650))).toBeLessThan(40);

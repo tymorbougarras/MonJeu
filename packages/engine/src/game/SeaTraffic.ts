@@ -58,6 +58,12 @@ interface Sailor {
   reseatAt: number;
 }
 
+/** Ships in each other's way are looked for this often (ticks)... */
+const SWAPS = 10;
+/** ...this far around, and swap their posts to spare that many tiles. */
+const SWAP_RANGE = 40;
+const SWAP_GAIN = 10;
+
 const TURN = 2 * PI;
 
 const RANK = new Map<UnitType, number>(FLEET.map((type, i) => [type, i]));
@@ -204,6 +210,7 @@ export class SeaTraffic {
     const { mg } = this;
     const tick = mg.ticks();
     this.strikeOffTheLost();
+    if (tick % SWAPS === 0) this.swapPosts();
     for (const crew of this.crews) crew.helm.bars = this.barsOf(crew);
     for (const crew of this.crews) {
       const { ship, helm } = crew;
@@ -229,6 +236,53 @@ export class SeaTraffic {
         ship.move(tile);
       } else {
         ship.touch();
+      }
+    }
+  }
+
+  /**
+   * Two sister ships sent off together, each in the other's way: they swap
+   * their posts when it makes both ways shorter.
+   */
+  private swapPosts(): void {
+    const { mg } = this;
+    for (const { ship, helm } of this.crews) {
+      if (!helm.isHeldUp) continue;
+      const mine = ship.warshipState();
+      if (mine.state !== "patrolling" || mine.patrolTile === undefined)
+        continue;
+      const here = ship.tile();
+      let best = -SWAP_GAIN * SWAP_GAIN;
+      let sister: Unit | null = null;
+      for (const { unit } of mg.nearbyUnits(here, SWAP_RANGE, ship.type())) {
+        if (unit === ship || unit.owner() !== ship.owner()) continue;
+        const { state, patrolTile } = unit.warshipState();
+        if (
+          state !== "patrolling" ||
+          patrolTile === undefined ||
+          unit.missionId() !== ship.missionId() ||
+          unit.orderedAt() !== ship.orderedAt()
+        ) {
+          continue;
+        }
+        const more =
+          mg.euclideanDistSquared(here, patrolTile) +
+          mg.euclideanDistSquared(unit.tile(), mine.patrolTile) -
+          mg.euclideanDistSquared(here, mine.patrolTile) -
+          mg.euclideanDistSquared(unit.tile(), patrolTile);
+        if (more < best || (more === best && sister === null)) {
+          best = more;
+          sister = unit;
+        }
+      }
+      if (sister === null) continue;
+      const { patrolTile } = sister.warshipState();
+      for (const [who, post] of [
+        [ship, patrolTile],
+        [sister, mine.patrolTile],
+      ] as const) {
+        who.updateWarshipState({ patrolTile: post });
+        who.setTargetTile(undefined);
       }
     }
   }
@@ -319,6 +373,8 @@ export class SeaTraffic {
     state.forEach(({ helm }, i) => {
       const crew = this.crews[i];
       crew.helm.restore(helm, (id) => helms.get(id) ?? null);
+      // The others steer by who follows whom, before it is their turn.
+      crew.helm.leader = helms.get(crew.guide?.id() ?? -1) ?? null;
       const { x, y, heading } = crew.helm;
       crew.ship.setHull({ x, y, heading });
       this.lanes.add(crew.helm, ticks - 1);
