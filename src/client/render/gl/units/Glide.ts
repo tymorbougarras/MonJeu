@@ -58,12 +58,12 @@ export function speedAt(along: number, from: number): Glide {
 }
 
 export const mixOf = (
-  [a, b, c, d]: Glide,
+  g: Glide,
   last: number,
   lastSpeed: number,
   to: number,
   speed: number,
-) => a * last + b * lastSpeed + c * to + d * speed;
+) => g[0] * last + g[1] * lastSpeed + g[2] * to + g[3] * speed;
 
 /** One number that glides: a height, a lean, how much of it there is. */
 export class Slide {
@@ -91,7 +91,24 @@ export class Slide {
 }
 
 /** What is between 0 and 1, and goes there evenly all through a tick: how much
- *  of something there is, how strong it is. */
+ *  of something there is. */
+export class Fade {
+  /** What it shows at as the tick comes, and at the end of it. */
+  from = 0;
+  to = 0;
+  private known = false;
+
+  /** A tick begins; `part`: how much of the last one was drawn. What was not
+   *  there before is whole at once, or comes from nothing. */
+  aim(to: number, part: number): void {
+    if (this.known) this.from += (this.to - this.from) * part;
+    else this.from = to < 1 ? 0 : 1;
+    this.known = true;
+    this.to = to;
+  }
+}
+
+/** The same for things that are only known by a number. */
 export class Fades {
   private readonly known = new Map<
     number,

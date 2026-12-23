@@ -44,11 +44,19 @@ export interface FrameUploadTarget {
     dirtyRowMax?: number,
   ): void;
   applyRailroadDust(tileRefs: number[]): void;
+  /** Where trains and planes are to be: updateUnits() shows it. */
+  planTraffic(
+    units: ReadonlyMap<number, UnitState>,
+    gameTick: number,
+    ways?: KnownWays,
+  ): void;
   updateUnits(
     units: ReadonlyMap<number, UnitState>,
     gameTick: number,
     ways?: KnownWays,
   ): void;
+  /** The white threads behind planes. */
+  leaveThreads(): void;
   /** What goes by where the units are: effects, lights, traces. */
   playEffects(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
   followUnits(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
@@ -100,7 +108,9 @@ export function uploadSteps(
   ];
   return [
     ["land", () => uploadLand(view, frame)],
+    ["traffic", () => view.planTraffic(units, tick, frame.ways)],
     ["units", () => view.updateUnits(units, tick, frame.ways)],
+    ["threads", () => view.leaveThreads()],
     ["effects", () => view.playEffects(units, tick)],
     ["followers", () => view.followUnits(units, tick)],
     ...(frame.structuresDirty ? built : []),

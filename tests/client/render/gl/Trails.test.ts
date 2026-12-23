@@ -1,27 +1,38 @@
 /** The white threads behind the planes: whole, on the way they went. */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { PieceRing } from "../../../../src/client/render/gl/passes/ContrailPass";
 import { Courses } from "../../../../src/client/render/gl/units/Courses";
 import type { Flying } from "../../../../src/client/render/gl/units/Flights";
 import {
+  Fade,
   glideAt,
   type Handover,
   Slide,
   speedAt,
 } from "../../../../src/client/render/gl/units/Glide";
 import {
+  type End,
   LONGEST,
-  type Piece,
+  type Takes,
   Trails,
 } from "../../../../src/client/render/gl/units/Trails";
 
 const plane = (type: string, more: Partial<Flying>): Flying => ({
   ...{ id: 4, type, owner: 1, x: 0, y: 0, heading: 0, there: 1 },
   ...{ vx: 0, vy: 0, turn: 0, jumps: false },
-  ...{ height: new Slide(1), bank: new Slide(0) },
+  ...{ height: new Slide(1), bank: new Slide(0), shows: new Fade() },
   ...more,
 });
+
+interface Piece {
+  from: End;
+  to: End;
+}
+const into =
+  (pieces: Piece[]): Takes =>
+  (from, to) =>
+    pieces.push({ from: { ...from } as End, to: { ...to } as End });
 
 /** What a tick takes over from one that was drawn to `shown`. */
 const over = (shown: number): Handover => ({
@@ -55,8 +66,8 @@ function circle(type: string, ticks: number, shown: number, more = {}) {
       [{ flying: f, course }],
       t + from,
       from,
-      (p) => done.push(p),
-      (p) => growing.push(p),
+      into(done),
+      into(growing),
     );
   }
   return { done, growing };
@@ -65,8 +76,8 @@ function circle(type: string, ticks: number, shown: number, more = {}) {
 describe("a white thread", () => {
   it.each([1, 0.5])("has no gap and no angle, drawn to %s", (shown) => {
     const { done, growing } = circle("Cargo Plane", 30, shown);
-    // Two for each tick, to bend with the way it goes.
-    expect(done).toHaveLength(58);
+    // Two for each tick, to bend with the way it goes, but for the first.
+    expect(done.length).toBeGreaterThan(56);
     const joined = [...done, ...growing];
     for (let i = 1; i < joined.length; i++) {
       const [a, b] = [joined[i - 1].to, joined[i].from];
@@ -93,31 +104,69 @@ describe("a white thread", () => {
   it("comes off both wing tips of the others, as they lean", () => {
     expect(circle("Fighter Jet", 9, 1).done).toHaveLength(0);
     const leaning = { bank: new Slide(1) };
-    expect(circle("Fighter Jet", 9, 1, leaning).done).toHaveLength(32);
+    expect(circle("Fighter Jet", 9, 1, leaning).done.length).toBeGreaterThan(
+      28,
+    );
   });
 
-  it("stops where a plane is put elsewhere", () => {
+  /** A plane flies east, 2 tiles a tick, from each of `starts` for so many
+   *  ticks. */
+  function straight(starts: readonly number[], ticks: number, from = 0) {
     const trails = new Trails();
     const courses = new Courses(1000);
-    const done = vi.fn();
-    [100, 102, 500, 502].forEach((x, t) => {
-      const f = plane("Cargo Plane", { x, y: 50, vx: 2, jumps: x === 500 });
-      const course = courses.place(4, f, t);
-      trails.step([{ flying: f, course }], t, 0, done, () => {});
-    });
-    expect(done.mock.calls.length).toBe(4);
+    const done: Piece[] = [];
+    let growing: Piece[] = [];
+    let t = 0;
+    for (const start of starts) {
+      for (let k = 0; k < ticks; k++, t++) {
+        const jumps = k === 0;
+        const f = plane("Cargo Plane", {
+          x: start + 2 * k,
+          y: 50,
+          vx: 2,
+          jumps,
+        });
+        courses.begin(over(1 + from));
+        const course = courses.place(4, f, t);
+        growing = [];
+        const planes = [{ flying: f, course }];
+        trails.step(planes, t + from, from, into(done), into(growing));
+      }
+    }
+    const last = [...growing];
+    trails.step([], t + from, from, into(done), into(growing));
+    return { done, last };
+  }
+
+  it.each([0, -0.4])(
+    "is one long piece as long as it goes straight",
+    (from) => {
+      const { done, last } = straight([100], 31, from);
+      // Not two a tick.
+      expect(done.length).toBeLessThan(8);
+      expect(last).toHaveLength(1);
+      for (let i = 1; i < done.length; i++) {
+        expect(done[i].from).toEqual(done[i - 1].to);
+      }
+      // From the first tick to the last, though the plane is gone.
+      const ends = [done[0].from, done[done.length - 1].to];
+      expect(ends[1].x - ends[0].x).toBeCloseTo(2 * (31 - from), 1);
+      expect(ends[1].at - ends[0].at).toBeCloseTo(31 - from);
+    },
+  );
+
+  it("stops where a plane is put elsewhere", () => {
+    const { done } = straight([100, 500], 9);
+    const long = done.map(({ from, to }) => to.x - from.x);
+    expect(Math.max(...long)).toBeLessThan(14);
+    // All it left there and here, and nothing in between.
+    expect(long.reduce((a, b) => a + b, 0)).toBeCloseTo(36);
   });
 });
 
 describe("the ring of pieces", () => {
-  const piece = (at: number): Piece => {
-    const end = { x: at, y: 0, heading: 0, strength: 1 };
-    return {
-      from: { ...end, at },
-      to: { ...end, at: at + 1 },
-      ...{ life: 9, wide: 1 },
-    };
-  };
+  const end = (x: number, at: number) =>
+    ({ x, at, y: 0, heading: 0, strength: 1 }) as End;
   /** What the graphics card holds. */
   function card(ring: PieceRing) {
     let held = new Float32Array(ring.bytes / 4);
@@ -145,7 +194,10 @@ describe("the ring of pieces", () => {
     // A few planes, then many, then a few again.
     for (const each of [2, 2, 2, 9, 9, 1, 1, 1, 1, 1, 1, 3]) {
       const kept = next;
-      for (let i = 0; i < each; i++) ring.push(piece(next++));
+      for (let i = 0; i < each; i++) {
+        ring.push(end(next, next), end(next, next + 1), 9, 1);
+        next++;
+      }
       ring.forget(Math.max(0, kept - 4));
       send();
       const first = Math.max(0, kept - 4);

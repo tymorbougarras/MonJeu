@@ -17,7 +17,10 @@ import {
 } from "../../../../src/client/render/gl/passes/WakePass";
 import { createRenderSettings } from "../../../../src/client/render/gl/RenderSettings";
 import { Courses } from "../../../../src/client/render/gl/units/Courses";
-import { Flights } from "../../../../src/client/render/gl/units/Flights";
+import {
+  Flights,
+  type Flying,
+} from "../../../../src/client/render/gl/units/Flights";
 import { Fades } from "../../../../src/client/render/gl/units/Glide";
 import { Rails } from "../../../../src/client/render/gl/units/Rails";
 import { UNIT_LOOKS } from "../../../../src/client/render/gl/units/UnitLooks";
@@ -91,6 +94,7 @@ function play(
   const wakes = vi.fn<(w: readonly Wake[]) => void>();
   const ground = buffer();
   const missile = buffer();
+  const planes: Sent[] = [];
   const pass = Object.create(UnitPass.prototype) as UnitPass;
   const inner = {
     gl: { ARRAY_BUFFER: 0, bindBuffer: vi.fn(), bufferSubData: vi.fn() },
@@ -102,9 +106,15 @@ function play(
       courseOf: () => undefined,
       deck: 20,
     }),
-    flying: [],
-    planes: { begin: vi.fn(), add: vi.fn(), end: vi.fn() },
-    contrails: { tick: vi.fn() },
+    planesNow: [],
+    listed: { near: false, far: false },
+    planned: null,
+    // Seen from near, they are another pass's.
+    planes: {
+      begin: () => (planes.length = 0),
+      add: ({ type }: Flying) => planes.push({ type } as Sent),
+      end: vi.fn(),
+    },
     typeToAtlasCol: new Map(COLUMNS.map((t, i) => [t, i])),
     groundBuf: ground,
     missileBuf: missile,
@@ -167,6 +177,7 @@ function play(
     sent: [
       ...read(ground, counts.groundCount),
       ...read(missile, counts.missileCount),
+      ...planes,
     ],
     wakes: [...wakes.mock.lastCall![0]],
   };

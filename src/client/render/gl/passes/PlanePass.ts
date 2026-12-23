@@ -133,10 +133,11 @@ export class PlanePass {
     this.count = 0;
   }
 
-  /** `from`: how much of it is there as the tick comes. */
-  add(f: Flying, c: Course, from: number): void {
+  add(f: Flying, c: Course): void {
     const plane = (PLANES as readonly string[]).indexOf(f.type);
     if (plane < 0) return;
+    const { from, to } = f.shows;
+    if (from <= 0 && to <= 0) return;
     this.buf.ensureCapacity(this.count + 1);
     const { float32: d } = this.buf;
     const o = this.count++ * FLOATS;
@@ -145,7 +146,7 @@ export class PlanePass {
     put(d, o + 16, f.height);
     d[o + 20] = f.owner;
     d[o + 21] = from;
-    d[o + 22] = f.there;
+    d[o + 22] = to;
     d[o + 23] = plane + (f.id & 255) / 256;
   }
 

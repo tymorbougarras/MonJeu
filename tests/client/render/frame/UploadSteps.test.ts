@@ -45,7 +45,9 @@ describe("uploadSteps", () => {
     const { calls, view } = recorder();
     uploadFrameData(view, frame);
     const at = (name: string) => calls.indexOf(name);
-    expect(at("updateUnits")).toBeGreaterThan(at("uploadLiveDelta"));
+    expect(at("planTraffic")).toBeGreaterThan(at("uploadLiveDelta"));
+    expect(at("updateUnits")).toBeGreaterThan(at("planTraffic"));
+    expect(at("leaveThreads")).toBeGreaterThan(at("updateUnits"));
     expect(at("playEffects")).toBeGreaterThan(at("updateUnits"));
     expect(at("followUnits")).toBeGreaterThan(at("playEffects"));
     expect(at("applyDeadUnits")).toBeGreaterThan(at("followUnits"));

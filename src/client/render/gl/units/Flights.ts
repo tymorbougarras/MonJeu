@@ -25,9 +25,9 @@ import {
   UT_TRANSPORT_PLANE,
   type UnitState,
 } from "../../types";
-import { Bearing, type Course, shortWay } from "./Courses";
+import { Bearing, type Course, shortWay, span } from "./Courses";
 import { ahead, bendAt, type Curve, curveTo, type Pose, poseAt } from "./Curve";
-import { type Handover, Slide } from "./Glide";
+import { Fade, type Handover, Slide } from "./Glide";
 
 /** A runway, or a deck: from one end to the other, tiles. */
 export interface Strip {
@@ -57,6 +57,8 @@ export interface Flying {
   bank: Slide;
   /** How much of it there is at the end of the tick, 0..1. */
   there: number;
+  /** The same, as it is drawn. */
+  shows: Fade;
 }
 
 /** Wheels that touch the ground, during the tick that begins. */
@@ -147,7 +149,7 @@ const smooth = (t: number) => {
   return k * k * (3 - 2 * k);
 };
 
-const longOf = (s: Strip) => Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
+const longOf = (s: Strip) => span(s.x1 - s.x0, s.y1 - s.y0);
 const flipped = (s: Strip): Strip => ({
   x0: s.x1,
   y0: s.y1,
@@ -178,8 +180,9 @@ interface Plan {
 }
 
 interface Goal {
-  /** Unit or tile. */
-  key: string;
+  /** Its number, that of a unit or of a tile; -1: not that. */
+  unit: number;
+  tile: number;
   x: number;
   y: number;
   base: UnitState | null;
@@ -195,17 +198,25 @@ export interface Ground {
   deck: number;
 }
 
-class Flight {
+class Flight implements Flying {
   s = 0;
   v = 0;
   /** Tiles a tick it would have to fly now to be on time. */
   pace = 0;
   heading = 0;
+  /** Radians a tick; `turn`, `vx` and `vy`: for as many as are gone by. */
+  bends = 0;
   turn = 0;
-  bank = 0;
-  height = 1;
-  readonly leans = new Slide(0);
-  readonly climbs = new Slide(1);
+  vx = 0;
+  vy = 0;
+  there = 1;
+  readonly shows = new Fade();
+  leans = 0;
+  high = 1;
+  readonly bank = new Slide(0);
+  readonly height = new Slide(1);
+  /** The tick it was last among the units. */
+  seen = -1;
   /** The tick it is due at its goal. */
   due = -1;
   jumps = false;
@@ -223,7 +234,7 @@ class Flight {
   /** The game is done with it: since when, and whether it was there. */
   gone = -1;
   arrived = false;
-  /** Fighters. */
+  /** A fighter's last places. */
   readonly bearing = new Bearing(TELL);
 
   constructor(
@@ -254,12 +265,8 @@ export class Flights {
     return this.touches;
   }
 
-  /** Every plane at a tick, once a tick. */
-  step(
-    units: ReadonlyMap<number, UnitState>,
-    tick: number,
-    over: Handover,
-  ): Flying[] {
+  /** Every plane at a tick, once a tick; glide() before they are drawn. */
+  step(units: ReadonlyMap<number, UnitState>, tick: number): Flying[] {
     this.units = units;
     let ticks = tick - this.tick;
     if (ticks < 1 || ticks > TOO_LONG) {
@@ -268,58 +275,62 @@ export class Flights {
     }
     this.tick = tick;
     this.touches = [];
-    const seen = new Set<number>();
     for (const type of PLANES) {
       for (const u of unitsOfType(units, type)) {
         if (!u.isActive || u.waitTicks > 0) continue;
         // In its hangar.
         if (type === UT_BOMBER && !u.targetable) continue;
-        seen.add(u.id);
         let f = this.flights.get(u.id);
         const isNew = f === undefined || f.gone >= 0;
         if (f === undefined || isNew) {
           f = new Flight(u.id, type, u.ownerID);
           this.flights.set(u.id, f);
         }
+        f.seen = tick;
         f.owner = u.ownerID;
         f.jumps = isNew;
         if (type === UT_FIGHTER_JET) this.follow(f, u, isNew);
         else this.steer(f, u, isNew);
-        if (isNew) f.climbs.last = f.climbs.to = f.height;
+        if (isNew) f.height.last = f.height.to = f.high;
       }
     }
-    const out: Flying[] = [];
+    const out: Flight[] = [];
     for (const [id, f] of this.flights) {
-      if (!seen.has(id) && !this.leaves(f, tick)) {
+      if (f.seen !== tick && !this.leaves(f, tick)) {
         this.flights.delete(id);
         continue;
       }
+      if (f.seen !== tick) f.jumps = false;
       this.settle(f);
       if (f.plan !== null) {
         for (let k = ticks; k > 0; k--) this.fly(f);
       }
-      const there =
+      f.there =
         f.gone < 0
           ? 1
           : f.arrived
             ? within((f.plan!.ends - f.s) / 1.5, 0, 1)
             : 1 - (tick - f.gone) / FADES;
-      if (there <= 0) {
+      if (f.there <= 0) {
         this.flights.delete(id);
         continue;
       }
-      f.leans.aim(f.bank, over);
-      f.climbs.aim(f.height, over);
-      const { type, owner, x, y, heading, jumps } = f;
       const v = f.v * ticks;
-      out.push({
-        ...{ id, type, owner, x, y, heading, jumps, there },
-        ...{ vx: Math.cos(heading) * v, vy: Math.sin(heading) * v },
-        ...{ turn: f.turn * ticks, height: f.climbs, bank: f.leans },
-      });
-      f.jumps = false;
+      f.vx = Math.cos(f.heading) * v;
+      f.vy = Math.sin(f.heading) * v;
+      f.turn = f.bends * ticks;
+      out.push(f);
     }
     return out;
+  }
+
+  /** They lean, climb and fade on from how they show as the tick comes. */
+  glide(flying: readonly Flying[], over: Handover): void {
+    for (const f of flying as readonly Flight[]) {
+      f.bank.aim(f.leans, over);
+      f.height.aim(f.high, over);
+      f.shows.aim(f.there, over.part);
+    }
   }
 
   /** The game is done with this plane; false when nothing more of it shows. */
@@ -334,7 +345,7 @@ export class Flights {
       f.arrived = this.units.get(f.id)?.isActive === true;
       if (!f.arrived) return false;
     } else {
-      f.arrived = Math.hypot(goal.x - f.gameX, goal.y - f.gameY) < ARRIVED;
+      f.arrived = span(goal.x - f.gameX, goal.y - f.gameY) < ARRIVED;
     }
     f.arrived &&= plan.strip !== null;
     f.gone = tick;
@@ -345,15 +356,15 @@ export class Flights {
   // ------------------------------------------------------------ from A to B
 
   private steer(f: Flight, u: UnitState, isNew: boolean): void {
-    const goal = this.goalOf(u);
     const x = u.pos % this.mapW;
     const y = (u.pos - x) / this.mapW;
     const { speed } = CRAFT[u.unitType];
     f.gameX = x;
     f.gameY = y;
     if (isNew) {
+      const goal = this.goalOf(u);
       const from = this.homeOf(u);
-      if (from !== null && goal !== null && from.id !== goal.base?.id) {
+      if (from !== null && goal !== null && from.id !== goal.unit) {
         this.takeOff(f, from, goal);
       } else {
         // Seen on its way.
@@ -368,19 +379,18 @@ export class Flights {
         Object.assign(f, { x, y, heading, v: speed, pace: speed });
         if (goal !== null) this.head(f, goal);
       }
-    } else if (goal !== null && goal.key !== f.goal?.key) {
+    } else if (!this.goesTo(f.goal, u)) {
       // Over its target first, if it is all but there.
       const left = f.plan === null ? 0 : f.plan.touches - f.s;
       if (f.plan?.strip !== null || left < 1 || left > SLOWS) {
-        this.head(f, goal);
+        const goal = this.goalOf(u);
+        if (goal !== null) this.head(f, goal);
       }
-    } else if (goal !== null && f.plan !== null) {
-      this.lookAgain(f, goal);
-    }
+    } else if (f.plan !== null) this.lookAgain(f, u);
     if (f.plan === null || f.goal === null) return;
     // On time: the rest of its way in the ticks the game takes for its own.
     const { goal: to, plan } = f;
-    const due = this.tick + Math.hypot(to.x - x, to.y - y) / speed;
+    const due = this.tick + span(to.x - x, to.y - y) / speed;
     f.due = f.due < 0 ? due : f.due + (due - f.due) * BELIEVES;
     const ticks = f.due - this.tick;
     const left = plan.touches - f.s;
@@ -390,6 +400,13 @@ export class Flights {
         : within(left / ticks, speed * SLOWEST, speed * FASTEST);
   }
 
+  /** Whether that is where this plane still goes. */
+  private goesTo(goal: Goal | null, u: UnitState): boolean {
+    return u.targetTile !== null
+      ? goal?.tile === u.targetTile
+      : u.targetUnitId !== null && goal?.unit === u.targetUnitId;
+  }
+
   private goalOf(u: UnitState): Goal | null {
     const at = (tile: number) => {
       const x = tile % this.mapW;
@@ -397,12 +414,12 @@ export class Flights {
     };
     // A bomber's base is known all along: first what it is to bomb.
     if (u.targetTile !== null) {
-      return { key: `t${u.targetTile}`, ...at(u.targetTile), base: null };
+      return { unit: -1, tile: u.targetTile, ...at(u.targetTile), base: null };
     }
     const base =
       u.targetUnitId === null ? undefined : this.units.get(u.targetUnitId);
     if (base === undefined) return null;
-    return { key: `u${base.id}`, ...at(base.pos), base };
+    return { unit: base.id, tile: -1, ...at(base.pos), base };
   }
 
   /** The base it has just left, if any. */
@@ -414,7 +431,7 @@ export class Flights {
     for (const type of AIR_BASES) {
       for (const b of unitsOfType(this.units, type)) {
         const bx = b.pos % this.mapW;
-        const far = Math.hypot(bx - x, (b.pos - bx) / this.mapW - y);
+        const far = span(bx - x, (b.pos - bx) / this.mapW - y);
         if (far < least) [best, least] = [b, far];
       }
     }
@@ -495,26 +512,30 @@ export class Flights {
     }
     const plan = best!;
     if (this.isUnseen(from)) plan.home = from;
-    if (f.goal?.key !== goal.key) f.due = -1;
-    f.goal = goal;
+    this.aimAt(f, goal);
     f.plan = plan;
-    f.height = 0;
+    f.high = 0;
     f.touched = false;
     // With too little time to make up for it, it is already rolling.
     const { speed } = CRAFT[f.type];
     const x = from.pos % this.mapW;
     const y = (from.pos - x) / this.mapW;
-    const ticks = Math.hypot(goal.x - x, goal.y - y) / speed;
+    const ticks = span(goal.x - x, goal.y - y) / speed;
     const spare = plan.touches - ticks * speed * (FASTEST - 0.1);
     f.s = within(spare, 0, plan.lifts * 0.8);
     f.v = ROLLS;
     this.put(f);
   }
 
+  private aimAt(f: Flight, goal: Goal): void {
+    const same = f.goal?.unit === goal.unit && f.goal.tile === goal.tile;
+    if (!same) f.due = -1;
+    f.goal = goal;
+  }
+
   /** From where it is now to its goal. */
   private head(f: Flight, goal: Goal): void {
-    if (f.goal?.key !== goal.key) f.due = -1;
-    f.goal = goal;
+    this.aimAt(f, goal);
     f.touched = false;
     const { x, y, heading } = f;
     f.plan = this.planFrom(f, { x, y, heading }, 0, 0, goal);
@@ -529,7 +550,7 @@ export class Flights {
     goal: Goal,
   ): Plan {
     const from = ahead(start, joins);
-    const far = Math.hypot(goal.x - from.x, goal.y - from.y);
+    const far = span(goal.x - from.x, goal.y - from.y);
     const radius = within(far / 5, 5, CRAFT[f.type].radius);
     if (goal.base === null) {
       const heading = Math.atan2(goal.y - from.y, goal.x - from.x);
@@ -564,29 +585,31 @@ export class Flights {
   }
 
   /** The runway has been drawn meanwhile, or the carrier has moved on. */
-  private lookAgain(f: Flight, goal: Goal): void {
+  private lookAgain(f: Flight, u: UnitState): void {
     const { plan } = f;
-    if (goal.base === null || !plan?.strip || f.s < plan.lifts) return;
+    const base = f.goal?.base;
+    if (!base || !plan?.strip || f.s < plan.lifts) return;
     const left = plan.touches - f.s;
     if (left < LATEST) return;
-    if (goal.base.unitType === UT_AIRCRAFT_CARRIER) {
+    if (base.unitType === UT_AIRCRAFT_CARRIER) {
       if (left < COMMITTED) return;
-      const c = this.ground.courseOf(goal.base.id);
+      const c = this.ground.courseOf(base.id);
       if (c === undefined) return;
-      if (Math.hypot(c.x - f.deckX, c.y - f.deckY) > DRIFTS) this.head(f, goal);
-      return;
+      if (span(c.x - f.deckX, c.y - f.deckY) <= DRIFTS) return;
+    } else {
+      // Not laid out until somebody looks: then at once.
+      const { guessed, strip: known } = plan;
+      if (!guessed && left < COMMITTED) return;
+      if (!guessed && (this.tick + f.id) % LOOKS_AGAIN !== 0) return;
+      const laid = this.ground.runways(base.id);
+      if (laid.length === 0) return;
+      const s = laid[f.id % laid.length];
+      const isAt = (x: number, y: number) =>
+        Math.abs(known.x0 - x) + Math.abs(known.y0 - y) < 0.1;
+      if (isAt(s.x0, s.y0) || isAt(s.x1, s.y1)) return;
     }
-    // Not laid out until somebody looks: then at once.
-    const { guessed } = plan;
-    if (!guessed && left < COMMITTED) return;
-    if (!guessed && (this.tick + f.id) % LOOKS_AGAIN !== 0) return;
-    const laid = this.ground.runways(goal.base.id);
-    if (laid.length === 0) return;
-    const s = laid[f.id % laid.length];
-    const same = (a: Strip) =>
-      Math.abs(a.x0 - s.x0) + Math.abs(a.y0 - s.y0) < 0.1 ||
-      Math.abs(a.x0 - s.x1) + Math.abs(a.y0 - s.y1) < 0.1;
-    if (!same(plan.strip)) this.head(f, goal);
+    const goal = this.goalOf(u);
+    if (goal !== null) this.head(f, goal);
   }
 
   /** One tick further along its plan. */
@@ -614,11 +637,11 @@ export class Flights {
     }
     f.s += f.v;
     this.put(f);
-    f.turn = f.v * bendAt(plan.curve, f.s - plan.joins);
+    f.bends = f.v * bendAt(plan.curve, f.s - plan.joins);
     const aloft = f.s >= plan.lifts;
-    if (aloft) f.height = Math.min(1, f.height + CLIMBS);
+    if (aloft) f.high = Math.min(1, f.high + CLIMBS);
     if (plan.strip !== null) {
-      f.height = Math.min(f.height, smooth((plan.touches - f.s) / SINKS));
+      f.high = Math.min(f.high, smooth((plan.touches - f.s) / SINKS));
       if (!f.touched && f.s >= plan.touches) {
         f.touched = true;
         const { x, y, heading, type } = f;
@@ -626,12 +649,12 @@ export class Flights {
       }
       this.withDeck(f);
     }
-    this.leanTo(f, (f.turn * plan.curve.radius) / (f.v * 0.9));
+    this.leanTo(f, (f.bends * plan.curve.radius) / (f.v * 0.9));
   }
 
   private leanTo(f: Flight, lean: number): void {
-    const to = f.height < 0.25 ? 0 : within(lean, -1, 1);
-    f.bank += (to - f.bank) * LEANS;
+    const to = f.high < 0.25 ? 0 : within(lean, -1, 1);
+    f.leans += (to - f.leans) * LEANS;
   }
 
   private put(f: Flight): void {
@@ -660,7 +683,7 @@ export class Flights {
     const y = (u.pos - x) / this.mapW;
     const lastX = u.lastPos % this.mapW;
     const lastY = (u.lastPos - lastX) / this.mapW;
-    if (isNew || Math.hypot(x - f.x, y - f.y) > LOSES_IT) {
+    if (isNew || span(x - f.x, y - f.y) > LOSES_IT) {
       const from = isNew ? this.homeOf(u) : null;
       const deck = from === null ? undefined : this.ground.courseOf(from.id);
       const heading =
@@ -671,8 +694,8 @@ export class Flights {
       f.bearing.add(x, y);
       Object.assign(f, {
         ...{ x: deck?.x ?? x, y: deck?.y ?? y, heading },
-        ...{ v: STALLS, turn: 0, jumps: true },
-        height: from === null ? 1 : 0.1,
+        ...{ v: STALLS, bends: 0, jumps: true },
+        high: from === null ? 1 : 0.1,
       });
       return;
     }
@@ -681,10 +704,10 @@ export class Flights {
     // It flies as planes do, the way it points, to where the game's will be.
     const [aimX, aimY] = [b.x + b.vx * AIMS - f.x, b.y + b.vy * AIMS - f.y];
     const off = shortWay(Math.atan2(aimY, aimX) - f.heading);
-    f.turn += TWISTS * TWISTS * off - 2 * TWISTS * f.turn;
-    f.turn = within(f.turn, -TIGHTEST, TIGHTEST);
-    f.heading += f.turn;
-    const speed = Math.max(STALLS, Math.hypot(b.vx, b.vy));
+    f.bends += TWISTS * TWISTS * off - 2 * TWISTS * f.bends;
+    f.bends = within(f.bends, -TIGHTEST, TIGHTEST);
+    f.heading += f.bends;
+    const speed = Math.max(STALLS, span(b.vx, b.vy));
     const behind =
       (b.x - f.x) * Math.cos(f.heading) + (b.y - f.y) * Math.sin(f.heading);
     const want = speed + (behind - f.v) * CATCHES_UP;
@@ -692,7 +715,7 @@ export class Flights {
     f.v += within(fair - f.v, -PULLS * speed, PULLS * speed);
     f.x += Math.cos(f.heading) * f.v;
     f.y += Math.sin(f.heading) * f.v;
-    f.height = Math.min(1, f.height + CLIMBS * 1.6);
-    this.leanTo(f, f.turn / FULL_LEAN);
+    f.high = Math.min(1, f.high + CLIMBS * 1.6);
+    this.leanTo(f, f.bends / FULL_LEAN);
   }
 }

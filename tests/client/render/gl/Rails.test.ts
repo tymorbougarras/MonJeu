@@ -62,10 +62,13 @@ function play(
     const runs = units.get(ENGINE)?.isActive ? new Map([[ENGINE, way]]) : [];
     const drawn = rails.step(new Map(runs), units, tick);
     if (drawn.length === 0) break;
-    ticks.push(new Map(drawn.map((v) => [v.id, v])));
+    ticks.push(new Map(drawn.map((v) => [v.id, copy(v)])));
   }
   return ticks;
 }
+
+/** A vehicle is the same object at every tick. */
+const copy = (v: Vehicle): Vehicle => Object.assign(Object.create(v), v);
 
 const apart = (a: Vehicle, b: Vehicle) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -170,7 +173,11 @@ describe("a train on its rails", () => {
     const units = new Map(ORDER.map((id) => [id, alive(id)]));
     const late = new Rails().step(new Map([[ENGINE, way]]), units, START + 25);
     const from = play(way)[25];
-    for (const v of late) expect(v).toEqual(from.get(v.id));
+    const drawn = ({ x, y, heading, vx, vy, turn, there, rank }: Vehicle) => ({
+      ...{ x, y, heading, vx, vy, turn, there, rank },
+    });
+    expect(late).toHaveLength(ORDER.length);
+    for (const v of late) expect(drawn(v)).toEqual(drawn(from.get(v.id)!));
   });
 
   it("goes straight on beyond the ends of its line", () => {

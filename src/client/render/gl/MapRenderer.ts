@@ -473,6 +473,16 @@ export class MapRenderer {
   ): void {
     this.renderer?.uploadRailroadState(data, rails, dirtyRowMin, dirtyRowMax);
   }
+  planTraffic(
+    units: Map<number, UnitState>,
+    gameTick: number,
+    ways?: KnownWays,
+  ): void {
+    this.renderer?.planTraffic(units, gameTick, ways);
+  }
+  leaveThreads(): void {
+    this.renderer?.leaveThreads();
+  }
   updateUnits(
     units: Map<number, UnitState>,
     gameTick: number,

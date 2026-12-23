@@ -81,7 +81,8 @@ class Game {
   }
 
   draw(): Shown[] {
-    const flying = this.flights.step(this.units, ++this.tick, EVEN);
+    const flying = this.flights.step(this.units, ++this.tick);
+    this.flights.glide(flying, EVEN);
     this.seen = flying.map((f) => ({
       ...f,
       height: f.height.to,

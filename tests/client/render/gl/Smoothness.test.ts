@@ -358,10 +358,10 @@ describe.each(Object.entries(PACES))("ticks %s", (_, pace) => {
         u.pos = at(x, y);
         if (go === 1) goals.shift();
       } else if (tick > 0) units.delete(9);
+      const flying = flights.step(units, tick);
+      flights.glide(flying, over);
       return new Map(
-        flights
-          .step(units, tick, over)
-          .map((f) => [f.id, { ...all.place(f.id, f, tick) }]),
+        flying.map((f) => [f.id, { ...all.place(f.id, f, tick) }]),
       );
     };
     // It hunts here and there.

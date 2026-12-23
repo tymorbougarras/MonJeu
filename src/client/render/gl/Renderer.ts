@@ -1287,6 +1287,18 @@ export class GPURenderer {
   /** Convoys that reached their port with the last units placed. */
   private landed: DeadUnitFx[] = [];
 
+  planTraffic(
+    units: Map<number, UnitState>,
+    gameTick: number,
+    ways?: KnownWays,
+  ): void {
+    this.unitPass.planTraffic(units, gameTick, ways);
+  }
+
+  leaveThreads(): void {
+    this.unitPass.leaveThreads();
+  }
+
   updateUnits(
     units: Map<number, UnitState>,
     gameTick: number,
@@ -2552,7 +2564,10 @@ export class GPURenderer {
     }
     this.unitPass.setZoom(this.screenZoom());
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
-    if (pe.unit) this.unitPass.drawGround(cam);
+    if (pe.unit) {
+      this.unitPass.drawGround(cam);
+      this.unitPass.drawPlanes(cam);
+    }
     this.bridgePass.draw(
       cam,
       this.screenZoom(),

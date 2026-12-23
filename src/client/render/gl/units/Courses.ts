@@ -161,6 +161,8 @@ export function shortWay(angle: number): number {
 }
 
 const far = (dx: number, dy: number) => Math.abs(dx) + Math.abs(dy) > LEAP;
+/** Math.hypot() takes ten times as long. */
+export const span = (x: number, y: number) => Math.sqrt(x * x + y * y);
 const within = (v: number, least: number, most: number) =>
   Math.min(most, Math.max(least, v));
 
@@ -175,6 +177,8 @@ function weights([a, b]: readonly [number, number]): Float64Array {
 const WEIGHTS = new Map(
   [...new Set(Object.values(GAITS))].map((g) => [g, weights(g.over)]),
 );
+/** Of what is placed by something else. */
+const NONE = new Float64Array(0);
 /** How many of those lie ahead of it, on a way that is known. */
 const aheadOf = (w: Float64Array) => (w.length - 1) >> 1;
 
@@ -223,6 +227,16 @@ function lineOf(v: readonly number[]): [number, number] {
   return [mean + slope * middle, slope];
 }
 
+/** Where something shows, which way it points, and how fast both change. */
+interface Shown {
+  x: number;
+  y: number;
+  way: number;
+  vx: number;
+  vy: number;
+  turn: number;
+}
+
 class Track implements Course {
   x = 0;
   y = 0;
@@ -258,11 +272,12 @@ class Track implements Course {
   private bearing: Bearing | null = null;
 
   constructor(readonly gait: Gait | undefined) {
-    this.weights = gait ? WEIGHTS.get(gait)! : new Float64Array(0);
-    this.xs = new Float64Array(this.weights.length);
-    this.ys = new Float64Array(this.weights.length);
-    this.px = new Float64Array(gait?.looks ?? 0);
-    this.py = new Float64Array(gait?.looks ?? 0);
+    this.weights = gait ? WEIGHTS.get(gait)! : NONE;
+    const ring = (n: number) => (n > 0 ? new Float64Array(n) : NONE);
+    this.xs = ring(this.weights.length);
+    this.ys = ring(this.weights.length);
+    this.px = ring(gait?.looks ?? 0);
+    this.py = ring(gait?.looks ?? 0);
   }
 
   /** It is there, and was nowhere else. */
@@ -326,7 +341,8 @@ class Track implements Course {
     }
     let leaves = false;
     for (let k = 1; k <= ahead; k++) {
-      let [ax, ay] = [x, y];
+      let ax = x;
+      let ay = y;
       if (way !== undefined) {
         const s = Math.floor(
           (tick + k * ticks - way.startTick) / way.ticksPerStep,
@@ -360,9 +376,9 @@ class Track implements Course {
     const wayY = this.y - this.py[k];
     this.px[k] = this.x;
     this.py[k] = this.y;
-    const gone = Math.hypot(wayX, wayY);
+    const gone = span(wayX, wayY);
     if (strikes) {
-      if (Math.hypot(this.vx, this.vy) > LEAVES) {
+      if (span(this.vx, this.vy) > LEAVES) {
         this.veer(Math.atan2(this.vy, this.vx), helm);
       }
       return;
@@ -420,32 +436,30 @@ class Track implements Course {
       this.x += this.vx;
       this.y += this.vy;
     }
-    if (Math.hypot(this.vx, this.vy) > LEAVES) {
+    if (span(this.vx, this.vy) > LEAVES) {
       this.veer(Math.atan2(this.vy, this.vx), VEERS);
     } else this.turn = 0;
   }
 
   /** Goes on from where it showed, and as fast. */
-  goOn(x: number, y: number, vx: number, vy: number): void {
+  goOnFrom({ x, y, way, vx, vy, turn }: Shown): void {
     this.lastX = x;
     this.lastY = y;
     this.lastVx = vx;
     this.lastVy = vy;
-  }
-
-  swingOn(heading: number, turn: number): void {
-    this.lastHeading = this.heading - shortWay(this.heading - heading);
+    this.lastHeading = this.heading - shortWay(this.heading - way);
     this.lastTurn = turn;
   }
 
   /** It was not seen before, or was put there. */
   appear(from: number): void {
     const back = 1 - from;
-    this.goOn(
-      ...[this.x - this.vx * back, this.y - this.vy * back],
-      ...([this.vx, this.vy] as const),
-    );
-    this.swingOn(this.heading - this.turn * back, this.turn);
+    this.lastX = this.x - this.vx * back;
+    this.lastY = this.y - this.vy * back;
+    this.lastVx = this.vx;
+    this.lastVy = this.vy;
+    this.lastHeading = this.heading - this.turn * back;
+    this.lastTurn = this.turn;
   }
 
   settle(): void {
@@ -468,6 +482,9 @@ export class Courses {
     speed: [0, 0, 0, 1],
     part: 1,
   };
+
+  /** Used over and over: hundreds of units a tick. */
+  private readonly shown: Shown = { x: 0, y: 0, way: 0, vx: 0, vy: 0, turn: 0 };
 
   constructor(private readonly mapW: number) {}
 
@@ -511,10 +528,7 @@ export class Courses {
       t.step(x, y, gait, way, this.mapW, tick, ticks);
     }
     if (shown === null) t.appear(this.over.from);
-    else {
-      t.goOn(shown.x, shown.y, shown.vx, shown.vy);
-      t.swingOn(shown.way, shown.turn);
-    }
+    else t.goOnFrom(shown);
     t.settle();
     return t;
   }
@@ -527,16 +541,17 @@ export class Courses {
       t = new Track(undefined);
       this.tracks.set(id, t);
     } else if (t.tick === tick) return t;
-    const leaps = isNew || !!aim.jumps || far(aim.x - t.x, aim.y - t.y);
+    const leaps = isNew || aim.jumps === true || far(aim.x - t.x, aim.y - t.y);
     const shown = leaps ? null : this.shownBy(t);
     this.tick = t.tick = tick;
-    const { x, y, vx, vy, heading, turn } = aim;
-    Object.assign(t, { x, y, vx, vy, heading, turn });
+    t.x = aim.x;
+    t.y = aim.y;
+    t.vx = aim.vx;
+    t.vy = aim.vy;
+    t.heading = aim.heading;
+    t.turn = aim.turn;
     if (shown === null) t.appear(this.over.from);
-    else {
-      t.goOn(shown.x, shown.y, shown.vx, shown.vy);
-      t.swingOn(shown.way, shown.turn);
-    }
+    else t.goOnFrom(shown);
     return t;
   }
 
@@ -551,16 +566,16 @@ export class Courses {
   }
 
   /** Where it shows as this tick comes, and how fast it goes there. */
-  private shownBy(c: Course) {
+  private shownBy(c: Course): Shown {
     const { place, speed } = this.over;
-    return {
-      x: mixOf(place, c.lastX, c.lastVx, c.x, c.vx),
-      y: mixOf(place, c.lastY, c.lastVy, c.y, c.vy),
-      way: mixOf(place, c.lastHeading, c.lastTurn, c.heading, c.turn),
-      vx: mixOf(speed, c.lastX, c.lastVx, c.x, c.vx),
-      vy: mixOf(speed, c.lastY, c.lastVy, c.y, c.vy),
-      turn: mixOf(speed, c.lastHeading, c.lastTurn, c.heading, c.turn),
-    };
+    const out = this.shown;
+    out.x = mixOf(place, c.lastX, c.lastVx, c.x, c.vx);
+    out.y = mixOf(place, c.lastY, c.lastVy, c.y, c.vy);
+    out.way = mixOf(place, c.lastHeading, c.lastTurn, c.heading, c.turn);
+    out.vx = mixOf(speed, c.lastX, c.lastVx, c.x, c.vx);
+    out.vy = mixOf(speed, c.lastY, c.lastVy, c.y, c.vy);
+    out.turn = mixOf(speed, c.lastHeading, c.lastTurn, c.heading, c.turn);
+    return out;
   }
 
   /** How a unit was last drawn, also just after it is gone. */

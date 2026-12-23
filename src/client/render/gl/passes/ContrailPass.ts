@@ -11,7 +11,7 @@ import contrailFragSrc from "../shaders/contrail/contrail.frag.glsl?raw";
 import contrailVertSrc from "../shaders/contrail/contrail.vert.glsl?raw";
 import type { Course } from "../units/Courses";
 import type { Flying } from "../units/Flights";
-import { LONGEST, type Piece, Trails } from "../units/Trails";
+import { type End, LONGEST, type Takes, Trails } from "../units/Trails";
 import { effectPixel } from "../utils/EffectPixel";
 import { createProgram } from "../utils/GlUtils";
 
@@ -43,9 +43,10 @@ export class PieceRing {
     return this.data.byteLength;
   }
 
-  push(p: Piece): void {
+  push(from: End, to: End, life: number, wide: number): void {
     if (this.size === this.capacity) this.grow();
-    write(this.data, (this.added++ % this.capacity) * FLOATS, p);
+    const o = (this.added++ % this.capacity) * FLOATS;
+    write(this.data, o, from, to, life, wide);
   }
 
   /** Those left before `at` are forgotten. */
@@ -111,8 +112,14 @@ export class PieceRing {
   }
 }
 
-function write(d: Float32Array, o: number, p: Piece): void {
-  const { from, to } = p;
+function write(
+  d: Float32Array,
+  o: number,
+  from: End,
+  to: End,
+  life: number,
+  wide: number,
+): void {
   d[o] = from.x;
   d[o + 1] = from.y;
   d[o + 2] = to.x;
@@ -123,8 +130,8 @@ function write(d: Float32Array, o: number, p: Piece): void {
   d[o + 7] = to.strength;
   d[o + 8] = from.heading;
   d[o + 9] = to.heading;
-  d[o + 10] = p.life;
-  d[o + 11] = p.wide;
+  d[o + 10] = life;
+  d[o + 11] = wide;
 }
 
 const UNIFORMS = ["uCamera", "uPixel", "uNow", "uStrength"] as const;
@@ -218,13 +225,7 @@ export class ContrailPass {
     this.lastNow = now;
     this.ring.forget(now - LONGEST);
     this.growingCount = 0;
-    this.trails.step(
-      planes,
-      now,
-      from,
-      (p) => this.ring.push(p),
-      (p) => this.grow(p),
-    );
+    this.trails.step(planes, now, from, this.lasts, this.grows);
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ringBuf);
     this.ring.send(gl);
@@ -239,20 +240,27 @@ export class ContrailPass {
     );
   }
 
-  private grow(p: Piece): void {
+  private readonly lasts: Takes = (from, to, life, wide) =>
+    this.ring.push(from, to, life, wide);
+
+  private readonly grows: Takes = (from, to, life, wide) => {
     const o = this.growingCount++ * FLOATS;
     if (o + FLOATS > this.growing.length) {
       const more = new Float32Array(this.growing.length * 2);
       more.set(this.growing);
       this.growing = more;
     }
-    write(this.growing, o, p);
+    write(this.growing, o, from, to, life, wide);
+  };
+
+  get shows(): boolean {
+    return this.ring.size + this.growingCount > 0;
   }
 
   /** `now`: ticks, that along() is part of; `zoom`: CSS pixels a tile. */
   draw(cameraMatrix: Float32Array, now: number, zoom: number): void {
     const strength = Math.min(1, (zoom - FROM_ZOOM) / (FULL_ZOOM - FROM_ZOOM));
-    if (strength <= 0 || this.ring.size + this.growingCount === 0) return;
+    if (strength <= 0 || !this.shows) return;
     const { gl, u } = this;
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(u.uCamera, false, cameraMatrix);

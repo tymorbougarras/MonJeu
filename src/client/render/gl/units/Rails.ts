@@ -15,7 +15,7 @@ import type { TrainRun } from "../../../view/MotionPlanResolver";
 import type { RailLine } from "../../frame/RailLine";
 import type { TrainWay } from "../../frame/TrainWay";
 import type { UnitState } from "../../types";
-import { shortWay } from "./Courses";
+import { Fade } from "./Glide";
 
 /** Tiles a tick: as it leaves, past a station, and rolling into the last. */
 const LEAVES = 0.25;
@@ -37,7 +37,7 @@ const BOGIE = 0.85;
 const DOOR = 2.2;
 /** Where it turns round in a station: none of it is seen so near to there. */
 const INSIDE = 1.2;
-/** Share of a tick over which its speed is measured. */
+/** Ticks over which its speed is measured, on both sides. */
 const NOW = 0.25;
 /** Ticks at once, at the most: a game that is hurried on. */
 const MOST = 20;
@@ -131,58 +131,117 @@ export function placeAlong(
   ];
 }
 
-/** Where a vehicle stands on its two bogies: its middle at `s`, on the same
- *  side as `on` of the stations it comes out of the way it came. */
-function standAt(way: TrainWay, s: number, on = s) {
-  let from = 0;
-  let to = way.at.length - 1;
-  for (const door of way.doors) {
-    if (way.at[door] <= on) from = door;
-    else to = Math.min(to, door - 1);
+/** A point of a line, and which way the line goes there. */
+class Spot {
+  x = 0;
+  y = 0;
+  /** Tiles for each tile along the line. */
+  dx = 0;
+  dy = 0;
+  /** Where it was found last: the next one is never far. */
+  private i = 0;
+
+  /** To the point `s` tiles along the line, between its points `from` and
+   *  `to`, or beyond them, straight on. */
+  go({ xs, ys, at }: RailLine, s: number, from: number, to: number): void {
+    let i = Math.min(to - 1, Math.max(from, this.i));
+    while (i < to - 1 && at[i + 1] <= s) i++;
+    while (i > from && at[i] > s) i--;
+    this.i = i;
+    const a = Math.max(from, i - 1);
+    const b = Math.min(to, i + 2);
+    const long = i < from ? 0 : at[i + 1] - at[i];
+    if (long < 1e-3) {
+      // Two points in one.
+      [this.x, this.y] = placeAlong({ xs, ys, at }, s, from, to);
+      const all = at[b] - at[a];
+      this.dx = all > 0 ? (xs[b] - xs[a]) / all : 0;
+      this.dy = all > 0 ? (ys[b] - ys[a]) / all : 0;
+      return;
+    }
+    const k = (s - at[i]) / long;
+    this.x = xs[i] + (xs[i + 1] - xs[i]) * k;
+    this.y = ys[i] + (ys[i + 1] - ys[i]) * k;
+    // Little by little from the way it goes at one point to that at the next.
+    const near = 1 - Math.min(1, Math.max(0, k));
+    const before = at[i + 1] - at[a];
+    const after = at[b] - at[i];
+    this.dx =
+      ((xs[i + 1] - xs[a]) / before) * near +
+      ((xs[b] - xs[i]) / after) * (1 - near);
+    this.dy =
+      ((ys[i + 1] - ys[a]) / before) * near +
+      ((ys[b] - ys[i]) / after) * (1 - near);
   }
-  const [ax, ay] = placeAlong(way, s + BOGIE, from, to);
-  const [bx, by] = placeAlong(way, s - BOGIE, from, to);
-  return {
-    x: (ax + bx) / 2,
-    y: (ay + by) / 2,
-    heading: Math.atan2(ay - by, ax - bx),
-  };
 }
 
 /** How much of it is outside: not in its first or last station, nor in one
  *  it comes out of the way it came. `v`: tiles a tick, it goes in and out
  *  between two ticks. */
 function thereAt(way: TrainWay, s: number, v: number): number {
-  const inside = Math.max(INSIDE, 1.1 * v);
   const long = way.at[way.at.length - 1];
   let there = Math.min(1, (s + DOOR / 4) / DOOR, (long + DOOR / 2 - s) / DOOR);
-  for (const door of way.doors) {
-    there = Math.min(there, (Math.abs(s - way.at[door]) - inside) / DOOR);
+  if (way.doors.length > 0) {
+    const inside = Math.max(INSIDE, 1.1 * v);
+    for (const door of way.doors) {
+      there = Math.min(there, (Math.abs(s - way.at[door]) - inside) / DOOR);
+    }
   }
   return Math.max(0, there);
 }
 
 /** One vehicle of a train, for the tick that begins. */
-export interface Vehicle {
-  id: number;
-  owner: number;
-  /** Behind the engine, which is 0. */
-  rank: number;
-  /** How many there are. */
-  of: number;
-  /** Its engine's id: the same for the whole train. */
-  train: number;
-  x: number;
-  y: number;
-  heading: number;
+export class Vehicle {
+  x = 0;
+  y = 0;
+  heading = 0;
   /** Tiles and radians a tick. */
-  vx: number;
-  vy: number;
-  turn: number;
+  vx = 0;
+  vy = 0;
+  turn = 0;
   /** It has just turned round inside a station, unseen. */
-  jumps: boolean;
+  jumps = false;
   /** How much of it there is at the end of the tick, 0..1. */
-  there: number;
+  there = 0;
+  /** The same, as it is drawn. */
+  readonly shows = new Fade();
+  private readonly front = new Spot();
+  private readonly back = new Spot();
+
+  constructor(
+    readonly id: number,
+    /** Behind the engine, which is 0. */
+    readonly rank: number,
+    /** How many there are. */
+    readonly of: number,
+    /** Its engine's id: the same for the whole train. */
+    readonly train: number,
+    public owner = 0,
+  ) {}
+
+  /** On its two bogies: its middle `s` tiles along its way, `v` tiles a tick,
+   *  on the same side as that of the stations it comes out of the way it
+   *  came. */
+  stand(way: TrainWay, s: number, v: number): void {
+    const { front: a, back: b } = this;
+    let from = 0;
+    let to = way.at.length - 1;
+    for (const door of way.doors) {
+      if (way.at[door] <= s) from = door;
+      else to = Math.min(to, door - 1);
+    }
+    a.go(way, s + BOGIE, from, to);
+    b.go(way, s - BOGIE, from, to);
+    this.x = (a.x + b.x) / 2;
+    this.y = (a.y + b.y) / 2;
+    this.vx = ((a.dx + b.dx) / 2) * v;
+    this.vy = ((a.dy + b.dy) / 2) * v;
+    const [ox, oy] = [a.x - b.x, a.y - b.y];
+    this.heading = Math.atan2(oy, ox);
+    const long = ox * ox + oy * oy;
+    this.turn =
+      long > 0 ? ((ox * (a.dy - b.dy) - oy * (a.dx - b.dx)) / long) * v : 0;
+  }
 }
 
 class Train {
@@ -195,6 +254,12 @@ class Train {
   /** When the game was done with it; and before its time, where it was. */
   ended = false;
   calledOff: { tick: number; s: number; speed: number } | null = null;
+  readonly cars: readonly Vehicle[];
+  /** The leg it was on when it was last asked. */
+  private leg = 0;
+  /** How far its engine was at the last tick, and how fast it went. */
+  s = 0;
+  v = 0;
 
   constructor(
     engine: number,
@@ -202,8 +267,16 @@ class Train {
   ) {
     this.legs = legsOf(run);
     this.ids = [engine, ...Array.from(run.carUnitIds).reverse()];
+    this.cars = this.ids.map(
+      (id, rank) => new Vehicle(id, rank, this.ids.length, engine),
+    );
     const { at } = run.line;
     this.long = at[at.length - 1];
+  }
+
+  /** How fast it goes at tick `t`. */
+  speed(t: number): number {
+    return (this.at(t + NOW) - this.at(t - NOW)) / (2 * NOW);
   }
 
   get arrives(): number {
@@ -222,8 +295,10 @@ class Train {
       const v = this.legs[this.legs.length - 1]?.v1 ?? ENDS;
       return this.long + (t - this.arrives) * v;
     }
-    const leg = this.legs.find((l) => t < l.t1)!;
-    return gone(leg, t);
+    const { legs } = this;
+    while (this.leg > 0 && t < legs[this.leg].t0) this.leg--;
+    while (t >= legs[this.leg].t1) this.leg++;
+    return gone(legs[this.leg], t);
   }
 }
 
@@ -249,6 +324,8 @@ export class Rails {
       if (known?.run === run || run.line.at.length < 2) continue;
       if (known) this.forget(engine, known);
       const train = new Train(engine, run);
+      train.s = train.at(tick - 1);
+      train.v = train.speed(tick - 1);
       this.trains.set(engine, train);
       for (const id of train.ids) this.ids.add(id);
     }
@@ -258,7 +335,7 @@ export class Rails {
     this.tick = tick;
     for (const [engine, train] of this.trains) {
       this.look(engine, train, units, tick);
-      if (!this.place(engine, train, tick, ticks, out)) {
+      if (!this.place(train, tick, ticks, out)) {
         this.forget(engine, train);
       }
     }
@@ -301,48 +378,36 @@ export class Rails {
 
   /** False once nothing is left of it. */
   private place(
-    engine: number,
     train: Train,
     tick: number,
     ticks: number,
     out: Vehicle[],
   ): boolean {
-    const { run, ids, lost, long, owner, calledOff } = train;
+    const { run, cars, lost, long, owner, calledOff } = train;
     // How far it is and how fast it goes; the same a tick ago.
-    const speed = (t: number) =>
-      (train.at(t + NOW) - train.at(t - NOW)) / (2 * NOW);
-    const head = train.at(tick);
-    const v = speed(tick);
-    const before = train.at(tick - ticks);
-    const vBefore = speed(tick - ticks);
+    const { s: before, v: vBefore } = train;
+    const head = (train.s = train.at(tick));
+    const v = (train.v = train.speed(tick));
     const fades = calledOff === null ? 1 : 1 - (tick - calledOff.tick) / FADES;
     if (fades <= 0) return false;
     let left = false;
-    for (let rank = 0; rank < ids.length; rank++) {
-      const id = ids[rank];
-      if (lost.has(id)) continue;
-      const behind = rank === 0 ? 0 : ENGINE + (rank - 1) * CAR;
+    for (const car of cars) {
+      if (lost.has(car.id)) continue;
+      const behind = car.rank === 0 ? 0 : ENGINE + (car.rank - 1) * CAR;
       const s = head - behind;
       const there = thereAt(run.line, s, v);
-      const wasThere = thereAt(run.line, before - behind, vBefore);
       // All of it in the last station.
-      if (s > long && Math.max(there, wasThere) <= 0) continue;
+      if (s > long && there <= 0) {
+        if (thereAt(run.line, before - behind, vBefore) <= 0) continue;
+      }
       left = true;
-      const { x, y, heading } = standAt(run.line, s);
-      const goes = v * ticks;
-      const p = standAt(run.line, s + goes * NOW, s);
-      const q = standAt(run.line, s - goes * NOW, s);
-      out.push({
-        ...{ id, owner, rank, of: ids.length, train: engine },
-        ...{ x, y, heading },
-        vx: (p.x - q.x) / (2 * NOW),
-        vy: (p.y - q.y) / (2 * NOW),
-        turn: shortWay(p.heading - q.heading) / (2 * NOW),
-        jumps: run.line.doors.some(
-          (d) => run.line.at[d] <= s && run.line.at[d] > before - behind,
-        ),
-        there: there * fades,
-      });
+      car.owner = owner;
+      car.stand(run.line, s, v * ticks);
+      car.jumps = run.line.doors.some(
+        (d) => run.line.at[d] <= s && run.line.at[d] > before - behind,
+      );
+      car.there = there * fades;
+      out.push(car);
     }
     return left;
   }
