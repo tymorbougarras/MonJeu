@@ -337,6 +337,9 @@ describe("key G: absorption", () => {
   });
 
   test("the client is told every tick, and once when it is over", () => {
+    // Enough of them to darken the ground.
+    me.addTroops(100 * me.numTilesOwned());
+    run(10);
     order(70, 70, "grab");
     const seen: ArmyPullUpdate[] = [];
     const tick = () => {

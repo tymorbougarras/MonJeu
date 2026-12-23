@@ -361,59 +361,72 @@ describe("living army", () => {
     expect(massNear(me, 28, 28, 0)).toBeCloseTo(total / 2, 0);
   });
 
-  test("the army reads against the troops it has now, with a floor", () => {
-    const max = game.config().maxTroops(me);
-    const spreadEvenly = () => {
-      const f = field.field(me);
-      for (const o of f.orders) {
-        for (const [c, v] of o.carried) {
-          f.rest.set(c, (f.rest.get(c) ?? 0) + v);
-        }
-      }
-      f.orders = [];
-      const total = [...f.rest.values()].reduce((a, b) => a + b, 0);
-      let land = 0;
-      for (const n of f.land.values()) land += n;
-      f.rest.clear();
-      for (const [c, n] of f.land) f.rest.set(c, (total * n) / land);
-    };
-    const mine = () => {
-      // Everything, not only what changed since the last step.
+  describe("how dark it is told", () => {
+    /** Everything `p` is told as, not only what changed since the last step. */
+    const shades = (p: Player) => {
       (field as unknown as { sent: Map<number, unknown> }).sent.clear();
       const d = field.delta();
-      const v: number[] = [];
+      const all = new Map<number, number>();
       for (let i = 0; i < d.cells.length; i++) {
-        if (d.owners[i] === me.smallID()) v.push(d.values[i]);
+        if (d.owners[i] === p.smallID()) all.set(d.cells[i], d.values[i]);
       }
-      return v;
+      return all;
     };
-    // Half its ceiling, spread evenly: every cell at half the darkest
-    // (DARKEST_DENSITY 2), however small the army is next to its ceiling.
-    const setTroops = (n: number) => {
-      if (me.troops() > n) me.removeTroops(me.troops() - n);
-      else me.addTroops(n - me.troops());
+    /** `perTile` soldiers on every tile of its land, and nobody walking. */
+    const cover = (p: Player, perTile: number) => {
+      const f = field.field(p);
+      f.orders = [];
+      f.rest.clear();
+      for (const [c, n] of f.land) f.rest.set(c, n * perTile);
     };
-    setTroops(max / 2);
-    run(FIELD_STEP * 2);
-    spreadEvenly();
-    const half = mine();
-    expect(half.length).toBeGreaterThan(100);
-    for (const v of half) expect(v).toBeGreaterThanOrEqual(110);
-    for (const v of half) expect(v).toBeLessThanOrEqual(128);
-    // Nearly empty (10 %): read against 30 % of the ceiling, so it stays light.
-    setTroops(max / 10);
-    run(FIELD_STEP * 2);
-    spreadEvenly();
-    const low = mine();
-    expect(low.length).toBeGreaterThan(100);
-    for (const v of low) expect(v).toBeLessThanOrEqual(45);
-    // The same army packed into one cell is the darkest.
-    parkAt(me, 60, 60);
-    const packed = field.delta();
-    const i = packed.cells.findIndex(
-      (c, k) => c === cellAt(60, 60) && packed.owners[k] === me.smallID(),
-    );
-    expect(packed.values[i]).toBe(255);
+    const alone = (p: Player, x: number, y: number, soldiers: number) => {
+      const f = field.field(p);
+      f.orders = [];
+      f.rest.clear();
+      f.rest.set(cellAt(x, y), soldiers);
+    };
+
+    test("one scale for all: as many soldiers, as dark, twice as many, a step more", () => {
+      const at = cellAt(28, 28);
+      const seen = [20, 40, 80, 640].map((perTile) => {
+        cover(me, perTile);
+        return shades(me).get(at);
+      });
+      // 32 a doubling (an eighth of the scale), from 10 a tile.
+      expect(seen).toEqual([32, 64, 96, 192]);
+      alone(me, 60, 60, 64 * 4000);
+      expect(shades(me).get(cellAt(60, 60))).toBe(255);
+      alone(me, 60, 60, 64 * 9);
+      expect(shades(me).has(cellAt(60, 60))).toBe(false);
+    });
+
+    test("at a border it is read with the cells around, on both sides alike", () => {
+      const other = game.players().find((p) => p !== me && p.isAlive())!;
+      cover(me, 160);
+      cover(other, 160);
+      const mine = shades(me);
+      const theirs = shades(other);
+      const facing: [number, number][] = [];
+      for (const c of field.field(me).land.keys()) {
+        for (const n of [c - 1, c + 1, c - field.cw, c + field.cw]) {
+          if (!field.field(other).land.has(n)) continue;
+          if (field.field(me).land.has(n) || field.field(other).land.has(c)) {
+            continue;
+          }
+          facing.push([mine.get(c)!, theirs.get(n)!]);
+        }
+      }
+      expect(facing.length).toBeGreaterThan(3);
+      // As dense, the same shade on each side; never blurred across.
+      for (const [a, b] of facing) expect(Math.abs(a - b)).toBeLessThan(24);
+      cover(other, 640);
+      const more = shades(other);
+      let clear = 0;
+      const all = [...more].filter(([c]) => (theirs.get(c) ?? 0) > 0);
+      for (const [c, v] of all) if (v - theirs.get(c)! >= 60 || v === 255) clear++;
+      expect(clear).toBe(all.length);
+      expect(shades(me)).toEqual(mine);
+    });
   });
 
   test("what is told step by step adds up to the whole picture", () => {
