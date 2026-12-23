@@ -123,7 +123,7 @@ describe("single-front attack", () => {
   test("two different fronts stay two attacks", () => {
     game.addExecution(
       new AttackExecution(
-        5_000,
+        40_000,
         attacker,
         defender.id(),
         null,
@@ -134,12 +134,13 @@ describe("single-front attack", () => {
     game.executeNextTick();
     game.addExecution(
       new AttackExecution(
-        5_000,
+        40_000,
         attacker,
         defender.id(),
         null,
         true,
-        game.ref(19, 70),
+        // Far enough from the first: nearer, it would strengthen it.
+        game.ref(19, 85),
       ),
     );
     game.executeNextTick();

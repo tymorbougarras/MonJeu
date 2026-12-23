@@ -213,6 +213,9 @@ export class AttackExecution implements Execution {
     const front =
       this.sourceTile ??
       sharedStart ??
+      (this.frontTile !== null
+        ? this.nearestOwnBorderTile(this.frontTile)
+        : null) ??
       this.musterPoint() ??
       this.nearestOwnBorderTile();
     if (front === null) {
@@ -509,25 +512,34 @@ export class AttackExecution implements Execution {
   }
 
   /**
-   * The own border tile next to the target nearest the target's land (for
-   * an attack along the whole border): where its troops are taken from.
+   * An own border tile that touches the target, by land or across a bridge:
+   * the nearest to `near`, or the first when nowhere was pointed at.
    */
-  private nearestOwnBorderTile(): TileRef | null {
+  private nearestOwnBorderTile(near: TileRef | null = null): TileRef | null {
+    let best: TileRef | null = null;
+    let least = Infinity;
     for (const t of this._owner.borderTiles()) {
-      const n = this.map.neighbors4(t, this.nbuf);
-      for (let i = 0; i < n; i++) {
-        if (
-          this.map.ownerID(this.nbuf[i]) === this.targetSmallID &&
-          this.map.isLand(this.nbuf[i])
-        ) {
-          return t;
-        }
-      }
-      for (const far of this.map.frontsAcross(t)) {
-        if (this.map.ownerID(far) === this.targetSmallID) return t;
+      const d = near === null ? 0 : this.map.euclideanDistSquared(t, near);
+      if (d >= least || !this.touchesTarget(t)) continue;
+      if (near === null) return t;
+      best = t;
+      least = d;
+    }
+    return best;
+  }
+
+  private touchesTarget(t: TileRef): boolean {
+    const n = this.map.neighbors4(t, this.nbuf);
+    for (let i = 0; i < n; i++) {
+      const to = this.nbuf[i];
+      if (this.map.ownerID(to) === this.targetSmallID && this.map.isLand(to)) {
+        return true;
       }
     }
-    return null;
+    for (const far of this.map.frontsAcross(t)) {
+      if (this.map.ownerID(far) === this.targetSmallID) return true;
+    }
+    return false;
   }
 
   private refreshToConquer() {
