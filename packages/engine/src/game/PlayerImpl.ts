@@ -35,7 +35,10 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import { ReadonlyTileSet } from "@sovnation/engine-api/game/ReadViews";
 import { ClientID } from "@sovnation/engine-api/Schemas";
-import { PEACE_OFFER_TICKS } from "@sovnation/engine-lib/game/Balance";
+import {
+  PEACE_OFFER_TICKS,
+  samLimit,
+} from "@sovnation/engine-lib/game/Balance";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { ALL_SHORES, ShoresKept } from "@sovnation/engine-lib/game/Continents";
 import { EMP_PRICE_TICKS } from "@sovnation/engine-lib/game/EmpRules";
@@ -1661,6 +1664,12 @@ export class PlayerImpl implements Player {
     return unit;
   }
 
+  samsLeft(): number {
+    if (this.mg.config().isLawless(this)) return Infinity;
+    const limit = samLimit(this.numTilesOwned(), this.mg.numLandTiles());
+    return Math.max(0, limit - this.units(UnitType.SAMLauncher).length);
+  }
+
   private findExistingUnitToUpgrade(
     type: UnitType,
     targetTile: TileRef,
@@ -1882,9 +1891,12 @@ export class PlayerImpl implements Player {
         return this.landBasedUnitSpawn(targetTile);
       case UnitType.Army:
         return this.mg.owner(targetTile) === this ? targetTile : false;
+      case UnitType.SAMLauncher:
+        return this.samsLeft() > 0
+          ? this.landBasedStructureSpawn(targetTile, validTiles)
+          : false;
       case UnitType.MissileSilo:
       case UnitType.DefensePost:
-      case UnitType.SAMLauncher:
       case UnitType.City:
       case UnitType.Factory:
       case UnitType.Airport:

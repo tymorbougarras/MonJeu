@@ -149,7 +149,11 @@ export class PlayerExecution implements Execution {
       }
 
       const captor = this.mg!.player(owner.id());
-      if (u.type() === UnitType.DefensePost) {
+      if (
+        u.type() === UnitType.DefensePost ||
+        // One launcher too many for them: it is blown up, not taken.
+        (u.type() === UnitType.SAMLauncher && captor.samsLeft() === 0)
+      ) {
         u.delete(true, captor);
       } else {
         captor.captureUnit(u);

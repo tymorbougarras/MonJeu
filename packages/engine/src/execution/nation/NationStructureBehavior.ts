@@ -185,6 +185,9 @@ const SAM_UPGRADE_WHEN_COVERED_CHANCE: Record<Difficulty, number> = {
   [Difficulty.Impossible]: 100,
 };
 
+/** Levels a nation gives its launchers on average: each one costs more than the last. */
+const SAM_LEVELS_EACH = 2;
+
 /** Spare gold beyond the save-up target from which Hard & Impossible also cover land without structures with SAMs */
 const SAM_LAND_COVER_SPARE_GOLD = 30_000_000n;
 
@@ -970,7 +973,14 @@ export class NationStructureBehavior implements NukeFund {
 
     const owned = this.player.unitsOwned(type);
     let targetCount: number;
-    if (type === UnitType.MissileSilo) {
+    if (type === UnitType.SAMLauncher) {
+      const { player } = this;
+      const allowed = player.units(type).length + player.samsLeft();
+      targetCount = Math.min(
+        Math.floor(cityCount * ratio),
+        allowed * SAM_LEVELS_EACH,
+      );
+    } else if (type === UnitType.MissileSilo) {
       // First missile silo uses a higher ratio so nations can start nuking earlier
       if (owned === 0) {
         ratio = FIRST_MISSILE_SILO_RATIO;
@@ -1024,7 +1034,11 @@ export class NationStructureBehavior implements NukeFund {
         return true;
       }
       if (this.levelRooms(structures).includes(0)) {
-        return this.buildCoveringSam();
+        if (this.player.samsLeft() > 0) return this.buildCoveringSam();
+        // All its launchers are up: the rest of the land grows without one
+        return this.upgradeStructure(
+          this.findBestStructureToUpgrade(structures),
+        );
       }
       // Density too high but couldn't upgrade (e.g. all under construction) — don't build new, wait for construction (most relevant for SAMs)
       if (structures.length > 0) {
@@ -1395,6 +1409,7 @@ export class NationStructureBehavior implements NukeFund {
   private buildCoveringSam(): boolean {
     if (
       !this.usesSams() ||
+      this.player.samsLeft() === 0 ||
       this.spendableGold() < this.getPerceivedCost(UnitType.SAMLauncher)
     ) {
       return false;
@@ -1500,6 +1515,7 @@ export class NationStructureBehavior implements NukeFund {
     const { difficulty } = this.game.config().gameConfig();
     const chance = SAM_UPGRADE_WHEN_COVERED_CHANCE[difficulty];
     const sams = this.player.units(UnitType.SAMLauncher);
+    if (sams.length > 0 && this.player.samsLeft() === 0) return true;
     if (chance === 0 || sams.length === 0) {
       return false;
     }

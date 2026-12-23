@@ -17,7 +17,12 @@ import {
   isAirBase,
   nearestAirBaseOf,
 } from "@sovnation/engine-lib/game/Airlift";
-import { ENDGAME_UNITS, MAX_BOATS } from "@sovnation/engine-lib/game/Balance";
+import {
+  ENDGAME_UNITS,
+  MAX_BOATS,
+  SAM_LAND_SHARES,
+  samLimit,
+} from "@sovnation/engine-lib/game/Balance";
 import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
@@ -127,6 +132,24 @@ export function lockedRefusal(
     key: "locked",
     params: { unit: unitTypeName(type), time: renderClock(opens) },
   };
+}
+
+/**
+ * All the SAM launchers my land gives the right to stand already: only their
+ * levels can be bought. Null while there is room for one more.
+ */
+export function samRefusal(game: GameView, me: PlayerView): Refusal | null {
+  if (game.config().isLawless(me)) return null;
+  const world = game.numLandTiles();
+  const limit = samLimit(me.numTilesOwned(), world);
+  if (me.units(UnitType.SAMLauncher).length < limit) return null;
+  const share = SAM_LAND_SHARES[limit - 1];
+  return share === undefined
+    ? { key: "sam_limit", params: { limit } }
+    : {
+        key: "sam_limit_next",
+        params: { limit, next: limit + 1, percent: Math.round(share * 100) },
+      };
 }
 
 /**
@@ -352,6 +375,10 @@ export function buildRefusal(
   // Its own reason first: more gold would not help.
   const locked = lockedRefusal(game, me, type);
   if (locked !== null) return locked;
+  if (type === UnitType.SAMLauncher) {
+    const full = samRefusal(game, me);
+    if (full !== null) return full;
+  }
   if (type === UnitType.EmpMissile && unit.emp?.block !== null) {
     return truceRefusal(game) ?? empRefusal(game, me, unit);
   }

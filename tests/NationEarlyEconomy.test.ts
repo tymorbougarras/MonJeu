@@ -396,6 +396,7 @@ describe("Nation structure upgrades", () => {
         10,
         190,
       ]);
+      nation.addGold(20_000_000n);
       // Six more factories the SAM covers
       for (const x of [20, 25]) {
         for (const y of [22, 26, 30]) {
@@ -406,6 +407,21 @@ describe("Nation structure upgrades", () => {
       expect(behavior["maybeSpawnStructure"](UnitType.SAMLauncher)).toBe(true);
       expect(built()).toEqual([UnitType.SAMLauncher]);
       expect(upgraded()).toEqual([]);
+    },
+  );
+
+  it.each([Difficulty.Easy, Difficulty.Medium, Difficulty.Hard])(
+    "%s upgrades its SAM once its land gives it the right to no other, whatever is uncovered",
+    (difficulty) => {
+      const { nation, behavior, sam, built, upgraded } = withSam(difficulty, [
+        UnitType.City,
+        10,
+        190,
+      ]);
+      vi.spyOn(nation, "samsLeft").mockReturnValue(0);
+      expect(behavior["maybeSpawnStructure"](UnitType.SAMLauncher)).toBe(true);
+      expect(upgraded()).toEqual([sam.id()]);
+      expect(built()).toEqual([]);
     },
   );
 
@@ -448,11 +464,12 @@ describe("Nation structure upgrades", () => {
     expect(within20(game, builtTiles()[0], sam.tile())).toBe(false);
   });
 
-  // A SAM guarding a level-10 city and a level-6 SAM guarding a level-100 city. 15M beyond the
-  // 30M savings pays for five SAM levels at 3M. From level 3 a SAM outranges the hydrogen bomb.
+  // A SAM guarding a level-10 city and a level-3 SAM guarding a level-100 city, on land that gives
+  // the right to three. 29M beyond the 30M savings pays for one more level, the sixth (17M) or the
+  // seventh (20M). From level 3 a SAM outranges the hydrogen bomb.
   it.each([
-    ["first raises a SAM the hydrogen bomb outranges to level 3", 1, 3, 6],
-    ["then the one guarding the most", 3, 3, 11],
+    ["first raises a SAM the hydrogen bomb outranges to level 3", 2, 3, 3],
+    ["then the one guarding the most", 3, 3, 4],
   ])("Impossible %s", (_, smallLevel, smallAfter, bigAfter) => {
     const { game, nation, behavior } = setupCoast(
       { difficulty: Difficulty.Impossible, gameMode: ffa },
@@ -469,8 +486,8 @@ describe("Nation structure upgrades", () => {
     vi.spyOn(config, "samRange").mockImplementation((level) => 15 + 2 * level);
     vi.spyOn(config, "nukeMagnitudes").mockReturnValue({ inner: 9, outer: 20 });
     const small = guarded(20, smallLevel, 10);
-    const big = guarded(120, 6, 100);
-    nation.addGold(47_000_000n);
+    const big = guarded(120, 3, 100);
+    nation.addGold(59_000_000n);
     game.endSpawnPhase();
     expect(behavior["maybeSpawnStructure"](UnitType.SAMLauncher)).toBe(true);
     game.executeNextTick();
@@ -670,6 +687,14 @@ describe("Nation upgrades without SAM cover", () => {
       expect(setup.upgraded()).toHaveLength(upgrades);
     },
   );
+
+  it("goes on without a SAM once its land gives it the right to no other", () => {
+    const setup = cappedCities(Difficulty.Impossible, true);
+    vi.spyOn(setup.nation, "samsLeft").mockReturnValue(0);
+    expect(setup.behavior["maybeSpawnStructure"](UnitType.City)).toBe(true);
+    expect(setup.built()).toEqual([]);
+    expect(setup.upgraded()).toHaveLength(1);
+  });
 
   it("puts that SAM over the city nothing covers", () => {
     const { game, behavior, builtTiles } = cappedCities(

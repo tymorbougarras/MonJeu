@@ -1008,6 +1008,7 @@ describe("NationStructureBehavior.doHandleStructures — crowded-map exception",
       unitsOwned: () => 0, // never owns a city
       units: () => [],
       numTilesOwned: () => 100_000,
+      samsLeft: () => 1,
       info: () => ({}),
     };
   }

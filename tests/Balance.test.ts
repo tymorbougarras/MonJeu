@@ -104,9 +104,14 @@ describe("in a game", () => {
     const silo = game.config().unitInfo(UnitType.MissileSilo).cost;
     expect(silo(game, me, 0)).toBe(2_000_000n);
     expect(silo(game, me, 1)).toBe(3_000_000n);
-    const sam = game.config().unitInfo(UnitType.SAMLauncher).cost(game, me, 0);
-    const atom = game.config().unitInfo(UnitType.AtomBomb).cost(game, me, 0);
-    expect(sam).toBeLessThanOrEqual(atom);
+    // One launcher is for one place: the next costs far more, without an end.
+    const sam = game.config().unitInfo(UnitType.SAMLauncher).cost;
+    expect([0, 1, 2, 5].map((n) => sam(game, me, n))).toEqual([
+      2_000_000n,
+      5_000_000n,
+      8_000_000n,
+      17_000_000n,
+    ]);
   });
 
   it("conquest takes 30% of the loser's gold", async () => {

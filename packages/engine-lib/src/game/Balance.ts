@@ -163,6 +163,25 @@ export const HYDROGEN_PRICE = 6_000_000;
 export const ATOM_DEATHS = 3;
 export const HYDROGEN_DEATHS = 1.5;
 
+/**
+ * A SAM launcher is for ONE place, where a country puts all it has. At a
+ * million each, half the countries owned one by minute 40 and hardly any
+ * bomb got through: the n-th (0-based, levels count) costs BASE + n x STEP,
+ * without a ceiling, and size alone gives the right to a second, then to a
+ * third. Never more: the rest of the land takes its chances.
+ */
+export const SAM_PRICE_BASE = 2_000_000;
+export const SAM_PRICE_STEP = 3_000_000;
+/** Share of the world's land from which one may have two launchers, three. */
+export const SAM_LAND_SHARES: readonly number[] = [0.03, 0.08];
+
+/** How many SAM launchers a country of `tiles` may have, of `world` in all. */
+export function samLimit(tiles: number, world: number): number {
+  let limit = 1;
+  for (const share of SAM_LAND_SHARES) if (tiles >= share * world) limit++;
+  return limit;
+}
+
 /** Seconds a missile silo needs between two launches per level (OpenFront: 9). */
 export const SILO_RELOAD_SECONDS = 30;
 /** Seconds a submarine needs between two salvos (its atom bomb took 180). */

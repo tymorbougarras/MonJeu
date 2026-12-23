@@ -552,6 +552,8 @@ export interface Player extends PlayerLike {
   findUnitToUpgrade(type: UnitType, targetTile: TileRef): Unit | false;
   canUpgradeUnit(unit: Unit): boolean;
   upgradeUnit(unit: Unit): void;
+  /** How many more SAM launchers it may own, by its size (samLimit). */
+  samsLeft(): number;
   captureUnit(unit: Unit): void;
 
   // Relations & Diplomacy
