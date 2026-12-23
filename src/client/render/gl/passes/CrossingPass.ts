@@ -5,7 +5,7 @@
  * road just runs over the tracks.
  */
 
-import type { Crossing } from "../places/Crossings";
+import { type Crossing, STANDS } from "../places/Crossings";
 import { Grade } from "../places/Plan";
 import crossingFragSrc from "../shaders/places/crossing.frag.glsl?raw";
 import crossingVertSrc from "../shaders/places/crossing.vert.glsl?raw";
@@ -87,9 +87,9 @@ export class CrossingPass {
     }
     for (const { gates } of crossings) {
       for (const g of gates) {
-        if (g.span.grade !== Grade.Track) {
-          this.put(Part.Line, g, [0, 0], 0, false);
-        }
+        if (g.span.grade === Grade.Track) continue;
+        const [x, y] = [g.x - g.ux * STANDS, g.y - g.uy * STANDS];
+        this.put(Part.Line, { ...g, x, y }, [0, 0], 0, false);
       }
     }
     for (const { gates, low, shut } of crossings) {

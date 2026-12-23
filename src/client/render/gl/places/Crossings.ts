@@ -18,9 +18,11 @@ import { type Road, type Span, SpanKind } from "./Plan";
 /** A road that comes nearer to the way of the tracks than this only runs
  *  along them: the sine of it. */
 const LEAST = Math.sin((34 * Math.PI) / 180);
-/** From the middle of the tracks to where people stop, pixels, when the road
- *  goes straight over: their bed is a tile wide on either side. */
+/** From the middle of the tracks to the arm, pixels, when the road goes
+ *  straight over: their bed is a tile wide on either side. */
 const CLEAR = 9.5;
+/** Pixels before the arm that the first one stops, at the white line. */
+export const STANDS = 2.5;
 /** Tracks no farther apart than this along the road are one crossing. */
 const TOGETHER = 46;
 /** The same tracks twice, where two railroads share them. */
@@ -68,7 +70,7 @@ export interface Over {
 
 /** One side of a crossing: where the arm is. */
 export interface Gate {
-  /** The middle of the road where people stop, pixels. */
+  /** The middle of the road there, pixels. */
   x: number;
   y: number;
   /** Which way they drive there: towards the tracks. */
@@ -93,8 +95,8 @@ interface Passage {
 export interface Crossing {
   readonly over: readonly Over[];
   readonly gates: readonly Gate[];
-  /** Where those stop who drive along the road, and those who come the other
-   *  way: how far along it, NaN where the road is too short for it. */
+  /** Where the arm is of those who drive along the road, and of those who come
+   *  the other way: how far along it, NaN where the road is too short. */
   readonly before: number;
   readonly after: number;
   shut: boolean;
@@ -166,7 +168,7 @@ function oversOf(road: Road, rails: readonly Tracks[]): Over[] {
   return out.filter((o, i) => i === 0 || o.at - out[i - 1].at > SAME);
 }
 
-/** How far from the middle of the tracks people stop, along the road. */
+/** How far from the middle of the tracks the arm is, along the road. */
 function clearOf({ ox, oy, span }: Over): number {
   const long = Math.hypot(span.bx - span.ax, span.by - span.ay);
   const ux = (span.bx - span.ax) / long;
@@ -413,7 +415,7 @@ export class Crossings {
       const { crossings } = this.roads.get(road)!;
       const stops = (way: 1 | -1): Stop[] =>
         crossings.map((c) => ({
-          at: way > 0 ? c.before : -c.after,
+          at: (way > 0 ? c.before : -c.after) - STANDS,
           shut: c.shut,
         }));
       drivers.step(now, stops(1), stops(-1));
