@@ -6,6 +6,7 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { setBed } from "../sound/CuePlayer";
 import type { Ear } from "../sound/Ear";
+import { touchesMe, worldEventTouchesMe } from "../TouchesMe";
 import { PauseGameIntentEvent } from "../Transport";
 import type { GameView } from "../view";
 
@@ -40,7 +41,7 @@ interface Fire {
 
 /** The land that goes on burning, where a bomb fell or a forest caught fire,
  *  for whoever stays and looks: a crackle under everything else, for as long
- *  as it glows. */
+ *  as it glows. That of others is a murmur (sound/Ear.ts). */
 export class BurningGroundController implements Controller {
   private fires: Fire[] = [];
   private lit = false;
@@ -85,7 +86,8 @@ export class BurningGroundController implements Controller {
     let level = 0;
     let pan = 0;
     for (const e of forests) {
-      const at = this.ear.at(e.tile, { size: e.radius });
+      const others = !worldEventTouchesMe(this.game, e);
+      const at = this.ear.at(e.tile, { size: e.radius, others });
       if (at === null) continue;
       const caught = Math.min(1, (now - e.startAt) / FOREST_CATCHES);
       const loud = FOREST * caught * at.gain;
@@ -95,7 +97,8 @@ export class BurningGroundController implements Controller {
     for (const f of this.fires) {
       const age = now - f.since;
       const heat = Math.min(1, age / AFTER) * (1 - age / (AFTER + GLOWS));
-      const at = this.ear.at(f.tile, { size: BURNT });
+      const others = !touchesMe(this.game, f.tile, BURNT);
+      const at = this.ear.at(f.tile, { size: BURNT, others });
       if (at === null) continue;
       const loud = f.size * heat * at.gain;
       pan += loud * at.pan;

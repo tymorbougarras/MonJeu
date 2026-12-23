@@ -109,6 +109,16 @@ const BUDGET: Record<CueCategory, number> = {
   ambience: 2,
 };
 
+/**
+ * What happens between others (sound/Ear.ts) is a murmur: this many at once,
+ * so long between two, and never at the expense of what is the player's. A
+ * great one, a bomb, doesn't wait its turn.
+ */
+const OTHERS_VOICES = 2;
+const OTHERS_GAP_MS = 2_000;
+/** Before anything of the player's gives way, they do. */
+const OTHERS_WEIGHT = -1;
+
 /** The same cue twice within this is one cue: ten cities built at once. */
 const SAME_CUE_GAP_MS = 70;
 
@@ -194,6 +204,8 @@ interface ActiveSound {
   weight: number;
   /** Its own level under the channel's: how near it is. */
   gain: number;
+  /** It happens between others. */
+  others: boolean;
   /**
    * What finishing means for this playback. Held here as well as in the
    * Howler listeners so that a cue which can never finish on its own -- a
@@ -224,6 +236,8 @@ export class AudioMixer {
   /** Take to play next, and when each cue last played. */
   private turns = new Map<SoundEffect, number>();
   private lastPlayed = new Map<SoundEffect, number>();
+  /** When something between others was last heard. */
+  private murmured = -Infinity;
   /** How often a small sound has just been heard, and since when. */
   private readonly habits = new Map<SoundEffect, { n: number; at: number }>();
   /** Until when the small sounds of the field stay back, and how far. */
@@ -512,7 +526,12 @@ export class AudioMixer {
       now - (this.lastPlayed.get(cue) ?? -Infinity);
     if (since(name) < rest || (under && since(under) < rest)) return;
     if (now < this.stagedUntil && categoryOf(name) === "alerts") return;
-    this.lastPlayed.set(name, now);
+    if (options.others === true) {
+      const waits = cueWeight(name) < 2 && now - this.murmured < OTHERS_GAP_MS;
+      if (waits) return;
+      // The same thing done to the player a moment later is heard in full.
+      this.murmured = now;
+    } else this.lastPlayed.set(name, now);
     this.safely(`play sound ${name}`, () => {
       const howl = this.load(this.nextTake(name));
       if (howl === null) return;
@@ -541,11 +560,13 @@ export class AudioMixer {
     // A level that isn't a number can't be faded out again: the sound would
     // keep its place for ever, and the channel would end up mute.
     if (Number.isNaN(asked)) return;
-    if (!this.makeRoom(category, weight)) return;
+    const others = options.others === true;
+    if (others && !this.makeRoomForOthers(weight)) return;
+    if (!this.makeRoom(category, others ? OTHERS_WEIGHT : weight)) return;
     const gain =
       asked *
-      this.share(category, weight) *
-      (cueWears(name) ? this.habit(name) : 1);
+      this.share(category, weight, others) *
+      (cueWears(name) && !others ? this.habit(name) : 1);
     const stage = cueStage(name);
     if (stage > 0) {
       this.stagedUntil = performance.now() + stage;
@@ -554,6 +575,7 @@ export class AudioMixer {
     } else if (
       category === "effects" &&
       weight === 2 &&
+      !others &&
       asked >= DUCKS_FROM &&
       performance.now() >= this.stagedUntil
     ) {
@@ -571,7 +593,7 @@ export class AudioMixer {
       clear?.();
       this.forget(id);
     };
-    this.active.push({ name, howl, id, category, weight, gain, done });
+    this.active.push({ name, howl, id, category, weight, gain, others, done });
     this.releaseOnce(howl, id, done);
   }
 
@@ -589,11 +611,18 @@ export class AudioMixer {
   }
 
   /** What a newcomer gets of its level among all those already playing. */
-  private share(category: CueCategory, weight: number): number {
-    if (category === "interface" || weight === 2) return 1;
-    const others = this.active.filter((s) => s.category === category).length;
+  private share(
+    category: CueCategory,
+    weight: number,
+    others: boolean,
+  ): number {
+    if (category === "interface" || (weight === 2 && !others)) return 1;
+    // The wars of others take nothing from what is the player's.
+    const crowd = this.active.filter(
+      (s) => s.category === category && (others || !s.others),
+    ).length;
     const back = category === "effects" && performance.now() < this.duckedUntil;
-    return (back ? this.ducked : 1) / Math.sqrt(1 + others / CROWD);
+    return (back ? this.ducked : 1) / Math.sqrt(1 + crowd / CROWD);
   }
 
   /** What is left of a small sound heard again and again. */
@@ -613,7 +642,7 @@ export class AudioMixer {
     this.beds.drawBack("effects", share, ms);
     const channel = this.levelOf("effects");
     for (const s of this.active) {
-      if (s.category !== "effects" || s.weight === 2) continue;
+      if (s.category !== "effects" || (s.weight === 2 && !s.others)) continue;
       const from = channel * s.gain;
       s.gain *= share;
       // Howler never finishes a fade from a level to itself.
@@ -684,9 +713,22 @@ export class AudioMixer {
     const inCategory = this.active.filter((s) => s.category === category);
     if (inCategory.length < BUDGET[category]) return true;
     if (DROP_NEWEST.has(category)) return false;
+    const weightOf = (s: ActiveSound) => (s.others ? OTHERS_WEIGHT : s.weight);
     let least = inCategory[0];
-    for (const s of inCategory) if (s.weight < least.weight) least = s;
-    if (least.weight > weight) return false;
+    for (const s of inCategory) if (weightOf(s) < weightOf(least)) least = s;
+    if (weightOf(least) > weight) return false;
+    this.letGo(least, EVICT_FADE_MS);
+    return true;
+  }
+
+  /** The same among what happens between others. A newcomer no heavier than
+   *  what is there already is not worth a cut. */
+  private makeRoomForOthers(weight: number): boolean {
+    const murmurs = this.active.filter((s) => s.others);
+    if (murmurs.length < OTHERS_VOICES) return true;
+    let least = murmurs[0];
+    for (const s of murmurs) if (s.weight < least.weight) least = s;
+    if (least.weight >= weight) return false;
     this.letGo(least, EVICT_FADE_MS);
     return true;
   }
@@ -735,7 +777,16 @@ export class AudioMixer {
         this.forget(id);
         resolve();
       };
-      this.active.push({ name, howl, id, category, weight: 1, gain: 1, done });
+      this.active.push({
+        name,
+        howl,
+        id,
+        category,
+        weight: 1,
+        gain: 1,
+        others: false,
+        done,
+      });
       this.releaseOnce(howl, id, done);
     });
   }

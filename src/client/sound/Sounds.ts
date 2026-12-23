@@ -327,6 +327,8 @@ export interface CueOptions {
   from?: number;
   /** 0–1: how much the distance muffles it. */
   far?: number;
+  /** It happens between others: two of them at most, behind all the rest. */
+  others?: true;
 }
 
 /** Heard within seconds of a page or of a game opening, and all the time

@@ -470,7 +470,7 @@ export function createRenderer(
     new InfluenceSoundController(game, eventBus, ear),
     new StorySoundController(game, eventBus, ear),
     new AmbienceController(game, ear, view),
-    new ThunderController(view, ear),
+    new ThunderController(view, ear, game),
     new GlobeSoundController(eventBus, transformHandler),
     ...(mapLayerController ? [mapLayerController] : []),
     eventsDisplay,

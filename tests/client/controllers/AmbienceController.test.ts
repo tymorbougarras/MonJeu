@@ -6,9 +6,12 @@ import {
   holdAmbience,
   type Sky,
 } from "../../../src/client/controllers/AmbienceController";
-import type { Ear } from "../../../src/client/sound/Ear";
+import type { Ear, Source } from "../../../src/client/sound/Ear";
 import type { GameView } from "../../../src/client/view";
-import { listenIn } from "../../util/soundStubs";
+import { listenIn, MURMUR } from "../../util/soundStubs";
+
+const ME = { smallID: () => 1, units: () => [] };
+const FOE = { smallID: () => 2, units: () => [] };
 
 describe("AmbienceController", () => {
   let heard: ReturnType<typeof listenIn>;
@@ -26,9 +29,16 @@ describe("AmbienceController", () => {
   let ticks: number;
   let sky: ReturnType<Sky["skyInView"]>;
   let events: object[];
+  let myLand: boolean;
 
-  const structure = (type: UnitType, distance: number, building = false) => ({
+  const structure = (
+    type: UnitType,
+    distance: number,
+    building = false,
+    owner: object = ME,
+  ) => ({
     unit: {
+      owner: () => owner,
       type: () => type,
       tile: () => 1,
       isUnderConstruction: () => building,
@@ -60,7 +70,10 @@ describe("AmbienceController", () => {
     // The middle of July.
     ticks = YEAR_TICKS * 0.23;
     events = [];
+    myLand = true;
     const game = {
+      myPlayer: () => ME,
+      ownerID: () => (myLand ? 1 : 2),
       worldEvents: { all: () => events },
       isValidCoord: (x: number, y: number) => x >= 0 && y >= 0,
       ref: (x: number, y: number) => y * 1000 + x,
@@ -79,7 +92,11 @@ describe("AmbienceController", () => {
       scale: () => zoom,
       space: () => space,
       view: () => ({ left, top, right: left + 40, bottom: top + 24 }),
-      at: () => ({ gain: 1, pan: 0.3 }),
+      at: (_: number, source?: Source) => ({
+        gain: source?.others ? MURMUR : 1,
+        pan: 0.3,
+      }),
+      others: () => (zoom > 5 ? MURMUR : 0),
     } as unknown as Ear;
     sky = null;
     controller = new AmbienceController(game, ear, { skyInView: () => sky });
@@ -221,6 +238,26 @@ describe("AmbienceController", () => {
     expect(level["amb/farm"]).toBeUndefined();
   });
 
+  it("murmurs somebody else's town, behind anything of mine", () => {
+    nearby = [structure(UnitType.City, 0, false, FOE)];
+    const theirs = look();
+    expect(theirs["amb/city"]).toBeCloseTo(MURMUR);
+    expect(theirs["amb/land"]).toBeGreaterThan(0.85);
+    nearby.push(
+      structure(UnitType.City, 8),
+      structure(UnitType.Port, 2, false, FOE),
+      structure(UnitType.Farm, 9),
+    );
+    const level = look();
+    expect(level["amb/city"]).toBeGreaterThan(MURMUR);
+    expect(level["amb/farm"]).toBeGreaterThan(0);
+    expect(level["amb/port"]).toBeUndefined();
+    // From a little higher up, nothing of theirs at all.
+    nearby = [structure(UnitType.City, 0, false, FOE)];
+    zoom = 4.5;
+    expect(look()["amb/city"]).toBeUndefined();
+  });
+
   it("doesn't hear a building site as the place it will be", () => {
     nearby = [structure(UnitType.City, 0, true)];
     expect(look()["amb/city"]).toBeUndefined();
@@ -276,6 +313,10 @@ describe("AmbienceController", () => {
     ticks = from + 60;
     expect(look()["amb/storm"]).toBe(1);
     expect(heard.beds.get("amb/storm")!.pan).toBeCloseTo(0.15);
+    // It passes far from my land.
+    myLand = false;
+    expect(look()["amb/storm"]).toBeCloseTo(MURMUR);
+    myLand = true;
     events = [];
     expect(look()["amb/storm"]).toBeUndefined();
     ticks = from;

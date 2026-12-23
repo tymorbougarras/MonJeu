@@ -323,6 +323,63 @@ describe("per-channel budgets", () => {
     expect(alert.stop).not.toHaveBeenCalled();
   });
 
+  describe("what happens between others", () => {
+    const theirs = (name: SoundEffect, gain = 0.2) =>
+      play(name, { gain, others: true });
+    const howl = (name: string) =>
+      howlInstances.find((h) => h.src.includes(name));
+    const plays = () => howlInstances.flatMap((h) => h.play.mock.calls).length;
+
+    it("is heard now and then, two at a time at most", () => {
+      build({ effects: 1 });
+      theirs("war/landing");
+      theirs("war/airdrop");
+      expect(plays()).toBe(1);
+      clock += 2_000;
+      theirs("war/airdrop");
+      clock += 2_000;
+      theirs("build/destroyed");
+      expect(plays()).toBe(2);
+      // But for a bomb: the smaller of the two goes.
+      theirs("war/atom-hit");
+      expect(plays()).toBe(3);
+      clock += 2_000;
+      theirs("build/destroyed");
+      expect(plays()).toBe(3);
+    });
+
+    it("takes nothing from what is the player's", () => {
+      build({ effects: 1 });
+      play("build/city");
+      theirs("war/atom-hit", 0.9);
+      clock += 100;
+      // Neither hushed, nor lowered, nor skipped for having just been heard.
+      expect(howl("build/city").fade).not.toHaveBeenCalled();
+      clock += 2_000;
+      theirs("build/farm");
+      play("build/farm");
+      expect(volumeOf("build/farm")).toBeCloseTo(1 / Math.sqrt(1 + 1 / 4));
+    });
+
+    it("gives way first, and never takes the place of the rest", () => {
+      build({ effects: 1 });
+      theirs("war/atom-hit");
+      for (let i = 0; i < 9; i++) {
+        clock += 100;
+        play("build/rubble");
+      }
+      expect(howl("war/atom-hit").fade).not.toHaveBeenCalled();
+      clock += 100;
+      play("build/rubble");
+      expect(howl("war/atom-hit").fade).toHaveBeenCalled();
+      expect(howl("build/rubble").fade).not.toHaveBeenCalled();
+      const before = plays();
+      clock += 2_000;
+      theirs("war/hydrogen-hit");
+      expect(plays()).toBe(before);
+    });
+  });
+
   it("doesn't play at a level that isn't a number", () => {
     build();
     play("build/city", { gain: NaN });

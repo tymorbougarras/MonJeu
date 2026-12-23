@@ -16,6 +16,7 @@ import { setBed } from "../sound/CuePlayer";
 import { span, type Ear } from "../sound/Ear";
 import { CRICKETS, landscapes, type Landscape } from "../sound/Landscapes";
 import type { BedName } from "../sound/Sounds";
+import { worldEventTouchesMe } from "../TouchesMe";
 import { GameView } from "../view";
 
 export type Place = Extract<BedName, `amb/${string}`>;
@@ -108,7 +109,8 @@ const DARK = -0.15;
  * The world under the map: a hush from space, wind when it is seen whole, then
  * the sea and the country in view, by the part of the world it is in
  * (sound/Landscapes.ts), under its weather, then the place the player leans
- * over (sound/Beds.ts does the melting).
+ * over (sound/Beds.ts does the melting): one of theirs, for somebody else's
+ * town is a murmur.
  *
  * It costs a few lookups, five times a second.
  */
@@ -207,7 +209,10 @@ export class AmbienceController implements Controller {
     for (const e of game.worldEvents.all()) {
       const kind = stormOf(e.kind);
       if (kind === null || e.radius === 0) continue;
-      const at = this.ear.at(eventCentre(game, e, now), { size: e.radius });
+      const at = this.ear.at(eventCentre(game, e, now), {
+        size: e.radius,
+        others: !worldEventTouchesMe(game, e),
+      });
       if (at === null) continue;
       const level =
         at.gain *
@@ -298,7 +303,9 @@ export class AmbienceController implements Controller {
     const cy = Math.floor((top + bottom) / 2);
     if (!this.game.isValidCoord(cx, cy)) return [];
     const reach = Math.min(REACH_TILES, ((bottom - top) / 2) * REACH);
-    const best = new Map<Place, { d: number; tile: TileRef }>();
+    const me = this.game.myPlayer();
+    const others = this.ear.others();
+    const best = new Map<Place, { d: number; tile: TileRef; mine: boolean }>();
     for (const { unit, distSquared } of this.game.nearbyUnits(
       this.game.ref(cx, cy),
       reach,
@@ -306,16 +313,21 @@ export class AmbienceController implements Controller {
     )) {
       if (unit.isUnderConstruction()) continue;
       const bed = PLACES.get(unit.type())!;
+      const mine = me !== null && unit.owner() === me;
       const d = Math.sqrt(distSquared) / reach;
-      if (d >= 1 || d >= (best.get(bed)?.d ?? 1)) continue;
-      best.set(bed, { d, tile: unit.tile() });
+      if (d >= 1 || (!mine && others === 0)) continue;
+      const was = best.get(bed);
+      if (was !== undefined && (was.mine === mine ? d >= was.d : was.mine)) {
+        continue;
+      }
+      best.set(bed, { d, tile: unit.tile(), mine });
     }
     return [...best]
-      .sort((a, b) => a[1].d - b[1].d)
+      .sort(([, a], [, b]) => Number(b.mine) - Number(a.mine) || a.d - b.d)
       .slice(0, VOICES)
-      .map(([bed, { d, tile }], i) => ({
+      .map(([bed, { d, tile, mine }], i) => ({
         bed,
-        level: (near * (1 - d * d)) / (i + 1),
+        level: ((mine ? near : others) * (1 - d * d)) / (i + 1),
         pan: this.ear.at(tile)?.pan ?? 0,
       }));
   }

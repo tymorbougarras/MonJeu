@@ -72,12 +72,12 @@ const ASHORE = Math.round(MERCENARY_NOTICE_TICKS * 0.84);
  *  its first shots are in the sound it starts with. */
 const RIFLES_AFTER = 40;
 
-/** What concerns the player is heard wherever they look; what doesn't, only
- *  where it is seen, and lower. */
+/** What concerns the player is heard wherever they look; what doesn't is a
+ *  murmur, close by. */
 const MINE: Source = { least: 0.8, always: 0.6 };
-/** A price on somebody else's head they could earn. */
-const TOLD: Source = { least: 0.6, always: 0.4 };
-const OTHERS = 0.5;
+/** A price on a neighbour's head they could earn. */
+const TOLD: Source = { least: 0.4, always: 0.3 };
+const OTHERS: Source = { others: true };
 
 /** Tiles each covers, as it is drawn. */
 const SIZE: Record<InfluenceKind, number> = {
@@ -89,8 +89,9 @@ const SIZE: Record<InfluenceKind, number> = {
   cyberattack: 40,
 };
 
-/** Ticks between two handfuls of the gold that taken land pays. */
-const COINS_EVERY = 24;
+/** Ticks between two handfuls of the gold that taken land pays: a march of a
+ *  minute is a few of them, not a clock that ticks. */
+const COINS_EVERY = 60;
 const COINS = 0.45;
 
 interface Known {
@@ -182,7 +183,7 @@ export class InfluenceSoundController implements Controller {
     const cue = BEGINS[u.kind];
     if (cue === undefined || u.event === "running") return;
     const i = this.known.get(u.id)!;
-    this.play(cue, i, !i.mine && this.isTold(u, updates) ? TOLD : undefined);
+    this.play(cue, i, !i.mine && this.isTold(u, updates) ? TOLD : OTHERS);
   }
 
   /** What an influence does between its start and its end. */
@@ -229,11 +230,13 @@ export class InfluenceSoundController implements Controller {
     for (const i of this.known.values()) {
       if (i.kind !== "guerrilla" || i.tile === null) continue;
       if (now < i.since + RIFLES_AFTER || now >= i.until) continue;
-      const at = this.ear.at(i.tile, { size: SIZE.guerrilla });
+      const at = this.ear.at(i.tile, {
+        size: SIZE.guerrilla,
+        others: !i.mine,
+      });
       if (at === null) continue;
-      const loud = at.gain * (i.mine ? 1 : OTHERS);
-      level += loud;
-      pan += loud * at.pan;
+      level += at.gain;
+      pan += at.gain * at.pan;
     }
     if (level === 0 || this.game.isCatchingUp()) return this.hush();
     setBed("influence/guerrilla", Math.min(1, level), pan / level);
@@ -272,13 +275,11 @@ export class InfluenceSoundController implements Controller {
     );
   }
 
-  private play(cue: SoundEffect, i: Known, told?: Source): void {
+  private play(cue: SoundEffect, i: Known, told = OTHERS): void {
     const tile = this.placeOf(i);
     const source = { size: SIZE[i.kind], ...(i.mine ? MINE : told) };
     const at = tile === null ? null : this.ear.at(tile, source);
-    if (at === null) return;
-    const others = !i.mine && told === undefined;
-    this.emit(cue, others ? { ...at, gain: at.gain * OTHERS } : at);
+    if (at !== null) this.emit(cue, at);
   }
 
   /** Where it is heard from: where it is drawn, the nearest to the eye. */

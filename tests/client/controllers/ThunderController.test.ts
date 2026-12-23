@@ -3,13 +3,15 @@ import {
   type Flash,
 } from "../../../src/client/controllers/ThunderController";
 import { setCuePlayer } from "../../../src/client/sound/CuePlayer";
-import type { Ear, Heard } from "../../../src/client/sound/Ear";
+import type { Ear, Heard, Source } from "../../../src/client/sound/Ear";
 import type { CueOptions } from "../../../src/client/sound/Sounds";
+import type { GameView } from "../../../src/client/view";
 
 describe("ThunderController", () => {
   let flash: ((f: Flash) => void) | null;
   let rolls: CueOptions[];
   let seen: Heard | null;
+  let mine: boolean;
   let controller: ThunderController;
 
   beforeEach(() => {
@@ -17,6 +19,7 @@ describe("ThunderController", () => {
     flash = null;
     rolls = [];
     seen = { gain: 0.8, pan: 0 };
+    mine = true;
     setCuePlayer({
       play: (cue, options) => {
         expect(cue).toBe("world/thunder");
@@ -26,7 +29,8 @@ describe("ThunderController", () => {
       stop: () => {},
     });
     const ear = {
-      atPoint: () => seen,
+      atPoint: (_x: number, _y: number, { others }: Source) =>
+        others ? { gain: 0.1, pan: 0, far: 0.5, others } : seen,
       view: () => ({ left: 0, top: 0, right: 100, bottom: 60 }),
     } as unknown as Ear;
     controller = new ThunderController(
@@ -37,6 +41,14 @@ describe("ThunderController", () => {
         },
       },
       ear,
+      {
+        myPlayer: () => ({ smallID: () => 1 }),
+        ownerID: () => (mine ? 1 : 2),
+        isValidCoord: () => true,
+        ref: () => 0,
+        x: () => 0,
+        y: () => 0,
+      } as unknown as GameView,
     );
     controller.init();
   });
@@ -59,6 +71,13 @@ describe("ThunderController", () => {
     vi.advanceTimersByTime(400);
     expect(rolls).toHaveLength(2);
     expect(rolls[1].far).toBeGreaterThan(0.3);
+  });
+
+  it("is a murmur over somebody else's land", () => {
+    mine = false;
+    flash!({ x: 50, y: 30, power: 1 });
+    vi.advanceTimersByTime(200);
+    expect(rolls).toEqual([{ gain: 0.1, pan: 0, far: 0.5, others: true }]);
   });
 
   it("follows the strength of the flash", () => {

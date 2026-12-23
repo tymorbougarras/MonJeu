@@ -140,7 +140,7 @@ describe("InfluenceSoundController", () => {
 
   it("is heard anywhere when it concerns me, else in view and lower", () => {
     begins("embargo", PREY, 900);
-    expect(played[0].gain).toBeCloseTo(0.4);
+    expect(played[0].gain).toBeCloseTo(0.16);
     near = null;
     begins("embargo", PREY, 900);
     expect(played.length).toBe(1);
@@ -179,7 +179,7 @@ describe("InfluenceSoundController", () => {
     begins("bounty", PREY, 3000, { pot: 1000 });
     const pays = (pot: number) => {
       on.get(PREY)![0].pot = pot;
-      step(10);
+      step(25);
     };
     pays(900);
     expect(cues()).toEqual(["influence/bounty-on"]);
@@ -198,11 +198,11 @@ describe("InfluenceSoundController", () => {
     begins("guerrilla", PREY, 600);
     expect(rifles()).toBe(0);
     step(60);
-    expect(rifles()).toBeCloseTo(0.4);
+    expect(rifles()).toBeCloseTo(0.16);
     eventBus.emit(new PauseGameIntentEvent(true));
     expect(rifles()).toBe(0);
     step();
-    expect(rifles()).toBeCloseTo(0.4);
+    expect(rifles()).toBeCloseTo(0.16);
     near = null;
     step();
     expect(rifles()).toBe(0);

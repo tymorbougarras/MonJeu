@@ -10,6 +10,7 @@ import {
   type DisplayMessageUpdate,
   GameUpdateType,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { ATOM_BLAST, HYDROGEN_BLAST } from "@sovnation/engine-lib/game/Balance";
 import {
   WORLD_EVENTS,
   WorldEventKind,
@@ -21,8 +22,9 @@ import type { DangerKind } from "../hud/danger/DangerArt";
 import { DangerEvent } from "../hud/danger/DangerWatch";
 import { preloadCue } from "../sound/CuePlayer";
 import type { Ear, Source } from "../sound/Ear";
-import { PlaySoundEffectEvent, SoundEffect } from "../sound/Sounds";
+import { cueWeight, PlaySoundEffectEvent, SoundEffect } from "../sound/Sounds";
 import { VICTORY } from "../sovnation/FinaleTimes";
+import { myShipNear, touchesMe, worldEventTouchesMe } from "../TouchesMe";
 import { SendDeleteUnitIntentEvent } from "../Transport";
 import { GameView, PlayerView, UnitView } from "../view";
 
@@ -138,7 +140,7 @@ export const SIZE: Partial<Record<SoundEffect, number>> = {
 /**
  * What shakes the world is heard past the edge of the screen, lower and more
  * muffled with the distance, up to this many tiles of World 4000 (some 10 km
- * each). Everything else is only heard where it is seen.
+ * each), when it touches me. Everything else is only heard where it is seen.
  */
 export const CARRIES: Partial<Record<SoundEffect, number>> = {
   "war/atom-hit": 450,
@@ -201,6 +203,44 @@ const BOMBS: Partial<Record<UnitType, Bomb>> = {
   },
 };
 
+/** Tiles round where each falls that it hurts (Balance.ts). */
+const REACHES: Partial<Record<UnitType, number>> = {
+  [UnitType.AtomBomb]: ATOM_BLAST.outer,
+  [UnitType.HydrogenBomb]: HYDROGEN_BLAST.outer,
+  [UnitType.MIRV]: 20,
+  [UnitType.MIRVWarhead]: 18,
+  [UnitType.CruiseMissile]: 8,
+  [UnitType.EmpMissile]: 6,
+};
+
+/**
+ * A nuclear weapon that falls between others: neither its launch nor its omen,
+ * one dull blow from far away, much lower than the smallest thing done to me
+ * (their files are 10 to 15 dB louder than a gun's). One stands for all those
+ * of the same minute.
+ */
+const RUMBLES = {
+  "war/atom-hit": 0.14,
+  "war/hydrogen-hit": 0.1,
+  "war/mirv-end": 0.1,
+} as const satisfies Partial<Record<SoundEffect, number>>;
+/** How muffled it is, and the level under which it isn't worth it. */
+const RUMBLE_FAR = 0.85;
+const RUMBLE_LEAST = 0.25;
+const NUCLEAR: Partial<Record<UnitType, keyof typeof RUMBLES | null>> = {
+  [UnitType.AtomBomb]: "war/atom-hit",
+  [UnitType.HydrogenBomb]: "war/hydrogen-hit",
+  // It only opens: its raid says the rest.
+  [UnitType.MIRV]: null,
+};
+/** What is left of any other great moment (a carrier) between others. */
+const GREAT_OTHERS = 0.5;
+
+/** A shot or a ship this near one of mine, in tiles, is my business. */
+const AT_MY_SIDE = 20;
+/** And a shell that falls this near it. */
+const CLOSE_CALL = 6;
+
 const TICKS_A_SECOND = 10;
 
 /** A building or a ship is new for this long. */
@@ -241,11 +281,12 @@ const EVERY = {
   burst: 5,
   station: 10,
   hull: 50,
-  bonus: 40,
+  bonus: 60,
   salvo: 3,
   power: 3,
   bridge: 6,
   thunder: 15,
+  rumble: 600,
   embargo: 300,
 } as const;
 
@@ -429,8 +470,10 @@ export class SoundEffectController implements Controller {
   private readonly coming = new Set<number>();
   /** A building lost in this tick, one of mine if there is any. */
   private ruin: { tile: TileRef; mine: boolean } | null = null;
-  /** A great bomb fell in this tick. */
-  private razed = false;
+  /** A great bomb fell in this tick, on me or from me, or between others. */
+  private razed = { mine: false, others: false };
+  /** What I have destroyed in this tick. */
+  private readonly kills = new Set<number>();
   /** Buildings an EMP missile has switched off. */
   private readonly dark = new Set<number>();
   /** Those of them that went off with a whole country, and come back with it:
@@ -440,16 +483,19 @@ export class SoundEffectController implements Controller {
   private wreck: { tile: TileRef; mine: boolean; tick: number } | null = null;
   /** What I have just had pulled down: no ruin, only rubble. */
   private readonly sold = new Set<number>();
-  private readonly last = new Map<keyof typeof EVERY, number>();
-  /** Troops at sea or in the air on their way to somebody else's land. */
-  private readonly assaults = new Set<number>();
+  private readonly last = new Map<string, number>();
+  /** Troops at sea or in the air on their way to somebody else's land, and
+   *  whether it is mine. */
+  private readonly assaults = new Map<number, boolean>();
   private drops: { tick: number; tile: TileRef }[] = [];
-  /** `tile`: where the last warhead fell, one in view if there was any. */
+  /** `tile`: where the last warhead fell, one in view if there was any, one
+   *  that touches me before all. */
   private raid: {
     n: number;
     tick: number;
     tile: TileRef;
     seen: boolean;
+    mine: boolean;
   } | null = null;
   private me: PlayerView | null = null;
   /** What was there when this began (a saved game) isn't news. */
@@ -489,6 +535,10 @@ export class SoundEffectController implements Controller {
     const updates = this.game.updatesSinceLastTick();
     if (!updates) return;
     this.me = this.game.myPlayer();
+    this.kills.clear();
+    for (const k of updates[GameUpdateType.Kill] ?? []) {
+      if (k.by === this.me?.smallID()) this.kills.add(k.unit);
+    }
     for (const u of updates[GameUpdateType.Unit] ?? []) {
       if (u.isActive && TRAFFIC.has(u.unitType)) continue;
       const unit = this.game.unit(u.id);
@@ -573,8 +623,13 @@ export class SoundEffectController implements Controller {
       this.assaults.delete(id);
       return;
     }
-    if (type === UnitType.TransportShip) this.noteAssault(unit);
-    else if (type === UnitType.FighterJet) this.dogfight(unit);
+    if (type === UnitType.FighterJet) this.dogfight(unit);
+    else if (
+      type === UnitType.TransportShip ||
+      type === UnitType.TransportPlane
+    ) {
+      this.noteAssault(unit);
+    }
     if (was === undefined && unit.createdAt() === this.game.ticks()) {
       this.onCreated(unit);
     }
@@ -600,10 +655,11 @@ export class SoundEffectController implements Controller {
         else if (was?.owner === now.owner) this.bridge("bridge/struck", unit);
       } else if (isCut(unit.owner())) {
         this.cut.add(id);
-      } else if (this.due("power")) {
-        this.heard("build/off", unit.tile(), {
-          least: this.isMine(unit) ? 0.4 : 0,
-        });
+      } else {
+        const mine = this.isMine(unit);
+        if (this.due("power", mine)) {
+          this.told("build/off", unit.tile(), mine, { least: 0.4 });
+        }
       }
     }
     if (was !== undefined) this.onChanged(unit, was, now);
@@ -615,7 +671,7 @@ export class SoundEffectController implements Controller {
     if (to === undefined || this.assaults.has(unit.id())) return;
     const there = this.game.owner(to);
     if (there.isPlayer() && there !== unit.owner()) {
-      this.assaults.add(unit.id());
+      this.assaults.set(unit.id(), there === this.me);
     }
   }
 
@@ -625,37 +681,58 @@ export class SoundEffectController implements Controller {
     const prey = id === undefined ? undefined : this.game.unit(id);
     if (prey === undefined || !prey.isActive()) return;
     const tile = unit.tile();
+    const mine = this.isMine(unit) || this.isMine(prey);
     if (
       this.game.euclideanDistSquared(tile, prey.tile()) > DOGFIGHT ** 2 ||
       this.ear.at(tile, { size: SIZE["war/gun-burst"] }) === null ||
-      !this.due("burst")
+      !this.due("burst", mine)
     ) {
       return;
     }
-    this.heard("war/gun-burst", tile);
+    this.told("war/gun-burst", tile, mine);
   }
 
   private isMine(unit: UnitView): boolean {
     return this.me !== null && unit.owner() === this.me;
   }
 
+  /** Mine, or sent against me or against something of mine. */
+  private concernsMe(unit: UnitView): boolean {
+    if (this.isMine(unit)) return true;
+    const id = unit.targetUnitId();
+    const prey = id === undefined ? undefined : this.game.unit(id);
+    if (prey !== undefined && this.isMine(prey)) return true;
+    const to = unit.targetTile();
+    if (to === undefined) return false;
+    const reach = REACHES[unit.type()];
+    return reach === undefined
+      ? this.me !== null && this.game.owner(to) === this.me
+      : touchesMe(this.game, to, reach);
+  }
+
   private onCreated(unit: UnitView): void {
     const type = unit.type();
+    const tile = unit.tile();
     const mine = this.isMine(unit);
     const bomb = BOMBS[type];
     if (bomb !== undefined) {
+      const onMe = !mine && this.concernsMe(unit);
+      // The land under it may be mine by the time it falls: the omen looks
+      // again.
       if (bomb.omen !== undefined) this.coming.add(unit.id());
       // A bomber's load appears right over what it falls on.
-      if (unit.targetTile() === unit.tile()) {
-        this.heard("war/bomb-stick", unit.tile(), { least: mine ? 0.5 : 0 });
+      if (unit.targetTile() === tile) {
+        this.told("war/bomb-stick", tile, mine || onMe, { least: 0.5 });
         return;
       }
+      if (!mine && !onMe && NUCLEAR[type] !== undefined) return;
       // A salvo has already answered the order (order/op-salvo).
       const answers = mine && type !== UnitType.CruiseMissile;
-      this.heard(bomb.launch, unit.tile(), {
+      this.told(bomb.launch, tile, mine || onMe, {
         least: mine ? 0.8 : 0,
         always: answers ? ANSWER : 0,
       });
+      if (!mine && !onMe) return;
       // These have to be ready to the tenth of a second.
       if (bomb.omen !== undefined) preloadCue(bomb.omen.cue);
       preloadCue(bomb.hit);
@@ -667,29 +744,40 @@ export class SoundEffectController implements Controller {
     }
     switch (type) {
       case UnitType.SAMMissile:
-        this.heard("war/sam-launch", unit.tile(), { least: mine ? 0.3 : 0 });
+        this.told("war/sam-launch", tile, this.concernsMe(unit), {
+          least: 0.3,
+        });
         return;
       case UnitType.Shell:
-        this.heard(
+        this.told(
           this.leaves(unit, UnitType.CoastalBattery)
             ? "war/battery-shell"
             : "war/shell",
-          unit.tile(),
+          tile,
+          mine || this.isBesideMe(tile),
         );
         return;
       case UnitType.FighterJet:
-        this.heard(
+        this.told(
           this.leaves(unit, UnitType.AircraftCarrier)
             ? "war/catapult"
             : "war/jet-off",
-          unit.tile(),
+          tile,
+          mine,
         );
         return;
     }
     const built = BUILT[type];
     if (built !== undefined && mine) {
-      this.heard(built, unit.tile(), { least: 0.7, always: ANSWER });
+      this.heard(built, tile, { least: 0.7, always: ANSWER });
     }
+  }
+
+  /** Nobody says what a shell is fired at: next to a ship of mine, that is
+   *  what I hear it as. */
+  private isBesideMe(tile: TileRef, reach = AT_MY_SIDE): boolean {
+    // Only for what can be seen: a late war fires all over the world.
+    return this.ear.at(tile) !== null && myShipNear(this.game, tile, reach);
   }
 
   /** Whether what has just appeared comes out of a `type`. */
@@ -722,9 +810,12 @@ export class SoundEffectController implements Controller {
     if (this.game.ticks() - unit.createdAt() < NEW_TICKS) return;
     if (was.up !== now.up) {
       if (now.type === UnitType.Submarine) {
-        this.heard(now.up ? "war/surface" : "war/dive", tile);
+        const near = mine || this.isBesideMe(tile);
+        this.told(now.up ? "war/surface" : "war/dive", tile, near);
       } else if (now.type === UnitType.Bomber && now.up) {
-        this.heard("war/bomber-off", tile, { least: mine ? 0.4 : 0 });
+        this.told("war/bomber-off", tile, this.concernsMe(unit), {
+          least: 0.4,
+        });
       }
     }
     if (!mine) return;
@@ -746,19 +837,33 @@ export class SoundEffectController implements Controller {
   private onGone(unit: UnitView): void {
     const type = unit.type();
     const tile = unit.tile();
-    const mine = this.isMine(unit);
+    // Mine, or by my hand.
+    const mine = this.isMine(unit) || this.kills.has(unit.id());
     if (type === UnitType.MIRVWarhead) {
-      if (unit.reachedTarget()) this.warhead(tile);
-      else if (this.due("salvo")) this.heard("war/intercept", tile);
+      if (unit.reachedTarget()) this.warhead(tile, mine);
+      else {
+        const near = mine || this.concernsMe(unit);
+        if (this.due("salvo", near)) this.told("war/intercept", tile, near);
+      }
       return;
     }
     const bomb = BOMBS[type];
     if (bomb !== undefined) {
       // A MIRV doesn't land: it opens.
       if (unit.reachedTarget() || type === UnitType.MIRV) {
+        const to = type === UnitType.MIRV ? unit.targetTile() : undefined;
+        const near =
+          mine ||
+          this.concernsMe(unit) ||
+          touchesMe(this.game, to ?? tile, REACHES[type] ?? 0);
+        if (bomb.razes === true) this.razed[near ? "mine" : "others"] = true;
+        const far = NUCLEAR[type];
+        if (!near && far !== undefined) {
+          if (far !== null) this.rumble(far, tile);
+          return;
+        }
         // ...high above the land it is meant for: whoever watches that land
         // hears it as well as whoever watches the sky.
-        const to = type === UnitType.MIRV ? unit.targetTile() : undefined;
         const size = SIZE[bomb.hit];
         const at =
           to !== undefined && this.ear.at(tile, { size }) === null ? to : tile;
@@ -767,12 +872,13 @@ export class SoundEffectController implements Controller {
         // The small one breaks nothing: what it does to me is news (UNSEEN).
         const small = type === UnitType.EmpMissile;
         const least = small ? (mine ? 0.5 : 0) : mine || onMe ? 0.8 : 0;
-        this.heard(bomb.hit, at, { least });
-        if (bomb.razes === true) this.razed = true;
+        this.told(bomb.hit, at, near, { least });
       } else {
         const stopped =
           type === UnitType.EmpMissile ? "war/emp-stopped" : "war/intercept";
-        this.heard(stopped, tile, { least: mine ? 0.5 : 0 });
+        this.told(stopped, tile, mine || this.concernsMe(unit), {
+          least: mine ? 0.5 : 0,
+        });
       }
       return;
     }
@@ -785,8 +891,9 @@ export class SoundEffectController implements Controller {
       return;
     }
     if (type === UnitType.MilitaryBridge) {
-      if (this.wreck === null || (mine && !this.wreck.mine)) {
-        this.wreck = { tile, mine, tick: this.game.ticks() };
+      const bank = mine || this.concernsMe(unit);
+      if (this.wreck === null || (bank && !this.wreck.mine)) {
+        this.wreck = { tile, mine: bank, tick: this.game.ticks() };
       }
       return;
     }
@@ -798,24 +905,31 @@ export class SoundEffectController implements Controller {
     }
     const lost = LOST[type];
     if (lost !== undefined) {
-      this.heard(lost, tile, { least: mine ? 0.6 : 0 });
+      this.told(lost, tile, mine || this.isBesideMe(tile), {
+        least: mine ? 0.6 : 0,
+      });
       return;
     }
     switch (type) {
       case UnitType.FighterJet:
-        this.heard("war/plane-falls", tile, { least: mine ? 0.2 : 0 });
+        this.told("war/plane-falls", tile, mine, { least: 0.2 });
         return;
       case UnitType.Bomber:
         // On the ground it goes with its airport.
         if (unit.targetable()) {
-          this.heard("war/bomber-falls", tile, { least: mine ? 0.5 : 0 });
+          this.told("war/bomber-falls", tile, mine || this.concernsMe(unit), {
+            least: 0.5,
+          });
         }
         return;
-      case UnitType.Shell:
-        if (unit.reachedTarget() && this.due("shellHit")) {
-          this.heard("war/shell-hit", tile);
+      case UnitType.Shell: {
+        if (!unit.reachedTarget()) return;
+        const near = mine || this.isBesideMe(tile, CLOSE_CALL);
+        if (this.due("shellHit", near)) {
+          this.told("war/shell-hit", tile, near);
         }
         return;
+      }
       case UnitType.TransportShip:
       case UnitType.TransportPlane: {
         const ship = type === UnitType.TransportShip;
@@ -823,48 +937,54 @@ export class SoundEffectController implements Controller {
         const lost =
           to !== undefined &&
           this.game.euclideanDistSquared(tile, to) > ARRIVED ** 2;
-        const least = mine ? 0.5 : 0;
+        const assault = this.assaults.get(unit.id());
+        // Ashore, the beach may have changed hands already.
+        const near = mine || assault === true || this.concernsMe(unit);
+        const source = { least: 0.5 };
         if (lost) {
-          this.heard(ship ? "war/ship-sinks" : "war/bomber-falls", tile, {
-            least,
-          });
+          const cue = ship ? "war/ship-sinks" : "war/bomber-falls";
+          this.told(cue, tile, near, source);
         } else if (ship) {
-          const assault = this.assaults.has(unit.id());
-          this.heard(assault ? "war/landing" : "war/beach", tile, { least });
-        } else this.drop(tile, least);
+          const cue = assault === undefined ? "war/beach" : "war/landing";
+          this.told(cue, tile, near, source);
+        } else this.drop(tile, near);
         return;
       }
     }
   }
 
-  private drop(tile: TileRef, least: number): void {
+  private drop(tile: TileRef, mine: boolean): void {
     const tick = this.game.ticks();
     this.drops = this.drops.filter((d) => tick - d.tick < DROP_TICKS);
     const joins = this.drops.some(
       (d) => this.game.euclideanDistSquared(d.tile, tile) <= DROP_WIDE ** 2,
     );
     this.drops.push({ tick, tile });
-    this.heard(joins ? "war/paradrop" : "war/airdrop", tile, { least });
+    const cue = joins ? "war/paradrop" : "war/airdrop";
+    this.told(cue, tile, mine, { least: 0.5 });
   }
 
   /** A building falls: with a great bomb, the bomb is what is heard. */
   private falls(): void {
     const { ruin, razed, wreck } = this;
     this.ruin = null;
-    this.razed = false;
+    this.razed = { mine: false, others: false };
     const tick = this.game.ticks();
     if (wreck !== null) {
-      if (razed) wreck.tick = tick + SINKS_AFTER;
+      if (razed.mine) wreck.tick = tick + SINKS_AFTER;
       if (tick >= wreck.tick) {
         this.wreck = null;
-        const least = wreck.mine ? 0.6 : 0;
-        this.heard("bridge/broken", wreck.tile, { least });
+        this.told("bridge/broken", wreck.tile, wreck.mine, { least: 0.6 });
       }
     }
-    if (ruin === null || razed || !this.due("ruin")) return;
-    this.heard("build/destroyed", ruin.tile, { least: ruin.mine ? 0.5 : 0 });
+    if (ruin === null) return;
+    const { tile, mine } = ruin;
+    // A bomb somewhere else hides nothing of what I lose.
+    if (razed.mine || (razed.others && !mine)) return;
+    if (!this.due("ruin", mine)) return;
+    this.told("build/destroyed", tile, mine, { least: 0.5 });
     // What stood around it goes down for five seconds: once for a whole town.
-    if (this.due("rubble")) this.heard("build/rubble", ruin.tile);
+    if (this.due("rubble", mine)) this.told("build/rubble", tile, mine);
   }
 
   /** What a bridge does, for whoever holds one of its banks and whoever
@@ -875,7 +995,7 @@ export class SoundEffectController implements Controller {
       this.isMine(unit) ||
       (this.me !== null && to !== undefined && this.game.owner(to) === this.me);
     if (!mine && !this.due("bridge")) return;
-    this.heard(cue, unit.tile(), { least: mine ? 0.6 : 0 });
+    this.told(cue, unit.tile(), mine, { least: 0.6 });
   }
 
   /** No update comes when a building's current does: it is looked at. */
@@ -890,26 +1010,32 @@ export class SoundEffectController implements Controller {
         continue;
       }
       // Taken or struck meanwhile, it still doesn't work.
-      if (!unit?.isActive() || unit.isConverting() || !this.due("power")) {
-        continue;
-      }
-      this.heard("build/on", unit.tile(), {
-        least: this.isMine(unit) ? 0.4 : 0,
-      });
+      if (!unit?.isActive() || unit.isConverting()) continue;
+      const mine = this.isMine(unit);
+      if (!this.due("power", mine)) continue;
+      this.told("build/on", unit.tile(), mine, { least: 0.4 });
     }
   }
 
   // ---------------------------------------------------------------- bombs
 
-  private warhead(tile: TileRef): void {
-    this.raid ??= { n: 0, tick: 0, tile, seen: false };
-    this.raid.n++;
-    this.raid.tick = this.game.ticks();
+  private warhead(tile: TileRef, sent: boolean): void {
+    this.raid ??= { n: 0, tick: 0, tile, seen: false, mine: false };
+    const { raid } = this;
+    raid.n++;
+    raid.tick = this.game.ticks();
+    const reach = REACHES[UnitType.MIRVWarhead]!;
+    const mine = sent || touchesMe(this.game, tile, reach);
+    if (mine && !raid.mine) {
+      raid.mine = true;
+      raid.seen = false;
+      raid.tile = tile;
+    }
     const size = SIZE["war/mirv-lance"];
-    if (this.ear.at(tile, { size }) === null) return;
-    this.raid.tile = tile;
-    this.raid.seen = true;
-    if (this.due("warhead")) {
+    if (raid.mine !== mine || this.ear.at(tile, { size }) === null) return;
+    raid.tile = tile;
+    raid.seen = true;
+    if (mine && this.due("warhead")) {
       this.heard("war/mirv-lance", tile, {}, LANCE_FROM);
     }
   }
@@ -918,9 +1044,21 @@ export class SoundEffectController implements Controller {
     const r = this.raid;
     if (r === null || this.game.ticks() - r.tick < RAID_OVER_TICKS) return;
     this.raid = null;
-    if (r.n >= RAID_LEAST) {
-      this.heard("war/mirv-end", r.tile, { least: r.seen ? 0.7 : 0 });
-    }
+    if (r.n < RAID_LEAST) return;
+    if (r.mine) this.heard("war/mirv-end", r.tile, { least: r.seen ? 0.7 : 0 });
+    else this.rumble("war/mirv-end", r.tile);
+  }
+
+  /** A nuclear weapon between others, somewhere on Earth. */
+  private rumble(cue: keyof typeof RUMBLES, tile: TileRef): void {
+    const at = this.ear.at(tile, { size: SIZE[cue], carries: CARRIES[cue] });
+    if (at === null || at.gain < RUMBLE_LEAST || !this.due("rumble")) return;
+    this.emit(cue, {
+      gain: at.gain * RUMBLES[cue],
+      pan: at.pan,
+      far: RUMBLE_FAR,
+      others: true,
+    });
   }
 
   /** A bomb whose shadow falls on its target: the air tightens until the
@@ -946,6 +1084,8 @@ export class SoundEffectController implements Controller {
       if (left > omen.seconds) continue;
       this.coming.delete(id);
       if (left < omen.seconds * 0.3) continue;
+      // The air only tightens over what is mine, or what I aim at.
+      if (!this.concernsMe(unit)) continue;
       this.heard(omen.cue, to, {}, omen.seconds - left);
     }
   }
@@ -965,7 +1105,9 @@ export class SoundEffectController implements Controller {
       const kind = w.kind as WorldEventKind;
       const cue = WORLD[kind];
       if (w.radius === 0) this.emit(cue);
-      else {
+      else if (!worldEventTouchesMe(this.game, w)) {
+        this.told(cue, w.tile, false, { size: w.radius });
+      } else {
         const seasonal = WORLD_EVENTS[kind].seasonal === true;
         const carries = CARRIES[cue] ?? (seasonal ? 0 : WORLD_CARRIES);
         this.heard(cue, w.tile, { size: w.radius, carries });
@@ -1041,11 +1183,28 @@ export class SoundEffectController implements Controller {
 
   // -------------------------------------------------------------- helpers
 
-  private due(what: keyof typeof EVERY): boolean {
+  /** What happens between others takes no turn of mine. */
+  private due(what: keyof typeof EVERY, mine = true): boolean {
     const tick = this.game.ticks();
-    if (tick - (this.last.get(what) ?? -Infinity) < EVERY[what]) return false;
-    this.last.set(what, tick);
+    const turn = mine ? what : `${what} (others)`;
+    if (tick - (this.last.get(turn) ?? -Infinity) < EVERY[what]) return false;
+    this.last.set(turn, tick);
     return true;
+  }
+
+  /** Heard from `source` when it touches me, else only as a murmur. */
+  private told(
+    cue: SoundEffect,
+    tile: TileRef,
+    mine: boolean,
+    source: Source = {},
+  ): void {
+    if (mine) return this.heard(cue, tile, source);
+    const { size = SIZE[cue] } = source;
+    const at = this.ear.at(tile, { size, others: true });
+    if (at === null) return;
+    const great = cueWeight(cue) === 2 ? GREAT_OTHERS : 1;
+    this.emit(cue, { ...at, gain: at.gain * great });
   }
 
   private heard(
