@@ -1,5 +1,6 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { SpawnExecution } from "@sovnation/engine/execution/SpawnExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { SpatialQuery } from "@sovnation/engine/pathfinding/spatial/SpatialQuery";
@@ -139,6 +140,58 @@ describe("SpatialQuery", () => {
       expect(result).not.toBeNull();
       expect(game.isShore(result!)).toBe(true);
     });
+  });
+
+  it("finds the shore a search from tile to tile marks first", () => {
+    const random = new PseudoRandom(7);
+    const size = 41;
+    const game = createGame({
+      width: size,
+      height: size,
+      grid: Array.from({ length: size * size }, () =>
+        random.nextInt(0, 30) === 0 ? L : W,
+      ),
+    });
+    const nobody = game.terraNullius();
+    const spatial = new SpatialQuery(game);
+
+    const bySearch = (from: TileRef, reach: number): TileRef | null => {
+      const seen = new Set([from]);
+      const stack = [from];
+      let best: TileRef | null = null;
+      const look = (t: TileRef) => {
+        if (!game.isLand(t) || !game.isShore(t)) return;
+        const nearest =
+          best === null ? Infinity : game.manhattanDist(from, best);
+        if (game.manhattanDist(from, t) < nearest) best = t;
+      };
+      look(from);
+      while (stack.length > 0) {
+        game.forEachNeighbor(stack.pop()!, (n) => {
+          if (seen.has(n) || game.manhattanDist(from, n) > reach) return;
+          seen.add(n);
+          stack.push(n);
+          look(n);
+        });
+      }
+      return best;
+    };
+
+    let ties = 0;
+    for (let i = 0; i < 600; i++) {
+      const from = random.nextInt(0, size * size);
+      const reach = random.nextInt(0, 12);
+      const found = spatial.closestShore(nobody, from, reach);
+      expect(found).toBe(bySearch(from, reach));
+      if (found === null) continue;
+      const dist = game.manhattanDist(from, found);
+      let same = 0;
+      game.forEachTile((t) => {
+        if (game.isLand(t) && game.manhattanDist(from, t) === dist) same++;
+      });
+      if (same > 1) ties++;
+    }
+    expect(ties).toBeGreaterThan(50);
   });
 
   describe("closestShoreByWater", () => {
