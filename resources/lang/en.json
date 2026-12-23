@@ -1954,7 +1954,8 @@
     "easy": "Easy",
     "hard": "Hard",
     "impossible": "Impossible",
-    "medium": "Medium"
+    "medium": "Medium",
+    "no_nations": "No nations in this game: set how many in the advanced settings."
   },
   "discord_user_header": {
     "avatar_alt": "Avatar"

@@ -1474,6 +1474,7 @@
     "hard": "Difficile",
     "impossible": "Impossible",
     "medium": "Moyen",
+    "no_nations": "Aucune nation dans cette partie : réglez leur nombre dans les réglages avancés.",
     "desc_easy": "Pour apprendre : les nations vous laissent un long répit et n'attaquent jamais à plusieurs.",
     "desc_medium": "La vraie partie : un voisin frappe dès que votre frontière paraît faible.",
     "desc_hard": "Aussi fortes que vous, et prêtes à vous attaquer à deux.",

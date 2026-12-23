@@ -950,7 +950,8 @@ export class HostLobbyModal extends BaseModal {
               },
               difficulty: {
                 selected: this.selectedDifficulty,
-                disabled: this.nations === 0,
+                // 0 before the map's own nations are counted: not a choice yet.
+                disabled: this.defaultNationCount > 0 && this.nations === 0,
               },
               gameMode: {
                 selected: this.gameMode,
