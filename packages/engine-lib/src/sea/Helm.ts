@@ -132,6 +132,9 @@ const CRAWLS = 0.4;
 /** With that far to go by itself, it lies as it comes (tiles). */
 const FAR_OFF = 60;
 
+/** Off its course by less than that (radians), it doesn't touch the wheel. */
+const HOLDS = 0.03;
+
 /** What it tries when another hull is in its way: the share of its speed, how
  *  much it moves aside, and the share of its turn. */
 const WAYS_ROUND: ReadonlyArray<readonly [number, number, number]> = [
@@ -262,6 +265,42 @@ export class Helm {
     this.wasY.fill(y);
     this.still = SPAN;
     this.wakeN = 0;
+  }
+
+  /** That is the way it points, as it is first seen. */
+  point(heading: number): void {
+    this.aimed = true;
+    this.heading = heading;
+  }
+
+  /** First seen at (x, y), already under way: its pilot `came` that way. */
+  cameAlong(
+    came: readonly (readonly [number, number])[],
+    x: number,
+    y: number,
+  ): void {
+    this.rest(...came[0]);
+    for (const [px, py] of came) {
+      this.still = px !== this.rawX || py !== this.rawY ? 0 : this.still + 1;
+      this.rawX = px;
+      this.rawY = py;
+      this.follow();
+    }
+    this.x = x;
+    this.y = y;
+    const pace = this.pace();
+    if (pace < SHUFFLES) return;
+    const { trailX, trailY } = this;
+    const far = (i: number) =>
+      hypot(trailX[i % TRAIL] - x, trailY[i % TRAIL] - y);
+    this.aim = this.last;
+    for (let i = this.last - 1; i >= 0 && i > this.last - TRAIL; i--) {
+      if (far(i) < far(this.aim)) this.aim = i;
+    }
+    while (this.aim < this.last && far(this.aim) < LOOKS) this.aim++;
+    const to = this.aim % TRAIL;
+    this.point(atan2(trailY[to] - y, trailX[to] - x));
+    this.speed = this.wish = pace;
   }
 
   /**
@@ -569,10 +608,12 @@ export class Helm {
       if (side * off < 0) off -= Math.sign(off) * TAU;
     }
     const most = this.mostYaw() * (1 + strain);
+    // A hair off its course, it holds the wheel: no swinging to and fro.
+    const held = Math.max(-HOLDS, Math.min(HOLDS, off));
     const sharp =
       Math.abs(off) > PI / 2
         ? Math.sign(off) * most
-        : (2 * sin(off) * this.speed) / d;
+        : (2 * sin(off - held) * this.speed) / d;
     const turn = Math.max(-most, Math.min(most, sharp));
     const rudder = most * RUDDER;
     this.yaw += Math.max(-rudder, Math.min(rudder, turn - this.yaw));
