@@ -1,8 +1,10 @@
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerInfo,
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { AirliftExecution } from "@sovnation/engine/execution/air/AirliftExecution";
 import { AirportExecution } from "@sovnation/engine/execution/air/AirportExecution";
@@ -102,6 +104,29 @@ describe("air power", () => {
     expect(plane.isActive()).toBe(false);
     expect(me.gold()).toBeGreaterThan(goldMe);
     expect(them.gold()).toBeGreaterThan(goldThem);
+  });
+
+  test("whose land a plane full of soldiers flies to hears of it, once", () => {
+    airport(me, 30, 30);
+    executeTicks(game, 2);
+    me.addTroops(AIRLIFT_TROOPS_PER_LEVEL * 4);
+    const warned = (to: TileRef, from: Unit | null = null) => {
+      game.addExecution(new AirliftExecution(me, to, 1000, from));
+      const said = [game.executeNextTick(), game.executeNextTick()].flatMap(
+        (u) => u[GameUpdateType.UnitIncoming],
+      );
+      expect(me.units(UnitType.TransportPlane).length).toBeGreaterThan(0);
+      return said.map((u) => [u.message, u.playerID]);
+    };
+    expect(warned(game.ref(145, 145))).toEqual([
+      ["events_display.airlift_incoming", them.smallID()],
+    ]);
+    // Nobody's land, or mine: nobody to warn.
+    expect(warned(game.ref(100, 30))).toEqual([]);
+    expect(warned(game.ref(50, 50))).toEqual([]);
+    // The planes of an assault, each from its own base, are told together.
+    const [base] = me.units(UnitType.Airport);
+    expect(warned(game.ref(145, 145), base)).toEqual([]);
   });
 
   test("an airlift into the wilderness lands and attacks from there", () => {

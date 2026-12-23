@@ -307,6 +307,27 @@ describe("events-display", () => {
     expect(rowSaying("asked").hasAttribute("data-quiet")).toBe(false);
   });
 
+  it("keeps what an influence does to me in sight, and what I do with it small", async () => {
+    const told = (message: string) =>
+      feed().onDisplayMessageEvent({
+        type: GameUpdateType.DisplayEvent,
+        message: `events_display.${message}`,
+        messageType: MessageType.INFLUENCE,
+        playerID: ME,
+        focusPlayerID: ENEMY,
+        focusTile: 12,
+        params: { name: "Player2", seconds: 60, count: 3, gold: "10K" },
+      });
+    const suffered = ["guerrilla_on_you", "embargo_on_you"];
+    for (const m of [...suffered, "bounty_posted"]) told(m);
+    await advanceTo(1);
+    const row = (key: string) => rowSaying(`events_display.${key}`);
+    for (const m of suffered) expect(row(m).dataset.tier, m).toBe("important");
+    expect(row("bounty_posted").dataset.tier).toBe("routine");
+    // Fighters come for my land: the look of an attack, and where to see it.
+    expect(row("guerrilla_on_you").querySelector(".sov-see-it")).not.toBeNull();
+  });
+
   it("shows the newest four routine events", async () => {
     for (let i = 0; i < 6; i++) {
       feed().addEvent({

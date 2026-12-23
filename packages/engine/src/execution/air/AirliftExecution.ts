@@ -117,6 +117,15 @@ export class AirliftExecution implements Execution {
       targetTile: this.dst,
     });
     this.flight = Flight.from(mg, base.tile());
+    // The planes of an assault are announced together (AirAssaultExecution).
+    if (this.from === null && target.isPlayer() && target !== this.owner_) {
+      mg.displayIncomingUnit(
+        this.plane.id(),
+        "events_display.airlift_incoming",
+        MessageType.NAVAL_INVASION_INBOUND,
+        (target as Player).id(),
+      );
+    }
   }
 
   tick(_ticks: number): void {

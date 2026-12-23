@@ -644,19 +644,6 @@ describe("SoundEffectController", () => {
       gone(b);
       expect(drain()).toEqual(["bridge/pulled"]);
     });
-
-    it("sounds the alarm of whom it is thrown at", () => {
-      step([], {
-        [GameUpdateType.DisplayEvent]: [
-          {
-            playerID: 1,
-            message: "events_display.bridge_toward_you",
-            messageType: MessageType.UNDER_ATTACK,
-          },
-        ],
-      });
-      expect(drain()).toEqual(["alert/bridge"]);
-    });
   });
 
   describe("an EMP missile", () => {
@@ -825,6 +812,7 @@ describe("SoundEffectController", () => {
       ["fleet", "enemy_carrier_near", "alert/carrier-near"],
       ["betrayal", undefined, "state/betrayed"],
       ["attack", "mercenaries_on_you", "alert/mercenaries"],
+      ["attack", "bridge_toward_you", "alert/bridge"],
     ])("sounds a %s (%s) as it lights up", (kind, said, cue) => {
       if (said) {
         // The engine still says it under that name.
@@ -836,6 +824,12 @@ describe("SoundEffectController", () => {
       expect(drain()).toEqual([cue]);
       // The message itself says nothing more.
       if (said) event(said);
+      expect(drain()).toEqual([]);
+    });
+
+    it("leaves fighters rising to the sound of their influence", () => {
+      step();
+      danger("attack", "guerrilla_on_you");
       expect(drain()).toEqual([]);
     });
 

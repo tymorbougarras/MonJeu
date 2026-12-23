@@ -14,6 +14,7 @@ import {
   UnitIncomingUpdate,
   WorldEventUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
+import type { InfluenceKind } from "@sovnation/engine-api/game/Influences";
 import {
   WORLD_EVENTS,
   WorldEventKind,
@@ -59,6 +60,7 @@ import {
   severityColors,
   translateText,
 } from "../../Utils";
+import { influenceIcon } from "../BuildCategories";
 import { requestTicksLeft, ticksToSeconds } from "../GameTicks";
 import { armyKeys, keepPressKeysFromGame, pressWithoutFocus } from "../HudKeys";
 import { peaceReason } from "../PeaceText";
@@ -77,6 +79,8 @@ interface GameEvent {
   highlight?: boolean;
   /** Show in the small feed even if the type is normally tier 1. */
   minor?: boolean;
+  /** Show among the important events though the type is routine. */
+  major?: boolean;
   createdAt: number;
   onDelete?: () => void;
   focusID?: number;
@@ -211,7 +215,7 @@ const TIER_1_TYPES: ReadonlySet<MessageType> = new Set([
 ]);
 
 const isImportant = (event: GameEvent): boolean =>
-  TIER_1_TYPES.has(event.type) && !event.minor;
+  (TIER_1_TYPES.has(event.type) || event.major === true) && !event.minor;
 
 const byAge = (a: GameEvent, b: GameEvent) => a.createdAt - b.createdAt;
 
@@ -240,6 +244,32 @@ const COMING_FOR_ME: ReadonlySet<MessageType> = new Set([
   MessageType.UNDER_ATTACK,
   MessageType.NAVAL_INVASION_INBOUND,
 ]);
+
+/**
+ * What somebody's influence does to me, by the kind that did it: the line
+ * says what to do about it, so it doesn't wait among the routine news. All
+ * the rest of the category (what I did, how it ended) stays there.
+ */
+const DONE_TO_ME: Readonly<
+  Record<string, { kind: InfluenceKind; attack?: true }>
+> = {
+  "events_display.guerrilla_on_you": { kind: "guerrilla", attack: true },
+  "events_display.mercenaries_on_you": { kind: "mercenaries", attack: true },
+  "events_display.embargo_on_you": { kind: "embargo" },
+  "events_display.embargo_on_you_oil": { kind: "embargo" },
+  "events_display.embargo_well_lost": { kind: "embargo" },
+  "events_display.cyberattack_on_you": { kind: "cyberattack" },
+  "events_display.bounty_on_you": { kind: "bounty" },
+};
+
+/** The icon of a line whose type alone does not say enough. */
+function iconOf(key: string): OfIconName | undefined {
+  const suffered = DONE_TO_ME[key];
+  if (suffered !== undefined) return influenceIcon(suffered.kind);
+  if (key.startsWith("events_display.emp_missile_")) return "emp-missile";
+  if (key === "events_display.bridge_toward_you") return "military-bridge";
+  return undefined;
+}
 
 const PEACE_SOUNDS: Partial<Record<PeaceUpdate["event"], SoundEffect>> = {
   offer: "state/peace-sent",
@@ -1229,24 +1259,23 @@ export class EventsDisplay extends LitElement implements Controller {
 
     const unitView =
       event.unitID !== undefined ? this.game.unit(event.unitID) : undefined;
+    const suffered = DONE_TO_ME[event.message];
+    const type = suffered?.attack
+      ? MessageType.UNDER_ATTACK
+      : event.messageType;
     this.addEvent({
       ...text,
       marching,
       createdAt: this.game.ticks(),
       highlight: true,
-      type: event.messageType,
+      type,
+      major: suffered !== undefined,
       unsafeDescription: true,
-      icon: event.message.startsWith("events_display.emp_missile_")
-        ? "emp-missile"
-        : event.message === "events_display.bridge_toward_you"
-          ? "military-bridge"
-          : undefined,
+      icon: iconOf(event.message),
       unitView: unitView,
       focusID: event.focusPlayerID,
       focusTile: event.focusTile,
-      threatFrom: COMING_FOR_ME.has(event.messageType)
-        ? event.focusPlayerID
-        : undefined,
+      threatFrom: COMING_FOR_ME.has(type) ? event.focusPlayerID : undefined,
     });
   }
 

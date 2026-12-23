@@ -1660,6 +1660,7 @@
     "fleet_without_port": "Votre flotte n'a plus aucun port : construisez-en un avant {seconds} s, ou ses équipages la saborderont.",
     "idle_prey": "Vous ne prenez plus de terres : les nations vous voient maintenant comme une proie. Attaquez, ou tenez vos frontières.",
     "airlift_grounded": "Mauvais temps : vos avions ne peuvent pas voler là-bas pour l'instant.",
+    "airlift_incoming": "{name} vous envoie {troops} soldats par avion. Lanceurs de missiles et chasseurs peuvent l'abattre.",
     "airlift_returned": "Votre avion n'a pas pu atterrir : {troops} troupes sont de retour.",
     "needs_carrier": "Autre continent, de l'autre côté d'un océan : envoyez d'abord un porte-avions près de cette côte.",
     "boat_carrier_gone": "Aucun de vos porte-avions ne couvre plus cette côte : votre bateau rentre.",

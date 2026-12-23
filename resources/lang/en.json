@@ -2079,6 +2079,7 @@
     "accept_peace": "Make peace",
     "airlift_carrier_gone": "No carrier of yours covers that place any more: {troops} troops are back.",
     "airlift_grounded": "Bad weather: your planes can't fly there for now.",
+    "airlift_incoming": "{name} is flying {troops} troops to your land. Missile launchers and fighters can shoot the plane down.",
     "airlift_returned": "Your plane couldn't land: {troops} troops are back.",
     "alliance_accepted": "accepted",
     "alliance_expired": "Your alliance with {name} expired",
