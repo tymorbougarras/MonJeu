@@ -30,7 +30,12 @@ import {
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import type { Column, Plan } from "../game/ArmyColumns";
-import { ArmyField, armyField, returnTroopsAt } from "../game/ArmyField";
+import {
+  ArmyField,
+  armyField,
+  type FieldOrder,
+  returnTroopsAt,
+} from "../game/ArmyField";
 import { attackLogicInput } from "../game/AttackInput";
 import {
   type BattleSave,
@@ -116,6 +121,8 @@ export class AttackExecution implements Execution {
      * border may also touch a beach overseas, where no army walks.
      */
     private musterTile: TileRef | null = null,
+    /** Let go by G: the order of the crowd that attacks (ArmyPull). */
+    private crowd: number | null = null,
   ) {}
 
   public targetID(): PlayerID | null {
@@ -330,13 +337,20 @@ export class AttackExecution implements Execution {
     foe: Player | null,
   ): Plan | null {
     const p = this._owner;
-    field.settle(p, field.field(p));
+    const f = field.field(p);
+    field.settle(p, f);
+    let crowd: FieldOrder | null = null;
+    if (this.crowd !== null) {
+      crowd = f.orders.find((o) => o.id === this.crowd) ?? null;
+      if (crowd === null) return null;
+    }
     const plan = field.columns.plan(
       p,
       this.targetSmallID,
       front,
       Math.min(p.troops(), this.startTroops!),
       foe === null,
+      crowd,
     );
     const say = (key: string, params?: Record<string, number>) => {
       const type = MessageType.ATTACK_FAILED;
@@ -1008,6 +1022,7 @@ export class AttackExecution implements Execution {
       crossing: this.crossing === null ? null : [...this.crossing],
       battle: this.battle?.toState() ?? this.battleSaved,
       afterUntil: this.afterUntil,
+      crowd: this.crowd,
     });
   }
 
@@ -1053,6 +1068,7 @@ export class AttackExecution implements Execution {
     this.musterTile = s.musterTile ?? null;
     this.crossing = s.crossing ?? null;
     this.afterUntil = s.afterUntil ?? 0;
+    this.crowd = s.crowd ?? null;
     this.battle = null;
     this.battleSaved = s.battle ?? null;
   }
@@ -1096,6 +1112,7 @@ const AttackExecutionStateSchema = z.object({
       places: z.array(
         z.object({
           cell: zInt(),
+          open: z.boolean(),
           tiles: z.array(zTile()),
           order: z.array(zFinite()),
           credit: zFinite(),
@@ -1110,6 +1127,7 @@ const AttackExecutionStateSchema = z.object({
     .nullable()
     .optional(),
   afterUntil: zInt().optional(),
+  crowd: zInt().nullable().optional(),
 });
 type AttackExecutionState = z.infer<typeof AttackExecutionStateSchema>;
 

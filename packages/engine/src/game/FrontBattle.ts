@@ -12,7 +12,6 @@ import {
 import type { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import type { Column } from "./ArmyColumns";
 import { type ArmyField, FIELD_STEP, type PlayerField } from "./ArmyField";
-import { contactsOf } from "./Contacts";
 import type { Attack, Game, Player } from "./Game";
 
 /**
@@ -38,6 +37,9 @@ const LOOK_AFTER = 20;
 
 interface Place {
   cell: number;
+  /** On the attack's stretch. Else land it took elsewhere: it advances no
+   *  further there, but can lose it. */
+  open: boolean;
   /** The defender's tiles that touch ours there, and which goes first. */
   tiles: TileRef[];
   order: number[];
@@ -122,22 +124,23 @@ export class FrontBattle {
     }
     const map = this.mg.map();
     const { af } = this;
-    const from =
-      col !== null
-        ? new Set(col.stretch)
-        : new Set([...this.won].filter(([, n]) => n > 0).map(([c]) => c));
+    const on = new Set(col?.stretch ?? []);
     const before = this.places;
     const orders = new Map<TileRef, number>();
     for (const p of before)
       p.tiles.forEach((t, i) => orders.set(t, p.order[i]));
     this.places = [];
     attack.clearBorder();
-    const { count, ours, theirs } = contactsOf(this.mg, this.owner);
-    for (let i = 0; i < count; i++) {
+    const { ours, theirs, cells } = af.columns.touch(this.owner, this.foe);
+    for (let i = 0; i < theirs.length; i++) {
+      const c = cells[i];
+      const open = on.has(c);
+      if (!open && !this.won.has(c)) continue;
       const t = theirs[i];
-      if (map.ownerID(t) !== this.foe) continue;
-      if (!from.has(af.cellOf(ours[i])) || this.host.isShut(t)) continue;
-      this.add(attack, t, orders.get(t));
+      if (map.ownerID(t) !== this.foe || map.ownerID(ours[i]) !== this.me) {
+        continue;
+      }
+      if (!this.host.isShut(t)) this.add(attack, t, open, orders.get(t));
     }
     for (const p of this.places) {
       const old = before.find((x) => x.cell === p.cell);
@@ -147,13 +150,17 @@ export class FrontBattle {
     }
   }
 
-  private placeAt(cell: number): Place {
+  private placeAt(cell: number, open: boolean): Place {
     let i = 0;
     while (i < this.places.length && this.places[i].cell < cell) i++;
     const p = this.places[i];
-    if (p?.cell === cell) return p;
+    if (p?.cell === cell) {
+      p.open ||= open;
+      return p;
+    }
     const fresh: Place = {
       cell,
+      open,
       tiles: [],
       order: [],
       credit: 0,
@@ -166,8 +173,13 @@ export class FrontBattle {
   }
 
   /** `tile`, the defender's and next to ours, is part of the front. */
-  private add(attack: Attack, tile: TileRef, known?: number): void {
-    const place = this.placeAt(this.af.cellOf(tile));
+  private add(
+    attack: Attack,
+    tile: TileRef,
+    open: boolean,
+    known?: number,
+  ): void {
+    const place = this.placeAt(this.af.cellOf(tile), open);
     const order = known ?? this.orderOf(tile);
     const at = place.tiles.indexOf(tile);
     if (at >= 0) {
@@ -312,7 +324,7 @@ export class FrontBattle {
       const before = p.speed;
       p.ratio = contactRatio(a, weight, d + militia);
       p.back = contactRatio(d, this.weightOf(from, this.owner), x);
-      p.speed = lineSpeed(p.ratio);
+      p.speed = p.open ? lineSpeed(p.ratio) : 0;
       if (p.speed === 0 && this.wonAround(p.cell)) {
         p.speed = -lineSpeed(p.back);
       }
@@ -396,7 +408,9 @@ export class FrontBattle {
     if (this.taken.size === 0) return;
     const { af, owner } = this;
     const f = af.field(owner);
-    const each = garrisonOf(owner.troops(), owner.numTilesOwned());
+    let all = owner.troops();
+    for (const c of f.columns) all += c.total();
+    const each = garrisonOf(all, owner.numTilesOwned());
     let staying = 0;
     for (const [cell, tiles] of this.taken) {
       if (!f.land.has(cell)) continue;
@@ -509,7 +523,7 @@ export class FrontBattle {
           !map.isImpassable(t) &&
           !this.host.isShut(t)
         ) {
-          this.add(attack, t);
+          this.add(attack, t, true);
         }
       }
       this.host.took(tile, next.over ? next.mine : undefined);
@@ -554,7 +568,7 @@ export class FrontBattle {
       if (left > 0) this.won.set(cell, left);
       else this.won.delete(cell);
       this.moved = this.mg.ticks();
-      if (this.touching(best) !== null) this.add(attack, best);
+      if (this.touching(best) !== null) this.add(attack, best, p.open);
       if (this.owner.numTilesOwned() === 0) return false;
     }
   }

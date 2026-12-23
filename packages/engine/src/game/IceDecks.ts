@@ -170,7 +170,7 @@ export function iceGaveWay(
   }
   for (const [attack, front] of crossing(mg, ways, broken)) {
     const share = Math.min(1, front / Math.max(1, attack.borderSize()));
-    const dead = Math.floor(attack.troops() * share * ON_THE_ICE);
+    const dead = Math.floor(attack.atFront() * share * ON_THE_ICE);
     if (dead < 1) continue;
     attack.setTroops(attack.troops() - dead);
     lose(attack.attacker(), dead);

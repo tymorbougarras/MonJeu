@@ -1,0 +1,198 @@
+import {
+  MessageType,
+  PlayerInfo,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
+import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
+import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
+import { ArmyField, armyField, CELL } from "@sovnation/engine/game/ArmyField";
+import { Game, Player } from "@sovnation/engine/game/Game";
+import { setup } from "./util/Setup";
+import { UseRealAttackLogic } from "./util/TestConfig";
+
+/**
+ * SovNation: who wins at the front (FrontBattle), on big plains (200×200, all
+ * land). "me" holds x ∈ [0,100), "enemy" the rest: tribes for a country's
+ * army, whose guard moves by itself, would blur the numbers.
+ */
+let game: Game;
+let me: Player;
+let enemy: Player;
+let field: ArmyField;
+let messages: { message: string; type: MessageType }[];
+
+function rect(p: Player, x0: number, y0: number, x1: number, y1: number) {
+  for (let x = x0; x < x1; x++) {
+    for (let y = y0; y < y1; y++) p.conquer(game.ref(x, y));
+  }
+}
+
+function run(ticks: number) {
+  for (let i = 0; i < ticks; i++) {
+    const u = game.executeNextTick();
+    for (const { message, messageType } of u[GameUpdateType.DisplayEvent]) {
+      messages.push({ message, type: messageType });
+    }
+  }
+}
+
+/** Puts `each` soldiers on every cell of a column of cells. */
+function line(p: Player, x: number, each: number, y0 = 0, y1 = 200) {
+  const f = field.field(p);
+  f.rest.clear();
+  for (let y = y0; y < y1; y += CELL) {
+    f.rest.set(field.cellOf(game.ref(x, y)), each);
+  }
+  f.posture = [...f.rest.keys()];
+  f.postureSpread = false;
+  const total = [...f.rest.values()].reduce((a, b) => a + b, 0);
+  p.addTroops(Math.max(0, total - p.troops()));
+  p.removeTroops(Math.max(0, p.troops() - total));
+}
+
+const click = (troops: number, y = 100) =>
+  game.addExecution(
+    new AttackExecution(troops, me, enemy.id(), null, true, game.ref(99, y)),
+  );
+
+/** Tiles of the enemy's half that are now ours, and of ours now theirs. */
+function taken(): { won: number; lost: number } {
+  let won = 0;
+  let lost = 0;
+  for (let y = 0; y < 200; y++) {
+    for (let x = 0; x < 200; x++) {
+      const o = game.owner(game.ref(x, y));
+      if (x >= 100 && o === me) won++;
+      if (x < 100 && o === enemy) lost++;
+    }
+  }
+  return { won, lost };
+}
+
+async function start(theirs = PlayerType.Bot) {
+  messages = [];
+  game = await setup(
+    "big_plains",
+    { infiniteGold: true, instantBuild: true },
+    [
+      new PlayerInfo("me", PlayerType.Bot, null, "me_id"),
+      new PlayerInfo("enemy", theirs, null, "enemy_id"),
+    ],
+    undefined,
+    UseRealAttackLogic,
+  );
+  me = game.player("me_id");
+  enemy = game.player("enemy_id");
+  rect(me, 0, 0, 100, 200);
+  rect(enemy, 100, 0, 200, 200);
+  // Nobody is born meanwhile.
+  game.config().troopIncreaseRate = () => 0;
+  game.addExecution(new ArmyFieldExecution());
+  run(20);
+  field = armyField(game)!;
+}
+
+describe("who wins at the front", () => {
+  beforeEach(async () => {
+    await start();
+  });
+
+  /** `mine` attack where the enemy has `theirs` on each cell of its border. */
+  const meet = (mine: number, theirs: number) => {
+    line(enemy, 104, theirs);
+    line(me, 96, mine / 4, 80, 112);
+    click(mine);
+  };
+
+  test("twice as many: the line moves at once, some 7 tiles deep in 10 s", () => {
+    // 4 cells wide: three of its cells face each place.
+    meet(400_000, 50_000);
+    run(100);
+    const { won, lost } = taken();
+    expect(lost).toBe(0);
+    expect(won).toBeGreaterThan(32 * 4);
+    expect(won).toBeLessThan(32 * 14);
+  });
+
+  test("three times as many go faster still", () => {
+    meet(400_000, 50_000);
+    run(100);
+    const twice = taken().won;
+    meet(600_000, 50_000);
+    run(100);
+    expect(taken().won - twice).toBeGreaterThan(twice * 1.1);
+  });
+
+  test("as many: it holds, nobody gains a tile", () => {
+    meet(200_000, 50_000);
+    run(100);
+    expect(taken()).toEqual({ won: 0, lost: 0 });
+    expect(me.outgoingAttacks()).toHaveLength(1);
+  });
+
+  test("half as many: they gain nothing, and nothing of ours is lost", () => {
+    meet(100_000, 50_000);
+    run(300);
+    expect(taken()).toEqual({ won: 0, lost: 0 });
+  });
+
+  test("more defenders, fewer tiles and more dead", () => {
+    meet(400_000, 25_000);
+    run(100);
+    const easy = taken().won;
+    const cheap = me.outgoingAttacks()[0].troops();
+    rect(enemy, 100, 0, 200, 200);
+    me.outgoingAttacks()[0].delete();
+    run(250);
+    meet(400_000, 50_000);
+    run(100);
+    expect(taken().won).toBeLessThan(easy * 0.7);
+    expect(me.outgoingAttacks()[0].troops()).toBeLessThan(cheap);
+  });
+
+  test("a defender grown stronger takes back what it lost, and stops there", () => {
+    meet(400_000, 20_000);
+    run(60);
+    expect(taken().won).toBeGreaterThan(50);
+    // Ten times as many come.
+    const f = field.field(enemy);
+    for (const [c, n] of [...f.rest]) f.rest.set(c, n * 40);
+    enemy.addTroops(40 * enemy.troops());
+    for (const c of [...f.rest.keys()]) f.rest.set(c + 1, f.rest.get(c)!);
+    run(200);
+    const { won, lost } = taken();
+    expect(won).toBeLessThan(10);
+    expect(lost).toBe(0);
+  });
+
+  test("a fort makes its soldiers worth two", () => {
+    enemy.addGold(1_000_000_000n);
+    enemy.buildUnit(UnitType.DefensePost, game.ref(106, 100), {});
+    meet(400_000, 50_000);
+    run(100);
+    // Two to one is even against a fort.
+    expect(taken().won).toBeLessThan(20);
+  });
+
+  test("the tiles taken keep a garrison", () => {
+    meet(400_000, 10_000);
+    run(150);
+    const f = field.field(me);
+    let guards = 0;
+    for (const [c, n] of f.rest) if (field.cellX(c) >= 100 / CELL) guards += n;
+    expect(taken().won).toBeGreaterThan(100);
+    expect(guards).toBeGreaterThan(0);
+  });
+
+  test("nothing moves for 15 seconds: they hold the line, and are told so", async () => {
+    await start(PlayerType.Human);
+    meet(200_000, 50_000);
+    run(400);
+    expect(me.outgoingAttacks()).toHaveLength(0);
+    // Two thirds of them live.
+    expect(me.troops()).toBeGreaterThan(100_000);
+    expect(taken().lost).toBe(0);
+  });
+});

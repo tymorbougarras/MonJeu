@@ -78,6 +78,10 @@ export const FRONT_CELLS_MOST = 24;
 /** Tiles a second of any soldier on the way, on a plain: a click's, G's, H's,
  *  the guard's, everybody's. */
 export const MARCH_SPEED = 30;
+/** The guard helps by itself, slowly: every so many seconds, no more than this
+ *  share of its free soldiers sets off. A hand (key G) does far better. */
+export const GUARD_SECONDS = 3;
+export const GUARD_SHARE = 0.05;
 /** A click first takes this share of each place, the nearest first: the
  *  border next to it thins, it isn't left empty. */
 export const TAKE_FIRST = 0.8;

@@ -4,7 +4,7 @@ import {
   ColumnState,
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { Column } from "./ArmyColumns";
-import type { ArmyField, FieldOrder, Walkers } from "./ArmyField";
+import type { ArmyField, Walkers } from "./ArmyField";
 import type { Game } from "./Game";
 
 /**
@@ -22,12 +22,12 @@ export function armyNews(
   for (const f of field.allFields()) {
     const p = mg.playerBySmallID(f.smallID);
     if (!p.isPlayer() || !p.isAlive()) continue;
-    const tell = (w: Walkers, column: number, o: FieldOrder | null) => {
+    const tell = (w: Walkers, column: number) => {
       for (const [c, m] of w.carried) {
         if (m < 1) continue;
         const next = w.next.get(c) ?? c;
         const into = next === c ? 0 : (w.prog.get(c) ?? 0);
-        const pace = round(field.paceOf(o, c, next));
+        const pace = round(field.paceOf(c, next));
         walkers.push(
           f.smallID,
           column,
@@ -39,10 +39,10 @@ export function armyNews(
         );
       }
     };
-    for (const o of f.orders) tell(o, 0, o);
+    for (const o of f.orders) tell(o, 0);
     for (const col of f.columns) {
       if (col.gone || col.total() < 1) continue;
-      tell(col, col.id, null);
+      tell(col, col.id);
       columns.push({
         id: col.id,
         attack: col.attack,

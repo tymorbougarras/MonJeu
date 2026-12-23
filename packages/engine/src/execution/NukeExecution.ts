@@ -25,7 +25,14 @@ import {
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { nukeHits } from "../game/CancelNukes";
-import { Execution, Game, isUnit, Player, Unit } from "../game/Game";
+import {
+  type Attack,
+  Execution,
+  Game,
+  isUnit,
+  Player,
+  Unit,
+} from "../game/Game";
 import { UniversalPathFinding } from "../pathfinding/PathFinder";
 import { ParabolaUniversalPathFinder } from "../pathfinding/PathFinder.Parabola";
 import { PathStatus } from "../pathfinding/types";
@@ -539,7 +546,10 @@ export class NukeExecution implements Execution {
       for (const unit of transportShips) {
         transportShipTroops.set(unit, unit.troops());
       }
-      const outgoingAttacks = player.outgoingAttacks();
+      const attackTroops = new Map<Attack, number>();
+      for (const attack of player.outgoingAttacks()) {
+        attackTroops.set(attack, attack.troops());
+      }
       const maxTroops = config.maxTroops(player);
       // nukeDeathFactor could compute the complete fallout in a single call instead
       for (let i = 0; i < numImpactedTiles; i++) {
@@ -553,15 +563,14 @@ export class NukeExecution implements Execution {
             maxTroops,
           ),
         );
-        for (const attack of outgoingAttacks) {
-          const attackTroops = attack.troops();
+        for (const [attack, troops] of attackTroops) {
           const deaths = config.nukeDeathFactor(
             this.nukeType,
-            attackTroops,
+            troops,
             numTilesLeft,
             maxTroops,
           );
-          attack.setTroops(attackTroops - deaths);
+          attackTroops.set(attack, Math.max(0, troops - deaths));
         }
         for (const unit of transportShips) {
           const unitTroops = transportShipTroops.get(unit) ?? unit.troops();
@@ -574,6 +583,7 @@ export class NukeExecution implements Execution {
           transportShipTroops.set(unit, Math.max(0, unitTroops - deaths));
         }
       }
+      for (const [attack, troops] of attackTroops) attack.setTroops(troops);
       for (const [unit, troops] of transportShipTroops) {
         unit.setTroops(troops);
       }

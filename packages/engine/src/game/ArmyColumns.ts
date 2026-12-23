@@ -8,7 +8,13 @@ import {
 } from "@sovnation/engine-lib/game/Balance";
 import { frontCells } from "@sovnation/engine-lib/game/Contact";
 import type { CellDistances } from "./ArmyCells";
-import type { ArmyField, PlayerField, Walkers } from "./ArmyField";
+import {
+  type ArmyField,
+  FIELD_STEP,
+  type FieldOrder,
+  type PlayerField,
+  type Walkers,
+} from "./ArmyField";
 import { contactsOf } from "./Contacts";
 import type { Game, Player } from "./Game";
 
@@ -125,6 +131,8 @@ export interface Plan {
   joins: Column | null;
   /** Soldiers taken, by cell, the nearest first. */
   takes: [cell: number, soldiers: number][];
+  /** Or those G held: that very crowd goes, nobody else. */
+  crowd: FieldOrder | null;
   total: number;
 }
 
@@ -145,7 +153,22 @@ export interface ColumnSave {
   frontMass: number[];
 }
 
+/** Tiles of ours, and those of one other owner's they touch, in pairs. */
+export interface Touch {
+  readonly ours: TileRef[];
+  readonly theirs: TileRef[];
+  /** The cell of each of `ours`. */
+  readonly cells: number[];
+}
+const NO_TOUCH: Touch = { ours: [], theirs: [], cells: [] };
+
 export class ArmyColumns {
+  /** touch(): what was read of each country, and when. */
+  private readonly read = new Map<
+    number,
+    { tick: number; by: Map<number, Touch> }
+  >();
+
   constructor(
     private readonly mg: Game,
     private readonly af: ArmyField,
@@ -164,6 +187,8 @@ export class ArmyColumns {
     want: number,
     /** A landing or free land has a front of its own. */
     alone = false,
+    /** The order of the crowd that goes (then `want` doesn't count). */
+    crowd: FieldOrder | null = null,
   ): Plan | null {
     const { af } = this;
     af.ensureLand();
@@ -183,10 +208,11 @@ export class ArmyColumns {
       tile = seen.tile;
     }
     const dist = af.distances(f, stretch);
-    const takes = this.nearest(f, dist, tile, want);
+    const takes = crowd !== null ? [] : this.nearest(f, dist, tile, want);
     let total = 0;
     for (const [, n] of takes) total += n;
-    return { target, front: tile, stretch, dist, joins, takes, total };
+    if (crowd !== null) for (const n of crowd.carried.values()) total += n;
+    return { target, front: tile, stretch, dist, joins, takes, crowd, total };
   }
 
   /**
@@ -273,6 +299,13 @@ export class ArmyColumns {
       af.setRest(f, c, f.rest.get(c)! - n);
       this.put(col, c, n, 0);
     }
+    const { crowd } = plan;
+    if (crowd !== null) {
+      for (const [c, n] of crowd.carried) {
+        this.put(col, c, n, crowd.prog.get(c) ?? 0);
+      }
+      f.orders = f.orders.filter((o) => o !== crowd);
+    }
     af.count(p, f, -plan.total);
     if (plan.joins === null) this.know(f, col, plan.dist);
     this.arrive(col);
@@ -358,6 +391,45 @@ export class ArmyColumns {
   // ---- the front ----------------------------------------------------------
 
   /**
+   * Where `p` touches `target`, as it was when first asked this tick: all the
+   * fronts of a country look on the same tick, and read its border once. For
+   * the game's own steps only: a screen that asked between two ticks would
+   * change what they read.
+   */
+  touch(p: Player, target: number): Touch {
+    const tick = this.mg.ticks();
+    let known = this.read.get(p.smallID());
+    if (known?.tick !== tick) {
+      known = { tick, by: this.readTouch(p) };
+      this.read.set(p.smallID(), known);
+    }
+    return known.by.get(target) ?? NO_TOUCH;
+  }
+
+  /** Where `p` touches each country (0: free land), as it is now. */
+  private readTouch(p: Player): Map<number, Touch> {
+    const { mg, af } = this;
+    const map = mg.map();
+    const by = new Map<number, Touch>();
+    const { count, ours, theirs } = contactsOf(mg, p);
+    let last: Touch = NO_TOUCH;
+    let of = -1;
+    for (let i = 0; i < count; i++) {
+      const o = map.ownerID(theirs[i]);
+      if (o !== of) {
+        of = o;
+        const had = by.get(o);
+        last = had ?? { ours: [], theirs: [], cells: [] };
+        if (had === undefined) by.set(o, last);
+      }
+      last.ours.push(ours[i]);
+      last.theirs.push(theirs[i]);
+      last.cells.push(af.cellOf(ours[i]));
+    }
+    return by;
+  }
+
+  /**
    * The stretch of border with `target` around (x, y): the nearest own cells
    * that touch it, as many as the country may use, all of one land. `on`: only
    * on these lands.
@@ -369,21 +441,24 @@ export class ArmyColumns {
     x: number,
     y: number,
     on: ReadonlySet<number> | null,
+    touch: Touch = this.readTouch(p).get(target) ?? NO_TOUCH,
   ): { tile: TileRef; stretch: number[] } | null {
     const { af, mg } = this;
     const map = mg.map();
     const lands = af.components(f);
-    const { count, ours, theirs } = contactsOf(mg, p);
+    const me = p.smallID();
+    const { ours, theirs, cells: at } = touch;
     const cells = new Set<number>();
     let tile = -1;
     let least = Infinity;
     let last = -1;
-    for (let i = 0; i < count; i++) {
-      if (map.ownerID(theirs[i]) !== target) continue;
+    for (let i = 0; i < ours.length; i++) {
       const t = ours[i];
       if (t === last) continue;
+      // Since it was read, this tick.
+      if (map.ownerID(t) !== me || map.ownerID(theirs[i]) !== target) continue;
       last = t;
-      const c = af.cellOf(t);
+      const c = at[i];
       if (on !== null && !cells.has(c) && !on.has(lands.get(c)!)) continue;
       cells.add(c);
       const dx = map.x(t) - x;
@@ -439,7 +514,8 @@ export class ArmyColumns {
         if (k !== undefined) on.add(k);
       }
     }
-    const seen = this.look(p, f, col.target, x, y, on);
+    const touch = this.touch(p, col.target);
+    const seen = this.look(p, f, col.target, x, y, on, touch);
     col.looks++;
     if (seen !== null && col.target !== 0) {
       const at = af.cellOf(mg.ref(Math.floor(x), Math.floor(y)));
@@ -465,11 +541,13 @@ export class ArmyColumns {
 
   /** Every FIELD_STEP ticks: they walk, those who are there even out. */
   step(p: Player, f: PlayerField, step: number): void {
+    const looks =
+      (step + Math.floor(p.smallID() / FIELD_STEP)) % LOOK_EVERY === 0;
     for (const col of f.columns) {
       if (col.gone) continue;
       this.fallBack(f, col);
       const lost = col.stretch.some((c) => !f.land.has(c));
-      if (lost || (step + col.id) % LOOK_EVERY === 0) {
+      if (lost || looks) {
         this.lookAgain(p, f, col);
         if (col.gone) continue;
       }

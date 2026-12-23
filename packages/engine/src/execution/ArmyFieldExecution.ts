@@ -50,11 +50,21 @@ export class ArmyFieldExecution implements Execution {
       targetSmallID: number,
       front: TileRef,
       troops: number,
+      crowd: number,
     ) => {
       const target = mg.playerBySmallID(targetSmallID);
       if (target.isPlayer() && !p.canAttackPlayer(target as Player)) return;
       mg.addExecution(
-        new AttackExecution(troops, p, target.id(), null, true, front),
+        new AttackExecution(
+          troops,
+          p,
+          target.id(),
+          null,
+          true,
+          front,
+          null,
+          crowd,
+        ),
       );
     };
     // G beyond the sea: the army gathered on the coast sails on.
