@@ -53,7 +53,7 @@ HOMES = """
     longhouse stoops stoops2 windtower
     sidi sidi2 dar houch souk avenue unfinished africa ghorfas tozeur matmata
     chapel windmill bothy igloo stilts blacktent chum camp pottery
-    shard gherkin needle crescent globe sister twist bamboo pearl grove drum
+    shard gherkin needle crescent globe sister twist stalk pearl grove drum
     empire bundle
 """.split()
 
