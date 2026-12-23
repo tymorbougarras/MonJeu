@@ -1441,6 +1441,11 @@ export class GPURenderer {
     return this.seaPass.at(x, y, this.screenZoom());
   }
 
+  /** An earthquake, or a great wave: the houses feel it that far. */
+  shakeHouses(x: number, y: number, far: number): void {
+    this.placesPass.struck(x, y, far);
+  }
+
   /** The houses around feel a bomb, and a missile a little. */
   private shakes({ unitType, reachedTarget, pos }: DeadUnitFx): void {
     if (!reachedTarget) return;

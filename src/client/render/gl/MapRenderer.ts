@@ -953,6 +953,11 @@ export class MapRenderer {
     this.renderer?.breakIce(cells, tile, by);
   }
 
+  /** SovNation: the earth or the sea hit the houses there, that far. */
+  shakeHouses(x: number, y: number, far: number): void {
+    this.renderer?.shakeHouses(x, y, far);
+  }
+
   /** SovNation: all the water that cold waves freeze now. */
   setColdIce(cells: ReadonlySet<number>): void {
     this.renderer?.setColdIce(cells);
