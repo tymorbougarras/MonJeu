@@ -37,6 +37,7 @@ flat in float vAtlasIdx;
 flat in float vSize;
 flat in float vPinned;
 flat in float vPresence;         // its opacity, less for another country's
+flat in float vBare;             // 1: its icon alone, without the piece
 
 out vec4 fragColor;
 
@@ -204,7 +205,7 @@ void main() {
   float sdfShadow = shapeSDF(vLocalPos - vec2(0.06, th + 0.05), radius);
   float shadowAlpha = 0.34 * (1.0 - smoothstep(-0.03, 0.09, sdfShadow));
 
-  if (outerAlpha <= 0.0 && sideAlpha <= 0.0 && shadowAlpha <= 0.004) discard;
+  if (vBare <= 0.0 && outerAlpha <= 0.0 && sideAlpha <= 0.0 && shadowAlpha <= 0.004) discard;
 
   float borderMask = 1.0 - smoothstep(-fw, fw, sdf + borderWidth);
 
@@ -276,6 +277,7 @@ void main() {
   // Sample icon from atlas (white on transparent)
   // Only on a token large enough for it to be read
   float iconAlpha = 0.0;
+  float edgeAlpha = 0.0; // the dark edge of an icon alone
   float legible = smoothstep(9.0, 12.5, vSize / uDpr);
   if (legible > 0.0) {
     // Clamp UV to this atlas column to prevent bleeding into neighbours
@@ -288,7 +290,12 @@ void main() {
     float inBounds = step(colStart, vAtlasUV.x) * step(vAtlasUV.x, colEnd)
                    * step(0.0, vAtlasUV.y) * step(vAtlasUV.y, 1.0);
     // Clip to fill area so icon doesn't bleed into the border ring.
-    iconAlpha = iconSample.a * borderMask * inBounds * legible;
+    iconAlpha = iconSample.a * mix(borderMask, 1.0, vBare) * inBounds * legible;
+    if (vBare > 0.0) {
+      // Crisp, on the blur of itself that a smaller copy of the atlas gives.
+      iconAlpha = mix(iconAlpha, smoothstep(0.2, 0.75, iconAlpha), vBare);
+      edgeAlpha = smoothstep(0.04, 0.34, texture(uAtlas, safeUV, 1.9).a) * 0.9 * inBounds * legible;
+    }
   }
 
   // Composite: tinted icon over player-colored shape.
@@ -400,7 +407,21 @@ void main() {
   vec3 underRGB = sideA > 0.0 ? sideRGB : vec3(0.05, 0.03, 0.08);
   float underA = max(sideA, shA);
   float outA = faceA + underA * (1.0 - faceA);
+  vec3 outRGB = finalRGB * faceA + underRGB * underA * (1.0 - faceA);
+  if (vBare > 0.0) {
+    // The icon alone, edged with its country's darkest shade.
+    float bareA = max(iconAlpha, edgeAlpha) * underScale;
+    vec3 edge = borderColor.rgb;
+    if (ring == BUILDING) {
+      // It fills from the ground up as its building does.
+      edge = vec3(0.13, 0.11, 0.18);
+      if (0.5 - vLocalPos.y > fract(vState)) glyphColor = vec3(0.5, 0.49, 0.56);
+    }
+    vec3 bareRGB = mix(edge, glyphColor, iconAlpha);
+    outRGB = mix(outRGB, bareRGB * bareA, vBare);
+    outA = mix(outA, bareA, vBare);
+  }
   if (outA <= 0.002) discard;
-  vec3 outRGB = (finalRGB * faceA + underRGB * underA * (1.0 - faceA)) / outA;
+  outRGB /= outA;
   fragColor = vec4(outRGB, outA * vPresence);
 }

@@ -4,8 +4,9 @@
  * sampled from a pre-built atlas (generate-sprite-atlases.mjs).
  *
  * From afar it is a pip, up close a pin at the foot of the building, whose
- * picture (PlacesPass) says the rest; and it only shows where there is room
- * for it (TokenRoom.ts): a late game has over a thousand buildings.
+ * picture (PlacesPass) says the rest: the icon alone, unless something is
+ * going on there. It only shows where there is room for it (TokenRoom.ts): a
+ * late game has over a thousand buildings.
  *
  * One instanced draw call per frame.
  *
@@ -52,6 +53,11 @@ const FLOATS_PER_INSTANCE = 8;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 /** Ticks between two looks at a building whose ring is still. */
 const LOOKS_EVERY = 3;
+/** How new a building site of the player's is, for token.glsl, then how many
+ *  ticks the building stands out once done, the last ones shrinking. */
+const SITE = 0.6;
+const NEW_TICKS = 60;
+const SHRINKS = 15;
 
 // ---------------------------------------------------------------------------
 // StructurePass
@@ -67,6 +73,7 @@ export class StructurePass {
   private sendToken: ReturnType<typeof tokenUniforms>;
   private uWorldZoom: WebGLUniformLocation;
   private uIconFills: WebGLUniformLocation;
+  private uPlates: WebGLUniformLocation;
   private uGhostAlpha: WebGLUniformLocation;
   private uOutlineColor: WebGLUniformLocation;
   private uAltView: WebGLUniformLocation;
@@ -130,6 +137,7 @@ export class StructurePass {
       gl,
       shaderSrc(withToken(structureVertSrc), {
         ATLAS_COLS,
+        BUILDING: Ring.Building,
         OUTAGE: Ring.Outage,
         POWER_CUT: Ring.PowerCut,
         CLOSED: Ring.Closed,
@@ -146,6 +154,7 @@ export class StructurePass {
     this.sendToken = tokenUniforms(gl, this.program);
     this.uWorldZoom = gl.getUniformLocation(this.program, "uWorldZoom")!;
     this.uIconFills = gl.getUniformLocation(this.program, "uIconFills")!;
+    this.uPlates = gl.getUniformLocation(this.program, "uPlates")!;
     this.uGhostAlpha = gl.getUniformLocation(this.program, "uGhostAlpha")!;
     this.uOutlineColor = gl.getUniformLocation(this.program, "uOutlineColor")!;
     this.uAltView = gl.getUniformLocation(this.program, "uAltView")!;
@@ -285,6 +294,9 @@ export class StructurePass {
 
   /** Which building each place in the buffer holds. */
   private ids: number[] = [];
+  /** The player's building sites, and when those that are done were, by id. */
+  private readonly sites = new Set<number>();
+  private readonly done = new Map<number, number>();
   /** Places where an EMP missile struck, dark or already coming back. */
   private readonly outages = new Map<number, { dark: boolean }>();
 
@@ -315,7 +327,6 @@ export class StructurePass {
       this.instanceBuf.float32[off + 1] = y;
       this.dress(unit, slot, tick);
       this.instanceBuf.float32[off + 4] = atlasIdx;
-      this.instanceBuf.float32[off + 6] = unit.level;
     }
 
     this.instanceCount = count;
@@ -376,7 +387,8 @@ export class StructurePass {
     for (let slot = 0; slot < count; slot++) {
       const off = slot * FLOATS_PER_INSTANCE;
       const own = d[off + 2] === mine ? 7 : 3;
-      sum = (Math.imul(sum, 31) + ids[slot] * own + d[off + 6]) | 0;
+      const level = Math.floor(d[off + 6]);
+      sum = (Math.imul(sum, 31) + ids[slot] * own + level) | 0;
     }
     const key = `${count}:${sum}`;
     if (key !== this.roomsOf) {
@@ -385,7 +397,7 @@ export class StructurePass {
       const order = Array.from({ length: count }, (_, slot) => {
         const off = slot * FLOATS_PER_INSTANCE;
         const own = d[off + 2] === mine && mine !== 0 ? 1e6 : 0;
-        const rank = own + WEIGHTS[d[off + 4]] * 1000 + d[off + 6];
+        const rank = own + WEIGHTS[d[off + 4]] * 1000 + Math.floor(d[off + 6]);
         return { x: d[off], y: d[off + 1], id: ids[slot], rank };
       }).sort((a, b) => b.rank - a.rank || a.id - b.id);
       this.rooms.clear();
@@ -409,7 +421,10 @@ export class StructurePass {
       const off = slot * FLOATS_PER_INSTANCE;
       const dark = this.outages.get(slot)?.dark;
       const idle =
-        d[off + 3] === Ring.None && d[off + 5] < 2 && dark === undefined;
+        d[off + 3] === Ring.None &&
+        d[off + 5] < 2 &&
+        d[off + 6] % 1 === 0 &&
+        dark === undefined;
       if (idle && (slot + tick) % LOOKS_EVERY !== 0) continue;
       const unit = units.get(this.ids[slot]);
       if (unit === undefined) continue;
@@ -433,6 +448,7 @@ export class StructurePass {
       this.outages.set(slot, { dark: tick < (unit.disabledEnd ?? 0) });
     } else this.outages.delete(slot);
     const [owner, ring, mark] = [d[off + 2], d[off + 3], d[off + 5]];
+    const level = d[off + 6];
     // SovNation: a captured structure keeps its old owner's colour while
     // it converts, with a gold ring filling as it does (2 + progress in
     // the deletion slot).
@@ -449,7 +465,30 @@ export class StructurePass {
       : unit.markedForDeletion !== false
         ? 1
         : 0;
-    return d[off + 2] !== owner || d[off + 3] !== ring || d[off + 5] !== mark;
+    d[off + 6] = unit.level + this.newness(unit, tick);
+    return (
+      d[off + 2] !== owner ||
+      d[off + 3] !== ring ||
+      d[off + 5] !== mark ||
+      d[off + 6] !== level
+    );
+  }
+
+  /** How new a building of the player's is: 0 to just under 1. */
+  private newness(unit: UnitState, tick: number): number {
+    const { sites, done } = this;
+    if (unit.ownerID !== this.localPlayerID) return 0;
+    if (unit.underConstruction) {
+      sites.add(unit.id);
+      return SITE;
+    }
+    if (sites.delete(unit.id)) done.set(unit.id, tick);
+    const since = tick - (done.get(unit.id) ?? -Infinity);
+    if (since < NEW_TICKS) {
+      return Math.min(0.99, (NEW_TICKS - since) / SHRINKS);
+    }
+    done.delete(unit.id);
+    return 0;
   }
 
   /** Sends these places of the buffer, both ends included. */
@@ -513,11 +552,12 @@ export class StructurePass {
       (type) => (ss.shapes[type] ?? ss.shapes.Resource).iconFill,
     );
     gl.uniform1fv(this.uIconFills, fills);
+    // Told by the colour of their piece: a kind picked out, whose side it is on.
+    const recoloured = this.altView && this.settings.altView.recolorStructures;
+    const plates = recoloured || this.highlightMask !== 0;
+    gl.uniform1f(this.uPlates, plates ? 1 : 0);
 
-    gl.uniform1i(
-      this.uAltView,
-      this.altView && this.settings.altView.recolorStructures ? 1 : 0,
-    );
+    gl.uniform1i(this.uAltView, recoloured ? 1 : 0);
     gl.uniform1i(this.uHighlightMask, this.highlightMask);
     gl.uniform1f(this.uHighlightOutlineW, ss.highlightOutlineWidth);
     gl.uniform1f(this.uHighlightDimAlpha, ss.highlightDimAlpha);
@@ -555,6 +595,7 @@ export class StructurePass {
     // --- Ghost structure (1 translucent instance with outline) ---
     if (hasGhost) {
       const g = this.ghost!;
+      gl.uniform1f(this.uPlates, 1);
       const atlasIdx = this.typeToAtlasCol.get(g.ghostType)!;
 
       // Temporarily rebind instance attrs to ghost buffer

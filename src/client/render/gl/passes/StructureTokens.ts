@@ -101,6 +101,7 @@ export function tokenUniforms(
     if (ss.crowdControl) {
       gl.uniform2f(at("uPinZooms"), ss.pinFromZoom, ss.pinAtZoom);
     } else gl.uniform2f(at("uPinZooms"), -2, -1);
+    gl.uniform1f(at("uPinMine"), ss.pinMine);
     gl.uniform1f(at("uQuiet"), ss.quiet);
     gl.uniform1fv(at("uTokenScales"), scales);
     gl.uniform1f(at("uLocalPlayerID"), mine);
@@ -119,6 +120,7 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 /** One building, as the token of it is drawn. */
 export interface TokenOf {
   column: number;
+  /** Plus how new it is, 0 to just under 1 (token.glsl). */
   level: number;
   owner: number;
   /** Tiles to the nearest that matters more (TokenRoom.ts). */
@@ -140,18 +142,23 @@ export function tokenBox(
   const [from, to] = ss.crowdControl
     ? [ss.pinFromZoom, ss.pinAtZoom]
     : [-2, -1];
-  const pinned = smoothstep(from, to, zoom);
+  const fresh = level % 1;
+  const sooner = owner === mine ? ss.pinMine : 1;
+  const pinned = Math.max(
+    smoothstep(from, to, zoom / sooner),
+    smoothstep(0, 0.25, fresh),
+  );
+  const more = Math.max(Math.floor(level) - 1, 0);
   const grown =
-    1 +
-    (col === 0 ? 0.3 : 0.15) *
-      (1 - 1 / (1 + Math.max(level - 1, 0) * 0.22));
+    (1 + (col === 0 ? 0.3 : 0.15) * (1 - 1 / (1 + more * 0.22))) *
+    (1 + 0.5 * fresh);
   const pin =
     ss.pinScale * mix(1, scale, 0.6) * (1 + 0.3 * smoothstep(8, 16, zoom));
   const size = ss.iconSize * grown * mix(ss.pipScale * scale, pin, pinned);
   const down = pinned * (TOKEN_FOOT + (size * 0.5 + 1) / zoom);
   const all = every || !ss.crowdControl;
   const watched = owner === mine || (hovered > 0 && owner === hovered);
-  if (all) return { size, down, shown: true };
+  if (all || fresh > 0) return { size, down, shown: true };
   if (zoom < ss.worldZoom && !watched && mine !== 0) {
     return { size, down, shown: false };
   }
