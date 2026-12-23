@@ -267,7 +267,14 @@ export class GameMapImpl implements GameMap {
     return across.length === 0 ? over : [...over, ...across];
   }
 
+  private readonly crossingWatchers: ((bank: TileRef) => void)[] = [];
+  /** `fn` hears of every tile whose crossings() may have changed. */
+  watchCrossings(fn: (bank: TileRef) => void): void {
+    this.crossingWatchers.push(fn);
+  }
+
   private mark(bank: TileRef): void {
+    for (const tell of this.crossingWatchers) tell(bank);
     this.joined.set(bank, this.joinedTo(bank).length > 0);
     this.markApart(bank);
   }

@@ -602,14 +602,6 @@ export class Config {
       ? Ground.Polar
       : Ground.Firm;
   }
-  /** groundAt() for many tiles of the same moment. */
-  groundOn(map: GameMap, ticks: Tick): (tile: TileRef) => Ground {
-    const season = this.seasonAt(ticks);
-    if (season !== null) return (tile) => groundAt(map, tile, season);
-    const polar = this.polarClimate();
-    return (tile) =>
-      isFrozenTile(map, tile, polar) ? Ground.Polar : Ground.Firm;
-  }
   /** SovNation: world events, on the Earth map unless the host turned them off. */
   worldEvents(): boolean {
     return (
