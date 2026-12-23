@@ -14,6 +14,7 @@ import {
   groundSlowness,
   groundWeight,
   lineSpeed,
+  spillOver,
 } from "@sovnation/engine-lib/game/Contact";
 import { Ground } from "@sovnation/engine-lib/game/Seasons";
 import { describe, expect, it } from "vitest";
@@ -131,6 +132,20 @@ describe("the width of a front", () => {
     expect(frontCells(100_000)).toBe(10);
     expect(frontCells(390_000)).toBe(20);
     expect(frontCells(2_000_000)).toBe(24);
+  });
+
+  it("widens the front when they are too many, and only then", () => {
+    const land = 100_000; // It opens with 10 cells.
+    expect(spillOver(land, 10, 4)).toBe(10);
+    expect(spillOver(land, 10, 0.5)).toBe(10);
+    // Half as many again as 4 to 1: half as many cells again.
+    expect(spillOver(land, 10, 6)).toBe(15);
+    // Far too many: step by step, four times as wide at most.
+    expect(spillOver(land, 10, 100)).toBe(16);
+    expect(spillOver(land, 38, 100)).toBe(40);
+    // Worn out, it draws in again, no narrower than it opened.
+    expect(spillOver(land, 30, 2)).toBe(24);
+    expect(spillOver(land, 12, 0)).toBe(10);
   });
 
   it("leaves on the land taken a few times what the country has elsewhere", () => {

@@ -6,7 +6,7 @@ import {
   JOIN_REACH,
   TAKE_FIRST,
 } from "@sovnation/engine-lib/game/Balance";
-import { frontCells } from "@sovnation/engine-lib/game/Contact";
+import { frontCells, spillOver } from "@sovnation/engine-lib/game/Contact";
 import type { CellDistances } from "./ArmyCells";
 import {
   type ArmyField,
@@ -50,6 +50,8 @@ export class Column implements Walkers {
   trapped = 0;
   /** All it has lost so far, whoever killed them. */
   dead = 0;
+  /** Its soldiers at the front for each one they face, as last counted. */
+  strong = 0;
   // Not stored.
   /** Its places as last counted: cell, attackers a defender, the reverse. */
   fights: number[] = [];
@@ -149,6 +151,7 @@ export interface ColumnSave {
   cut: number;
   trapped: number;
   dead?: number;
+  strong?: number;
   cells: number[];
   mass: number[];
   prog: number[];
@@ -156,6 +159,8 @@ export interface ColumnSave {
   frontMass: number[];
 }
 
+/** The line may pass two cells in one go: half a second's walk or so. */
+const STEP_UP = 2;
 /** How far (tiles) a cell's tiles lie from its middle, at the most. */
 const CELL_REACH = 6;
 
@@ -397,8 +402,8 @@ export class ArmyColumns {
 
   /**
    * The stretch of border with `target` around (x, y): the nearest own cells
-   * that touch it, as many as the country may use, all of one land. `on`: only
-   * on these lands.
+   * that touch it, `wide` of them at most, all of one land. `on`: only on
+   * these lands.
    */
   private look(
     p: Player,
@@ -407,6 +412,7 @@ export class ArmyColumns {
     x: number,
     y: number,
     on: ReadonlySet<number> | null,
+    wide = frontCells(p.numTilesOwned()),
   ): { tile: TileRef; stretch: number[] } | null {
     const { af, mg, touch } = this;
     const lands = af.components(f);
@@ -417,7 +423,7 @@ export class ArmyColumns {
       cells = [...new Set([...cells, ...ally])];
     if (on !== null) cells = cells.filter((c) => on.has(lands.get(c)!));
     // Free land counts whole; of a country, only the nearest cells.
-    const most = target === 0 ? Infinity : frontCells(p.numTilesOwned());
+    const most = target === 0 ? Infinity : wide;
     const order = new NearestFirst(cells, (c) => {
       const t = af.cellCentre(c);
       const dx = mg.x(t) - x;
@@ -487,7 +493,9 @@ export class ArmyColumns {
         if (k !== undefined) on.add(k);
       }
     }
-    const seen = this.look(p, f, col.target, x, y, on);
+    // Those too many at one place spill over onto the border beside.
+    const wide = spillOver(p.numTilesOwned(), col.stretch.length, col.strong);
+    const seen = this.look(p, f, col.target, x, y, on, wide);
     col.looks++;
     if (seen !== null && col.target !== 0) {
       const at = af.cellOf(mg.ref(Math.floor(x), Math.floor(y)));
@@ -576,9 +584,9 @@ export class ArmyColumns {
   }
 
   /**
-   * The line has moved on: those right behind it are still in the fight and
-   * step up into the cells of the front beside theirs, whatever the ground;
-   * those left further back walk again.
+   * The line has moved on: those right behind it (STEP_UP cells) are still in
+   * the fight and step up into the nearest cells of the front, whatever the
+   * ground; those left further back walk again.
    */
   private leaveBehind(p: Player, f: PlayerField, col: Column): void {
     const reach = reachOf(col);
@@ -588,8 +596,9 @@ export class ArmyColumns {
       if (d !== undefined && d <= reach) continue;
       col.arrived.delete(c);
       const beside: number[] = [];
-      if (d === reach + 1) {
-        this.af.forCellsAround(c, 1, (n) => {
+      for (let r = 1; r <= STEP_UP && beside.length === 0; r++) {
+        if (d === undefined || d > reach + r) continue;
+        this.af.forCellsAround(c, r, (n) => {
           if (on.has(n)) beside.push(n);
         });
       }
@@ -716,6 +725,7 @@ export class ArmyColumns {
       cut: c.cut,
       trapped: c.trapped,
       dead: c.dead,
+      strong: c.strong,
       cells: [...c.carried.keys()],
       mass: [...c.carried.values()],
       prog: [...c.carried.keys()].map((x) => c.prog.get(x) ?? 0),
@@ -733,6 +743,7 @@ export class ArmyColumns {
       c.cut = s.cut;
       c.trapped = s.trapped;
       c.dead = s.dead ?? 0;
+      c.strong = s.strong ?? 0;
       s.cells.forEach((x, i) => {
         c.carried.set(x, s.mass[i]);
         if (s.prog[i] > 0) c.prog.set(x, s.prog[i]);

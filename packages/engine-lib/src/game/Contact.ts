@@ -15,6 +15,8 @@ import {
   TRIBE_GARRISON,
   TRIBE_GARRISON_MOST,
   POST_WEIGHT,
+  SPILL_MOST,
+  SPILL_STEP,
 } from "./Balance";
 import { GROUND_RULES } from "./Climate";
 import { Ground } from "./Seasons";
@@ -68,6 +70,23 @@ export function contactLosses(
 export function frontCells(tiles: number): number {
   const n = Math.round(Math.sqrt(tiles) * FRONT_CELLS_PER_ROOT);
   return Math.min(FRONT_CELLS_MOST, Math.max(FRONT_CELLS_LEAST, n));
+}
+
+/**
+ * How wide it is two seconds later, when each defender of its `cells` faces
+ * `ratio` attackers: as wide as it takes for them to be CRUSH_FROM.
+ */
+export function spillOver(tiles: number, cells: number, ratio: number): number {
+  const least = frontCells(tiles);
+  const wanted = Math.min(
+    least * SPILL_MOST,
+    Math.max(least, Math.round((cells * ratio) / CRUSH_FROM)),
+  );
+  return Math.max(
+    cells - SPILL_STEP,
+    Math.min(cells + SPILL_STEP, wanted),
+    least,
+  );
 }
 
 /** How many stay on each tile taken by a country with that army and land. */

@@ -232,6 +232,7 @@ const ColumnSchema = z.object({
   cut: z.number(),
   trapped: z.number(),
   dead: z.number().optional(),
+  strong: z.number().optional(),
   cells: z.array(zInt()),
   mass: z.array(z.number()),
   prog: z.array(z.number()),

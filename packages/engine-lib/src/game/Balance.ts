@@ -86,6 +86,11 @@ export const POST_WEIGHT = 2;
 export const FRONT_CELLS_PER_ROOT = 1 / 32;
 export const FRONT_CELLS_LEAST = 4;
 export const FRONT_CELLS_MOST = 24;
+/** Over CRUSH_FROM against one, those too many spill over onto the border
+ *  beside: the front widens, up to so many times what the country opens with
+ *  a small attack, and so many cells every two seconds. */
+export const SPILL_MOST = 4;
+export const SPILL_STEP = 6;
 /** Tiles a second of any soldier on the way, on a plain: a click's, G's, H's,
  *  the guard's, everybody's. */
 export const MARCH_SPEED = 30;

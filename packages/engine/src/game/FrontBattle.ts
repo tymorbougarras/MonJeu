@@ -355,6 +355,8 @@ export class FrontBattle {
       d: number;
     }[] = [];
     const losses: { attacker: number; defender: number }[] = [];
+    let sentAll = 0;
+    let facing = 0;
     for (let k = 0; k < fronts.length; k++) {
       const { p, tile, mine: from } = fronts[k];
       const at = box.at(p.cell);
@@ -397,10 +399,15 @@ export class FrontBattle {
       if (p.speed !== 0) this.moving.push(p);
       fights.push(p.cell, p.ratio, p.back);
       if (!(part > 0)) continue;
+      sentAll += a;
+      facing += weight * (d + militia);
       live.push({ at, from: bank, land, ours, a, part, d });
       losses.push(contactLosses(a, d, militia, weight));
     }
-    if (col !== null) col.way = this.way();
+    if (col !== null) {
+      col.way = this.way();
+      col.strong = contactRatio(sentAll, 1, facing);
+    }
     if (live.length === 0 || col === null || sent === null) return;
     // All the places first, then the dead of all of them: a soldier who
     // stands in the windows of several is hit by a share of each.
