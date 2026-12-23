@@ -39,8 +39,8 @@ import { shareOfTroops } from "./Strikes";
 const CREWS: Record<FleetOrder, readonly UnitType[]> = {
   send: FLEET_TYPES,
   support: FLEET_TYPES,
-  // From under the water, one neither silences guns nor stops merchants.
-  land: [UnitType.Warship, UnitType.AircraftCarrier],
+  land: FLEET_TYPES,
+  // From under the water, nobody stops merchants.
   hold: [UnitType.Warship, UnitType.AircraftCarrier],
   hunt: [UnitType.Warship, UnitType.Submarine],
 };
@@ -219,21 +219,28 @@ function effect(
   forecast: FleetForecast,
 ): string {
   const { fire, guns = 0, boats = 0, merchants = 0, enemies = 0 } = forecast;
+  const { silenced = 0, closed = 0 } = forecast;
   switch (order) {
     case "send":
       return aboutOrder(order);
     case "support": {
-      if (fire === undefined) return say("shell");
-      const { percent, defending } = fire;
-      const times = defending ? percent / 100 : 100 / percent;
-      if (times < 1.05) return say("outgunned");
-      return say(defending ? "holds" : "faster", { times: decimal(times) });
+      const said = [fireText(fire)];
+      if (silenced > 0) said.unshift(say("subs_guns", { count: silenced }));
+      if (closed > 0) said.push(say("subs_ports", { count: closed }));
+      return said.join(" ");
     }
     case "land": {
       const troops = renderTroops(shareOfTroops(me, ui));
-      return guns > 0
-        ? say("silence", { guns, boats, troops })
-        : say("cover", { boats, troops });
+      const said = [
+        guns === 0
+          ? say("cover", { boats, troops })
+          : guns > silenced
+            ? say("silence", { guns: guns - silenced, boats, troops })
+            : say("ashore", { boats, troops }),
+      ];
+      if (silenced > 0) said.unshift(say("subs_guns", { count: silenced }));
+      if (closed > 0) said.push(say("subs_ports", { count: closed }));
+      return said.join(" ");
     }
     case "hold": {
       if (merchants === 0) return aboutOrder(order);
@@ -245,6 +252,15 @@ function effect(
   }
 }
 
+/** What the ships change to the fighting on land. */
+function fireText(fire: FleetForecast["fire"]): string {
+  if (fire === undefined) return say("shell");
+  const { percent, defending } = fire;
+  const times = defending ? percent / 100 : 100 / percent;
+  if (times < 1.05) return say("outgunned");
+  return say(defending ? "holds" : "faster", { times: decimal(times) });
+}
+
 /** One digit after the point, and none when it is round. */
 const decimal = (n: number) =>
   renderDecimal(n, Math.abs(n - Math.round(n)) < 0.05 ? 0 : 1);
@@ -252,8 +268,9 @@ const decimal = (n: number) =>
 /** What the ships of a mission are doing. */
 export function missionText(
   game: GameView,
-  { order, place, gold }: FleetMissionStatus,
+  { order, place, gold, stage }: FleetMissionStatus,
 ): string {
+  if (stage === "waiting") return translateText("fleet_mission.waiting");
   const passage = order === "hold" ? passageAt(game, place) : null;
   return translateText(
     `fleet_mission.${order}${passage !== null && gold > 0 ? "_gold" : ""}`,

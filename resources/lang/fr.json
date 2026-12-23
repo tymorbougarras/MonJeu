@@ -1839,7 +1839,11 @@
     "passage_toll": "{passage} : {name} prend un quart de la cargaison.",
     "fleet_no_ships": "Vous n'avez aucun navire à envoyer.",
     "fleet_not_at_war": "Vous n'êtes pas en guerre avec ce pays.",
-    "fleet_no_passage": "Choisissez un détroit ou un canal."
+    "fleet_no_passage": "Choisissez un détroit ou un canal.",
+    "port_held": "Un sous-marin ennemi ({name}) ferme un de vos ports. Un destroyer le chasse.",
+    "gun_held": "Un sous-marin ennemi ({name}) fait taire un de vos canons côtiers. Un destroyer le chasse.",
+    "holds_port": "Votre sous-marin ferme un port ennemi ({name}).",
+    "holds_gun": "Votre sous-marin fait taire un canon côtier ennemi ({name})."
   },
   "featured_stream": {
     "expand": "Agrandir",
@@ -6065,7 +6069,10 @@
     "there": "{count, plural, one {# navire} other {# navires}}, déjà sur place.",
     "mending": "{count, plural, one {Un autre suit, une fois réparé.} other {# autres suivent, une fois réparés.}}",
     "mend_first": "Ils partent une fois réparés.",
-    "leaving": "{count, plural, one {Un navire quitte une autre mission.} other {# navires quittent une autre mission.}}"
+    "leaving": "{count, plural, one {Un navire quitte une autre mission.} other {# navires quittent une autre mission.}}",
+    "subs_guns": "{count, plural, one {Le sous-marin fait taire le canon} other {Les sous-marins font taire # canons}}, puis la flotte passe.",
+    "subs_ports": "{count, plural, one {Un sous-marin ferme un port.} other {Les sous-marins ferment # ports.}}",
+    "ashore": "{boats, plural, one {Une barge débarque} other {# barges débarquent}} {troops} soldats."
   },
   "fleet_mission": {
     "send": "Ils tiennent ces eaux",
@@ -6073,6 +6080,7 @@
     "land": "Ils ouvrent la voie à vos soldats",
     "hold": "Ils bloquent : {passage}",
     "hold_gold": "{passage} : {gold} d'or déjà pris",
-    "hunt": "Ils chassent ici"
+    "hunt": "Ils chassent ici",
+    "waiting": "Ils attendent que le sous-marin fasse taire le canon"
   }
 }

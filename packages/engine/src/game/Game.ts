@@ -290,6 +290,13 @@ export interface EngineUnitInfo extends UnitInfo {
   cost: (game: Game, player: Player, extraUnits?: number) => Gold;
 }
 
+/** SovNation: a submarine that lies off a building of the enemy's coast. */
+export interface Siege {
+  building: Unit;
+  /** The tick it came within reach. */
+  since: Tick;
+}
+
 export interface Unit extends UnitLike {
   isUnit(): this is Unit;
 
@@ -376,8 +383,13 @@ export interface Unit extends UnitLike {
   struckEnd(): number;
 
   // SovNation: EMP missiles (engine-lib/game/EmpRules.ts)
-  /** Switches it off for at least `ticks` more; 0 switches it back on. */
-  disable(ticks: number): void;
+  /**
+   * Switches it off for at least `ticks` more; 0 switches it back on. `by`:
+   * whose submarines hold it (execution/utils/Siege.ts).
+   */
+  disable(ticks: number, by?: Player | null): void;
+  /** Whose submarines hold it out of service now, or null. */
+  heldBy(): Player | null;
   /** Tick at which an EMP missile's effect ends (0 if never hit). */
   disabledEnd(): number;
   /** Tick it last launched one, -Infinity if it never did. */
@@ -393,6 +405,9 @@ export interface Unit extends UnitLike {
    *  null: it is free and guards the coast. */
   missionId(): number | null;
   setMissionId(id: number | null): void;
+  /** Submarines: the gun or the port it lies off, and since when. */
+  siege(): Siege | null;
+  setSiege(siege: Siege | null): void;
   /** What a merchant still carries, in thousandths, and the passages where it
    *  has paid on this voyage (a bit each, engine-lib/game/Passages.ts). */
   cargoLeft(): number;

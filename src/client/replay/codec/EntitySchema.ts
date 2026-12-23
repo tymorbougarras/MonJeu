@@ -376,6 +376,7 @@ const FLEET = list(
     ships: list(U32),
     mending: U16,
     stage: oneOf(FLEET_STAGES),
+    holding: list(U32),
     gold: F64,
   }),
 );
@@ -560,7 +561,11 @@ export const UNIT_FIELDS: readonly FieldDef<UnitFields>[] = [
     ["conversionEnd", maybe(F64, null)],
   ),
   // SovNation: structures an EMP missile switched off.
-  field(["disabledStart", maybe(F64, null)], ["disabledEnd", maybe(F64, null)]),
+  field(
+    ["disabledStart", maybe(F64, null)],
+    ["disabledEnd", maybe(F64, null)],
+    ["disabledBy", maybe(U16, null)],
+  ),
   field(["hull", HULL]),
 ];
 

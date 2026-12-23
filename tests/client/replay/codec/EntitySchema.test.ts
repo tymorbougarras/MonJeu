@@ -133,6 +133,7 @@ const playerAlternatives: { [K in keyof PlayerFields]: PlayerFields[K] } = {
       ships: [40, 41, 77],
       mending: 1,
       stage: "there",
+      holding: [512],
       gold: 12_500,
     },
   ],
@@ -215,6 +216,7 @@ const baseUnit: UnitState = {
   conversionEnd: null,
   disabledStart: null,
   disabledEnd: null,
+  disabledBy: null,
   hull: undefined,
 };
 
@@ -249,6 +251,7 @@ const unitAlternatives: { [K in keyof UnitFields]: UnitFields[K] } = {
   conversionEnd: 1700,
   disabledStart: 1300,
   disabledEnd: 1600,
+  disabledBy: 12,
   hull: { x: 1200.015625, y: 640.5, heading: -1.001953125 },
 };
 

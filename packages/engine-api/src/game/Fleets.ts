@@ -39,6 +39,8 @@ export const FLEET_STAGES = [
   "silencing",
   /** A landing: the boats are at sea. */
   "boats",
+  /** Out of the guns' reach, for a submarine to silence them. */
+  "waiting",
 ] as const;
 export type FleetStage = (typeof FLEET_STAGES)[number];
 
@@ -59,6 +61,8 @@ export interface FleetMissionStatus {
   /** How many of them are away to mend. */
   mending: number;
   stage: FleetStage;
+  /** Ids of the guns and ports its submarines hold out of service. */
+  holding: number[];
   /** Gold it brought in: tolls. */
   gold: number;
 }
@@ -106,6 +110,10 @@ export interface FleetForecast {
   /** A landing: the guns to silence, and the boats that follow. */
   guns?: number;
   boats?: number;
+  /** For the army or a landing: the guns that its submarines silence for the
+   *  other ships, and the ports they close. */
+  silenced?: number;
+  closed?: number;
   /** A passage: which one (Passages.ts), the merchants in it now that would
    *  pay, and what each leaves. */
   passage?: number;

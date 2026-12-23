@@ -135,6 +135,8 @@ export interface UnitState {
   /** SovNation: tick range an EMP missile switches a structure off, or null. */
   disabledStart?: number | null;
   disabledEnd?: number | null;
+  /** SovNation: small id of whoever's submarines hold it out of service. */
+  disabledBy?: number | null;
   targetUnitId: number | null;
   targetTile: number | null;
   troops: number;

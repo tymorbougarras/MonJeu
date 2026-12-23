@@ -12,11 +12,13 @@ import { passageTiles } from "@sovnation/engine-lib/game/Passages";
 import {
   BARGE_COVER_RANGE,
   LANDING_PATIENCE_TICKS,
+  SIEGE_WAIT_TICKS,
 } from "@sovnation/engine-lib/game/SeaRules";
 import { zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
 import { FleetMission, shipsWanted } from "../../game/Fleet";
 import type { Execution, Game, Player, Unit } from "../../game/Game";
+import { bestShoreDeploymentSource } from "../../game/TransportShipUtils";
 import { execSnapshotType } from "../../snapshot/ExecutionSnapshot";
 import type {
   ExecRecord,
@@ -34,7 +36,12 @@ import {
   release,
   sendCrew,
 } from "./Crew";
-import { sendSubmarines } from "./PortRaids";
+import {
+  gunsBeingSilenced,
+  isUnderGuns,
+  sendSubmarines,
+  waterClearOf,
+} from "./Raids";
 import { collectTolls } from "./Tolls";
 import { gunsCovering, landingPlace, supportPlace } from "./Waters";
 
@@ -109,9 +116,11 @@ export class FleetExecution implements Execution {
     switch (mission.order) {
       case "support":
         if (isTurn) this.follow(mission, target!, crew);
+        this.holdOff(mission, crew, ticks);
         break;
       case "land":
-        this.land(mission, target!, crew, ticks);
+        this.land(mission, target!, crew, ticks, isTurn);
+        this.holdOff(mission, crew, ticks);
         break;
       case "hold":
         collectTolls(mg, owner, mission, crew, ticks);
@@ -123,7 +132,11 @@ export class FleetExecution implements Execution {
         break;
     }
     if (!owner.fleetMissions.includes(mission)) return;
-    if (mission.stage === "sailing" && this.areThere(mission, crew)) {
+    if (
+      mission.stage === "sailing" &&
+      !this.isHoldingOff(mission) &&
+      this.areThere(mission, crew)
+    ) {
       this.enter(mission, "there", ticks);
     }
     sendCrew(mg, owner, mission);
@@ -162,8 +175,63 @@ export class FleetExecution implements Execution {
     if (lead === undefined) return;
     const sea = mg.getWaterComponent(lead.tile());
     const place = supportPlace(mg, mission, owner, target, sea);
-    if (place !== null) moveMission(mission, place);
-    sendSubmarines(mg, mission, target, crew);
+    if (place !== null) this.gatherAt(mission, place);
+    sendSubmarines(mg, owner, mission, target, crew);
+  }
+
+  /** Its ships are to be at `place`, now or once they needn't hold off. */
+  private gatherAt(mission: FleetMission, place: TileRef): void {
+    if (mission.holdsOff !== undefined) mission.holdsOff.goal = place;
+    if (!this.isHoldingOff(mission)) moveMission(mission, place);
+  }
+
+  private isHoldingOff({ holdsOff }: FleetMission): boolean {
+    return (
+      holdsOff !== undefined &&
+      (holdsOff.until === null || this.mg.ticks() < holdsOff.until)
+    );
+  }
+
+  /**
+   * A submarine is on its way to silence a gun: its ships wait for that out of
+   * the gun's reach, SIEGE_WAIT_TICKS at the most, unless some of them already
+   * are under it. Then they go on.
+   */
+  private holdOff(
+    mission: FleetMission,
+    crew: readonly Unit[],
+    ticks: number,
+  ): void {
+    const { mg } = this;
+    const guns = gunsBeingSilenced(mg, mission);
+    const { holdsOff } = mission;
+    if (guns.length === 0) {
+      if (holdsOff === undefined) return;
+      mission.holdsOff = undefined;
+      moveMission(mission, holdsOff.goal);
+      return;
+    }
+    if (holdsOff === undefined) {
+      const ships = crew.filter(
+        (s) => s.type() !== UnitType.Submarine && isFit(s),
+      );
+      if (ships.length === 0) return;
+      const goal = mission.place;
+      if (!isUnderGuns(mg, guns, goal)) return;
+      if (ships.some((s) => isUnderGuns(mg, guns, s.tile()))) return;
+      const place = waterClearOf(mg, guns, ships[0].tile(), goal);
+      if (place === null) return;
+      mission.holdsOff = { goal, until: null };
+      moveMission(mission, place);
+      return;
+    }
+    if (holdsOff.until === null) {
+      if (this.areThere(mission, crew)) {
+        holdsOff.until = ticks + SIEGE_WAIT_TICKS;
+      }
+    } else if (ticks >= holdsOff.until) {
+      moveMission(mission, holdsOff.goal);
+    }
   }
 
   /**
@@ -176,9 +244,11 @@ export class FleetExecution implements Execution {
     target: Player,
     crew: readonly Unit[],
     ticks: number,
+    isTurn: boolean,
   ): void {
     const { mg, owner } = this;
     const guns = crew.filter((s) => s.type() !== UnitType.Submarine);
+    if (isTurn) sendSubmarines(mg, owner, mission, target, crew);
     if (mission.stage === "boats") {
       if (ticks - mission.stageAt < BOATS_LAUNCH_TICKS) return;
       const isAshore = mission.beaches.some((b) => mg.owner(b) === owner);
@@ -187,7 +257,7 @@ export class FleetExecution implements Execution {
       return;
     }
     const covering = gunsCovering(mg, target, mission.tile);
-    if ((ticks + mission.id * CHECK_INTERVAL) % PLACE_INTERVAL < 10) {
+    if (isTurn) {
       const lead = guns[0] ?? crew[0];
       const sea = lead === undefined ? null : mg.getWaterComponent(lead.tile());
       const place = landingPlace(
@@ -195,11 +265,15 @@ export class FleetExecution implements Execution {
         mission.tile,
         covering,
         sea,
-        mission.place,
+        mission.holdsOff?.goal ?? mission.place,
       );
-      if (place !== null) moveMission(mission, place);
+      if (place !== null) this.gatherAt(mission, place);
     }
-    if (mission.beaches.length === 0 && ticks >= mission.departs) {
+    if (
+      mission.beaches.length === 0 &&
+      ticks >= mission.departs &&
+      !this.wouldWaitUnderGuns(mission)
+    ) {
       this.launch(mission);
     }
     const isCovered = guns.some(
@@ -221,6 +295,17 @@ export class FleetExecution implements Execution {
     if (ticks - mission.stageAt < LANDING_PATIENCE_TICKS) return;
     this.tell("events_display.landing_guns_hold", target, mission.tile);
     this.becomeSupport(mission, target, ticks);
+  }
+
+  /** The boats have so short a way that they would be in the reach of the guns
+   *  that the ships are holding off from. */
+  private wouldWaitUnderGuns(mission: FleetMission): boolean {
+    const { mg, owner } = this;
+    if (!this.isHoldingOff(mission)) return false;
+    const from = bestShoreDeploymentSource(mg, owner, mission.tile);
+    return (
+      from !== null && isUnderGuns(mg, gunsBeingSilenced(mg, mission), from)
+    );
   }
 
   /** The boats leave, if they can. */
@@ -323,7 +408,10 @@ export class FleetExecution implements Execution {
         wanted: [...m.wanted],
         ships: crew.map((s) => s.id()),
         mending: crew.filter((s) => !isFit(s)).length,
-        stage: m.stage,
+        stage: this.isHoldingOff(m) ? "waiting" : m.stage,
+        holding: (m.raids ?? [])
+          .map((r) => r.building)
+          .filter((id) => mg.unit(id)?.heldBy() === owner),
         gold: m.gold,
       };
     });

@@ -274,7 +274,13 @@ export interface UnitUpdate {
    * SovNation: a structure out of service for a while (ticks): captured and
    * converting to its new owner, struck, or switched off by an EMP missile.
    */
-  conversion?: { start: number; end: number; emp?: boolean };
+  conversion?: {
+    start: number;
+    end: number;
+    emp?: boolean;
+    /** Small id of whoever's submarines hold it, if they do. */
+    by?: number;
+  };
   missileTimerQueue: number[];
   level: number;
   hasTrainStation: boolean;

@@ -2,6 +2,7 @@ import type {
   FleetAsk,
   FleetCount,
   FleetForecast,
+  FleetOrder,
   FleetRefusal,
 } from "@sovnation/engine-api/game/Fleets";
 import type { TileRef } from "@sovnation/engine-api/game/GameMap";
@@ -24,6 +25,7 @@ import { areFoesAtSea } from "../utils/NavalCombat";
 import { isFit } from "./Crew";
 import { huntersFor } from "./FleetOrderExecution";
 import { type Aim, aimAt, crewFor, missionLike } from "./FleetOrders";
+import { raidsOf } from "./Raids";
 import { cargoOf, paysToll } from "./Tolls";
 import { gunsCovering } from "./Waters";
 
@@ -65,10 +67,12 @@ export function forecastFleet(
       break;
     case "support":
       forecast.fire = fireThere(mg, owner, aim, going);
+      Object.assign(forecast, underWater(mg, owner, order, aim, going));
       break;
     case "land":
       forecast.guns = gunsCovering(mg, aim.target!, aim.tile).length;
       forecast.boats = landingBeaches(mg, owner, aim.tile).length;
+      Object.assign(forecast, underWater(mg, owner, order, aim, going));
       break;
     case "hold":
       forecast.passage = aim.passage!;
@@ -103,6 +107,29 @@ function ticksToSail(mg: Game, ships: readonly Unit[], place: TileRef): number {
     ships.map((s) => s.type()),
     route?.length ?? mg.manhattanDist(nearest.tile(), place),
   );
+}
+
+/** What the submarines that go there would each hold. */
+function underWater(
+  mg: Game,
+  owner: Player,
+  order: FleetOrder,
+  aim: Aim,
+  going: readonly Unit[],
+): Pick<FleetForecast, "silenced" | "closed"> {
+  const subs = going.filter((s) => s.type() === UnitType.Submarine);
+  if (subs.length === 0) return {};
+  const hasShips = order === "land" || subs.length < going.length;
+  const mission = { order, tile: aim.tile, place: aim.place };
+  const held = new Set(
+    raidsOf(mg, owner, mission, aim.target!, subs, hasShips).map(
+      (r) => r.building,
+    ),
+  );
+  const ports = [...held].filter(
+    (id) => mg.unit(id)?.type() === UnitType.Port,
+  ).length;
+  return { silenced: held.size - ports, closed: ports };
 }
 
 /** What the ground the two armies fight over nearest to them costs, then. */

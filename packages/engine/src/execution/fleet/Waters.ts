@@ -146,11 +146,12 @@ export function supportPlace(
   peek = false,
 ): TileRef | null {
   const front = fightingFront(mg, owner, foe, peek);
+  const now = mission.holdsOff?.goal ?? mission.place;
   if (front.length > 0) {
-    const place = bestCover(mg, front, sea, mission.place);
+    const place = bestCover(mg, front, sea, now);
     if (place !== null) return place;
   }
-  if (isShellingFrom(mg, foe, mission.place)) return mission.place;
+  if (isShellingFrom(mg, foe, now)) return now;
   const near = (tile: TileRef) =>
     front.length > 0
       ? toFrontSquared(mg, front, tile)

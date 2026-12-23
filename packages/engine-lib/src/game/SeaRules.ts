@@ -109,5 +109,23 @@ export const LANDING_PATIENCE_TICKS = 900;
 export const HUNT_RANGE = 100;
 export const HUNT_CHASE = 130;
 
-/** A submarine this close to a port of a country at war closes it (tiles). */
+/**
+ * A submarine this close to a port of a country at war closes it, and to a gun
+ * of its coast silences it (tiles)...
+ */
 export const SUB_CLOSE_RANGE = 36;
+/** ...once it has been there that long (ticks), for as long as it stays. It
+ *  comes up to do so that long in every SIEGE_CYCLE_TICKS. */
+export const SIEGE_TICKS = 100;
+export const SIEGE_CYCLE_TICKS = 100;
+export const SIEGE_SHOWS_TICKS = 30;
+/** A gun of this level is a fortress: it takes two of them. */
+const FORTRESS_LEVEL = 6;
+/** The ships of a mission wait that long at the most, out of its reach, for a
+ *  submarine to silence a gun (ticks). */
+export const SIEGE_WAIT_TICKS = 200;
+
+/** How many submarines close that building. */
+export function submarinesNeeded(type: UnitType, level: number): number {
+  return type === UnitType.CoastalBattery && level >= FORTRESS_LEVEL ? 2 : 1;
+}

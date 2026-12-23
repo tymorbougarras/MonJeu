@@ -333,8 +333,9 @@ export class AircraftCarrierExecution implements Execution {
       .units(UnitType.Port)
       .some(
         (p) =>
+          !p.isUnderConstruction() &&
           this.mg.euclideanDistSquared(p.tile(), carrier.tile()) <=
-          range * range,
+            range * range,
       );
   }
 

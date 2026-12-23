@@ -14,10 +14,12 @@ import { passageAt, passageTiles } from "@sovnation/engine-lib/game/Passages";
 import {
   BARGE_WAIT_RANGE,
   LANDING_FLEET_DISTANCE,
+  SIEGE_TICKS,
 } from "@sovnation/engine-lib/game/SeaRules";
 import {
   fleetIndex,
   FleetMission,
+  type Raid,
   shipsOf,
   shipsWanted,
 } from "../../game/Fleet";
@@ -40,6 +42,7 @@ import {
   sendCrew,
 } from "./Crew";
 import { FleetExecution } from "./FleetExecution";
+import { sendSubmarines } from "./Raids";
 import {
   gunsCovering,
   isOpenWater,
@@ -64,6 +67,8 @@ const ROUNDABOUT = 1.25;
  *  guns of a beach (ticks). */
 const FLEET_PACE = 2;
 const SILENCING_TICKS = 80;
+/** Those that waited for a submarine to do it have that long left to sail. */
+const LAST_LEG_TICKS = 40;
 /** Beaches looked at, this far apart (tiles), when the one clicked isn't. */
 const BEACHES_TRIED = 400;
 const BEACH_STEP = 4;
@@ -266,7 +271,7 @@ function assign(
     stage: "sailing",
     stageAt: mg.ticks(),
     share: extra.share,
-    departs: mg.ticks() + boatsLead(mg, aim, ships),
+    departs: mg.ticks(),
     beaches: [],
     prey: extra.prey,
     passage: aim.passage,
@@ -291,6 +296,10 @@ function assign(
   const chosen = new Set(ships.map((s) => s.id()));
   mission.told = mission.told.filter((id) => !chosen.has(id));
   dropEmpty(mg, owner);
+  raid(mg, owner, mission);
+  if (mission.beaches.length === 0) {
+    mission.departs = mg.ticks() + boatsLead(mg, aim, ships, mission.raids);
+  }
   // Beside others already there, they leave those where they are.
   sendCrew(mg, owner, mission, true, byHand, aim.place);
   command(mg, owner);
@@ -302,6 +311,13 @@ function assign(
     refuse(mg, owner, "events_display.grounded_fleet");
   }
   return mission;
+}
+
+/** Its submarines each know what they are after before the others sail. */
+function raid(mg: Game, owner: Player, mission: FleetMission): void {
+  const { order, target } = mission;
+  if (target === null || (order !== "support" && order !== "land")) return;
+  sendSubmarines(mg, owner, mission, target, crewOf(owner, mission));
 }
 
 /** The mission that such an order would only add ships to. */
@@ -317,15 +333,29 @@ export function missionLike(
   );
 }
 
-/** How long the ships of a landing leave before the boats, so that they have
- *  had time to fire when those get there (ticks). */
-function boatsLead(mg: Game, aim: Aim, ships: readonly Unit[]): number {
+/** How long the ships of a landing leave before the boats, so that the guns are
+ *  silent when those get there (ticks). */
+function boatsLead(
+  mg: Game,
+  aim: Aim,
+  ships: readonly Unit[],
+  raids: readonly Raid[] = [],
+): number {
   if (aim.crossing === undefined) return 0;
-  const far = Math.min(
-    ...ships.map((s) => mg.euclideanDistSquared(s.tile(), aim.place)),
+  const sail = (d2: number) => (Math.sqrt(d2) * ROUNDABOUT) / FLEET_PACE;
+  const sailing = sail(
+    Math.min(...ships.map((s) => mg.euclideanDistSquared(s.tile(), aim.place))),
   );
-  const sailing = (Math.sqrt(far) * ROUNDABOUT) / FLEET_PACE;
-  const waiting = sailing + SILENCING_TICKS;
+  let waiting = sailing + SILENCING_TICKS;
+  for (const { ship, building, post } of raids) {
+    if (mg.unit(building)?.type() !== UnitType.CoastalBattery) continue;
+    const sub = mg.unit(ship);
+    if (sub === undefined) continue;
+    // The ships hold off until it is done, then have a way to go.
+    const silent =
+      sail(mg.euclideanDistSquared(sub.tile(), post)) + SIEGE_TICKS;
+    waiting = Math.max(waiting, silent + LAST_LEG_TICKS);
+  }
   return Math.max(0, Math.round(waiting - (aim.crossing - BARGE_WAIT_RANGE)));
 }
 
@@ -380,6 +410,7 @@ export function changeMission(
   manMissions(mg, owner);
   dropEmpty(mg, owner);
   if (!owner.fleetMissions.includes(mission)) return;
+  raid(mg, owner, mission);
   sendCrew(mg, owner, mission, true);
   command(mg, owner);
 }

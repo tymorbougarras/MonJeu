@@ -10,7 +10,7 @@ import type { UnitLike } from "@sovnation/engine-api/game/ReadViews";
 /** Ships this close to a port (tiles) hold the sea around it. */
 export const BLOCKADE_RANGE = 90;
 /** Ships it takes to close a port; a carrier counts for CARRIER_WEIGHT. */
-export const BLOCKADE_SHIPS = 3;
+export const BLOCKADE_SHIPS = 2;
 const CARRIER_WEIGHT = 2;
 /** Share of the gold of a ship kept at the quay that the blockader takes. */
 export const BLOCKADE_SHARE = 0.5;
