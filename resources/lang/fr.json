@@ -1231,6 +1231,17 @@
     "transfer_warning": "Cela donnera le commandement du clan au membre sélectionné. Vous deviendrez un membre ordinaire. Cette action ne peut pas être annulée.",
     "unban": "Pardonner"
   },
+  "click_forecast": {
+    "advances": "Vous avancez",
+    "against": "contre {troops}",
+    "against_post": "contre {troops} (fort : ils comptent double)",
+    "falls_back": "Vous reculez",
+    "holds": "Ça tient",
+    "joined": "Avec ce clic : {troops}",
+    "joined_in": "Avec ce clic : {troops} (tous là en {seconds} s)",
+    "sent": "Ce clic : {troops}",
+    "sent_in": "Ce clic : {troops} (tous là en {seconds} s)"
+  },
   "close_reason": {
     "account_lookup_failed": "Votre compte n'a pas pu être consulté. Merci de réessayer.",
     "banned": "Ce compte est banni.",
@@ -4221,10 +4232,6 @@
       "why_peace": "Vous êtes en paix : elle ne peut pas vous attaquer.",
       "temper_power": "Grande puissance"
     }
-  },
-  "army_front": {
-    "them": "En face {troops}",
-    "you": "Vous {troops}"
   },
   "army_orders": {
     "attack": "Attaquer {name}",

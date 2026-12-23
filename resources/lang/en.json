@@ -200,10 +200,6 @@
     "sent": "Plane on its way with {troops} troops.",
     "sent_full": "Plane on its way with {troops} troops, all it can carry."
   },
-  "army_front": {
-    "them": "Facing {troops}",
-    "you": "You {troops}"
-  },
   "army_orders": {
     "attack": "Attack {name}",
     "barred": "Needs an aircraft carrier",
@@ -1653,6 +1649,17 @@
     "transfer_leadership": "Transfer Leadership",
     "transfer_warning": "This will make the selected member the new leader. You will become a regular member. This action cannot be undone.",
     "unban": "Unban"
+  },
+  "click_forecast": {
+    "advances": "You advance",
+    "against": "against {troops}",
+    "against_post": "against {troops} (fort: they count double)",
+    "falls_back": "You fall back",
+    "holds": "It holds",
+    "joined": "With this click: {troops}",
+    "joined_in": "With this click: {troops} (all there in {seconds} s)",
+    "sent": "This click: {troops}",
+    "sent_in": "This click: {troops} (all there in {seconds} s)"
   },
   "close_reason": {
     "account_lookup_failed": "Your account could not be looked up. Please try again.",

@@ -6,6 +6,7 @@ import {
   Cell,
   HumanDisconnects,
   HumanStatsSnapshot,
+  ClickForecast,
   GroundForecast,
   PlayerActions,
   PlayerBorderTiles,
@@ -597,12 +598,13 @@ export class WorkerClient {
     });
   }
 
-  /** SovNation: the troops on each side of a front near `tile`. */
-  armyFront(
+  /** SovNation: what a click at `tile` would do, sending `troops`. */
+  clickForecast(
     playerID: PlayerID,
     targetSmallID: number,
     tile: TileRef,
-  ): Promise<{ mine: number; theirs: number }> {
+    troops: number,
+  ): Promise<ClickForecast | null> {
     return new Promise((resolve, reject) => {
       if (!this.isInitialized) {
         reject(new Error("Worker not initialized"));
@@ -610,16 +612,17 @@ export class WorkerClient {
       }
       const messageId = generateID();
       this.messageHandlers.set(messageId, (message) => {
-        if (message.type === "army_front_result") {
-          resolve({ mine: message.mine, theirs: message.theirs });
+        if (message.type === "click_forecast_result") {
+          resolve(message.forecast);
         }
       });
       this.worker!.postMessage({
-        type: "army_front",
+        type: "click_forecast",
         id: messageId,
         playerID,
         targetSmallID,
         tile,
+        troops,
       });
     });
   }
