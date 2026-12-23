@@ -84,6 +84,7 @@ async function setupBehavior(
   difficulty: Difficulty = Difficulty.Impossible,
   opts: {
     withEnemy?: boolean;
+    enemyType?: PlayerType;
     withNuke?: boolean;
     nationTroops?: number;
     enemyTroops?: number;
@@ -106,7 +107,12 @@ async function setupBehavior(
     },
     [
       new PlayerInfo("nation", PlayerType.Nation, null, "nation_id"),
-      new PlayerInfo("enemy", PlayerType.Human, null, "enemy_id"),
+      new PlayerInfo(
+        "enemy",
+        opts.enemyType ?? PlayerType.Human,
+        null,
+        "enemy_id",
+      ),
     ],
   );
 
@@ -221,10 +227,17 @@ describe("NationAttackBehavior - nuked territory early-out", () => {
       // TerraNullius, so retaliation never runs.
       //
       // The nation has far more troops than the enemy so `retaliate`'s
-      // attack is not rejected as "too weak".
+      // attack is not rejected as "too weak". The enemy is a nation: at a
+      // person, a fifth less is sent than what comes in, and nothing of it
+      // would be left to look at.
       const { game, nation, enemy, attackBehavior } = await setupBehavior(
         Difficulty.Impossible,
-        { withEnemy: true, nationTroops: 5_000_000, enemyTroops: 50_000 },
+        {
+          withEnemy: true,
+          enemyType: PlayerType.Nation,
+          nationTroops: 5_000_000,
+          enemyTroops: 50_000,
+        },
       );
 
       // Enemy launches an attack on the nation.
