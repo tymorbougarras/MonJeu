@@ -316,6 +316,8 @@
     },
     "endgame_locked": "Endgame unit: unlocks at {time} of play",
     "endgame_uranium": "({time} if you hold a uranium mine)",
+    "enlarge": "Upgrade",
+    "enlarge_to": "Upgrade: {name}",
     "hangars_full": "Your bases are full: 2 bombers per airport level, 3 per carrier.",
     "hangars_full_short": "Bases full",
     "max": "Max",
@@ -350,7 +352,7 @@
       "3": "Metropolis"
     },
     "coastal_battery": {
-      "2": "Coastal Fort",
+      "2": "Coastal Battery",
       "3": "Coastal Fortress"
     },
     "factory": {
@@ -2971,6 +2973,9 @@
       "cut": "Switched off: no power",
       "earned": "+{gold} gold in {n} min",
       "earned_nothing": "No gold for {n} min",
+      "grow": "Upgrade: {price} gold",
+      "grow_gives": "Upgrading gives {gain}",
+      "grow_next": "\"{name}\" in {n, plural, one {# level} other {# levels}}",
       "off": "Out of service",
       "pays": "+{gold} gold a minute",
       "resource_taken": "Goes to whoever takes this land",
@@ -6248,7 +6253,7 @@
     "bomber": "Bomber",
     "cargo_plane": "Cargo Plane",
     "city": "City",
-    "coastal_battery": "Coastal Battery",
+    "coastal_battery": "Coastal Gun",
     "cruise_missile": "Cruise Missile",
     "defense_post": "Defense Post",
     "emp_missile": "EMP Missile",

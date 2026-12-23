@@ -47,6 +47,7 @@ import { Controller } from "../Controller";
 import { GunZones } from "../GunZones";
 import { ownLandInBlast } from "../hud/Blast";
 import { isBulkBuyable } from "../hud/BuildCategories";
+import { stageName, stageOf } from "../hud/BuildingGrowth";
 import { buildRefusal, showRefusal } from "../hud/Refusal";
 import { airBases, freeHangars } from "../hud/Strikes";
 import {
@@ -215,6 +216,7 @@ function isGhostDataEqual(
     prev.radiusTileY !== next.radiusTileY ||
     prev.canBuild !== next.canBuild ||
     prev.canUpgrade !== next.canUpgrade ||
+    prev.becomes !== next.becomes ||
     prev.cost !== next.cost ||
     prev.multiplier !== next.multiplier ||
     prev.showCost !== next.showCost ||
@@ -1440,6 +1442,16 @@ export class BuildPreviewController implements Controller {
     return best;
   }
 
+  /** The name the building it would enlarge takes then, when that is new. */
+  private nameOnce(u: BuildableUnit, steps: number): string | undefined {
+    if (u.canUpgrade === false) return undefined;
+    const level = this.game.unit(u.canUpgrade)?.level();
+    if (level === undefined) return undefined;
+    return stageOf(level + steps) > stageOf(level)
+      ? stageName(u.type, level + steps)
+      : undefined;
+  }
+
   private buildGhostPreviewData(
     tileRef: TileRef | undefined,
     rangeWarning: RangeWarning,
@@ -1479,6 +1491,7 @@ export class BuildPreviewController implements Controller {
       radiusTileY,
       canBuild: u.canBuild !== false,
       canUpgrade: u.canUpgrade !== false,
+      becomes: this.nameOnce(u, multiplier),
       cost,
       multiplier,
       showCost: this.userSettings.cursorCostLabel(),

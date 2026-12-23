@@ -241,7 +241,9 @@
     "needs_silo_short": "Silo requis",
     "needs_airport_short": "Aéroport requis",
     "hangars_full": "Vos bases sont pleines : 2 bombardiers par niveau d'aéroport, 3 par porte-avions.",
-    "hangars_full_short": "Bases pleines"
+    "hangars_full_short": "Bases pleines",
+    "enlarge": "Agrandir",
+    "enlarge_to": "Agrandir : {name}"
   },
   "change_username_modal": {
     "title": "Changer le nom d'utilisateur",
@@ -3727,7 +3729,7 @@
     "airlift": "Pont aérien",
     "army": "Armée",
     "cargo_plane": "Avion marchand",
-    "coastal_battery": "Batterie côtière",
+    "coastal_battery": "Canon côtier",
     "military_bridge": "Pont militaire",
     "fighter_jet": "Chasseur",
     "fishery": "Pêcherie",
@@ -5432,7 +5434,10 @@
       "earned": "+{gold} d'or en {n} min",
       "earned_nothing": "Aucun or depuis {n} min",
       "pays": "+{gold} d'or par minute",
-      "resource_taken": "Appartient à qui prend cette terre"
+      "resource_taken": "Appartient à qui prend cette terre",
+      "grow": "Agrandir : {price} d'or",
+      "grow_gives": "Gain : {gain}",
+      "grow_next": "« {name} » dans {n, plural, one {# niveau} other {# niveaux}}"
     },
     "city": {
       "troops": "+{troops} soldats au maximum",
@@ -5802,7 +5807,7 @@
       "3": "Base stratégique"
     },
     "coastal_battery": {
-      "2": "Fort côtier",
+      "2": "Batterie côtière",
       "3": "Forteresse côtière"
     }
   }

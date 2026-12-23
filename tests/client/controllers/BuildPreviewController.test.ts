@@ -242,7 +242,7 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
     (held) => {
       const { controller } = makeController(3, 4);
       const c = controller as any;
-      c.game.unit = () => ({ tile: () => 21 });
+      c.game.unit = () => ({ tile: () => 21, level: () => 1 });
       c.uiState.preventStacking = held;
       const rails = {
         ghostRailPaths: [[1, 2, 3]],
@@ -261,6 +261,27 @@ describe("BuildPreviewController confirm with the pointer off the map", () => {
       expect(c.ghostUnit.buildableUnit.canUpgrade).toBe(7);
     },
   );
+
+  test("tells the new name of the building it enlarges, at a new stage only", () => {
+    const { controller } = makeController(3, 4);
+    const c = controller as any;
+    let level = 1;
+    c.game.unit = () => ({ tile: () => 21, level: () => level });
+    const becomes = (canUpgrade: number | false) => {
+      Object.assign(c.ghostUnit.buildableUnit, {
+        type: UnitType.City,
+        canUpgrade,
+        cost: 1n,
+      });
+      return c.buildGhostPreviewData(43, "none").becomes;
+    };
+    expect(becomes(7)).toBeUndefined();
+    level = 2;
+    expect(becomes(7)).toBe("building_stage.city.2");
+    expect(becomes(false)).toBeUndefined();
+    level = 5;
+    expect(becomes(7)).toBe("building_stage.city.3");
+  });
 
   test("a click on land nobody can cross says so", () => {
     const { controller, emitted } = makeController(3, 4);
