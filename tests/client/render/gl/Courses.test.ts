@@ -6,8 +6,10 @@ import { describe, expect, it } from "vitest";
 import {
   type Course,
   Courses,
+  placeOf,
   shortWay,
 } from "../../../../src/client/render/gl/units/Courses";
+import { TickClock } from "../../../../src/client/render/gl/units/TickClock";
 import type { UnitState } from "../../../../src/client/render/types";
 
 const W = 400;
@@ -174,5 +176,33 @@ describe("courses", () => {
     expect(courses.of(1)).toBeDefined();
     courses.turn(new Map([[2, at(2)]]), 50);
     expect(courses.of(1)).toBeUndefined();
+  });
+
+  it("tell where a unit is seen, also just after it is gone", () => {
+    const courses = new Courses(W);
+    const clock = new TickClock(100);
+    const row = 200 * W;
+    const at = (x: number, id = 1) =>
+      ({
+        id,
+        unitType: "Warship",
+        pos: row + x,
+        lastPos: row + x - 1,
+      }) as UnitState;
+    for (let t = 1; t <= 40; t++) {
+      courses.begin(clock.tick(t * 100));
+      const c = courses.step(at(100 + t), t);
+      const road = courses.roadOf(1)!;
+      const now = placeOf(c, clock.glide(t * 100));
+      const next = placeOf(c, clock.glide(t * 100 + 100));
+      expect(road.x).toBeCloseTo(now.x);
+      expect(road.x + road.dx).toBeCloseTo(next.x, 1);
+    }
+    const next = placeOf(courses.of(1)!, clock.glide(4100));
+    // It is not there any more when this tick comes.
+    courses.begin(clock.tick(4100));
+    courses.step(at(100, 2), 41);
+    expect(courses.roadOf(1)!.x).toBeCloseTo(next.x);
+    expect(courses.roadOf(3)).toBeUndefined();
   });
 });

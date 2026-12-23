@@ -56,7 +56,7 @@ import type { Guest } from "../influence/convoy";
 import type { RenderSettings } from "../RenderSettings";
 import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
-import { type Course, Courses, putCourse } from "../units/Courses";
+import { type Course, Courses, putCourse, type Road } from "../units/Courses";
 import { Flights, type Flying, type Strip, type Touch } from "../units/Flights";
 import { Fades, type Glide } from "../units/Glide";
 import { Rails, type Vehicle } from "../units/Rails";
@@ -721,6 +721,16 @@ export class UnitPass {
   /** Where and which way a unit is drawn, or was just before it was gone. */
   courseOf(unitID: number): Course | undefined {
     return this.courses.of(unitID);
+  }
+
+  /** What one sees of it until the next tick: see Road. */
+  roadOf(unitID: number): Road | undefined {
+    return this.courses.roadOf(unitID);
+  }
+
+  /** Seconds a tick lasts. */
+  get tickSeconds(): number {
+    return this.clock.lasts / 1000;
   }
 
   /** The same, for those that show now. */

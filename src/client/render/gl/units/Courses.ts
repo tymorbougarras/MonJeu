@@ -34,7 +34,7 @@ import {
   UT_WARSHIP,
   type UnitState,
 } from "../../types";
-import { type Glide, type Handover, mixOf } from "./Glide";
+import { type Glide, glideAt, type Handover, mixOf } from "./Glide";
 
 /**
  * Tiles and radians (y down), and how much of them a tick: where a unit shows
@@ -64,6 +64,16 @@ export interface Aim extends Pick<
 > {
   /** It is put there: it did not come from where it was. */
   jumps?: boolean;
+}
+
+/** What one sees of a unit from the moment a tick comes until the next one is
+ *  due: where its middle is, how far it goes meanwhile, which way it points. */
+export interface Road {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  heading: number;
 }
 
 /** The middle of a unit, and which way it points: at that moment. */
@@ -482,6 +492,8 @@ export class Courses {
     speed: [0, 0, 0, 1],
     part: 1,
   };
+  /** The weights of a tick from now. */
+  private soon: Glide = [0, 0, 1, 0];
 
   /** Used over and over: hundreds of units a tick. */
   private readonly shown: Shown = { x: 0, y: 0, way: 0, vx: 0, vy: 0, turn: 0 };
@@ -491,6 +503,7 @@ export class Courses {
   /** A tick comes: what TickClock.tick() said of it. */
   begin(over: Handover): void {
     this.over = over;
+    this.soon = glideAt(Math.min(1, over.from + 1), over.from);
   }
 
   /** How this unit is drawn during the tick that begins; once a tick. `way`:
@@ -576,6 +589,21 @@ export class Courses {
     out.vy = mixOf(speed, c.lastY, c.lastVy, c.y, c.vy);
     out.turn = mixOf(speed, c.lastHeading, c.lastTurn, c.heading, c.turn);
     return out;
+  }
+
+  /** What one sees of it during this tick. Of a unit that has just gone:
+   *  where it was when it did, and how fast it went. */
+  roadOf(unitID: number): Road | undefined {
+    const t = this.tracks.get(unitID);
+    if (t === undefined) return undefined;
+    if (t.tick !== this.tick) {
+      const { x, y, way, vx, vy } = this.shownBy(t);
+      return { x: x + 0.5, y: y + 0.5, dx: vx, dy: vy, heading: way };
+    }
+    const to = placeOf(t, this.soon);
+    const { lastX, lastY, heading } = t;
+    const [x, y] = [lastX + 0.5, lastY + 0.5];
+    return { x, y, dx: to.x - x, dy: to.y - y, heading };
   }
 
   /** How a unit was last drawn, also just after it is gone. */

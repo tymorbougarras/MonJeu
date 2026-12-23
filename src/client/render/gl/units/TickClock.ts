@@ -55,6 +55,11 @@ export class TickClock {
   /** `tickMs`: what a tick lasts, until enough of them came to tell. */
   constructor(private tickMs: number) {}
 
+  /** Milliseconds a tick lasts, on average. */
+  get lasts(): number {
+    return this.tickMs;
+  }
+
   /** 0 as the last tick ends, 1 as this one does; from -1 to 1 + BEYOND. */
   along(now: number): number {
     const a = this.even(now);

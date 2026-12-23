@@ -21,14 +21,15 @@ import {
   TAU,
 } from "./recipes";
 
-/** A tick's worth of road: where it starts, how far it goes, and the way the
- *  unit points. */
+/** A tick's worth of road, as one sees it: where it starts, how far it goes,
+ *  the way the unit points, and the seconds that takes. */
 export interface Way {
   x: number;
   y: number;
   dx: number;
   dy: number;
   heading: number;
+  takes: number;
 }
 
 /** Colour of a Column that is smoke, not water. */
@@ -112,7 +113,7 @@ export function bowSpray(
       vz: between(k, 0.6, 1.8),
       gravity: 5,
       drag: 0.9,
-      delay: t * TICK,
+      delay: t * way.takes,
       life: between(k, 0.3, 0.7),
       size: width > 3.4 && k.random() < 0.5 ? 1 : 0.5,
       ramp: Ramp.Foam,
@@ -633,7 +634,7 @@ export function shellTrail(k: Kitchen, way: Way): void {
     const at = {
       x: way.x + way.dx * t,
       y: way.y + way.dy * t,
-      delay: t * TICK,
+      delay: t * way.takes,
     };
     k.particle({ ...at, life: 0.16, size: 1, ramp: Ramp.Spark });
     if (i % 2 === 0) {
@@ -773,7 +774,7 @@ export function rocketTrail(
       vx: -cx * back + between(k, -1, 1) * size,
       vy: -cy * back + between(k, -1, 1) * size,
       drag: 2,
-      delay: t * TICK,
+      delay: t * way.takes,
       life: between(k, 0.18, 0.55) * (0.7 + 0.4 * size),
       size: between(k, 0.7, 1 + size * 0.9),
       ramp: i % 6 === 5 ? Ramp.Spark : Ramp.Fire,
@@ -788,7 +789,7 @@ export function rocketTrail(
       y: way.y + way.dy * t - cy * (tail + 1.5 * size),
       vx: between(k, 0.1, 0.8),
       vy: between(k, -0.3, 0.3),
-      delay: 0.12 + t * TICK,
+      delay: 0.12 + t * way.takes,
       life: between(k, 1.6, 3.6) * (0.6 + 0.4 * size),
       size: between(k, 0.8, 1.2 + size * 0.8),
       ramp: Ramp.Smoke,
@@ -809,7 +810,7 @@ export function spray(k: Kitchen, way: Way, width: number): void {
         vx: -cy * side * between(k, 2, 5) - cx * 2,
         vy: cx * side * between(k, 2, 5) - cy * 2,
         drag: 2.2,
-        delay: t * TICK,
+        delay: t * way.takes,
         life: between(k, 0.4, 0.9),
         size: 0.5,
         ramp: Ramp.Foam,
@@ -838,7 +839,7 @@ export function interceptorTrail(k: Kitchen, way: Way, length: number): void {
     const at = {
       x: way.x + way.dx * t - cx * length * 0.45,
       y: way.y + way.dy * t - cy * length * 0.45,
-      delay: t * TICK,
+      delay: t * way.takes,
     };
     k.particle({
       ...at,

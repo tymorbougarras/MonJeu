@@ -38,7 +38,7 @@ import type { Shown } from "../influence/InfluenceBoard";
 import type { Ground } from "../influence/levy";
 import type { Blast } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
-import type { Course } from "../units/Courses";
+import type { Road } from "../units/Courses";
 import type { Touch } from "../units/Flights";
 import { type Drawn, drawnSize, smoothHeading } from "../units/UnitLooks";
 import { Ending, type Wreck } from "../units/Wrecks";
@@ -104,7 +104,6 @@ import {
   takeOff,
   touchDown,
   type Way,
-  TICK,
 } from "./movements";
 import {
   atomBomb,
@@ -283,8 +282,10 @@ interface Show {
 const SPLASH_REACH = 0.75;
 
 export interface EffectOutput {
-  /** Where and which way a unit is drawn, or was just before it was gone. */
-  courseOf(unitID: number): Course | undefined;
+  /** Where a unit is seen, or was as it went: see Road. */
+  roadOf(unitID: number): Road | undefined;
+  /** Seconds a tick lasts. */
+  tickSeconds(): number;
   /** Where the wheels of planes touch the ground during this tick. */
   touching(): readonly Touch[];
   /** 1 by day, 0 by night. */
@@ -650,9 +651,10 @@ export class EffectsDirector {
     smallCatch: boolean,
   ): void {
     const k = this.kitchen;
-    const course =
-      d.unitID === undefined ? undefined : this.out.courseOf(d.unitID);
-    const heading = course?.heading ?? d.heading ?? 0;
+    const road = d.unitID === undefined ? undefined : this.out.roadOf(d.unitID);
+    const heading = road?.heading ?? d.heading ?? 0;
+    // What did not get where it was going ends where one sees it.
+    if (!d.reachedTarget && road !== undefined) ({ x, y } = road);
     const type = d.unitType;
     if (reach !== undefined) {
       if (d.reachedTarget) {
@@ -676,7 +678,7 @@ export class EffectsDirector {
         return;
       case UT_CRUISE_MISSILE:
         if (d.reachedTarget)
-          strike(k, x, y, STRIKE_REACH, course?.heading ?? d.heading);
+          strike(k, x, y, STRIKE_REACH, road?.heading ?? d.heading);
         else shotDown(k, x, y, 3.5);
         return;
       case UT_EMP_MISSILE:
@@ -698,8 +700,7 @@ export class EffectsDirector {
     }
     const color = this.colorOf(d.ownerSmallID);
     if (d.fell === true) {
-      if (course === undefined) this.lost(d, x, y, heading);
-      else this.lost(d, course.x + 0.5, course.y + 0.5, heading);
+      this.lost(d, road?.x ?? x, road?.y ?? y, heading);
       return;
     }
     // It got where it was going.
@@ -740,8 +741,7 @@ export class EffectsDirector {
     const drawn = drawnSize(d.unitType, this.zoom);
     const { length: crowd } = this.drops;
     // It goes on from where it is seen.
-    const course =
-      d.unitID === undefined ? undefined : this.out.courseOf(d.unitID);
+    const seen = d.unitID === undefined ? undefined : this.out.roadOf(d.unitID);
     paradrop(this.kitchen, x, y, heading, drawn, color, crowd);
     // Several planes on one place share their ripples.
     if (this.drops.every((o) => Math.hypot(o.x - x, o.y - y) > BEACON / 2)) {
@@ -752,8 +752,8 @@ export class EffectsDirector {
       type: d.unitType,
       ending: Ending.Leaves,
       owner: d.ownerSmallID,
-      x: course ? course.x + 0.5 : x,
-      y: course ? course.y + 0.5 : y,
+      x: seen?.x ?? x,
+      y: seen?.y ?? y,
       heading,
       ...FLIES_ON,
     });
@@ -923,9 +923,9 @@ export class EffectsDirector {
       this.movers.set(u.id, m);
     }
     m.tick = this.ticks;
-    const course = this.out.courseOf(u.id);
+    const road = this.out.roadOf(u.id);
     m.heading =
-      course?.heading ??
+      road?.heading ??
       smoothHeading(back ? undefined : m.heading, u.lastPos, u.pos, this.mapW);
     const { owner: wasOwner, up: wasUp } = m;
     m.owner = u.ownerID;
@@ -939,11 +939,10 @@ export class EffectsDirector {
       if (this.primed) this.leaves(u, moved ? lx : x, moved ? ly : y, close);
     }
     // From here on as the unit is drawn, so that its foam leaves its stern.
-    if (course !== undefined) {
-      x = course.x + 0.5;
-      y = course.y + 0.5;
-      lx = course.lastX + 0.5;
-      ly = course.lastY + 0.5;
+    if (road !== undefined) {
+      ({ x: lx, y: ly } = road);
+      x = lx + road.dx;
+      y = ly + road.dy;
     }
     if (!isNew && !back) {
       if (wasOwner !== u.ownerID) {
@@ -1040,10 +1039,10 @@ export class EffectsDirector {
     ) {
       // Down the runway or the deck one sees, not straight to where it goes.
       const from = this.launcherAt(u);
-      const c = this.out.courseOf(
+      const c = this.out.roadOf(
         from?.unitType === UT_AIRCRAFT_CARRIER ? from.id : u.id,
       );
-      const at = c ? { x: c.x + 0.5, y: c.y + 0.5 } : { x, y };
+      const at = c ?? { x, y };
       const way = c?.heading ?? heading;
       if (from?.unitType === UT_AIRCRAFT_CARRIER) {
         const deck = drawnSize(UT_AIRCRAFT_CARRIER, this.zoom).length;
@@ -1099,9 +1098,10 @@ export class EffectsDirector {
     if (u.targetUnitId === null || (this.ticks + u.id) % 4 > 1) return;
     const prey = this.units.get(u.targetUnitId);
     if (prey === undefined) return;
-    const seen = this.out.courseOf(prey.id);
-    const dx = (seen?.x ?? prey.pos % this.mapW) + 0.5 - x;
-    const dy = (seen?.y ?? Math.floor(prey.pos / this.mapW)) + 0.5 - y;
+    const seen = this.out.roadOf(prey.id);
+    const px = seen ? seen.x + seen.dx : (prey.pos % this.mapW) + 0.5;
+    const py = seen ? seen.y + seen.dy : Math.floor(prey.pos / this.mapW) + 0.5;
+    const [dx, dy] = [px - x, py - y];
     if (Math.hypot(dx, dy) > DOGFIGHT) return;
     gunBurst(this.kitchen, x, y, x + dx, y + dy);
   }
@@ -1181,7 +1181,8 @@ export class EffectsDirector {
     const type = u.unitType;
     const { length, width } = drawnSize(type, this.zoom);
     // Units glide from their last tile to this one while the tick lasts.
-    const way: Way = { x: lx, y: ly, dx: x - lx, dy: y - ly, heading };
+    const takes = this.out.tickSeconds();
+    const way: Way = { x: lx, y: ly, dx: x - lx, dy: y - ly, heading, takes };
     if (type === UT_MIRV_WARHEAD || LAUNCHED_FROM_SILO.has(type)) {
       this.flame(type, way, length);
       return;
@@ -1209,7 +1210,13 @@ export class EffectsDirector {
     if (spell !== undefined) {
       if (this.cutsIce(u)) {
         const slow = type === UT_WARSHIP;
-        shouldersIce(k, way, length, width, slow ? WARSHIP_STEP : TICK);
+        shouldersIce(
+          k,
+          way,
+          length,
+          width,
+          way.takes * (slow ? WARSHIP_STEP : 1),
+        );
         return;
       }
       if ((this.ticks + u.id) % spell === 0) {

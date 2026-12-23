@@ -70,7 +70,8 @@ const ALLOWED: Record<EffectLevel, Allowance> = {
 
 /** What the effects need from the rest of the renderer. */
 export interface EffectsHost {
-  courseOf: EffectOutput["courseOf"];
+  roadOf: EffectOutput["roadOf"];
+  tickSeconds: EffectOutput["tickSeconds"];
   touching: EffectOutput["touching"];
   flash: EffectOutput["flash"];
   scorch: EffectOutput["scorch"];
@@ -120,7 +121,8 @@ export class EffectsPass {
           this.blasts?.add(b);
           host.struck(b);
         },
-        courseOf: host.courseOf,
+        roadOf: host.roadOf,
+        tickSeconds: host.tickSeconds,
         touching: host.touching,
         flash: host.flash,
         scorch: host.scorch,
