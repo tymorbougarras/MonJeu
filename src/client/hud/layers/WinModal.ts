@@ -366,8 +366,8 @@ export class WinModal extends LitElement implements Controller {
   @state()
   private stats: EndScreenStats | null = null;
   private statsAtDeath: EndScreenStats | null = null;
-  /** The clock when the game was won: it runs on behind the last scene. */
-  private secondsAtEnd: number | null = null;
+  /** The figures when the game was won: it runs on behind the last scene. */
+  private statsAtEnd: EndScreenStats | null = null;
 
   // SovNation, solo: a death that explains itself. What the player held
   // just before it, who took the last of it, and what to try next time.
@@ -683,7 +683,11 @@ export class WinModal extends LitElement implements Controller {
         },
       ),
       rows: shown.map((i) => ({
-        rank: i + 1,
+        // Tied on land, they share the better place, as in the figures above.
+        rank:
+          1 +
+          ranked.filter((p) => p.numTilesOwned() > ranked[i].numTilesOwned())
+            .length,
         name: ranked[i].displayName(),
         pct: share(ranked[i]),
         mine: i === mine,
@@ -1598,9 +1602,7 @@ export class WinModal extends LitElement implements Controller {
     const now = endScreenStats(this.game);
     const death = this.statsAtDeath;
     if (now === null) return now;
-    if (death === null) {
-      return { ...now, seconds: this.secondsAtEnd ?? now.seconds };
-    }
+    if (death === null) return this.statsAtEnd ?? now;
     return {
       ...now,
       seconds: death.seconds,
@@ -2072,7 +2074,7 @@ export class WinModal extends LitElement implements Controller {
     const winUpdates = updates?.[GameUpdateType.Win] ?? [];
     if (winUpdates.length > 0) {
       this.gameOverSeen = true;
-      this.secondsAtEnd ??= Math.floor(this.game.elapsedGameSeconds());
+      this.statsAtEnd ??= endScreenStats(this.game);
     }
     // Votes the result to the server. The result voted is what a figure from
     // the end is worked out from: a Win update this client doesn't vote
