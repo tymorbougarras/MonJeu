@@ -2140,6 +2140,7 @@
     "idle_prey": "You have stopped taking land: the nations now see you as prey. Attack, or hold your borders.",
     "ignore": "Ignore",
     "influence_refused_crowded": "This country is already under two influences, or has just been.",
+    "influence_refused_gold": "Not enough gold left for that.",
     "influence_refused_no_city": "You have no city left to call people from.",
     "influence_refused_no_target": "That country can no longer be aimed at.",
     "influence_refused_not_a_border": "The border has moved: the mercenaries were not sent.",
@@ -3272,6 +3273,7 @@
     "seen_own": "Everybody sees it on you.",
     "short": {
       "crowded": "In {time}",
+      "no_city": "Needs a city",
       "nothing_lost": "No land lost",
       "peace": "At peace",
       "running": "Under way",
@@ -4951,6 +4953,7 @@
     "gold": "Not enough gold: {missing} short.",
     "impassable": "Nobody can cross this land.",
     "inf_crowded": "Two influences at most on one country: next place in {time}.",
+    "inf_no_city": "You need a city to call people up.",
     "inf_no_target": "Aim at a country: not a tribe, nor one of your own.",
     "inf_not_a_border": "Click next to one of its borders or coasts.",
     "inf_nothing_lost": "You lost no land here in the last 3 minutes.",
@@ -4983,11 +4986,11 @@
     "river_dry": "This river has run dry: no ship goes there until the rain is back.",
     "salvo_far": "No submarine in range: bring one within {range} tiles.",
     "salvo_inland": "Too far inland: missiles only reach {depth} tiles from the sea.",
+    "sam_limit": "{limit} launchers is the most a country can have. Click one to raise its level.",
+    "sam_limit_next": "{limit, plural, one {One launcher} other {# launchers}} at your size: number {next} from {percent} % of the land. Click one to raise its level.",
     "sea_frozen": "This sea is frozen. Send a carrier or a warship to break the ice, or bomb it.",
     "ship_far": "Your ports don't reach this water: click on the open sea near one of them.",
     "ship_on_land": "Click on the sea to launch the ship.",
-    "sam_limit": "{limit} launchers is the most a country can have. Click one to raise its level.",
-    "sam_limit_next": "{limit, plural, one {One launcher} other {# launchers}} at your size: number {next} from {percent} % of the land. Click one to raise its level.",
     "silo_reload": "The silo is reloading: ready in {seconds} s.",
     "start_sea": "Nobody starts at sea: pick a free piece of land.",
     "start_taken": "This land is taken: pick a free piece of land.",
@@ -5915,6 +5918,9 @@
       "salvo": "{count} missiles on {name}",
       "salvo_detail": "{gold} gold. They hit {seconds} s after surfacing.",
       "saturation": "{count} atom bombs on {name}",
+      "saturation_detail": "{gold} gold. {stopped, plural, =0 {No launcher there: they all land} other {{stopped} shot down at most, {through} get through}}",
+      "saturation_hopeless": "The launchers can shoot down {stopped}: more than you can send",
+      "saturation_short": "The launchers can shoot them all down: it takes {need}",
       "sheltered": "Buildings struck lately: safe for {seconds} s more",
       "troops": "{troops} soldiers",
       "troops_full": "{troops} soldiers, a full plane"
@@ -5935,6 +5941,8 @@
       "salvo": "Click an enemy coast inside the circle.",
       "saturation": "Click the enemy spot to destroy."
     },
+    "enough": "Just enough",
+    "enough_title": "As many bombs as it takes to get past the launchers over the spot",
     "how": {
       "airlift": "A plane takes soldiers where you click.",
       "assault": "Up to {planes} planes drop their soldiers together.",
@@ -5967,6 +5975,7 @@
       "saturation": "Saturation"
     },
     "price_each": "{gold} per submarine",
+    "price_per_bomb": "{gold} per bomb",
     "send_carrier": "Send the carrier",
     "sent": {
       "assault": "The planes take off to drop together.",

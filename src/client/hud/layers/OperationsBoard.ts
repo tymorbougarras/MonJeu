@@ -17,6 +17,7 @@ import {
   armOrder,
   DEFAULT_FLEET_ORDER,
   DEFAULT_STRIKE_OPTIONS,
+  ENOUGH_BOMBS,
   FleetKind,
   FleetOrder,
   StrikeOptions,
@@ -671,8 +672,15 @@ export class OperationsBoard extends LitElement implements Controller {
       });
     } else if (order === "saturation" && this.uiState.bombPrice) {
       const bomb = this.uiState.bombPrice;
-      const count = bombsReady(me, this.options().bombs, bomb);
-      price = renderNumber(bulkCost(bomb, Math.max(1, count)));
+      const { bombs } = this.options();
+      const count = bombsReady(me, bombs, bomb);
+      // How many it takes is known once a spot is aimed at.
+      price =
+        bombs === ENOUGH_BOMBS
+          ? translateText("strikes.price_per_bomb", {
+              gold: renderNumber(bomb.cost),
+            })
+          : renderNumber(bulkCost(bomb, Math.max(1, count)));
     }
     if (price === null) return nothing;
     return html`<span class="ops-aim-meta"
@@ -731,11 +739,16 @@ export class OperationsBoard extends LitElement implements Controller {
       }
       case "saturation": {
         const most = bombsReady(me, MAX_BOMBS, this.uiState.bombPrice ?? null);
-        const wanted = Math.min(
-          this.options().bombs,
-          Math.max(MIN_BOMBS, most),
-        );
+        const { bombs } = this.options();
+        const enough = bombs === ENOUGH_BOMBS;
+        const wanted = Math.min(bombs, Math.max(MIN_BOMBS, most));
         return html`<div class="ops-choice">
+          ${this.chip(
+            translateText("strikes.enough"),
+            enough,
+            () => this.setOptions({ bombs: ENOUGH_BOMBS }),
+            { title: translateText("strikes.enough_title") },
+          )}
           ${[2, 3, 4, 6, 8].map((n) =>
             this.chip(
               `${n}`,

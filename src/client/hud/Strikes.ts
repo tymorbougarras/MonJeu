@@ -42,7 +42,12 @@ import {
   shelterLeft,
 } from "@sovnation/engine-lib/game/StrikeRules";
 import {
+  computeNukeControlPoints,
+  computeTrajectoryThresholds,
+} from "../render/gl/utils/NukeTrajectory";
+import {
   DEFAULT_STRIKE_OPTIONS,
+  ENOUGH_BOMBS,
   StrikeKind,
   StrikeOptions,
   UIState,
@@ -243,6 +248,74 @@ export function bombsReady(
     me.readyMissileCount(),
     afford,
   );
+}
+
+/** Bombs of a saturation, and how many the launchers on their way can shoot down. */
+export interface BombCount {
+  sent: number;
+  stopped: number;
+}
+
+/**
+ * What a saturation of `tile` sends now: as many bombs as asked, or as it
+ * takes. A launcher shoots down one bomb per level, then reloads. Everybody's
+ * count but mine and my friends': they all fire at what comes within reach,
+ * over the spot or on the way there.
+ */
+export function bombsAt(
+  game: GameView,
+  me: PlayerView,
+  ui: UIState,
+  tile: TileRef,
+): BombCount {
+  // As SaturationExecution takes them: the nearest silos first.
+  const silos = loadedSilos(me)
+    .map((s) => ({
+      tile: s.tile(),
+      bombs: s.level() - s.missileTimerQueue().length,
+    }))
+    .filter((s) => s.bombs > 0)
+    .sort(
+      (a, b) =>
+        game.manhattanDist(a.tile, tile) - game.manhattanDist(b.tile, tile),
+    );
+  const x = game.x(tile);
+  const y = game.y(tile);
+  const waiting = game.units(UnitType.SAMLauncher).filter((sam) => {
+    const owner = sam.owner();
+    return !sam.isUnderConstruction() && owner !== me && !me.isFriendly(owner);
+  });
+  const reach = (sam: UnitView, from: TileRef): boolean => {
+    const r = game.config().samRange(sam.level());
+    if (game.euclideanDistSquared(sam.tile(), tile) <= r * r) return true;
+    const x0 = game.x(from);
+    const y0 = game.y(from);
+    const curve = computeNukeControlPoints(x0, y0, x, y, game.height(), true);
+    const it = { x: game.x(sam.tile()), y: game.y(sam.tile()), r };
+    const flight = computeTrajectoryThresholds(curve, x0, y0, x, y, [it]);
+    return flight.tSamIntercept < 1;
+  };
+
+  const { bombs } = ui.strikeOptions ?? DEFAULT_STRIKE_OPTIONS;
+  const enough = bombs === ENOUGH_BOMBS;
+  const most = bombsReady(me, enough ? MAX_BOMBS : bombs, ui.bombPrice ?? null);
+  let sent = 0;
+  let stopped = 0;
+  for (const silo of silos) {
+    if (sent >= most) break;
+    // This silo's bombs meet launchers that the others' did not.
+    for (let i = waiting.length - 1; i >= 0; i--) {
+      if (!reach(waiting[i], silo.tile)) continue;
+      stopped += waiting[i].level();
+      waiting.splice(i, 1);
+    }
+    sent = Math.min(most, sent + silo.bombs);
+    if (enough && sent > stopped) {
+      sent = Math.min(sent, Math.max(MIN_BOMBS, stopped + 1));
+      if (sent >= MIN_BOMBS) break;
+    }
+  }
+  return { sent, stopped };
 }
 
 function freeBoats(game: GameView, me: PlayerView): number {
@@ -495,7 +568,6 @@ export function aimStrike(
   const bad = targetRefusal(game, me, tile);
   if (bad !== null) return { refusal: bad };
   const name = (game.owner(tile) as PlayerView).displayName();
-  const options = ui.strikeOptions ?? DEFAULT_STRIKE_OPTIONS;
   switch (kind) {
     case "salvo": {
       if (!isCoastal(game, tile))
@@ -546,7 +618,7 @@ export function aimStrike(
       if (breaksAlliance(game, me, UnitType.AtomBomb, tile)) {
         return no("ally_in_blast");
       }
-      const count = bombsReady(me, options.bombs, bomb);
+      const { sent: count, stopped } = bombsAt(game, me, ui, tile);
       const { outer } = game.config().nukeMagnitudes(UnitType.AtomBomb);
       const own = ownLandInBlast(game, tile, outer);
       return {
@@ -556,19 +628,27 @@ export function aimStrike(
           bomb === null
             ? null
             : {
-                key: "gold",
-                params: { gold: renderNumber(bulkCost(bomb, count)) },
+                key: "saturation_detail",
+                params: {
+                  gold: renderNumber(bulkCost(bomb, count)),
+                  stopped: Math.min(stopped, count),
+                  through: Math.max(0, count - stopped),
+                },
               },
         warning:
-          own.tiles === 0
-            ? null
-            : {
+          own.tiles > 0
+            ? {
                 key: "own_land",
                 params: {
                   tiles: renderNumber(own.tiles),
                   buildings: own.buildings,
                 },
-              },
+              }
+            : stopped < count
+              ? null
+              : stopped < MAX_BOMBS
+                ? { key: "saturation_short", params: { need: stopped + 1 } }
+                : { key: "saturation_hopeless", params: { stopped } },
       };
     }
     case "landing": {
