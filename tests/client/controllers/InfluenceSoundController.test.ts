@@ -175,6 +175,25 @@ describe("InfluenceSoundController", () => {
     expect(cues()).toEqual(["influence/bounty-on"]);
   });
 
+  it("does not repeat every price put on the heads around me", () => {
+    near = null;
+    const posted = {
+      [GameUpdateType.DisplayEvent]: [
+        { message: "events_display.bounty_posted", playerID: ME },
+      ],
+    };
+    on.set(PREY, [{ id: ID, kind: "bounty", since: 1, until: 9000, tile: 5 }]);
+    const heard = () => cues().filter((c) => c === "influence/bounty-on");
+    for (let n = 0; n < 4; n++) {
+      tells("raised", "bounty", PREY, posted);
+      step(100);
+    }
+    expect(heard()).toHaveLength(1);
+    step(900);
+    tells("raised", "bounty", PREY, posted);
+    expect(heard()).toHaveLength(2);
+  });
+
   it("drops coins as I take the land that pays, not as others do", () => {
     begins("bounty", PREY, 3000, { pot: 1000 });
     const pays = (pot: number) => {
@@ -189,8 +208,7 @@ describe("InfluenceSoundController", () => {
     // Land that pays all along a march isn't a purse shaken every second.
     pays(700);
     expect(cues().slice(1)).toEqual(["state/gold"]);
-    pays(600);
-    pays(500);
+    for (let pot = 675; pot > 500; pot -= 25) pays(pot);
     expect(cues().slice(1)).toEqual(["state/gold", "state/gold"]);
   });
 

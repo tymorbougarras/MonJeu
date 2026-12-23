@@ -117,7 +117,7 @@ const CUES = {
   "state/peace-expired": alert,
   "state/peace-over": alarm(3),
   "state/message": news(3),
-  "state/emoji": news(1.5),
+  "state/emoji": news(12),
   "state/gift-in": alert,
   "state/gift-out": field,
   "state/gold": steady(3),

@@ -21,6 +21,7 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import type { DangerKind } from "../hud/danger/DangerArt";
 import { DangerEvent } from "../hud/danger/DangerWatch";
+import { coinsDue } from "../sound/Coins";
 import { preloadCue } from "../sound/CuePlayer";
 import type { Ear, Source } from "../sound/Ear";
 import { cueWeight, PlaySoundEffectEvent, SoundEffect } from "../sound/Sounds";
@@ -289,13 +290,12 @@ const EVERY = {
   burst: 5,
   station: 10,
   hull: 50,
-  bonus: 60,
   salvo: 3,
   power: 3,
   bridge: 6,
   thunder: 15,
   rumble: 600,
-  embargo: 300,
+  embargo: 900,
   prize: 8,
   repair: 20,
 } as const;
@@ -389,9 +389,7 @@ export const NEWS: Readonly<Record<string, SoundEffect>> = {
   mercenaries_lost: "alert/bad-news",
   mercenaries_unpaid: "alert/bad-news",
   army_massing: "alert/notice",
-  // What an order does next, when it isn't what was clicked.
-  attack_troops_marching: "alert/notice",
-  attack_reinforcements_coming: "alert/notice",
+  // What an order does next, when nothing else answers it.
   boat_troops_marching: "alert/notice",
   boat_target_friendly: "alert/notice",
   boat_target_peace: "alert/notice",
@@ -1255,7 +1253,8 @@ export class SoundEffectController implements Controller {
     for (const b of updates[GameUpdateType.BonusEvent] ?? []) {
       if (b.player !== id || b.gold <= 0) continue;
       const near = this.ear.at(b.tile);
-      if (near === null || near.gain < 0.7 || !this.due("bonus")) continue;
+      if (near === null || near.gain < 0.7) continue;
+      if (!coinsDue(this.game.ticks())) break;
       this.emit("state/gold", { gain: near.gain * 0.5, pan: near.pan });
     }
   }

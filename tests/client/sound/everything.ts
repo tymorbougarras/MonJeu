@@ -488,6 +488,9 @@ export const MESSAGES: Readonly<Record<string, Line>> = {
   attack_incoming: has("", ["alert/attacked"]),
   under_attack: has("", ["alert/attacked"]),
   attack_outgoing: has("", ["order/attack"]),
+  // The order has just been heard: a word on where its men are, no more.
+  attack_troops_marching: has("", ["order/attack"]),
+  attack_reinforcements_coming: has("", ["order/attack"]),
   attack_cancelled_retreat: has("", ["order/retreat"]),
   retreating: has("", ["order/retreat"]),
   port_blockaded: has("", ["alert/blockade"]),

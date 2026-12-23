@@ -20,8 +20,8 @@ const LOOKS = 5;
 const MIDDLE = 0.6;
 /** Milliseconds of quiet after a voice: a small thing says a word, it doesn't
  *  chatter. The same one waits longer still. */
-const REST_MS = { least: 2600, most: 6000 };
-const SAME_MS = 11_000;
+const REST_MS = { least: 3200, most: 8000 };
+const SAME_MS = 28_000;
 /** A wonder sings its phrase quietly, and seldom. */
 const WONDER_MS = 60_000;
 const WONDER = 0.5;

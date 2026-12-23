@@ -71,7 +71,7 @@ describe("LifeSoundController", () => {
   it("lets a herd say a word now and then, no more", () => {
     seen = beast("cow");
     expect(wait(1000)).toEqual(["life/cow"]);
-    expect(wait(9000)).toEqual([]);
+    expect(wait(27_000)).toEqual([]);
     expect(wait(3000)).toEqual(["life/cow"]);
   });
 
