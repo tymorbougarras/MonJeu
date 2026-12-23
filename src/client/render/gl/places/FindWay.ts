@@ -22,6 +22,8 @@ const OVER: Readonly<Record<Held, number>> = {
   [Held.Tree]: 1.5,
   [Held.Wild]: 4,
 };
+/** ...and each step over tracks: it goes straight over them, never along. */
+const TRACKS = 2.6;
 const DIAGONAL = Math.SQRT2;
 
 export interface End {
@@ -63,7 +65,7 @@ export function findWay(
         c = 0.8 + 0.7 * smooth(tx / 9, ty / 9, 91);
         if (high >= 20) c += 3;
         else if (high >= 10) c += 0.6;
-        if (land.taken(tx, ty)) c += 0.8;
+        if (land.taken(tx, ty)) c += TRACKS;
       }
       cost[y * w + x] = c;
     }

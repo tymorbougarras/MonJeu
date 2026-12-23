@@ -31,6 +31,7 @@ flat out ivec2 vPaint;     // material, style
 flat out float vLeft;
 flat out float vBusy;
 flat out float vSeed;
+flat out int vQueue;       // its row of uQueues, 0 none
 flat out float vOpen;      // 0 not there, 1 all of it
 flat out float vDay;       // 1 day, 0 night
 
@@ -47,6 +48,7 @@ void main() {
   float least = float(more & 31) * 0.25;
   vBusy = float((more >> 5) & 15);
   vSeed = float((more >> 9) & 255);
+  vQueue = more >> 17;
 
   bool goes = aWay.w < 0.0 && aWay.w > float(LONG_AGO);
   vOpen = goes ? 1.0 - (uNow + aWay.w) / float(SINKS) : (uNow - aWay.w) / 0.4;

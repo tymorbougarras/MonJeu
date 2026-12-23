@@ -22,6 +22,7 @@ import {
   isLandmark,
   type Land,
   type Rect,
+  type Road,
   type Site,
   type Span,
   SpanKind,
@@ -509,6 +510,7 @@ export class Roads {
     let along = seed * 7;
     let next = ALONG * 0.5;
     let bundle = bundleOf(NOBODY);
+    const road: Road = { spans: [] };
     const turn = (i: number) =>
       Math.atan2(
         points[i + 1][1] - points[i][1],
@@ -552,7 +554,9 @@ export class Roads {
         least: LEAST[grade],
         born: 0,
         gone: 0,
+        road,
       };
+      road.spans.push(span);
       bundle.spans.push(span);
       this.claim(bundle, span);
       const long = Math.hypot(bx - ax, by - ay);

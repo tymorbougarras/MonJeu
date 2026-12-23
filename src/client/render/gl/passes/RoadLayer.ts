@@ -5,10 +5,12 @@
  * drives past a pixel follows from the clock and the place alone.
  */
 
-import type { Span } from "../places/Plan";
+import { QUEUES } from "../places/Crossings";
+import { CELL, CELLS, type Drivers, LEAD_IN } from "../places/Drivers";
+import type { Road, Span } from "../places/Plan";
 import roadFragSrc from "../shaders/places/road.frag.glsl?raw";
 import roadVertSrc from "../shaders/places/road.vert.glsl?raw";
-import { createProgram, shaderSrc } from "../utils/GlUtils";
+import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
 import type { Daylight } from "../utils/SunPosition";
 
 const FLOATS = 10;
@@ -27,6 +29,10 @@ export class RoadLayer {
   private readonly at = new Map<string, WebGLUniformLocation | null>();
   private data = new Float32Array(256 * FLOATS);
   private count = 0;
+  /** The cars that may have to wait, a road a row from 1 on. */
+  private readonly queues: WebGLTexture;
+  private waiting: readonly { road: Road; drivers: Drivers }[] = [];
+  private readonly cars = new Float32Array((QUEUES + 1) * 2 * CELLS);
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
@@ -37,10 +43,11 @@ export class RoadLayer {
     private readonly mapH: number,
     defines: Record<string, number>,
   ) {
+    const cells = { CAR_CELL: CELL, CAR_CELLS: CELLS, LEAD_IN };
     this.program = createProgram(
       gl,
       shaderSrc(roadVertSrc, defines),
-      shaderSrc(roadFragSrc, defines),
+      shaderSrc(roadFragSrc, { ...defines, ...cells }),
       "RoadLayer",
     );
     this.vao = gl.createVertexArray()!;
@@ -57,16 +64,47 @@ export class RoadLayer {
       gl.vertexAttribDivisor(1 + i, 1);
     });
     gl.bindVertexArray(null);
+    this.queues = createTexture2D(gl, {
+      width: 2 * CELLS,
+      height: QUEUES + 1,
+      internalFormat: gl.R32F,
+      format: gl.RED,
+      type: gl.FLOAT,
+      data: this.cars,
+      filter: gl.NEAREST,
+    });
   }
 
-  /** What there is to draw from now on, the lesser roads first. */
-  send(spans: Span[]): void {
+  /** Where the cars are now that may have to wait. */
+  sendCars(): void {
+    if (this.count === 0 || this.waiting.length === 0) return;
+    const { gl, cars, waiting: queues } = this;
+    queues.forEach(({ drivers }, i) => drivers.write(cars, i * 2 * CELLS));
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.queues);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      ...([0, 1, 2 * CELLS, queues.length] as const),
+      ...([gl.RED, gl.FLOAT, cars] as const),
+    );
+  }
+
+  /** What there is to draw from now on, the lesser roads first. `queues`: the
+   *  roads where cars may have to wait. */
+  send(
+    spans: Span[],
+    queues: readonly { road: Road; drivers: Drivers }[] = [],
+  ): void {
+    this.waiting = queues;
     spans.sort((a, b) => a.grade - b.grade);
     this.count = spans.length;
     if (spans.length === 0) return;
     const need = spans.length * FLOATS;
     if (this.data.length < need) this.data = new Float32Array(need * 1.5);
     const { data, gl } = this;
+    const rows = new Map(queues.map(({ road }, i) => [road, i + 1]));
     spans.forEach((s, i) => {
       const looks =
         s.kind +
@@ -75,7 +113,9 @@ export class RoadLayer {
         ((s.left ? 1 : 0) << 7) +
         (s.material << 8) +
         (s.style << 14);
-      const more = Math.round(s.least * 4) + (s.busy << 5) + (s.seed << 9);
+      const row = (s.road && rows.get(s.road)) ?? 0;
+      const more =
+        Math.round(s.least * 4) + (s.busy << 5) + (s.seed << 9) + (row << 17);
       const when = s.gone !== 0 ? -s.gone : s.born;
       data.set(
         [s.ax, s.ay, s.bx, s.by, s.cutA, s.cutB, s.along, when, looks, more],
@@ -161,6 +201,9 @@ export class RoadLayer {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.paints);
     gl.uniform1i(this.uniform("uPaints"), 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.queues);
+    gl.uniform1i(this.uniform("uQueues"), 2);
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
     gl.bindVertexArray(null);
@@ -170,5 +213,6 @@ export class RoadLayer {
     this.gl.deleteProgram(this.program);
     this.gl.deleteVertexArray(this.vao);
     this.gl.deleteBuffer(this.buf);
+    this.gl.deleteTexture(this.queues);
   }
 }

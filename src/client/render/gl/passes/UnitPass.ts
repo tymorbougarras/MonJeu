@@ -855,6 +855,12 @@ export class UnitPass {
     return this.lastGameTick + 0.5 + this.clock.along(now);
   }
 
+  /** Tiles from the middle of this engine to the end of its train, if it is
+   *  near what is in view. */
+  tailOf(engine: number): number | undefined {
+    return this.rails.tailOf(engine);
+  }
+
   /** The chimney of this engine, if it burns something. */
   smokeOf(engine: number): Smoke | undefined {
     return this.rails.smokeOf(engine);

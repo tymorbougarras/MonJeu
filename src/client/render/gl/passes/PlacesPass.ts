@@ -7,6 +7,7 @@
  */
 
 import { assetUrl } from "@sovnation/shared/AssetUrls";
+import type { KnownWays } from "../../../view/MotionPlanResolver";
 import { buildingsOf } from "../../frame/UnitStates";
 import type { MemorialVisual, UnitState, WonderVisual } from "../../types";
 import { STRUCTURE_TYPES, UT_CITY } from "../../types";
@@ -20,6 +21,7 @@ import {
 } from "../influence/InfluenceBoard";
 import type { Flora, Soil } from "../nature/Flora";
 import type { Keeper } from "../nature/Sights";
+import { Crossings, type Tracks } from "../places/Crossings";
 import { HEM } from "../places/Estate";
 import { inDepth } from "../places/order";
 import { PAINT_ROWS, paintsOf } from "../places/Paints";
@@ -65,6 +67,7 @@ import {
 } from "../utils/Season";
 import type { Daylight } from "../utils/SunPosition";
 import { TILE_DEFINES } from "../utils/TileCodec";
+import { CrossingPass, GATES_FROM_ZOOM } from "./CrossingPass";
 import type { EffectLevel } from "./EffectsPass";
 import { RoadLayer } from "./RoadLayer";
 
@@ -94,6 +97,10 @@ const LAYERS: readonly (readonly Ground[])[] = [
   [Ground.Runway, Ground.RunwayUp, Ground.Plaza],
 ];
 const layerOf = new Map(LAYERS.flatMap((l, i) => l.map((k) => [k, i])));
+
+/** Zoom from which roads have level crossings: that of the drawn tracks
+ *  (railDetailZoom). */
+const CROSSINGS_FROM_ZOOM = 4;
 
 /** What shows of a square of the map. */
 interface Sorted {
@@ -157,6 +164,10 @@ export class PlacesPass {
   private readonly table: WebGLTexture;
   private readonly paints: WebGLTexture;
   private readonly roads: RoadLayer;
+  /** Where the roads go over tracks. */
+  private readonly crossings: Crossings;
+  private readonly crossingPass: CrossingPass;
+  private tracks: () => ReadonlyMap<number, Tracks> = () => new Map();
   /** The buildings the plan knows about. */
   private readonly sites = new Map<number, Site>();
   private told = false;
@@ -270,6 +281,15 @@ export class PlacesPass {
       gl,
       this.quad,
       tileTex,
+      this.paints,
+      mapW,
+      mapH,
+      defines,
+    );
+    this.crossings = new Crossings(mapW);
+    this.crossingPass = new CrossingPass(
+      gl,
+      this.quad,
       this.paints,
       mapW,
       mapH,
@@ -508,20 +528,45 @@ export class PlacesPass {
     this.seasons = seasons;
   }
 
+  /** Where to ask for all the tracks there are (RailroadPass). */
+  setTracks(tracks: () => ReadonlyMap<number, Tracks>): void {
+    this.tracks = tracks;
+  }
+
+  /** Once a tick: the trains that come to the crossings in view. */
+  tickCrossings(
+    units: ReadonlyMap<number, UnitState>,
+    ways: KnownWays,
+    tick: number,
+    tailOf: (engine: number) => number | undefined,
+  ): void {
+    this.crossings.tick(units, ways, tick, tailOf);
+  }
+
   /** Draws nothing until the next prepare(). */
   hide(): void {
     this.groundCount = this.standingCount = this.roofCount = 0;
     this.roads.send([]);
+    this.crossings.clear();
+    this.crossingPass.send([]);
     this.seen = "";
   }
 
-  /** Plans and sends what is in view. Call before the two draws. */
-  prepare(view: Bounds, zoom: number): void {
+  /** Plans and sends what is in view. Call before the draws. `game`: seconds
+   *  of the game. */
+  prepare(view: Bounds, zoom: number, game: number): void {
     this.zoom = zoom;
     if (zoom < PLACES_FROM_ZOOM) {
       this.hide();
       return;
     }
+    this.gather(view, zoom);
+    this.crossings.step(game);
+    this.roads.sendCars();
+    this.crossingPass.send(this.crossings.all);
+  }
+
+  private gather(view: Bounds, zoom: number): void {
     const now = performance.now();
     const share = (now - this.lastFrame) * SHARE;
     this.lastFrame = now;
@@ -558,7 +603,11 @@ export class PlacesPass {
     const squares = [...this.map.inside(wide)].map(([, s]) =>
       this.sorted(s, asked, shown),
     );
-    this.roads.send(squares.flatMap((s) => s.spans));
+    const spans = squares.flatMap((s) => s.spans);
+    if (zoom < CROSSINGS_FROM_ZOOM || zoom < this.scenery.cars) {
+      this.crossings.clear();
+    } else this.crossings.look(spans, this.tracks());
+    this.roads.send(spans, this.crossings.queues);
     const patches = LAYERS.flatMap((_, i) =>
       squares.flatMap((s) => s.layers[i]),
     );
@@ -697,6 +746,18 @@ export class PlacesPass {
     }
   }
 
+  /** What people drive on over the tracks, between their bed and their rails;
+   *  `shows`: how much of them does. */
+  drawDecks(camera: Float32Array, shows: number, light: Daylight): void {
+    this.crossingPass.drawDecks(camera, this.zoom, shows, light);
+  }
+
+  /** The arms of the crossings, once the trains are drawn. */
+  drawGates(camera: Float32Array, light: Daylight, game: number): void {
+    if (this.zoom < GATES_FROM_ZOOM * this.scenery.nearer) return;
+    this.crossingPass.drawGates(camera, this.zoom, game, light);
+  }
+
   /** How bright the windows are: by square of the map, then by country. */
   private lamps: LampsTexture | null = null;
   setLamps(lamps: LampsTexture): void {
@@ -767,6 +828,7 @@ export class PlacesPass {
   dispose(): void {
     const gl = this.gl;
     this.roads.dispose();
+    this.crossingPass.dispose();
     gl.deleteProgram(this.ground);
     gl.deleteProgram(this.standing);
     gl.deleteVertexArray(this.groundVao);

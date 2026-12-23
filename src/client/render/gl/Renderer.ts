@@ -18,7 +18,7 @@ import {
   prefersReducedMotion,
 } from "../../utilities/ReducedMotion";
 import { translateText } from "../../Utils";
-import type { KnownWays } from "../../view/MotionPlanResolver";
+import { type KnownWays, NO_WAYS } from "../../view/MotionPlanResolver";
 import type { GunSquare } from "../frame/derive/GunWaters";
 import type { LaidRail } from "../frame/RailroadCache";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
@@ -875,6 +875,7 @@ export class GPURenderer {
       (x, y, w, h) => this.placesPass.builtIn(x, y, w, h).length > 0,
     );
     this.placesPass.setLamps(this.countriesPass.lamps);
+    this.placesPass.setTracks(() => this.railroadPass.laid());
     this.pointLightPass.brightness = (x, y, owner) =>
       this.countriesPass.brightness(x, y, owner);
     this.regionHighlightPass = new RegionHighlightPass(gl);
@@ -1310,6 +1311,9 @@ export class GPURenderer {
     const { guests, landed } = this.convoys.at(gameTick);
     this.unitPass.setGuests(guests);
     this.unitPass.updateUnits(units, gameTick, ways);
+    this.placesPass.tickCrossings(units, ways ?? NO_WAYS, gameTick, (engine) =>
+      this.unitPass.tailOf(engine),
+    );
     // Convoys that reached their port.
     if (landed.length > 0) this.effects.applyDeadUnits(landed);
     this.barPass.updateBars(units);
@@ -2222,7 +2226,7 @@ export class GPURenderer {
       this.beastsPass.hide();
     } else {
       const view = this.camera.getWorldBounds(0, this.effectBounds);
-      this.placesPass.prepare(view, this.screenZoom());
+      this.placesPass.prepare(view, this.screenZoom(), this.gameSeconds());
       this.seaPass.prepare(view, this.screenZoom());
       this.naturePass?.prepare(view, this.screenZoom());
       this.beastsPass.prepare(
@@ -2513,7 +2517,15 @@ export class GPURenderer {
     const pe = this.settings.passEnabled;
 
     this.renderLand(cam);
-    if (pe.railroad) this.railroadPass.draw(cam, zoom);
+    if (pe.railroad) {
+      this.railroadPass.draw(cam, zoom, (shows) =>
+        this.placesPass.drawDecks(
+          cam,
+          shows,
+          this.nightCompositePass.daylight(this.lit),
+        ),
+      );
+    }
     // Over the border line, which runs along the same shore tiles.
     if (!this.altView) {
       const tilePx = this.screenZoom();
@@ -2564,6 +2576,11 @@ export class GPURenderer {
     }
     if (pe.fx && !this.altView) this.effects.drawLow(cam, zoom);
     if (pe.unit) this.unitPass.drawTrains(cam);
+    this.placesPass.drawGates(
+      cam,
+      this.nightCompositePass.daylight(this.lit),
+      this.gameSeconds(),
+    );
     this.placesPass.drawRoofs(
       cam,
       this.nightCompositePass.daylight(this.lit),

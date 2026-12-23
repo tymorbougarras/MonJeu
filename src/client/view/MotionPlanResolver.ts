@@ -23,6 +23,8 @@ export interface TrainRun {
   readonly startTick: number;
   /** Tiles of the path a tick. */
   readonly speed: number;
+  /** From tile to tile, as the game has it. */
+  readonly path: ArrayLike<number>;
   /** Back to front, behind the engine; 0: lost. */
   readonly carUnitIds: ArrayLike<number>;
   /** Where in the path each railroad but the first begins, then its length. */

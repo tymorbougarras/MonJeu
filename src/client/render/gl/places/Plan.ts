@@ -234,6 +234,14 @@ export interface Span {
   least: number;
   born: number;
   gone: number;
+  /** What it is a piece of: none of a cable. */
+  road?: Road;
+}
+
+/** A road from one end to the other, as those who drive on it know it. */
+export interface Road {
+  /** One after the other, each from the end of the last one on. */
+  readonly spans: Span[];
 }
 
 export interface Rect {

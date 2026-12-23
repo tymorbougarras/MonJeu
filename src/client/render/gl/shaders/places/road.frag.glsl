@@ -5,6 +5,7 @@ precision highp usampler2D;
 
 uniform usampler2D uTiles;
 uniform sampler2D uPaints;    // materials across, styles down
+uniform highp sampler2D uQueues;  // the cars that may wait, a road a row (Drivers.ts)
 uniform int uPart;
 uniform float uZoom;
 uniform float uGame;          // seconds of the game: the cars stop with it
@@ -19,6 +20,7 @@ flat in ivec2 vPaint;
 flat in float vLeft;
 flat in float vBusy;
 flat in float vSeed;
+flat in int vQueue;
 flat in float vOpen;
 flat in float vDay;
 out vec4 fragColor;
@@ -70,24 +72,10 @@ vec4 surface(float side, float s, float blur) {
   return vec4(c, in_ * 0.96);
 }
 
-// A small vehicle and, by night, the light it throws ahead.
-vec4 cars(float side, float s) {
-  if (vGrade == 0 && vBusy < 2.0) return vec4(0.0);
-  float lane = vGrade == 2 ? 2.0 : vGrade == 1 ? 0.8 : 0.0;
-  // Which way people go on this side of the road.
-  float way = (side > 0.0) != (vLeft > 0.5) ? 1.0 : -1.0;
-  float off = abs(side) - lane;
-  float speed = vGrade == 2 ? 15.0 : vGrade == 1 ? 9.0 : 4.0;
-  float gap = vGrade == 2 ? 30.0 : 44.0;
-  float at = s * way - uGame * speed + vSeed;
-  float n = floor(at / gap);
-  float h = dice(vec2(n, vSeed + way * 3.0));
-  float full = vGrade == 2 ? 0.3 + 0.05 * vBusy : 0.16 + 0.07 * vBusy;
-  if (h > full) return vec4(0.0);
-  float kind = dice(vec2(n + 17.0, vSeed));
+// A small vehicle and, by night, the light it throws ahead. `off`: pixels
+// from the middle of its lane, `ahead`: from its front, `kind`: which one.
+vec4 car(float off, float ahead, float kind) {
   float size = kind < 0.16 && vGrade > 0 ? 6.0 : 3.0;
-  float front = gap - 9.0 * dice(vec2(n, 5.0)) - 7.0;
-  float ahead = at - n * gap - front;
   if (abs(off) < 0.95 && ahead <= 0.0 && ahead > -size) {
     vec3 c = kind < 0.16 ? vec3(0.92, 0.9, 0.86)
            : kind < 0.4 ? vec3(0.97, 0.96, 0.93)
@@ -108,6 +96,43 @@ vec4 cars(float side, float s) {
     return vec4(1.0, 0.9, 0.62, a * 0.7 * (1.0 - vDay * 2.0));
   }
   return vec4(0.0);
+}
+
+// Cars that may wait before a level crossing: Drivers.ts says where each is.
+vec4 queued(float off, float along, int side) {
+  float at = along - texelFetch(uQueues, ivec2(side, vQueue), 0).r;
+  int cell = int(floor(at / float(CAR_CELL)));
+  vec4 lit = vec4(0.0);
+  // Its front is ahead of all of it, and behind its light.
+  for (int k = 1; k >= (vDay < 0.5 ? -2 : 0); k--) {
+    int i = cell + k + LEAD_IN;
+    if (i < 1 || i >= CAR_CELLS) continue;
+    float is_ = texelFetch(uQueues, ivec2(side + i, vQueue), 0).r - 1.0;
+    if (is_ < 0.0) continue;
+    float front = float((cell + k) * CAR_CELL) + mod(is_, 8.0);
+    vec4 c = car(off, at - front, floor(is_ / 8.0) / 1000.0);
+    if (c.a == 1.0) return c;
+    if (c.a > lit.a) lit = c;
+  }
+  return lit;
+}
+
+vec4 cars(float side, float s) {
+  if (vGrade == 0 && vBusy < 2.0) return vec4(0.0);
+  float lane = vGrade == 2 ? 2.0 : vGrade == 1 ? 0.8 : 0.0;
+  // Which way people go on this side of the road.
+  float way = (side > 0.0) != (vLeft > 0.5) ? 1.0 : -1.0;
+  float off = abs(side) - lane;
+  if (vQueue > 0) return queued(off, s * way, way > 0.0 ? 0 : CAR_CELLS);
+  float speed = vGrade == 2 ? 15.0 : vGrade == 1 ? 9.0 : 4.0;
+  float gap = vGrade == 2 ? 30.0 : 44.0;
+  float at = s * way - uGame * speed + vSeed;
+  float n = floor(at / gap);
+  float h = dice(vec2(n, vSeed + way * 3.0));
+  float full = vGrade == 2 ? 0.3 + 0.05 * vBusy : 0.16 + 0.07 * vBusy;
+  if (h > full) return vec4(0.0);
+  float front = gap - 9.0 * dice(vec2(n, 5.0)) - 7.0;
+  return car(off, at - n * gap - front, dice(vec2(n + 17.0, vSeed)));
 }
 
 void main() {

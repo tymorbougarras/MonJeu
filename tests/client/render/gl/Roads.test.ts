@@ -32,8 +32,10 @@ class World implements Land {
     if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return false;
     return x < 120 || x >= 120 + this.river;
   }
-  taken(): boolean {
-    return false;
+  /** Tracks from west to east, if any: their middle row. */
+  tracks = NaN;
+  taken(_x: number, y: number): boolean {
+    return Math.abs(y - this.tracks) <= 1;
   }
   styleAt(): number {
     return 1;
@@ -143,6 +145,18 @@ describe("the roads", () => {
     game.world.border = 65;
     game.has(A, city(2, 90, 80, { owner: 2 })).at(HOUR);
     expect(game.spans()).toEqual([]);
+  });
+
+  it("go straight over tracks, never along them", () => {
+    const game = new Game();
+    game.world.tracks = 60;
+    game.has(city(1, 30, 50), city(2, 95, 70)).at(HOUR);
+    const over = game
+      .spans()
+      .filter(({ ay, by }) => Math.abs((ay + by) / 2 / PX - 60.5) < 1.5);
+    const long = over.reduce((n, s) => n + Math.abs(s.bx - s.ax), 0);
+    expect(over.length).toBeGreaterThan(0);
+    expect(long / PX).toBeLessThan(2);
   });
 
   it("stay when a town is taken, but nobody drives there", () => {

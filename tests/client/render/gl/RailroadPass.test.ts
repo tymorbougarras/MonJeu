@@ -117,7 +117,7 @@ function makePass() {
   ) as unknown as WebGL2RenderingContext;
   const tex = {} as WebGLTexture;
   const settings = {
-    railroad: { railMinZoom: 1, railFadeRange: 0 },
+    railroad: { railMinZoom: 1, railFadeRange: 0, railDetailZoom: 9 },
   } as never;
   const pass = new RailroadPass(gl, W, H, tex, tex, tex, tex, settings);
   /** Looks at 40 x 40 tiles around a place. */

@@ -343,10 +343,8 @@ describe("wakes", () => {
 describe("the time of the game", () => {
   it("runs evenly though its ticks don't, and stops with it", () => {
     vi.useFakeTimers();
-    const pass = Object.assign(Object.create(UnitPass.prototype), {
-      lastGameTick: -1,
-      clock: new TickClock(100),
-    }) as UnitPass & { lastGameTick: number; clock: TickClock };
+    const clock = new TickClock(100);
+    const pass = Object.create(UnitPass.prototype) as UnitPass;
     const seen: number[] = [];
     const show = (ms: number) => {
       for (let t = 0; t < ms; t += 10) {
@@ -355,8 +353,8 @@ describe("the time of the game", () => {
       }
     };
     [100, 60, 140, 100, 70, 150, 90, 50, 130, 110].forEach((ms, tick) => {
-      pass.lastGameTick = tick;
-      pass.clock.tick(performance.now());
+      Object.assign(pass, { clock, lastGameTick: tick });
+      clock.tick(performance.now());
       show(ms);
     });
     const steps = seen.slice(20).map((t, i) => t - seen[i + 19]);

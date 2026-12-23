@@ -21,6 +21,7 @@
 import { type LaidRail, laidRail } from "../../frame/RailroadCache";
 import type { GhostPreviewData, TerrainRect } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
+import type { Tracks } from "../places/Crossings";
 import type { RenderSettings } from "../RenderSettings";
 import railroadFragSrc from "../shaders/railroad/railroad.frag.glsl?raw";
 import railroadVertSrc from "../shaders/railroad/railroad.vert.glsl?raw";
@@ -315,9 +316,23 @@ export class RailroadPass {
     return [x + 0.5, y + 0.5, far + JOINS];
   }
 
-  /** Draw the railroad overlay. Must be called with alpha blending enabled. */
-  draw(cameraMatrix: Float32Array, zoom: number): void {
-    const gl = this.gl;
+  /** All the tracks there are, and where: what goes over them asks. */
+  laid(): ReadonlyMap<number, Tracks> {
+    if (this.railsChanged) {
+      this.follow();
+      this.ready = null;
+    }
+    return this.drawn;
+  }
+
+  /** Draw the railroad overlay. Must be called with alpha blending enabled.
+   *  `between`: draws what lies on the bed of the tracks, under their rails;
+   *  it is told how much of them shows. */
+  draw(
+    cameraMatrix: Float32Array,
+    zoom: number,
+    between: (shows: number) => void = () => {},
+  ): void {
     const rs = this.settings.railroad;
 
     // Fade out as zoom drops below railMinZoom; fully invisible at railMinZoom - railFadeRange
@@ -334,6 +349,27 @@ export class RailroadPass {
     this.gather(cameraMatrix);
     if (this.count === 0) return;
 
+    this.use(cameraMatrix, zoom, fade);
+    if (zoom < rs.railDetailZoom) {
+      this.drawPart(-1);
+      return;
+    }
+    // Where tracks meet, all their beds lie under all their rails.
+    this.drawPart(0);
+    between(nearness(zoom) * fade);
+    this.use(cameraMatrix, zoom, fade);
+    this.drawPart(1);
+  }
+
+  private drawPart(part: number): void {
+    const { gl } = this;
+    gl.uniform1i(this.u.uPart, part);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
+  }
+
+  private use(cameraMatrix: Float32Array, zoom: number, fade: number): void {
+    const { gl } = this;
+    const rs = this.settings.railroad;
     const { u } = this;
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(u.uCamera, false, cameraMatrix);
@@ -361,11 +397,6 @@ export class RailroadPass {
     gl.activeTexture(gl.TEXTURE0);
 
     gl.bindVertexArray(this.vao);
-    // Where tracks meet, all their beds lie under all their rails.
-    for (const part of zoom >= rs.railDetailZoom ? [0, 1] : [-1]) {
-      gl.uniform1i(u.uPart, part);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.count);
-    }
   }
 
   /** Makes the instances of what the camera sees, unless they are there. */

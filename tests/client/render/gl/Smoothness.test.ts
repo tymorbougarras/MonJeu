@@ -279,7 +279,7 @@ describe.each(Object.entries(PACES))("ticks %s", (_, pace) => {
     const stops = legs.map((l) => (sum += l.length));
     const cars = [2, 3, 4, 5, 6, 7];
     const run: TrainRun = {
-      ...{ startTick: 0, speed: 2, carUnitIds: cars, stops },
+      ...{ startTick: 0, speed: 2, path, carUnitIds: cars, stops },
       line: cache.lineOf(path, stops),
     };
     const rails = new Rails(W);

@@ -19,18 +19,9 @@ import { UT_FACTORY, type UnitState } from "../../types";
 import { type Stage, stageOf } from "../places/Stages";
 import { Fade } from "./Glide";
 import { Scope } from "./Scope";
+import { Timetable } from "./Timetable";
 import { Age, type Car, type Composed, composed } from "./Trains";
 
-/** Tiles a tick: as it leaves, past a station, and rolling into the last. */
-const LEAVES = 0.25;
-const PASSES = 0.95;
-const ENDS = 0.95;
-/** Ticks it takes to get up to speed, and to brake; at most this share of
- *  the way between two stations each. */
-const PULLS = 16;
-const SHARE = 0.42;
-/** Ticks between two stations under which they are one. */
-const SHORT = 6;
 /** From the middle of a vehicle to its bogies, against its length. */
 const BOGIE = 0.33;
 /** No train is longer than that, tiles. */
@@ -68,67 +59,6 @@ const IN_VIEW = 12;
 const READY = 2;
 /** Ticks in which a train fades that is called off on its way. */
 const FADES = 9;
-
-/** Between two stations; `s` in tiles, `t` in ticks. */
-interface Leg {
-  t0: number;
-  t1: number;
-  s0: number;
-  s1: number;
-  v0: number;
-  v1: number;
-  /** Speed in between, and how long it takes to get there and back. */
-  v: number;
-  pulls: number;
-  brakes: number;
-}
-
-/** Tiles done `x` (0..1) of the way through a change of speed, smooth at
- *  both ends, from `a` to `b` in `over` ticks. */
-const ramp = (a: number, b: number, over: number, x: number) =>
-  over * (a * x + (b - a) * (x * x * x - (x * x * x * x) / 2));
-
-function legsOf({ startTick, speed, stops, line }: TrainRun): Leg[] {
-  // Two stations next to each other are one.
-  const ends: { t: number; s: number; mean: number }[] = [];
-  let t0 = startTick;
-  let s0 = 0;
-  for (let k = 0; k < stops.length; k++) {
-    const t = startTick + stops[k] / speed;
-    if (t - t0 < SHORT && k < stops.length - 1) continue;
-    const s = line.stands[k];
-    if (t <= t0) continue;
-    ends.push({ t, s, mean: (s - s0) / (t - t0) });
-    t0 = t;
-    s0 = s;
-  }
-  const legs: Leg[] = [];
-  t0 = startTick;
-  s0 = 0;
-  // Never faster at a station than on the way there or from there on.
-  let v0 = Math.min(LEAVES, ends[0]?.mean ?? 0);
-  ends.forEach(({ t: t1, s: s1, mean }, k) => {
-    const v1 =
-      k === ends.length - 1
-        ? Math.min(ENDS, mean)
-        : Math.min(PASSES, mean, ends[k + 1].mean);
-    const over = Math.min(PULLS, (t1 - t0) * SHARE);
-    // What is left between the two changes of speed makes up for them.
-    const v = (s1 - s0 - ((v0 + v1) * over) / 2) / (t1 - t0 - over);
-    legs.push({ t0, t1, s0, s1, v0, v1, v, pulls: over, brakes: over });
-    t0 = t1;
-    s0 = s1;
-    v0 = v1;
-  });
-  return legs;
-}
-
-function gone(leg: Leg, t: number): number {
-  const { t0, t1, s0, s1, v0, v1, v, pulls, brakes } = leg;
-  if (t < t0 + pulls) return s0 + ramp(v0, v, pulls, (t - t0) / pulls);
-  if (t > t1 - brakes) return s1 - ramp(v1, v, brakes, (t1 - t) / brakes);
-  return s0 + ((v0 + v) * pulls) / 2 + v * (t - t0 - pulls);
-}
 
 /** Its place `s` tiles along a line, between two of its points, or beyond
  *  them, straight on. */
@@ -286,19 +216,16 @@ export class Vehicle {
 }
 
 class Train {
-  readonly legs: Leg[];
+  readonly times: Timetable;
   /** From the engine to the last car; 0: one lost before it was seen. */
   readonly ids: readonly number[];
   readonly lost = new Set<number>([0]);
-  readonly long: number;
   owner = 0;
   /** When the game was done with it; and before its time, where it was. */
   ended = false;
   calledOff: { tick: number; s: number; speed: number } | null = null;
   readonly made: Composed;
   readonly cars: readonly Vehicle[];
-  /** The leg it was on when it was last asked. */
-  private leg = 0;
   /** How far its engine was at the last tick. */
   s = 0;
   /** The tick it was last placed for. */
@@ -310,14 +237,12 @@ class Train {
     readonly run: TrainRun,
     make: (n: number) => Composed,
   ) {
-    this.legs = legsOf(run);
+    this.times = new Timetable(run);
     this.ids = [engine, ...Array.from(run.carUnitIds).reverse()];
     this.made = make(this.ids.length);
     this.cars = this.made.cars.map(
       (car, i) => new Vehicle(this.ids[i], i, car),
     );
-    const { at } = run.line;
-    this.long = at[at.length - 1];
   }
 
   /** It shows from tick `t` on: whatever became of it until then. */
@@ -343,10 +268,6 @@ class Train {
     return (this.at(t + NOW) - this.at(t - NOW)) / (2 * NOW);
   }
 
-  get arrives(): number {
-    return this.legs[this.legs.length - 1]?.t1 ?? this.run.startTick;
-  }
-
   /** How far the engine is at tick `t`. */
   at(t: number): number {
     if (this.calledOff !== null) {
@@ -354,15 +275,7 @@ class Train {
       const x = Math.min(1, (t - tick) / FADES);
       return s + speed * FADES * (x - (x * x) / 2);
     }
-    if (t <= this.run.startTick) return 0;
-    if (t >= this.arrives) {
-      const v = this.legs[this.legs.length - 1]?.v1 ?? ENDS;
-      return this.long + (t - this.arrives) * v;
-    }
-    const { legs } = this;
-    while (this.leg > 0 && t < legs[this.leg].t0) this.leg--;
-    while (t >= legs[this.leg].t1) this.leg++;
-    return gone(legs[this.leg], t);
+    return this.times.at(t);
   }
 }
 
@@ -479,6 +392,14 @@ export class Rails {
     return stageOf(level);
   }
 
+  /** Tiles from the middle of this engine to the end of its train; undefined
+   *  while none of it is in view. */
+  tailOf(engine: number): number | undefined {
+    const cars = this.trains.get(engine)?.made.cars;
+    const last = cars?.[cars.length - 1];
+    return last && last.behind + last.long / 2;
+  }
+
   /** What this engine burns shows: how far ahead of its middle its chimney is,
    *  and how much of it comes out, 0..1. */
   smokeOf(engine: number): Smoke | undefined {
@@ -510,7 +431,7 @@ export class Rails {
       train.owner = unit.ownerID;
       return;
     }
-    if (tick >= train.arrives - 1) {
+    if (tick >= train.times.arrives - 1) {
       train.ended = true;
       return;
     }
@@ -528,7 +449,8 @@ export class Rails {
     scope: Scope,
     out: Vehicle[],
   ): boolean {
-    const { run, cars, lost, long, owner, calledOff } = train;
+    const { run, cars, lost, owner, calledOff } = train;
+    const { long } = train.times;
     // It comes into view, or back into it.
     const comes = train.placed < tick - ticks;
     if (comes) train.comes(tick - 1);

@@ -33,7 +33,7 @@ function run(...legs: number[][]): TrainRun {
   let at = 0;
   const stops = legs.map((leg) => (at += leg.length));
   const line = new RailroadCache(W, 300).lineOf(path, stops);
-  return { startTick: START, speed: 2, carUnitIds: CARS, stops, line };
+  return { startTick: START, speed: 2, path, carUnitIds: CARS, stops, line };
 }
 
 const alive = (id: number) =>
@@ -294,7 +294,7 @@ describe("a train nobody sees", () => {
     const runs = new Map(
       Array.from({ length: 30 }, (_, i) => {
         const lazy: TrainRun = {
-          ...{ startTick: START, speed: 2, carUnitIds: [] },
+          ...{ startTick: START, speed: 2, path: FIRST, carUnitIds: [] },
           stops: [FIRST.length],
           get line() {
             asked++;
