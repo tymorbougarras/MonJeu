@@ -35,6 +35,13 @@ describe("nation names in the page's language", () => {
     expect(localNationName("Siberia")).toBe("Siberia");
   });
 
+  it("tells Hawaii from the United States, whose flag it flies", () => {
+    document.documentElement.lang = "fr";
+    expect(localNationName("Hawaii")).toBe("Hawaï");
+    document.documentElement.lang = "en";
+    expect(localNationName("Hawaii")).toBe("Hawaii");
+  });
+
   it("follows a change of language", () => {
     document.documentElement.lang = "fr";
     expect(localNationName("Spain")).toBe("Espagne");

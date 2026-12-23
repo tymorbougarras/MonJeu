@@ -20,6 +20,8 @@ const REGION_NAMES: Record<string, Record<string, string>> = {
   fr: {
     "British Columbia": "Colombie-Britannique",
     California: "Californie",
+    // Flies the American flag, but isn't the United States.
+    Hawaii: "Hawaï",
     "Newfoundland and Labrador": "Terre-Neuve-et-Labrador",
     "Northwest Territories": "Territoires du Nord-Ouest",
     Quebec: "Québec",
@@ -80,9 +82,8 @@ export function localNationName(name: string): string {
   if (local === undefined) {
     const code = CODE_BY_NAME.get(name);
     local =
-      code === undefined
-        ? (REGION_NAMES[lang.split("-")[0]]?.[name] ?? name)
-        : countryName(code, lang, name);
+      REGION_NAMES[lang.split("-")[0]]?.[name] ??
+      (code === undefined ? name : countryName(code, lang, name));
     names.set(name, local);
   }
   return local;
