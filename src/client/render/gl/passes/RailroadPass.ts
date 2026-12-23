@@ -23,8 +23,10 @@ import type { GhostPreviewData, TerrainRect } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import type { Tracks } from "../places/Crossings";
 import type { RenderSettings } from "../RenderSettings";
+import { COMES } from "../seasons/Soil";
 import railroadFragSrc from "../shaders/railroad/railroad.frag.glsl?raw";
 import railroadVertSrc from "../shaders/railroad/railroad.vert.glsl?raw";
+import laidSrc from "../shaders/seasons/laid.glsl?raw";
 import {
   getPaletteSize,
   MAX_TRAIL_COLORS,
@@ -33,6 +35,7 @@ import {
 import { createProgram, createTexture2D, shaderSrc } from "../utils/GlUtils";
 import { ACROSS, RIBBON_FLOATS, ribbon } from "../utils/RailRibbon";
 import { TILE_DEFINES } from "../utils/TileCodec";
+import type { LaidPicture } from "./SeasonsPass";
 
 /**
  * At rest, tracks are part of the countryside: none from afar, a hint of one
@@ -89,6 +92,8 @@ const UNIFORMS = [
   "uRestAlpha",
   "uNear",
   "uJoins",
+  "uCovered",
+  "uSecond",
 ] as const;
 
 export class RailroadPass {
@@ -119,6 +124,9 @@ export class RailroadPass {
   private rails: ReadonlyMap<number, LaidRail> = new Map();
   private railsChanged = false;
   private readonly drawn = new Map<number, Drawn>();
+
+  /** The floods that this picture has. */
+  private covered: LaidPicture | null = null;
 
   private ghostOwnerID = 0;
   private ghosts: Drawn[] = [];
@@ -152,10 +160,11 @@ export class RailroadPass {
     this.program = createProgram(
       gl,
       shaderSrc(railroadVertSrc, { ACROSS }),
-      shaderSrc(railroadFragSrc, {
+      shaderSrc(railroadFragSrc.replace("#include_laid", laidSrc), {
         PALETTE_SIZE: getPaletteSize(),
         RAILROAD_EFFECT_ROW_BASE: RAILROAD_EFFECT_BLOCK * MAX_TRAIL_COLORS,
         FINE_ZOOM,
+        COMES,
         ...TILE_DEFINES,
       }),
       "RailroadPass",
@@ -164,7 +173,7 @@ export class RailroadPass {
       UNIFORMS.map((name) => [name, gl.getUniformLocation(this.program, name)]),
     ) as typeof this.u;
     gl.useProgram(this.program);
-    const units = ["uTileTex", "uPalette", "uTerrainTex", "uEffect"];
+    const units = ["uTileTex", "uPalette", "uTerrainTex", "uEffect", "uLaid"];
     units.forEach((name, i) => {
       gl.uniform1i(gl.getUniformLocation(this.program, name), i);
     });
@@ -327,13 +336,15 @@ export class RailroadPass {
 
   /** Draw the railroad overlay. Must be called with alpha blending enabled.
    *  `between`: draws what lies on the bed of the tracks, under their rails;
-   *  it is told how much of them shows. */
+   *  it is told how much of them shows. `laid`: what floods there are. */
   draw(
     cameraMatrix: Float32Array,
     zoom: number,
     between: (shows: number) => void = () => {},
+    laid: LaidPicture | null = null,
   ): void {
     const rs = this.settings.railroad;
+    this.covered = laid;
 
     // Fade out as zoom drops below railMinZoom; fully invisible at railMinZoom - railFadeRange
     const fadeRange = Math.max(rs.railFadeRange, 0);
@@ -387,13 +398,15 @@ export class RailroadPass {
     gl.uniform1f(u.uNear, nearness(zoom));
     gl.uniform3f(u.uJoins, ...this.joins);
     gl.uniform3f(u.uLocalRailColor, ...this.localRailColor);
+    const { covered, tileTex, paletteTex, terrainTex, effectTex } = this;
+    gl.uniform1i(u.uCovered, covered === null ? 0 : 1);
+    gl.uniform1f(u.uSecond, covered?.second ?? 0);
 
-    [this.tileTex, this.paletteTex, this.terrainTex, this.effectTex].forEach(
-      (tex, i) => {
-        gl.activeTexture(gl.TEXTURE0 + i);
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-      },
-    );
+    const laid = covered?.picture ?? effectTex;
+    [tileTex, paletteTex, terrainTex, effectTex, laid].forEach((tex, i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+    });
     gl.activeTexture(gl.TEXTURE0);
 
     gl.bindVertexArray(this.vao);

@@ -2716,13 +2716,16 @@ export class GPURenderer {
       this.coastalWallPass.draw(cam);
     }
     // Tracks go through a coastal wall as through a gate.
+    const laid = this.altView
+      ? null
+      : this.seasonsPass.laidOver(this.screenZoom(), this.gameSeconds());
     if (pe.railroad) {
-      this.railroadPass.draw(cam, zoom, (shows) =>
-        this.placesPass.drawDecks(
-          cam,
-          shows,
-          this.nightCompositePass.daylight(this.lit),
-        ),
+      const light = this.nightCompositePass.daylight(this.lit);
+      this.railroadPass.draw(
+        cam,
+        zoom,
+        (shows) => this.placesPass.drawDecks(cam, shows, light),
+        laid,
       );
     }
     // Under the trees, the armies and the names.
@@ -2748,9 +2751,7 @@ export class GPURenderer {
       this.nightCompositePass.daylight(this.lit),
       this.gameSeconds(),
       this.influences,
-      this.altView
-        ? null
-        : this.seasonsPass.laidOver(this.screenZoom(), this.gameSeconds()),
+      laid,
     );
     if (this.skinZoom === null && !this.altView) {
       this.countriesPass.draw(

@@ -1,5 +1,6 @@
 #version 300 es
 precision highp float;
+precision highp int;
 precision highp usampler2D;
 
 uniform usampler2D uTileTex;         // R16UI — tile state (for owner lookup)
@@ -28,6 +29,9 @@ uniform float uRevealAll;            // 1 while placing or picking a building: e
 uniform float uRestAlpha;            // How much of the local player's rails shows the rest of the time
 uniform float uNear;                 // 0..1: how much of every track shows up close
 uniform vec3 uJoins;                 // x, y, radius: the tracks a planned one would join
+uniform bool uCovered;               // whether a flood or a fire is anywhere: uLaid is it
+
+#include_laid
 
 in vec2 vWorldPos;
 flat in vec4 vEnds;                  // the ends of this straight piece, tiles
@@ -205,6 +209,17 @@ bool railroadEffectColor(int owner, out vec3 color) {
   return true;
 }
 
+// A track under water: the flood that is drawn on the land shows through it.
+// Of the bed a shadow is left, and the rails come out here and there.
+vec4 drowned(vec4 c, vec2 p) {
+  float deep = overLand(p);
+  if (deep <= 0.0) return c;
+  float under = smoothstep(0.0, 0.3, deep);
+  if (uPart == 0) return vec4(c.rgb, c.a * mix(0.9, 0.3, under));
+  float out_ = smoothstep(0.42, 0.6, cloud(p / 2.4 + 130.0));
+  return vec4(c.rgb * mix(1.0, 0.86, under), c.a * mix(1.0, mix(0.22, 0.8, out_), under));
+}
+
 void main() {
   bool detailMode = uPart >= 0;
   float n = uZoom >= FINE_ZOOM ? 12.0 : 6.0;
@@ -245,6 +260,7 @@ void main() {
   if (uPart == 0) {
     bool wet = isBridge(p, at);
     vec4 c = bed(at, n, wet);
+    if (uCovered && !wet) c = drowned(c, p);
     if (c.a <= 0.0) discard;
     float solid = joins ? 1.0 : wet ? min(1.0, shown * 1.5) : shown;
     fragColor = vec4(c.rgb, c.a * solid * uRailAlpha * uRailFade);
@@ -272,6 +288,7 @@ void main() {
   }
 
   vec4 c = detailMode ? rails(at, n, tint, tinted) : mapLine(at, tint, tinted);
+  if (uCovered && detailMode && c.a > 0.0 && !isBridge(p, at)) c = drowned(c, p);
   if (c.a <= 0.0) discard;
   fragColor = vec4(c.rgb, c.a * shown * uRailAlpha * uRailFade);
 }
