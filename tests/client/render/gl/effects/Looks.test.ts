@@ -30,12 +30,12 @@ describe("wakes", () => {
     const power = new WakePower();
     let now = 0;
     for (let t = 0; t < 30; t++) {
-      now = power.of(1, true);
+      [, now] = power.of(1, true);
       power.turn();
     }
     expect(now).toBe(1);
     for (let t = 0; t < 60; t++) {
-      now = power.of(1, false);
+      [, now] = power.of(1, false);
       power.turn();
     }
     expect(now).toBeLessThan(0.05);

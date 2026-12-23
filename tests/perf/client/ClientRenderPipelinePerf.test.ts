@@ -834,7 +834,7 @@ export function setupPointLightFixture(
   const settings = createRenderSettings();
   return new PointLightPass(gl, header, palette, settings, {
     courseNow: () => undefined,
-    along: () => 0.5,
+    part: () => 0.5,
   });
 }
 

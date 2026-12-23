@@ -9,7 +9,7 @@
  */
 
 import type { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
-import type { RailLine } from "../render/frame/RailLine";
+import type { TrainWay } from "../render/frame/TrainWay";
 
 export interface GridMotionPlan {
   planId: number;
@@ -27,9 +27,16 @@ export interface TrainRun {
   readonly carUnitIds: ArrayLike<number>;
   /** Where in the path each railroad but the first begins, then its length. */
   readonly stops: ArrayLike<number>;
-  /** A point for each tile of the path. */
-  readonly line: RailLine;
+  readonly line: TrainWay;
 }
+
+/** The ways that are known from the start, by unit: of trains, by their
+ *  engine, and of ships and bombs. What draws them looks ahead on them. */
+export interface KnownWays {
+  readonly trains: ReadonlyMap<number, TrainRun>;
+  readonly plans: ReadonlyMap<number, GridMotionPlan>;
+}
+export const NO_WAYS: KnownWays = { trains: new Map(), plans: new Map() };
 
 interface TrainMotionPlan extends TrainRun {
   planId: number;
@@ -54,10 +61,12 @@ export interface PlannedUnits {
   rest(id: number): void;
 }
 
-const NO_LINE: RailLine = {
+const NO_LINE: TrainWay = {
   xs: new Float32Array(0),
   ys: new Float32Array(0),
   at: new Float32Array(0),
+  stands: new Float32Array(0),
+  doors: [],
 };
 
 const asUint32 = (a: ArrayLike<number>): Uint32Array =>
@@ -75,12 +84,12 @@ export class MotionPlanResolver {
     private readonly lineOf: (
       path: Uint32Array,
       stops: Uint32Array,
-    ) => RailLine = () => NO_LINE,
+    ) => TrainWay = () => NO_LINE,
   ) {}
 
-  /** Trains under way, by their engine's id. */
-  trainRuns(): ReadonlyMap<number, TrainRun> {
-    return this.trains;
+  /** All of them, for what draws the units. */
+  ways(): KnownWays {
+    return { trains: this.trains, plans: this.grid };
   }
 
   /** Grid plans by unit id (nuke telegraphs and the attack panel read them). */

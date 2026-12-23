@@ -97,3 +97,12 @@ export function poseAt(c: Curve, s: number): Pose {
   if (left < b) return turned(back, (Math.sign(c.last) * left) / r, r);
   return ahead(turned(back, c.last, r), left - b);
 }
+
+/** How much it bends there, radians a tile, signed like a heading. */
+export function bendAt(c: Curve, s: number): number {
+  const { radius: r } = c;
+  const a = Math.abs(c.first) * r;
+  if (s < 0 || s >= c.long) return 0;
+  if (s < a) return Math.sign(c.first) / r;
+  return s < a + c.straight ? 0 : Math.sign(c.last) / r;
+}

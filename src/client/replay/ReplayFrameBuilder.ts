@@ -44,6 +44,7 @@ import type {
   UnitState,
 } from "../render/types";
 import { STRUCTURE_TYPES, TRAIL_TYPES } from "../render/types";
+import { NO_WAYS } from "../view/MotionPlanResolver";
 import type {
   DeadUnitEvent,
   RailroadEvent,
@@ -126,7 +127,7 @@ export class ReplayFrameBuilder {
       spiralRibbons: this.spirals.getRibbons(),
       railroadState: this.railroads.railroadState,
       rails: this.railroads.rails,
-      trainRuns: new Map(),
+      ways: NO_WAYS,
       units: new Map(),
       players: new Map(),
       names: this.names,

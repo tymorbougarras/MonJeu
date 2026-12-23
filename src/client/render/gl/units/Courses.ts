@@ -4,12 +4,17 @@
  * The game walks a grid: a ship crossing the sea on a slant goes two tiles
  * north, two tiles east, and so on, once a tick. Drawn as it is, it climbs
  * stairs and its bow swings at every step. Here its place is the mean of its
- * last few tiles, and its heading the way from the few before those: on any
- * steady slant both are exact, so it goes straight; at a bend it takes the
- * curve. Once it stops, it comes to rest on its very tile.
+ * tiles over a while, weighed so that no stairs are left of it. What sails or
+ * flies along a way that is known from the start (MotionPlanResolver) is where
+ * it should be, on the mean of what lies behind and ahead of it; the others
+ * come a little behind. Once it stops, it comes to rest on its very tile.
+ *
+ * Its bow follows the way it goes, with some slack: it only turns for a turn,
+ * gathers way as it does, and never swings to and fro.
  *
  * Nor do ticks come evenly (TickClock.ts): a course always goes on from the
- * place its unit shows at when one comes, so that nothing ever jumps.
+ * place its unit shows at when one comes, and as fast (Glide.ts), so that
+ * nothing ever jumps.
  *
  * Whatever is drawn on or around a unit (its wake, its fire, its health, its
  * selection) goes by its course too, or it would dance around it.
@@ -17,68 +22,136 @@
 
 import {
   UT_AIRCRAFT_CARRIER,
-  UT_BOMBER,
-  UT_CARGO_PLANE,
-  UT_FIGHTER_JET,
+  UT_ATOM_BOMB,
+  UT_CRUISE_MISSILE,
+  UT_EMP_MISSILE,
+  UT_HYDROGEN_BOMB,
+  UT_MIRV,
+  UT_MIRV_WARHEAD,
   UT_SUBMARINE,
   UT_TRADE_SHIP,
   UT_TRANSPORT,
-  UT_TRANSPORT_PLANE,
   UT_WARSHIP,
   type UnitState,
 } from "../../types";
-import { smoothHeading } from "./UnitLooks";
+import { type Glide, type Handover, mixOf } from "./Glide";
 
-/** Tiles; between two ticks a unit glides from its last place to its next. */
+/**
+ * Tiles and radians (y down), and how much of them a tick: where a unit shows
+ * as a tick comes, and where it is to be at the end of it. In between, see
+ * Glide.ts.
+ */
 export interface Course {
   x: number;
   y: number;
-  /** Such that it goes on from where it shows: its place a tick ago, but for
-   *  what the change of speed or of direction costs. */
+  vx: number;
+  vy: number;
+  heading: number;
+  turn: number;
   lastX: number;
   lastY: number;
-  /** Radians, y down. */
-  heading: number;
+  lastVx: number;
+  lastVy: number;
+  /** Less than half a turn from `heading`. */
   lastHeading: number;
+  lastTurn: number;
+}
+
+/** Where something is to be at the end of a tick, and how fast it goes. */
+export interface Aim extends Pick<
+  Course,
+  "x" | "y" | "vx" | "vy" | "heading" | "turn"
+> {
+  /** It is put there: it did not come from where it was. */
+  jumps?: boolean;
+}
+
+/** The middle of a unit, and which way it points: at that moment. */
+export function placeOf(c: Course, g: Glide) {
+  return {
+    x: mixOf(g, c.lastX, c.lastVx, c.x, c.vx) + 0.5,
+    y: mixOf(g, c.lastY, c.lastVy, c.y, c.vy) + 0.5,
+    way: mixOf(g, c.lastHeading, c.lastTurn, c.heading, c.turn),
+  };
+}
+
+/** As the shaders that glide things are told (glide.glsl): twelve numbers. */
+export function putCourse(d: Float32Array, o: number, c: Course): void {
+  d[o] = c.x;
+  d[o + 1] = c.y;
+  d[o + 2] = c.vx;
+  d[o + 3] = c.vy;
+  d[o + 4] = c.lastX;
+  d[o + 5] = c.lastY;
+  d[o + 6] = c.lastVx;
+  d[o + 7] = c.lastVy;
+  d[o + 8] = c.heading;
+  d[o + 9] = c.turn;
+  d[o + 10] = c.lastHeading;
+  d[o + 11] = c.lastTurn;
+}
+
+/** A way that is known from the start: a tile every so many ticks. */
+export interface Way {
+  readonly startTick: number;
+  readonly ticksPerStep: number;
+  readonly path: ArrayLike<number>;
 }
 
 interface Gait {
-  /** Its place is the mean of this many ticks: those it takes to go up one of
-   *  the stairs of the pathfinder, which are two tiles high. */
-  over: number;
+  /** Its place is the mean of so many ticks, of the means of so many: stairs
+   *  that repeat as often as that, or a whole number of times, are gone. */
+  over: readonly [number, number];
   /** Radians it turns by in a tick, at the most. */
   turn: number;
+  /** How fast it takes up a turn: share of the way in a tick, about. */
+  helm: number;
+  /** Ticks back that tell which way it goes. */
+  looks: number;
+  /** It hits what it is sent at: its way ends there, on time. */
+  strikes?: boolean;
 }
 
-const AFLOAT = 4;
-/** These only move every other tick. */
-const SLOW = 8;
-const ALOFT = 3;
+const MISSILE: Gait = {
+  ...{ over: [5, 5], turn: 1, helm: 0.5, looks: 5 },
+  strikes: true,
+};
 const GAITS: Readonly<Record<string, Gait>> = {
-  [UT_TRANSPORT]: { over: AFLOAT, turn: 0.6 },
-  [UT_TRADE_SHIP]: { over: AFLOAT, turn: 0.5 },
-  [UT_WARSHIP]: { over: AFLOAT, turn: 0.42 },
-  [UT_SUBMARINE]: { over: SLOW, turn: 0.36 },
-  [UT_AIRCRAFT_CARRIER]: { over: SLOW, turn: 0.24 },
-  [UT_CARGO_PLANE]: { over: ALOFT, turn: 0.5 },
-  [UT_TRANSPORT_PLANE]: { over: ALOFT, turn: 0.5 },
-  [UT_BOMBER]: { over: ALOFT, turn: 0.5 },
-  [UT_FIGHTER_JET]: { over: ALOFT, turn: 0.8 },
+  [UT_TRANSPORT]: { over: [6, 5], turn: 0.3, helm: 0.3, looks: 5 },
+  [UT_TRADE_SHIP]: { over: [6, 5], turn: 0.24, helm: 0.26, looks: 5 },
+  [UT_WARSHIP]: { over: [6, 4], turn: 0.24, helm: 0.28, looks: 8 },
+  // These only move every other tick.
+  [UT_SUBMARINE]: { over: [6, 4], turn: 0.2, helm: 0.24, looks: 10 },
+  [UT_AIRCRAFT_CARRIER]: { over: [8, 6], turn: 0.12, helm: 0.18, looks: 10 },
+  [UT_ATOM_BOMB]: MISSILE,
+  [UT_HYDROGEN_BOMB]: MISSILE,
+  [UT_MIRV]: MISSILE,
+  [UT_MIRV_WARHEAD]: MISSILE,
+  [UT_CRUISE_MISSILE]: MISSILE,
+  // Slow: a tile more or less is much of its way.
+  [UT_EMP_MISSILE]: { ...MISSILE, over: [6, 6] },
 };
 
-/** Share of the way to its new heading a unit turns in one tick. */
-const EASE = 0.4;
-/** Tiles it must have gone meanwhile to be heading anywhere: a ship that
- *  shuffles on the spot does not spin. */
-const UNDER_WAY = 2.2;
+/** Tiles a tick it must have gone meanwhile to be heading anywhere: a ship
+ *  that shuffles on the spot does not spin. */
+const UNDER_WAY = 0.3;
+/** Ticks ahead that tell it, on a way that is known. */
+const LOOKS_OUT = 6;
 /** Any move at all tells which way it leaves. */
 const LEAVES = 0.01;
+/** Radians its way may turn by before its bow does. */
+const SLACK = 0.06;
 /** A unit that is further than this from its last tile didn't travel. */
 const LEAP = 60;
 /** Ticks out of sight after which where it was tells nothing. */
 const LOST = 10;
 /** Ticks between two sweeps of what is known of units that are gone. */
 const FORGETS_EVERY = 50;
+/** What homes in on something (shells, interceptors): how fast it follows, and
+ *  how many of its last tiles tell where it goes. */
+const CHASES = 0.4;
+const VEERS = 0.28;
+const TELL = 7;
 
 const TAU = Math.PI * 2;
 
@@ -88,191 +161,406 @@ export function shortWay(angle: number): number {
 }
 
 const far = (dx: number, dy: number) => Math.abs(dx) + Math.abs(dy) > LEAP;
+const within = (v: number, least: number, most: number) =>
+  Math.min(most, Math.max(least, v));
+
+/** The weights of a mean of means. */
+function weights([a, b]: readonly [number, number]): Float64Array {
+  const w = new Float64Array(a + b - 1);
+  for (let i = 0; i < a; i++) {
+    for (let j = 0; j < b; j++) w[i + j] += 1 / (a * b);
+  }
+  return w;
+}
+const WEIGHTS = new Map(
+  [...new Set(Object.values(GAITS))].map((g) => [g, weights(g.over)]),
+);
+/** How many of those lie ahead of it, on a way that is known. */
+const aheadOf = (w: Float64Array) => (w.length - 1) >> 1;
+
+/**
+ * What a few tiles, one a tick, say of where something is and how fast it
+ * goes: the straight line that passes nearest to them.
+ */
+export class Bearing {
+  private readonly xs: number[] = [];
+  private readonly ys: number[] = [];
+  x = 0;
+  y = 0;
+  vx = 0;
+  vy = 0;
+
+  constructor(private readonly most: number) {}
+
+  clear(): void {
+    this.xs.length = this.ys.length = 0;
+  }
+
+  add(x: number, y: number): void {
+    const { xs, ys, most } = this;
+    xs.push(x);
+    ys.push(y);
+    if (xs.length > most) {
+      xs.shift();
+      ys.shift();
+    }
+    [this.x, this.vx] = lineOf(xs);
+    [this.y, this.vy] = lineOf(ys);
+  }
+}
+
+/** The end of that line, and its slope. */
+function lineOf(v: readonly number[]): [number, number] {
+  const n = v.length;
+  if (n === 1) return [v[0], 0];
+  const middle = (n - 1) / 2;
+  let mean = 0;
+  let slope = 0;
+  for (let i = 0; i < n; i++) {
+    mean += v[i] / n;
+    slope += ((i - middle) * v[i] * 12) / (n * (n * n - 1));
+  }
+  return [mean + slope * middle, slope];
+}
 
 class Track implements Course {
   x = 0;
   y = 0;
+  vx = 0;
+  vy = 0;
+  heading = 0;
+  turn = 0;
   lastX = 0;
   lastY = 0;
-  heading = 0;
+  lastVx = 0;
+  lastVy = 0;
   lastHeading = 0;
+  lastTurn = 0;
+  tick = 0;
+  /** It lies still, and shows where it lies. */
+  atRest = false;
   /** Not known yet: the first way it goes is taken at once. */
   private aimed = false;
-  tick = 0;
-  /** Its last tiles, twice as many as it takes for its place: a ring. */
-  private readonly xs: Float32Array;
-  private readonly ys: Float32Array;
-  /** Where the oldest one is. */
+  /** The way its bow goes to. */
+  private to = 0;
+  private readonly weights: Float64Array;
+  /** Its last tiles, and its last places: rings. */
+  private readonly xs: Float64Array;
+  private readonly ys: Float64Array;
+  private readonly px: Float64Array;
+  private readonly py: Float64Array;
   private at = 0;
-  /** The sums of the older half of the ring, and of the newer. */
-  private oldX = 0;
-  private oldY = 0;
-  private newX = 0;
-  private newY = 0;
+  private steps = 0;
+  /** Ticks ahead of it that its place is the mean of, too. */
+  private ahead = 0;
   /** Ticks it has been on its last tile. */
   private still = 0;
+  private bearing: Bearing | null = null;
 
   constructor(readonly gait: Gait | undefined) {
-    const kept = gait === undefined ? 0 : gait.over * 2;
-    this.xs = new Float32Array(kept);
-    this.ys = new Float32Array(kept);
+    this.weights = gait ? WEIGHTS.get(gait)! : new Float64Array(0);
+    this.xs = new Float64Array(this.weights.length);
+    this.ys = new Float64Array(this.weights.length);
+    this.px = new Float64Array(gait?.looks ?? 0);
+    this.py = new Float64Array(gait?.looks ?? 0);
   }
 
   /** It is there, and was nowhere else. */
-  rest(x: number, y: number): void {
+  rest(x: number, y: number, ahead: number): void {
     this.xs.fill(x);
     this.ys.fill(y);
-    this.x = this.lastX = x;
-    this.y = this.lastY = y;
-    const over = this.xs.length / 2;
-    this.oldX = this.newX = x * over;
-    this.oldY = this.newY = y * over;
-    this.still = this.xs.length;
+    this.px.fill(x);
+    this.py.fill(y);
+    this.x = x;
+    this.y = y;
+    this.vx = this.vy = this.turn = 0;
+    this.ahead = ahead;
+    this.still = 0;
   }
 
-  step(x: number, y: number, { over, turn }: Gait): void {
-    const { xs, ys, at } = this;
-    const kept = over * 2;
-    this.lastX = this.x;
-    this.lastY = this.y;
-    this.lastHeading = this.heading;
-    // In port or at anchor, as most are: the whole ring is this very tile.
-    const before = (at + kept - 1) % kept;
-    this.still = xs[before] === x && ys[before] === y ? this.still + 1 : 0;
-    if (this.still >= kept) return;
-    // The oldest of the newer half goes over to the older one.
-    const half = (at + over) % kept;
-    this.oldX += xs[half] - xs[at];
-    this.oldY += ys[half] - ys[at];
-    this.newX += x - xs[half];
-    this.newY += y - ys[half];
-    xs[at] = x;
-    ys[at] = y;
-    this.at = (at + 1) % kept;
-    this.x = this.newX / over;
-    this.y = this.newY / over;
-    const wayX = this.x - this.oldX / over;
-    const wayY = this.y - this.oldY / over;
+  /** Its next place: the mean of the tiles around it. */
+  step(
+    x: number,
+    y: number,
+    gait: Gait,
+    way: Way | undefined,
+    mapW: number,
+    tick: number,
+    /** Ticks since it was last placed: more than one in a game that is
+     *  hurried on. */
+    ticks: number,
+  ): void {
+    const { xs, ys, weights: w } = this;
+    const n = w.length;
+    const before = (this.at + n - 1) % n;
+    const moved = xs[before] !== x || ys[before] !== y;
+    this.still = moved ? 0 : this.still + 1;
+    xs[this.at] = x;
+    ys[this.at] = y;
+    this.at = (this.at + 1) % n;
+    let sumX = 0;
+    let sumY = 0;
+    const full = aheadOf(w);
+    if (way === undefined) {
+      // As it comes: nobody knows what lies ahead. It has arrived, mostly.
+      if (this.ahead > 0 && this.still % 2 === 1) this.ahead--;
+    } else if (this.ahead < full && !moved) this.ahead++;
+    let { ahead } = this;
+    let all = 1;
+    if (gait.strikes) {
+      // There on time, and off from where it was launched.
+      const left = way
+        ? Math.ceil((way.path.length - 1) * way.ticksPerStep) -
+          (tick - way.startTick)
+        : 0;
+      ahead = within(Math.floor(left / ticks), 0, full);
+      all = 0;
+      for (let k = -ahead; k <= ahead; k++) all += w[full + k];
+    }
+    const back = gait.strikes ? ahead : n - 1 - ahead;
+    const first = gait.strikes ? full : ahead;
+    for (let k = 0; k <= back; k++) {
+      const i = (this.at - 1 - k + 2 * n) % n;
+      sumX += w[first + k] * xs[i];
+      sumY += w[first + k] * ys[i];
+    }
+    let leaves = false;
+    for (let k = 1; k <= ahead; k++) {
+      let [ax, ay] = [x, y];
+      if (way !== undefined) {
+        const s = Math.floor(
+          (tick + k * ticks - way.startTick) / way.ticksPerStep,
+        );
+        const tile = way.path[within(s, 0, way.path.length - 1)];
+        ax = tile % mapW;
+        ay = (tile - ax) / mapW;
+      }
+      leaves ||= ax !== x || ay !== y;
+      sumX += w[first - k] * ax;
+      sumY += w[first - k] * ay;
+    }
+    if (this.still >= n && !leaves) {
+      // Nothing but this tile, whatever the sums make of it.
+      sumX = x * all;
+      sumY = y * all;
+    }
+    sumX /= all;
+    sumY /= all;
+    this.vx = sumX - this.x;
+    this.vy = sumY - this.y;
+    this.x = sumX;
+    this.y = sumY;
+    this.steer(gait);
+  }
+
+  /** Its bow comes round to the way it goes. */
+  private steer({ turn, helm, looks, strikes }: Gait): void {
+    const k = this.steps++ % looks;
+    const wayX = this.x - this.px[k];
+    const wayY = this.y - this.py[k];
+    this.px[k] = this.x;
+    this.py[k] = this.y;
     const gone = Math.hypot(wayX, wayY);
-    if (gone < (this.aimed ? UNDER_WAY : LEAVES)) return;
-    const target = Math.atan2(wayY, wayX);
-    if (!this.aimed) {
-      this.aimed = true;
-      this.heading = this.lastHeading = target;
+    if (strikes) {
+      if (Math.hypot(this.vx, this.vy) > LEAVES) {
+        this.veer(Math.atan2(this.vy, this.vx), helm);
+      }
       return;
     }
-    const swing = shortWay(target - this.heading) * EASE;
-    this.heading += Math.max(-turn, Math.min(turn, swing));
+    if (gone > (this.aimed ? UNDER_WAY * looks : LEAVES)) {
+      const way = Math.atan2(wayY, wayX);
+      if (!this.aimed) return this.point(way);
+      const off = shortWay(way - this.to);
+      if (Math.abs(off) > SLACK) this.to += off - Math.sign(off) * SLACK;
+    }
+    // Seen by now, whichever way it points.
+    if (this.steps > 1) this.aimed = true;
+    // Faster and faster, then slower and slower: never past it.
+    const left = shortWay(this.to - this.heading);
+    this.turn += helm * helm * left - 2 * helm * this.turn;
+    this.turn = within(this.turn, -turn, turn);
+    if (Math.abs(this.turn) < 1e-5 && Math.abs(left) < 1e-4) this.turn = 0;
+    this.heading += this.turn;
   }
 
-  /** Straight from its last tile to this one: trains, missiles, shells. */
-  follow(u: UnitState, mapW: number): void {
+  /** That is the way it points, as it is first seen. */
+  point(way: number): void {
+    this.aimed = true;
+    this.heading = this.to = way;
+    this.turn = 0;
+  }
+
+  /** Points where it goes, all but at once. */
+  private veer(way: number, helm: number): void {
+    const by = this.aimed ? shortWay(way - this.heading) * helm : 0;
+    this.heading = this.aimed ? this.heading + by : way;
+    this.turn = by;
+    this.aimed = true;
+  }
+
+  /** What homes in on something: right after its tiles, the angles gone. */
+  chase(u: UnitState, mapW: number, isNew: boolean): void {
     const x = u.pos % mapW;
-    const lastX = u.lastPos % mapW;
-    this.x = x;
-    this.y = (u.pos - x) / mapW;
-    this.lastX = lastX;
-    this.lastY = (u.lastPos - lastX) / mapW;
-    if (far(this.x - lastX, this.y - this.lastY)) {
-      this.lastX = this.x;
-      this.lastY = this.y;
+    const y = (u.pos - x) / mapW;
+    if (isNew || this.bearing === null || far(x - this.x, y - this.y)) {
+      const lastX = u.lastPos % mapW;
+      this.bearing = new Bearing(TELL);
+      this.bearing.add(lastX, (u.lastPos - lastX) / mapW);
+      this.bearing.add(x, y);
+      this.x = x;
+      this.y = y;
+      this.vx = this.bearing.vx;
+      this.vy = this.bearing.vy;
+    } else {
+      const { bearing: b } = this;
+      b.add(x, y);
+      const k = CHASES;
+      this.vx += k * k * (b.x - this.x - this.vx) + 2 * k * (b.vx - this.vx);
+      this.vy += k * k * (b.y - this.y - this.vy) + 2 * k * (b.vy - this.vy);
+      this.x += this.vx;
+      this.y += this.vy;
     }
-    this.lastHeading = this.heading;
-    this.heading = smoothHeading(
-      this.aimed ? this.heading : undefined,
-      u.lastPos,
-      u.pos,
-      mapW,
+    if (Math.hypot(this.vx, this.vy) > LEAVES) {
+      this.veer(Math.atan2(this.vy, this.vx), VEERS);
+    } else this.turn = 0;
+  }
+
+  /** Goes on from where it showed, and as fast. */
+  goOn(x: number, y: number, vx: number, vy: number): void {
+    this.lastX = x;
+    this.lastY = y;
+    this.lastVx = vx;
+    this.lastVy = vy;
+  }
+
+  swingOn(heading: number, turn: number): void {
+    this.lastHeading = this.heading - shortWay(this.heading - heading);
+    this.lastTurn = turn;
+  }
+
+  /** It was not seen before, or was put there. */
+  appear(from: number): void {
+    const back = 1 - from;
+    this.goOn(
+      ...[this.x - this.vx * back, this.y - this.vy * back],
+      ...([this.vx, this.vy] as const),
     );
-    if (!this.aimed) this.lastHeading = this.heading;
-    this.aimed = this.aimed || u.pos !== u.lastPos;
+    this.swingOn(this.heading - this.turn * back, this.turn);
+  }
+
+  settle(): void {
+    this.atRest =
+      this.still > this.xs.length + this.px.length &&
+      this.xs.length > 0 &&
+      this.turn === 0 &&
+      this.lastTurn === 0 &&
+      Math.abs(this.lastX - this.x) + Math.abs(this.lastY - this.y) < 1e-9;
   }
 }
 
 export class Courses {
   private readonly tracks = new Map<number, Track>();
   private tick = -1;
-  /** How much of the last tick was drawn when this one came, and from where on
-   *  this one is (TickClock.ts): all of it, and from its start. */
-  private shown = 1;
-  private from = 0;
+  /** What the tick that begins takes over from the last one. */
+  private over: Handover = {
+    from: 0,
+    place: [0, 0, 1, 0],
+    speed: [0, 0, 0, 1],
+    part: 1,
+  };
 
   constructor(private readonly mapW: number) {}
 
   /** A tick comes: what TickClock.tick() said of it. */
-  begin({ shown, from }: { shown: number; from: number }): void {
-    this.shown = shown;
-    this.from = from;
+  begin(over: Handover): void {
+    this.over = over;
   }
 
-  /** How this unit is drawn during the tick that begins; once a tick. */
-  step(u: UnitState, tick: number): Course {
+  /** How this unit is drawn during the tick that begins; once a tick. `way`:
+   *  the one it takes, if that is known. */
+  step(u: UnitState, tick: number, way?: Way): Course {
     let t = this.tracks.get(u.id);
-    const isNew = t === undefined;
+    const isNew = t === undefined || tick - t.tick > LOST;
     if (t === undefined) {
       t = new Track(GAITS[u.unitType]);
       this.tracks.set(u.id, t);
     } else if (t.tick === tick) return t;
-    const lost = isNew || tick - t.tick > LOST;
-    t.tick = tick;
-    this.tick = tick;
     const x = u.pos % this.mapW;
     const y = (u.pos - x) / this.mapW;
-    const leaps = !lost && far(x - t.x, y - t.y);
-    // Where it shows, and which way.
-    const atX = t.lastX + (t.x - t.lastX) * this.shown;
-    const atY = t.lastY + (t.y - t.lastY) * this.shown;
-    const way = t.lastHeading + (t.heading - t.lastHeading) * this.shown;
-    if (t.gait === undefined) {
-      t.follow(u, this.mapW);
+    const ticks = isNew ? 1 : tick - t.tick;
+    this.tick = t.tick = tick;
+    const { gait } = t;
+    const leaps = isNew || far(x - t.x, y - t.y);
+    if (t.atRest && way === undefined && x === t.x && y === t.y) return t;
+    const shown = leaps ? null : this.shownBy(t);
+    if (gait === undefined) {
+      t.chase(u, this.mapW, isNew);
     } else {
-      if (lost) {
+      if (leaps) {
         const lastX = u.lastPos % this.mapW;
-        t.rest(lastX, (u.lastPos - lastX) / this.mapW);
+        const lastY = (u.lastPos - lastX) / this.mapW;
+        const here = far(x - lastX, y - lastY);
+        const ahead = way === undefined ? 0 : aheadOf(WEIGHTS.get(gait)!);
+        const [fromX, fromY] = here ? [x, y] : [lastX, lastY];
+        t.rest(fromX, fromY, ahead);
+        t.step(fromX, fromY, gait, way, this.mapW, tick - 1, 1);
+        // In port, it already points to the open sea.
+        const out = isNew && way ? this.outOf(way, tick, x, y) : null;
+        if (out !== null) t.point(out);
       }
-      if (leaps || far(x - t.x, y - t.y)) t.rest(x, y);
-      t.step(x, y, t.gait);
+      t.step(x, y, gait, way, this.mapW, tick, ticks);
     }
-    if (lost || leaps) this.goOn(t, t.lastX, t.lastY, t.lastHeading);
-    else this.goOn(t, atX, atY, way);
+    if (shown === null) t.appear(this.over.from);
+    else {
+      t.goOn(shown.x, shown.y, shown.vx, shown.vy);
+      t.swingOn(shown.way, shown.turn);
+    }
+    t.settle();
     return t;
   }
 
   /** The same, for what is placed by something else (Rails.ts, Flights.ts). */
-  place(
-    id: number,
-    x: number,
-    y: number,
-    heading: number,
-    tick: number,
-  ): Course {
+  place(id: number, aim: Aim, tick: number): Course {
     let t = this.tracks.get(id);
     const isNew = t === undefined || tick - t.tick > LOST;
     if (t === undefined) {
       t = new Track(undefined);
       this.tracks.set(id, t);
     } else if (t.tick === tick) return t;
-    const leaps = isNew || far(x - t.x, y - t.y);
-    const atX = leaps ? x : t.lastX + (t.x - t.lastX) * this.shown;
-    const atY = leaps ? y : t.lastY + (t.y - t.lastY) * this.shown;
-    const way = leaps
-      ? heading
-      : t.lastHeading + (t.heading - t.lastHeading) * this.shown;
-    t.tick = tick;
-    this.tick = tick;
-    t.x = x;
-    t.y = y;
-    t.heading = way + shortWay(heading - way);
-    this.goOn(t, atX, atY, way);
+    const leaps = isNew || !!aim.jumps || far(aim.x - t.x, aim.y - t.y);
+    const shown = leaps ? null : this.shownBy(t);
+    this.tick = t.tick = tick;
+    const { x, y, vx, vy, heading, turn } = aim;
+    Object.assign(t, { x, y, vx, vy, heading, turn });
+    if (shown === null) t.appear(this.over.from);
+    else {
+      t.goOn(shown.x, shown.y, shown.vx, shown.vy);
+      t.swingOn(shown.way, shown.turn);
+    }
     return t;
   }
 
-  /** The tick is drawn from `from` on: that is where it is at (x, y). */
-  private goOn(t: Track, x: number, y: number, heading: number): void {
-    const k = 1 / (1 - this.from);
-    t.lastX = t.x - (t.x - x) * k;
-    t.lastY = t.y - (t.y - y) * k;
-    t.lastHeading = t.heading - shortWay(t.heading - heading) * k;
+  /** Which way a ship is to go from (x, y) in the next few ticks. */
+  private outOf(way: Way, tick: number, x: number, y: number): number | null {
+    const steps = (tick + LOOKS_OUT - way.startTick) / way.ticksPerStep;
+    const { path } = way;
+    const tile = path[within(Math.floor(steps), 0, path.length - 1)];
+    const tx = tile % this.mapW;
+    const [dx, dy] = [tx - x, (tile - tx) / this.mapW - y];
+    return dx === 0 && dy === 0 ? null : Math.atan2(dy, dx);
+  }
+
+  /** Where it shows as this tick comes, and how fast it goes there. */
+  private shownBy(c: Course) {
+    const { place, speed } = this.over;
+    return {
+      x: mixOf(place, c.lastX, c.lastVx, c.x, c.vx),
+      y: mixOf(place, c.lastY, c.lastVy, c.y, c.vy),
+      way: mixOf(place, c.lastHeading, c.lastTurn, c.heading, c.turn),
+      vx: mixOf(speed, c.lastX, c.lastVx, c.x, c.vx),
+      vy: mixOf(speed, c.lastY, c.lastVy, c.y, c.vy),
+      turn: mixOf(speed, c.lastHeading, c.lastTurn, c.heading, c.turn),
+    };
   }
 
   /** How a unit was last drawn, also just after it is gone. */

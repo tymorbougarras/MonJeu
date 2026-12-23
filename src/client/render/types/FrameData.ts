@@ -1,4 +1,4 @@
-import type { TrainRun } from "../../view/MotionPlanResolver";
+import type { KnownWays } from "../../view/MotionPlanResolver";
 import type { LaidRail } from "../frame/RailroadCache";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type { FrameEvents } from "./FrameEvents";
@@ -32,8 +32,8 @@ export interface FrameData {
   readonly railroadState: Uint8Array;
   /** Every railroad, as it is drawn, by its id. */
   readonly rails: ReadonlyMap<number, LaidRail>;
-  /** The trains whose way is known, by their engine's id. */
-  readonly trainRuns: ReadonlyMap<number, TrainRun>;
+  /** Where trains, ships and bombs are known to go. */
+  readonly ways: KnownWays;
   readonly units: ReadonlyMap<number, UnitState>;
   readonly players: ReadonlyMap<number, PlayerState>;
   readonly names: ReadonlyMap<string, NameEntry>;

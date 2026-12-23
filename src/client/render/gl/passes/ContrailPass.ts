@@ -140,7 +140,7 @@ export class ContrailPass {
   private readonly ring = new PieceRing(1024);
   private readonly ringBuf: WebGLBuffer;
   private readonly ringVao: WebGLVertexArrayObject;
-  /** Those that grow, one or two for each plane, made anew every tick. */
+  /** Those that grow, a few for each plane, made anew every tick. */
   private growing = new Float32Array(256 * FLOATS);
   private growingCount = 0;
   private readonly growingBuf: WebGLBuffer;

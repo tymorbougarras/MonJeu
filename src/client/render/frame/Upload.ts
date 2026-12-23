@@ -1,5 +1,5 @@
 import type { TickStep } from "../../TickSteps";
-import type { TrainRun } from "../../view/MotionPlanResolver";
+import type { KnownWays } from "../../view/MotionPlanResolver";
 import type {
   AttackRingInput,
   BonusEvent,
@@ -47,7 +47,7 @@ export interface FrameUploadTarget {
   updateUnits(
     units: ReadonlyMap<number, UnitState>,
     gameTick: number,
-    trains?: ReadonlyMap<number, TrainRun>,
+    ways?: KnownWays,
   ): void;
   /** What goes by where the units are: effects, lights, traces. */
   playEffects(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
@@ -100,7 +100,7 @@ export function uploadSteps(
   ];
   return [
     ["land", () => uploadLand(view, frame)],
-    ["units", () => view.updateUnits(units, tick, frame.trainRuns)],
+    ["units", () => view.updateUnits(units, tick, frame.ways)],
     ["effects", () => view.playEffects(units, tick)],
     ["followers", () => view.followUnits(units, tick)],
     ...(frame.structuresDirty ? built : []),

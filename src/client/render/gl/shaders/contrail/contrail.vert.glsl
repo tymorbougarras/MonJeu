@@ -30,7 +30,7 @@ void main() {
   vec2 way = vEnds.zw - vEnds.xy;
   float far = length(way);
   way = far > 1e-4 ? way / far : vec2(1.0, 0.0);
-  float room = max(aLook.w, uPixel) + uPixel * 1.5;
+  float room = max(aLook.w, uPixel) * 1.4 + uPixel * 1.5;
   vec2 mid = aPos.x < 0.5 ? vEnds.xy - way * room : vEnds.zw + way * room;
   vWorld = mid + vec2(-way.y, way.x) * (aPos.y * 2.0 - 1.0) * room;
   gl_Position = vec4((uCamera * vec3(vWorld, 1.0)).xy, 0.0, 1.0);

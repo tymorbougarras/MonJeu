@@ -25,8 +25,9 @@ import {
   UT_TRANSPORT_PLANE,
   type UnitState,
 } from "../../types";
-import { type Course, shortWay } from "./Courses";
-import { ahead, type Curve, curveTo, type Pose, poseAt } from "./Curve";
+import { Bearing, type Course, shortWay } from "./Courses";
+import { ahead, bendAt, type Curve, curveTo, type Pose, poseAt } from "./Curve";
+import { type Handover, Slide } from "./Glide";
 
 /** A runway, or a deck: from one end to the other, tiles. */
 export interface Strip {
@@ -44,13 +45,17 @@ export interface Flying {
   x: number;
   y: number;
   heading: number;
-  /** 0 on the ground, 1 at its height; and a tick ago. */
-  height: number;
-  lastHeight: number;
+  /** Tiles and radians a tick. */
+  vx: number;
+  vy: number;
+  turn: number;
+  /** It was put there: a runway nobody had seen has just been laid out. */
+  jumps: boolean;
+  /** 0 on the ground, 1 at its height. */
+  height: Slide;
   /** -1..1: how far it leans, to starboard when more than 0. */
-  bank: number;
-  lastBank: number;
-  /** How much of it there is, 0..1. */
+  bank: Slide;
+  /** How much of it there is at the end of the tick, 0..1. */
   there: number;
 }
 
@@ -110,11 +115,28 @@ const DRIFTS = 1.5;
 /** After more ticks than that at once, nothing goes on from where it was. */
 const TOO_LONG = 20;
 
-/** A fighter's spring: how fast it follows, and the most it turns by in a
- *  tick; it leans all the way when it turns by this much. */
-const FOLLOWS = 0.5;
-const TWISTS = 0.5;
-const FULL_LEAN = 0.3;
+/** Share of what a tick tells of when it is to be there that is believed: the
+ *  game's tiles are rough. */
+const BELIEVES = 0.1;
+/** The most it brakes by in a tick on the runway, share of its speed. */
+const BRAKES = 0.12;
+
+/** A fighter flies to where its quarry is about to be: so many ticks ahead. */
+const AIMS = 4;
+/** How many of its tiles tell where it goes. */
+const TELL = 6;
+/** How fast it takes up a turn, and the most it turns by in a tick; it leans
+ *  all the way when it turns by this much. */
+const TWISTS = 0.55;
+const TIGHTEST = 0.55;
+const FULL_LEAN = 0.26;
+/** How much faster it flies for every tile it is behind, and at most; and how
+ *  much slower at least, shares of its speed. */
+const CATCHES_UP = 0.25;
+const HURRIES = 1.9;
+const IDLES = 0.6;
+/** Its speed when the game has it stand still in the air, tiles a tick. */
+const STALLS = 1.1;
 /** Tiles: further than that from where the game has it, it is put there. */
 const LOSES_IT = 30;
 
@@ -179,10 +201,14 @@ class Flight {
   /** Tiles a tick it would have to fly now to be on time. */
   pace = 0;
   heading = 0;
+  turn = 0;
   bank = 0;
-  lastBank = 0;
   height = 1;
-  lastHeight = 1;
+  readonly leans = new Slide(0);
+  readonly climbs = new Slide(1);
+  /** The tick it is due at its goal. */
+  due = -1;
+  jumps = false;
   x = 0;
   y = 0;
   /** Where the game had it last. */
@@ -198,8 +224,7 @@ class Flight {
   gone = -1;
   arrived = false;
   /** Fighters. */
-  vx = 0;
-  vy = 0;
+  readonly bearing = new Bearing(TELL);
 
   constructor(
     readonly id: number,
@@ -230,10 +255,17 @@ export class Flights {
   }
 
   /** Every plane at a tick, once a tick. */
-  step(units: ReadonlyMap<number, UnitState>, tick: number): Flying[] {
+  step(
+    units: ReadonlyMap<number, UnitState>,
+    tick: number,
+    over: Handover,
+  ): Flying[] {
     this.units = units;
-    const ticks = tick - this.tick;
-    if (ticks < 1 || ticks > TOO_LONG) this.flights.clear();
+    let ticks = tick - this.tick;
+    if (ticks < 1 || ticks > TOO_LONG) {
+      this.flights.clear();
+      ticks = 1;
+    }
     this.tick = tick;
     this.touches = [];
     const seen = new Set<number>();
@@ -250,11 +282,10 @@ export class Flights {
           this.flights.set(u.id, f);
         }
         f.owner = u.ownerID;
-        f.lastBank = f.bank;
-        f.lastHeight = f.height;
+        f.jumps = isNew;
         if (type === UT_FIGHTER_JET) this.follow(f, u, isNew);
         else this.steer(f, u, isNew);
-        if (isNew) f.lastHeight = f.height;
+        if (isNew) f.climbs.last = f.climbs.to = f.height;
       }
     }
     const out: Flying[] = [];
@@ -263,13 +294,9 @@ export class Flights {
         this.flights.delete(id);
         continue;
       }
-      if (!seen.has(id)) {
-        f.lastBank = f.bank;
-        f.lastHeight = f.height;
-      }
       this.settle(f);
       if (f.plan !== null) {
-        for (let k = Math.min(ticks, TOO_LONG); k > 0; k--) this.fly(f);
+        for (let k = ticks; k > 0; k--) this.fly(f);
       }
       const there =
         f.gone < 0
@@ -281,12 +308,16 @@ export class Flights {
         this.flights.delete(id);
         continue;
       }
-      const { type, owner, x, y, heading } = f;
-      const { height, lastHeight, bank, lastBank } = f;
+      f.leans.aim(f.bank, over);
+      f.climbs.aim(f.height, over);
+      const { type, owner, x, y, heading, jumps } = f;
+      const v = f.v * ticks;
       out.push({
-        ...{ id, type, owner, x, y, heading, there },
-        ...{ height, lastHeight, bank, lastBank },
+        ...{ id, type, owner, x, y, heading, jumps, there },
+        ...{ vx: Math.cos(heading) * v, vy: Math.sin(heading) * v },
+        ...{ turn: f.turn * ticks, height: f.climbs, bank: f.leans },
       });
+      f.jumps = false;
     }
     return out;
   }
@@ -349,7 +380,9 @@ export class Flights {
     if (f.plan === null || f.goal === null) return;
     // On time: the rest of its way in the ticks the game takes for its own.
     const { goal: to, plan } = f;
-    const ticks = Math.hypot(to.x - x, to.y - y) / speed;
+    const due = this.tick + Math.hypot(to.x - x, to.y - y) / speed;
+    f.due = f.due < 0 ? due : f.due + (due - f.due) * BELIEVES;
+    const ticks = f.due - this.tick;
     const left = plan.touches - f.s;
     f.pace =
       ticks < 0.5
@@ -433,12 +466,14 @@ export class Flights {
       this.takeOff(f, plan.home, goal);
       f.s = share * f.plan!.lifts;
       f.v = v;
+      f.jumps = true;
     } else if (plan.guessed && plan.touches - f.s < LATEST) {
       if (goal.base === null || this.isUnseen(goal.base)) return;
       const left = plan.ends - f.s;
       const down = onto(this.waysOn(goal.base, f.id, goal)[0], TOUCHES);
       f.plan = this.planFrom(f, ahead(down, -LATEST - FINAL), 0, 0, goal);
       f.s = Math.max(0, f.plan.ends - left);
+      f.jumps = true;
     }
   }
 
@@ -460,6 +495,7 @@ export class Flights {
     }
     const plan = best!;
     if (this.isUnseen(from)) plan.home = from;
+    if (f.goal?.key !== goal.key) f.due = -1;
     f.goal = goal;
     f.plan = plan;
     f.height = 0;
@@ -477,6 +513,7 @@ export class Flights {
 
   /** From where it is now to its goal. */
   private head(f: Flight, goal: Goal): void {
+    if (f.goal?.key !== goal.key) f.due = -1;
     f.goal = goal;
     f.touched = false;
     const { x, y, heading } = f;
@@ -563,7 +600,10 @@ export class Flights {
       f.v = Math.sqrt(ROLLS * ROLLS + (speed * speed - ROLLS * ROLLS) * k);
     } else if (plan.strip !== null && s >= plan.touches) {
       const left = (plan.ends - s) / (plan.ends - plan.touches);
-      f.v = Math.max(LEAVES, speed * LANDS * Math.sqrt(Math.max(0, left)));
+      f.v = Math.max(
+        ...[LEAVES, f.v - BRAKES * speed],
+        speed * LANDS * Math.sqrt(Math.max(0, left)),
+      );
     } else {
       let want = f.pace;
       if (plan.strip !== null) {
@@ -573,8 +613,8 @@ export class Flights {
       f.v += within(want - f.v, -PULLS * speed, PULLS * speed);
     }
     f.s += f.v;
-    const before = f.heading;
     this.put(f);
+    f.turn = f.v * bendAt(plan.curve, f.s - plan.joins);
     const aloft = f.s >= plan.lifts;
     if (aloft) f.height = Math.min(1, f.height + CLIMBS);
     if (plan.strip !== null) {
@@ -586,8 +626,7 @@ export class Flights {
       }
       this.withDeck(f);
     }
-    const full = (f.v / plan.curve.radius) * 0.9;
-    this.leanTo(f, shortWay(f.heading - before) / full);
+    this.leanTo(f, (f.turn * plan.curve.radius) / (f.v * 0.9));
   }
 
   private leanTo(f: Flight, lean: number): void {
@@ -627,27 +666,33 @@ export class Flights {
       const heading =
         deck?.heading ??
         (u.pos === u.lastPos ? 0 : Math.atan2(y - lastY, x - lastX));
+      f.bearing.clear();
+      f.bearing.add(lastX, lastY);
+      f.bearing.add(x, y);
       Object.assign(f, {
         ...{ x: deck?.x ?? x, y: deck?.y ?? y, heading },
-        vx: Math.cos(heading) * 1.5,
-        vy: Math.sin(heading) * 1.5,
+        ...{ v: STALLS, turn: 0, jumps: true },
         height: from === null ? 1 : 0.1,
       });
       return;
     }
-    // A spring that never swings past: the angles are gone, the rest is not.
-    f.vx += FOLLOWS * FOLLOWS * (x - f.x) + 2 * FOLLOWS * (x - lastX - f.vx);
-    f.vy += FOLLOWS * FOLLOWS * (y - f.y) + 2 * FOLLOWS * (y - lastY - f.vy);
-    f.x += f.vx;
-    f.y += f.vy;
+    const b = f.bearing;
+    b.add(x, y);
+    // It flies as planes do, the way it points, to where the game's will be.
+    const [aimX, aimY] = [b.x + b.vx * AIMS - f.x, b.y + b.vy * AIMS - f.y];
+    const off = shortWay(Math.atan2(aimY, aimX) - f.heading);
+    f.turn += TWISTS * TWISTS * off - 2 * TWISTS * f.turn;
+    f.turn = within(f.turn, -TIGHTEST, TIGHTEST);
+    f.heading += f.turn;
+    const speed = Math.max(STALLS, Math.hypot(b.vx, b.vy));
+    const behind =
+      (b.x - f.x) * Math.cos(f.heading) + (b.y - f.y) * Math.sin(f.heading);
+    const want = speed + (behind - f.v) * CATCHES_UP;
+    const fair = within(want, speed * IDLES, speed * HURRIES);
+    f.v += within(fair - f.v, -PULLS * speed, PULLS * speed);
+    f.x += Math.cos(f.heading) * f.v;
+    f.y += Math.sin(f.heading) * f.v;
     f.height = Math.min(1, f.height + CLIMBS * 1.6);
-    if (Math.hypot(f.vx, f.vy) < 0.3) {
-      this.leanTo(f, 0);
-      return;
-    }
-    const swing = shortWay(Math.atan2(f.vy, f.vx) - f.heading);
-    const by = within(swing, -TWISTS, TWISTS);
-    f.heading += by;
-    this.leanTo(f, by / FULL_LEAN);
+    this.leanTo(f, f.turn / FULL_LEAN);
   }
 }

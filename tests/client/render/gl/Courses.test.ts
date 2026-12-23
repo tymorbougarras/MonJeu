@@ -37,26 +37,31 @@ function sail(route: string, unitType = "Warship"): Course[] {
 }
 
 const steps = (drawn: readonly Course[]) =>
-  drawn.map((c) => [c.x - c.lastX, c.y - c.lastY]);
+  drawn.slice(1).map((c, i) => [c.x - drawn[i].x, c.y - drawn[i].y]);
 
 /** How much the heading changes in a tick, at the most. */
 const swing = (drawn: readonly Course[]) =>
-  Math.max(...drawn.map((c) => Math.abs(shortWay(c.heading - c.lastHeading))));
+  Math.max(
+    ...drawn
+      .slice(1)
+      .map((c, i) => Math.abs(shortWay(c.heading - drawn[i].heading))),
+  );
 
 describe("courses", () => {
   it("go straight where the pathfinder climbs stairs", () => {
-    const drawn = sail("EENN".repeat(10)).slice(12);
+    const drawn = sail("EENN".repeat(16)).slice(40);
     for (const [dx, dy] of steps(drawn)) {
       expect(dx).toBeCloseTo(0.5);
       expect(dy).toBeCloseTo(-0.5);
     }
     expect(swing(drawn)).toBeLessThan(0.01);
-    expect(drawn[0].heading).toBeCloseTo(-Math.PI / 4, 1);
+    // Give or take the slack of its bow.
+    expect(Math.abs(drawn[0].heading + Math.PI / 4)).toBeLessThan(0.07);
   });
 
   it("don't hiccup when the ship only moves every other tick", () => {
     const route = "E.E.N.N.".repeat(6);
-    const drawn = sail(route, "Aircraft Carrier").slice(24);
+    const drawn = sail(route, "Aircraft Carrier").slice(34);
     for (const [dx, dy] of steps(drawn)) {
       expect(dx).toBeCloseTo(0.25);
       expect(dy).toBeCloseTo(-0.25);
@@ -72,29 +77,35 @@ describe("courses", () => {
   });
 
   it("end on the very tile where the ship stops, heading as it came", () => {
-    const drawn = sail("E".repeat(12) + ".".repeat(8));
+    const drawn = sail("E".repeat(12) + ".".repeat(16));
     const last = drawn[drawn.length - 1];
-    expect(last).toMatchObject({ x: 212, y: 200, lastX: 212, lastY: 200 });
+    expect(last).toMatchObject({ x: 212, y: 200, vx: 0, vy: 0, turn: 0 });
+    expect(last.lastX).toBeCloseTo(212);
     expect(last.heading).toBeCloseTo(0);
   });
 
   it("follow each other without a gap", () => {
     const drawn = sail("EENNEENNWWWWSSSS....EEEE");
     for (let i = 1; i < drawn.length; i++) {
-      expect(drawn[i].lastX).toBe(drawn[i - 1].x);
-      expect(drawn[i].lastY).toBe(drawn[i - 1].y);
-      expect(drawn[i].lastHeading).toBe(drawn[i - 1].heading);
+      const [was, is] = [drawn[i - 1], drawn[i]];
+      expect(is.lastX).toBeCloseTo(was.x);
+      expect(is.lastY).toBeCloseTo(was.y);
+      expect(shortWay(is.lastHeading - was.heading)).toBeCloseTo(0);
+      // As fast as it went, too.
+      expect(is.lastVx).toBeCloseTo(was.vx);
+      expect(is.lastVy).toBeCloseTo(was.vy);
+      expect(is.lastTurn).toBeCloseTo(was.turn);
     }
   });
 
   it("turn round in a curve, a carrier slower than a warship", () => {
     const ticks = (unitType: string) => {
-      const drawn = sail("E".repeat(20) + "W".repeat(40), unitType).slice(20);
+      const drawn = sail("E".repeat(20) + "W".repeat(80), unitType).slice(20);
       const turned = drawn.map((c) => Math.abs(shortWay(c.heading)));
       // Always the same way round, never back.
       const signs = new Set(
         drawn
-          .map((c) => shortWay(c.heading - c.lastHeading))
+          .map((c) => c.turn)
           .filter((d) => Math.abs(d) > 0.01)
           .map(Math.sign),
       );
@@ -102,8 +113,9 @@ describe("courses", () => {
       const starts = turned.findIndex((a) => a > 0.05);
       return turned.findIndex((a) => a > Math.PI - 0.3) - starts;
     };
-    expect(ticks("Warship")).toBeGreaterThanOrEqual(5);
-    expect(ticks("Warship")).toBeLessThanOrEqual(9);
+    // Under two seconds.
+    expect(ticks("Warship")).toBeGreaterThanOrEqual(8);
+    expect(ticks("Warship")).toBeLessThanOrEqual(18);
     expect(ticks("Aircraft Carrier")).toBeGreaterThan(ticks("Warship"));
   });
 
@@ -116,9 +128,37 @@ describe("courses", () => {
     expect(sail("N")[0].heading).toBeCloseTo(-Math.PI / 2);
   });
 
-  it("take missiles and trains from tile to tile", () => {
-    const [, second] = sail("EE", "Atom Bomb");
-    expect(second).toMatchObject({ x: 202, lastX: 201, heading: 0 });
+  it("take what homes in on something right behind its tiles", () => {
+    const drawn = sail("E".repeat(12), "Shell");
+    drawn.forEach((c, i) => {
+      expect(c.x).toBeCloseTo(201 + i);
+      expect(c.vx).toBeCloseTo(1);
+      expect(c.heading).toBeCloseTo(0);
+    });
+  });
+
+  it("sail a way that is known on it, not behind it", () => {
+    const courses = new Courses(W);
+    const path = Array.from({ length: 60 }, (_, t) => 200 * W + 100 + t);
+    const way = { startTick: 0, ticksPerStep: 1, path };
+    for (let t = 1; t < 50; t++) {
+      const u = { id: 1, unitType: "Transport", pos: path[t] };
+      const known = { ...u, lastPos: path[t - 1] } as UnitState;
+      const c = courses.step(known, t, way);
+      if (t > 20) expect(Math.abs(c.x - 100 - t)).toBeLessThan(0.51);
+    }
+  });
+
+  it("bring a bomb to its target when the game does", () => {
+    const courses = new Courses(W);
+    const path = Array.from({ length: 21 }, (_, t) => 200 * W + 100 + 9 * t);
+    const way = { startTick: 0, ticksPerStep: 1, path };
+    for (let t = 1; t <= 20; t++) {
+      const u = { id: 1, unitType: "Atom Bomb", pos: path[t] };
+      const known = { ...u, lastPos: path[t - 1] } as UnitState;
+      const c = courses.step(known, t, way);
+      if (t === 20) expect(c.x).toBeCloseTo(280);
+    }
   });
 
   it("know what shows now from what is gone", () => {

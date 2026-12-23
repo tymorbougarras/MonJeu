@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import {
   Courses,
+  placeOf,
   shortWay,
 } from "../../../../src/client/render/gl/units/Courses";
 import { TickClock } from "../../../../src/client/render/gl/units/TickClock";
@@ -44,12 +45,8 @@ function film(
       next += gaps[tick++];
     }
     const c = course!;
-    const a = clock.along(now);
-    shown.push({
-      x: c.lastX + (c.x - c.lastX) * a,
-      y: c.lastY + (c.y - c.lastY) * a,
-      heading: c.lastHeading + (c.heading - c.lastHeading) * a,
-    });
+    const { x, y, way } = placeOf(c, clock.glide(now));
+    shown.push({ x: x - 0.5, y: y - 0.5, heading: way });
   }
   return shown;
 }

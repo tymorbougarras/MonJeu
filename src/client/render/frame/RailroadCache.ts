@@ -17,6 +17,7 @@ import {
   RailroadSnapUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
 import { measure, type RailLine, railLine } from "./RailLine";
+import { type TrainWay, trainWay } from "./TrainWay";
 
 /** A railroad as it is drawn. */
 export interface LaidRail {
@@ -96,11 +97,11 @@ export class RailroadCache {
   }
 
   /**
-   * The line of a train: that of each railroad it takes, one after the other.
+   * The way of a train along the railroads it takes, one after the other.
    * `path`: all their tiles; `stops`: where in it each but the first begins,
    * then its length.
    */
-  lineOf(path: ArrayLike<number>, stops: ArrayLike<number>): RailLine {
+  lineOf(path: ArrayLike<number>, stops: ArrayLike<number>): TrainWay {
     const n = path.length;
     const line: RailLine = {
       xs: new Float32Array(n),
@@ -118,7 +119,7 @@ export class RailroadCache {
       from = to;
     }
     measure(line);
-    return line;
+    return trainWay(line, stops);
   }
 
   /**

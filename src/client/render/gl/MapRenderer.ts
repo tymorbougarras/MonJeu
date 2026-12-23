@@ -17,7 +17,7 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
-import type { TrainRun } from "../../view/MotionPlanResolver";
+import type { KnownWays } from "../../view/MotionPlanResolver";
 import type { GunSquare } from "../frame/derive/GunWaters";
 import type { LaidRail } from "../frame/RailroadCache";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
@@ -476,9 +476,9 @@ export class MapRenderer {
   updateUnits(
     units: Map<number, UnitState>,
     gameTick: number,
-    trains?: ReadonlyMap<number, TrainRun>,
+    ways?: KnownWays,
   ): void {
-    this.renderer?.updateUnits(units, gameTick, trains);
+    this.renderer?.updateUnits(units, gameTick, ways);
   }
   playEffects(units: Map<number, UnitState>, gameTick: number): void {
     this.renderer?.playEffects(units, gameTick);

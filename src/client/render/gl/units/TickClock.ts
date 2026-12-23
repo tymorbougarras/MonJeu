@@ -7,16 +7,21 @@
  * it is late. This clock runs at the average pace and lets them come: they
  * are due while the last one is still being drawn (DUE), an early one is
  * drawn from further back, and past its end a tick is drawn a little further,
- * slower and slower, until the next is there.
+ * in the end slower and slower, until the next is there.
  *
- * What stands in between is up to Courses.ts: each unit goes on from the very
- * place it shows at, whatever that is.
+ * What stands in between is up to Glide.ts: each unit goes on from the very
+ * place it shows at, as fast as it goes there, whatever that is.
  */
+
+import { type Glide, glideAt, type Handover, partOf, speedAt } from "./Glide";
 
 /** Share of a tick that is drawn, on average, when the next one comes. */
 const DUE = 0.5;
-/** How much further than its end a tick is drawn, at the very most. */
-const BEYOND = 0.4;
+/** How much further than its end a tick is drawn, at the very most: slower
+ *  and slower. */
+const BEYOND = 0.7;
+/** Ticks in which it takes up another pace, about. */
+const TAKES_UP = 0.8;
 /** Share of being early or late that is made up for in one tick: little of
  *  it, so that the pace stays even, then more and more. */
 const CATCHES_UP = 0.15;
@@ -43,6 +48,8 @@ export class TickClock {
   /** What of this tick was drawn at once as it came: mostly less than 0. */
   private from = DUE - 1;
   private pace = 1;
+  /** How fast it ran as the tick came, ticks a tick. */
+  private ran = 1;
   private readonly lasted: number[] = [];
 
   /** `tickMs`: what a tick lasts, until enough of them came to tell. */
@@ -50,27 +57,59 @@ export class TickClock {
 
   /** 0 as the last tick ends, 1 as this one does; from -1 to 1 + BEYOND. */
   along(now: number): number {
-    const a = this.from + ((now - this.since) / this.tickMs) * this.pace;
-    if (a <= 1) return a;
-    return 1 + BEYOND * (1 - Math.exp((1 - a) / BEYOND));
+    const a = this.even(now);
+    return a <= 1 ? a : 1 + (a - 1) / Math.hypot(1, (a - 1) / BEYOND);
   }
 
-  /**
-   * A tick comes: how much of the last one was drawn, and from where on this
-   * one is, both as along() tells them.
-   */
-  tick(now: number): { shown: number; from: number } {
+  /** The same, if it never slowed down past its end. */
+  private even(now: number): number {
+    const { from, since, tickMs, pace, ran } = this;
+    const t = (now - since) / tickMs;
+    const eased = TAKES_UP * (1 - Math.exp(-t / TAKES_UP));
+    return from + t * pace + (ran - pace) * eased;
+  }
+
+  /** The weights that place what moves now. */
+  glide(now: number): Glide {
+    return glideAt(this.along(now), this.from);
+  }
+
+  /** How much of this tick has been drawn, 0..1. */
+  part(now: number): number {
+    return partOf(this.along(now), this.from);
+  }
+
+  /** Ticks a millisecond it runs at now. */
+  private rate(now: number): number {
+    const { since, tickMs, pace, ran } = this;
+    const t = (now - since) / tickMs;
+    const rate = pace + (ran - pace) * Math.exp(-t / TAKES_UP);
+    const past = Math.max(0, this.even(now) - 1) / BEYOND;
+    return (rate / tickMs) * Math.hypot(1, past) ** -3;
+  }
+
+  /** A tick comes: what shows then, and from where on this one is drawn. */
+  tick(now: number): Handover {
     let shown = DUE;
+    const was = this.from;
     if (this.since > 0) {
       shown = this.along(now);
+      const rate = this.rate(now);
       this.measure(now - this.since);
+      // As fast as it was going, whatever a tick now lasts.
+      this.ran = rate * this.tickMs;
     }
     this.since = now;
     this.from = Math.max(-1, shown - 1);
     const late = shown - DUE;
     const slower = late * CATCHES_UP + late ** 2 * late * RUNS;
     this.pace = 1 - within(slower, -HURRY, IDLE);
-    return { shown, from: this.from };
+    return {
+      from: this.from,
+      place: glideAt(shown, was),
+      speed: speedAt(shown, was),
+      part: partOf(shown, was),
+    };
   }
 
   private measure(ms: number): void {

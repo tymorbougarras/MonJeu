@@ -5,29 +5,26 @@
  */
 
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
+import { type Course, putCourse } from "../units/Courses";
+import type { Glide } from "../units/Glide";
 import { createProgram } from "../utils/GlUtils";
+import { withGlide } from "../utils/UnitShaders";
 
 import fragSrc from "../shaders/wake/wake.frag.glsl?raw";
 import vertSrc from "../shaders/wake/wake.vert.glsl?raw";
 
 export interface Wake {
-  /** Tiles, now and a tick ago. */
-  x: number;
-  y: number;
-  lastX: number;
-  lastY: number;
-  /** Radians, y down. */
-  heading: number;
-  /** How far it turned during the tick, radians. */
-  swing: number;
+  /** How the ship glides. */
+  course: Course;
   /** Size of the ship as it is drawn, tiles. */
   length: number;
   width: number;
-  /** 0..1: 1 at full speed. */
-  power: number;
+  /** 0..1, 1 at full speed: as the tick comes, and at its end. */
+  from: number;
+  to: number;
 }
 
-const FLOATS = 9;
+const FLOATS = 16;
 /** Share of the way to its new power a wake goes in one tick. */
 const EASE = 0.12;
 /** Slow ships don't move every tick: this much is full speed already. */
@@ -38,12 +35,12 @@ export class WakePower {
   private powers = new Map<number, number>();
   private next = new Map<number, number>();
 
-  /** Called once a tick for each ship; 0..1. */
-  of(id: number, moved: boolean): number {
+  /** Called once a tick for each ship; 0..1, as it comes and at its end. */
+  of(id: number, moved: boolean): [number, number] {
     const was = this.powers.get(id) ?? 0;
     const now = was + ((moved ? 1 : 0) - was) * EASE;
     this.next.set(id, now);
-    return Math.min(1, now / FULL_AT);
+    return [Math.min(1, was / FULL_AT), Math.min(1, now / FULL_AT)];
   }
 
   /** Ends the tick: ships not asked for are forgotten. */
@@ -56,7 +53,8 @@ export class WakePower {
 export class WakePass {
   private program: WebGLProgram;
   private uCamera: WebGLUniformLocation | null;
-  private uAlong: WebGLUniformLocation | null;
+  private uGlide: WebGLUniformLocation | null;
+  private uPart: WebGLUniformLocation | null;
   private uPixel: WebGLUniformLocation | null;
   private uTime: WebGLUniformLocation | null;
   private vao: WebGLVertexArrayObject;
@@ -69,9 +67,10 @@ export class WakePass {
     /** The map's bytes, one a tile: bit 7 is land. */
     private readonly terrainBytesTex: WebGLTexture,
   ) {
-    this.program = createProgram(gl, vertSrc, fragSrc, "WakePass");
+    this.program = createProgram(gl, withGlide(vertSrc), fragSrc, "WakePass");
     this.uCamera = gl.getUniformLocation(this.program, "uCamera");
-    this.uAlong = gl.getUniformLocation(this.program, "uAlong");
+    this.uGlide = gl.getUniformLocation(this.program, "uGlide");
+    this.uPart = gl.getUniformLocation(this.program, "uPart");
     this.uPixel = gl.getUniformLocation(this.program, "uPixel");
     this.uTime = gl.getUniformLocation(this.program, "uTime");
     gl.useProgram(this.program);
@@ -88,14 +87,11 @@ export class WakePass {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     this.buf = new DynamicInstanceBuffer(gl, gl.createBuffer()!, 64, FLOATS);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < FLOATS / 4; i++) {
       gl.enableVertexAttribArray(1 + i);
       gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, FLOATS * 4, i * 16);
       gl.vertexAttribDivisor(1 + i, 1);
     }
-    gl.enableVertexAttribArray(3);
-    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, FLOATS * 4, 32);
-    gl.vertexAttribDivisor(3, 1);
     gl.bindVertexArray(null);
   }
 
@@ -105,27 +101,24 @@ export class WakePass {
     if (this.count === 0) return;
     this.buf.ensureCapacity(this.count);
     const d = this.buf.float32;
-    let o = 0;
-    for (const w of wakes) {
-      d[o++] = w.x;
-      d[o++] = w.y;
-      d[o++] = w.lastX;
-      d[o++] = w.lastY;
-      d[o++] = w.heading;
-      d[o++] = w.length;
-      d[o++] = w.width;
-      d[o++] = w.power;
-      d[o++] = w.swing;
-    }
+    wakes.forEach(({ course, length, width, from, to }, i) => {
+      const o = i * FLOATS;
+      putCourse(d, o, course);
+      d[o + 12] = length;
+      d[o + 13] = width;
+      d[o + 14] = from;
+      d[o + 15] = to;
+    });
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf.buffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, d, 0, o);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, d, 0, this.count * FLOATS);
   }
 
-  /** `along`: how far into the tick, 0..1. `pixel`: tiles. `time`: seconds. */
+  /** `glide`, `part`: TickClock.ts. `pixel`: tiles. `time`: seconds. */
   draw(
     cameraMatrix: Float32Array,
-    along: number,
+    glide: Glide,
+    part: number,
     pixel: number,
     time: number,
   ): void {
@@ -133,7 +126,8 @@ export class WakePass {
     const gl = this.gl;
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCamera, false, cameraMatrix);
-    gl.uniform1f(this.uAlong, along);
+    gl.uniform4f(this.uGlide, ...glide);
+    gl.uniform1f(this.uPart, part);
     gl.uniform1f(this.uPixel, pixel);
     gl.uniform1f(this.uTime, time);
     gl.activeTexture(gl.TEXTURE0);

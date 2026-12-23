@@ -5,7 +5,8 @@ precision highp usampler2D;
 // What a ship leaves on the water: two arms opening from its bow, churned
 // foam behind its stern, and the ripples it draws between them. The foam is
 // worked out from the place on the water, so that it stays there while the
-// ship goes on. Whole pixels on the map's grid; none on land.
+// ship goes on. Whole pixels on the map's grid, none on land; each comes and
+// goes by degrees as the ship moves on: none ever blinks.
 uniform usampler2D uTerrainBytes; // bit 7: land
 uniform float uPixel; // side of one drawn pixel, tiles
 uniform float uTime;  // s
@@ -29,6 +30,16 @@ float noise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
              mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+// 0 where `v` is well below 0, 1 well above it.
+float soft(float v, float by) {
+  return clamp(v / by + 0.5, 0.0, 1.0);
+}
+// `rgb`, for that much of it, over `c`.
+vec4 over(vec4 c, vec3 rgb, float a) {
+  float all = a + c.a * (1.0 - a);
+  return all <= 0.0 ? c : vec4((rgb * a + c.rgb * c.a * (1.0 - a)) / all, all);
 }
 
 void main() {
@@ -57,23 +68,25 @@ void main() {
   float arm = W * 0.33 + max(0.0, back - 0.05 * L) * 0.15 + uPixel * 1.8 * at;
   float line = uPixel * (0.5 + 0.6 * left);
 
-  vec4 c = vec4(0.0);
   // Ripples across, between the arms.
   float beat = fract(back / max(L * 0.2, uPixel * 5.0) + side * side * 0.012);
-  if (side < arm && stern > -0.3 * L && beat < 0.24 && fine < left * 0.95 - 0.1) {
-    c = vec4(PALE, 0.4);
-  }
+  float ripple = 0.4 * soft(0.12 - abs(beat - 0.12), 0.06) * soft(arm - side, uPixel)
+    * soft(stern + 0.3 * L, uPixel) * soft(left * 0.95 - 0.1 - fine, 0.12);
+  vec4 c = vec4(PALE, ripple);
   // Arms: white near the ship, worn out far behind.
-  if (abs(side - arm) < line && at < 0.8 && fine < left * 1.35) {
-    c = left > 0.62 + (wide - 0.5) * 0.4 ? vec4(WHITE, 0.92) : vec4(PALE, 0.7);
-  }
+  float crested = soft(line - abs(side - arm), uPixel * 0.6)
+    * soft(0.8 - at, 0.16) * soft(at, 0.08) * soft(left * 1.35 - fine, 0.12);
+  float fresh = soft(left - 0.62 - (wide - 0.5) * 0.4, 0.1);
+  c = over(c, mix(PALE, WHITE, fresh), crested * mix(0.7, 0.92, fresh));
   // Foam churned by its screws.
   float lane = W * (0.3 + 0.16 * far);
-  if (stern > 0.0 && side < lane) {
-    float froth = noise(w * 1.25 + vec2(uTime * 0.5, -uTime * 0.4)) * 0.65 + fine * 0.35;
-    float keep = left * 1.25 - 0.12 * side / lane;
-    if (froth < keep) c = froth < keep - 0.26 ? vec4(WHITE, 0.95) : vec4(PALE, 0.75);
-  }
-  if (c.a <= 0.0) discard;
+  float froth = noise(w * 1.25 + vec2(uTime * 0.5, -uTime * 0.4)) * 0.65 + fine * 0.35;
+  float keep = left * 1.25 - 0.12 * side / lane - froth;
+  float churned = soft(stern, uPixel) * soft(lane - side, uPixel) * soft(keep, 0.08);
+  float thick = soft(keep - 0.26, 0.08);
+  c = over(c, mix(PALE, WHITE, thick), churned * mix(0.75, 0.95, thick));
+  // It comes and goes with its speed.
+  c.a *= min(1.0, power * 6.0);
+  if (c.a <= 0.004) discard;
   fragColor = c;
 }

@@ -99,7 +99,8 @@ const COUNTRY_SHARE = 0.25;
 /** How much further each level makes a building shine. */
 const LEVEL_REACH = 0.09;
 
-/** x, y, type; r, g, b; x, y a tick ago. */
+/** x, y, type; r, g, b; x, y as the tick comes: light has no edges,
+ *  so it goes straight from there. */
 const FLOATS_PER_LIGHT = 8;
 const BYTES_PER_LIGHT = FLOATS_PER_LIGHT * 4;
 const MAX_LIGHT_TYPES = 64;
@@ -121,8 +122,8 @@ interface Flash {
 /** Where what moves is drawn, for its light to go with it (UnitPass). */
 export interface Moving {
   courseNow(unitID: number): Course | undefined;
-  /** How far into the current tick, 0..1. */
-  along(): number;
+  /** How much of the current tick has been drawn, 0..1. */
+  part(): number;
 }
 
 /** Whether a country's light is out at (x, y); `town`: it is a town's. */
@@ -141,7 +142,7 @@ export class PointLightPass {
   // Program + uniforms
   private lightProg: WebGLProgram;
   private uLightCam: WebGLUniformLocation;
-  private uAlong: WebGLUniformLocation;
+  private uPart: WebGLUniformLocation;
   private uRadiusMultiplier: WebGLUniformLocation;
   private uRadiusArr: WebGLUniformLocation;
   private uIntensityArr: WebGLUniformLocation;
@@ -196,7 +197,7 @@ export class PointLightPass {
       "PointLightPass",
     );
     this.uLightCam = gl.getUniformLocation(this.lightProg, "uCamera")!;
-    this.uAlong = gl.getUniformLocation(this.lightProg, "uAlong")!;
+    this.uPart = gl.getUniformLocation(this.lightProg, "uPart")!;
     this.uRadiusMultiplier = gl.getUniformLocation(
       this.lightProg,
       "uRadiusMultiplier",
@@ -392,7 +393,7 @@ export class PointLightPass {
 
     gl.useProgram(this.lightProg);
     gl.uniformMatrix3fv(this.uLightCam, false, cameraMatrix);
-    gl.uniform1f(this.uAlong, this.moving.along());
+    gl.uniform1f(this.uPart, this.moving.part());
     gl.uniform1f(this.uRadiusMultiplier, dn.lightRadiusMultiplier);
     gl.uniform1f(this.uFalloffPower, dn.falloffPower);
 

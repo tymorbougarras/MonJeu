@@ -14,9 +14,14 @@ import {
   type Strip,
   type Touch,
 } from "../../../../src/client/render/gl/units/Flights";
+import type { Handover } from "../../../../src/client/render/gl/units/Glide";
 import type { UnitState } from "../../../../src/client/render/types";
 
 const W = 1000;
+/** Each tick drawn to its end before the next. */
+const EVEN: Handover = {
+  ...{ from: 0, place: [0, 0, 1, 0], speed: [0, 0, 0, 1], part: 1 },
+};
 const at = (x: number, y: number) => Math.round(y) * W + Math.round(x);
 
 const unit = (id: number, unitType: string, more: Partial<UnitState>) =>
@@ -34,6 +39,12 @@ const strip = (x: number, y: number, a: number, long = 14): Strip => {
   return { x0: x - ux, y0: y - uy, x1: x + ux, y1: y + uy };
 };
 
+/** A plane at the end of a tick. */
+type Shown = Omit<Flying, "height" | "bank"> & {
+  height: number;
+  bank: number;
+};
+
 /** The game's own planes: straight there, `speed` tiles a tick. */
 class Game {
   readonly units = new Map<number, UnitState>();
@@ -44,7 +55,7 @@ class Game {
     deck: 20,
   });
   tick = 0;
-  seen: Flying[] = [];
+  seen: Shown[] = [];
   touches: Touch[] = [];
   private readonly places = new Map<number, { x: number; y: number }>();
 
@@ -69,8 +80,13 @@ class Game {
     return k === 1;
   }
 
-  draw(): Flying[] {
-    this.seen = this.flights.step(this.units, ++this.tick);
+  draw(): Shown[] {
+    const flying = this.flights.step(this.units, ++this.tick, EVEN);
+    this.seen = flying.map((f) => ({
+      ...f,
+      height: f.height.to,
+      bank: f.bank.to,
+    }));
     this.touches.push(...this.flights.touching);
     return this.seen;
   }
@@ -90,7 +106,7 @@ function trade(from: [number, number], to: [number, number], angle = 0.6) {
       targetUnitId: 2,
     }),
   );
-  const way: Flying[] = [];
+  const way: Shown[] = [];
   g.draw();
   way.push(...g.seen);
   let arrived = 0;
@@ -312,6 +328,7 @@ describe("a fighter", () => {
     );
     g.draw();
     let last = g.seen[0];
+    const off: number[] = [];
     const corners = [
       [130, 100],
       [130, 130],
@@ -322,11 +339,14 @@ describe("a fighter", () => {
       for (let there = false; !there;) {
         there = g.go(u, x, y, 2.5);
         const [f] = g.draw();
-        expect(Math.hypot(f.x - (u.pos % W), f.y - u.pos / W)).toBeLessThan(5);
+        off.push(Math.hypot(f.x - (u.pos % W), f.y - u.pos / W));
         const by = Math.abs(shortWay(f.heading - last.heading));
-        expect(by).toBeLessThan(0.51);
+        expect(by).toBeLessThan(0.56);
         last = f;
       }
     }
+    // Wide of it after it has turned back on itself, as planes do.
+    expect(Math.max(...off)).toBeLessThan(16);
+    expect(off.reduce((a, b) => a + b) / off.length).toBeLessThan(7.5);
   });
 });

@@ -1,6 +1,6 @@
 /**
  * What UnitPass sends to the graphics card for each unit: which picture, which
- * state, and where it was a tick ago so that the shader glides it along.
+ * state, and how it glides from where it shows (Glide.ts).
  *
  * The pass is exercised through its prototype with stubbed GL calls: the real
  * updateUnits runs, only the buffer uploads are swallowed.
@@ -18,6 +18,7 @@ import {
 import { createRenderSettings } from "../../../../src/client/render/gl/RenderSettings";
 import { Courses } from "../../../../src/client/render/gl/units/Courses";
 import { Flights } from "../../../../src/client/render/gl/units/Flights";
+import { Fades } from "../../../../src/client/render/gl/units/Glide";
 import { Rails } from "../../../../src/client/render/gl/units/Rails";
 import { UNIT_LOOKS } from "../../../../src/client/render/gl/units/UnitLooks";
 import { displayDpr } from "../../../../src/client/render/gl/utils/Dpr";
@@ -66,6 +67,10 @@ interface Sent {
   y: number;
   lastX: number;
   lastY: number;
+  /** How much of it shows as the tick comes, and at its end. */
+  there: [number, number];
+  /** What tells it from the others. */
+  own: number;
 }
 
 /** What a tick with these units sends, ground units then missiles. */
@@ -113,7 +118,12 @@ function play(
     },
     lastGameTick: -1,
     // Each tick drawn to its end before the next.
-    clock: { tick: () => ({ shown: 1, from: 0 }) },
+    clock: {
+      tick: () => ({
+        ...{ from: 0, place: [0, 0, 1, 0], speed: [0, 0, 0, 1], part: 1 },
+      }),
+    },
+    fades: new Fades(),
     groundCount: 0,
     missileCount: 0,
     zoom: zoom * displayDpr(),
@@ -141,12 +151,17 @@ function play(
   };
   const read = (b: typeof ground, n: number) =>
     Array.from({ length: n }, (_, i) => ({
-      type: COLUMNS[b.uint8[i * 24 + 12]],
-      flags: b.uint8[i * 24 + 13],
-      x: b.float32[i * 6],
-      y: b.float32[i * 6 + 1],
-      lastX: b.float32[i * 6 + 4],
-      lastY: b.float32[i * 6 + 5],
+      type: COLUMNS[b.uint8[i * 64 + 60]],
+      flags: b.uint8[i * 64 + 61],
+      x: b.float32[i * 16],
+      y: b.float32[i * 16 + 1],
+      lastX: b.float32[i * 16 + 4],
+      lastY: b.float32[i * 16 + 5],
+      there: [b.float32[i * 16 + 13], b.float32[i * 16 + 14]] as [
+        number,
+        number,
+      ],
+      own: b.uint8[i * 64 + 62],
     }));
   return {
     sent: [
@@ -161,11 +176,15 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("UnitPass", () => {
   it("sends where a unit is and where it was", () => {
-    expect(send([unit("Warship")])).toEqual([
-      { type: "Warship", flags: 0, x: 9.25, y: 20, lastX: 9, lastY: 20 },
-    ]);
-    // What flies straight goes from tile to tile.
-    expect(send([unit("Atom Bomb")])[0]).toMatchObject({ x: 10, lastX: 9 });
+    const [ship] = send([unit("Warship")]);
+    const there = { lastX: 9, lastY: 20, y: 20, there: [1, 1] };
+    expect(ship).toMatchObject({ type: "Warship", flags: 0, ...there });
+    // It gathers way.
+    expect(ship.x).toBeGreaterThan(9);
+    expect(ship.x).toBeLessThan(9.2);
+    // What homes in on something is off at once.
+    const [shell] = send([unit("Shell")]);
+    expect(shell).toMatchObject({ x: 10, lastX: 9 });
   });
 
   it("doesn't glide a unit that jumped across the map", () => {
@@ -224,7 +243,7 @@ describe("UnitPass", () => {
     const side = [1, 2].map((id) =>
       unit("Warship", { ...hurt, veterancy: 0, id }),
     );
-    const [one, other] = send(side).map((s) => s.flags >> 6);
+    const [one, other] = send(side).map((s) => s.own);
     expect(one).not.toBe(other);
     expect(sent({ ...hurt, retreating: true }) & 15).toBe(
       sent({ retreating: true }) & 15,
@@ -241,11 +260,16 @@ describe("wakes", () => {
   const wakes = (u: UnitState, zoom = 6) => play([u], [], 10, zoom).wakes;
 
   it("follow ships under way, and grow with their speed", () => {
-    const [first] = play([unit("Warship")]).wakes;
+    const [first] = play([unit("Warship")], [], 3).wakes;
     const [later] = wakes(unit("Warship"));
-    expect(later).toMatchObject({ x: 8.5, y: 20, lastX: 7.5, lastY: 20 });
-    expect(later.power).toBeGreaterThan(first.power);
-    expect(later.power).toBeLessThanOrEqual(1);
+    // Where the ship is drawn, a little behind its tile, and as fast.
+    const { course } = later;
+    expect(course.y).toBeCloseTo(20);
+    expect(course.x).toBeGreaterThan(5);
+    expect(course.x - course.lastX).toBeCloseTo(1);
+    expect(later.to).toBeGreaterThan(first.to);
+    expect(first.to).toBeGreaterThan(first.from);
+    expect(later.to).toBeLessThanOrEqual(1);
     expect(wakes(unit("Warship", { lastPos: at(10, 20) }))).toEqual([]);
     expect(wakes(unit("Bomber"))).toEqual([]);
   });

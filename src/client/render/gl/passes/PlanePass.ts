@@ -18,10 +18,12 @@ import {
 } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import planeVertSrc from "../shaders/unit/plane.vert.glsl?raw";
-import type { Course } from "../units/Courses";
+import { type Course, putCourse } from "../units/Courses";
 import type { Flying } from "../units/Flights";
-import { headingByte, UNIT_LOOKS } from "../units/UnitLooks";
+import type { Slide } from "../units/Glide";
+import { UNIT_LOOKS } from "../units/UnitLooks";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
+import { withPictures } from "../utils/UnitShaders";
 
 const planeAtlasUrl = assetUrl("atlases/plane-atlas.png");
 
@@ -39,16 +41,21 @@ export const PLANE_HEADINGS = 32;
 const ON_GROUND = 0.86;
 
 /**
- * Per-instance data (28 bytes):
- *   float x, y, ownerID — 12 bytes
- *   float lastX, lastY  —  8 bytes, where it was a tick ago
- *   uint8 which plane, how much of it is there, heading, heading a tick ago
- *   uint8 lean, lean a tick ago (128: none), height, height a tick ago
+ * Per-instance data (96 bytes), all floats: how it glides (Course), leans and
+ * climbs (Slide), four numbers for each two; its owner, how much of it is
+ * there as the tick comes and at its end, and which plane, with a number of
+ * its own after the point.
  */
-const FLOATS = 7;
+const FLOATS = 24;
 const BYTES = FLOATS * 4;
 
-const leanByte = (bank: number) => Math.round(128 + bank * 127);
+/** The shader's order: to, its speed, from, its speed. */
+function put(d: Float32Array, o: number, s: Slide): void {
+  d[o] = s.to;
+  d[o + 1] = s.speed;
+  d[o + 2] = s.last;
+  d[o + 3] = s.lastSpeed;
+}
 
 export class PlanePass {
   readonly program: WebGLProgram;
@@ -62,16 +69,14 @@ export class PlanePass {
     quadBuf: WebGLBuffer,
     /** What the units' fragment shader is made of. */
     frag: string,
-    flagComes: number,
   ) {
     this.program = createProgram(
       gl,
-      shaderSrc(planeVertSrc, {
+      shaderSrc(withPictures(planeVertSrc), {
         PLANES: PLANES.length,
         LEANS,
         HEADINGS: PLANE_HEADINGS,
         ON_GROUND,
-        FLAG_COMES: flagComes,
       }),
       frag,
       "PlanePass",
@@ -91,15 +96,11 @@ export class PlanePass {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     this.buf = new DynamicInstanceBuffer(gl, gl.createBuffer()!, 256, FLOATS);
-    const attribute = (i: number, n: number, type: number, at: number) => {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, n, type, false, BYTES, at);
-      gl.vertexAttribDivisor(i, 1);
-    };
-    attribute(1, 3, gl.FLOAT, 0);
-    attribute(2, 2, gl.FLOAT, 12);
-    attribute(3, 4, gl.UNSIGNED_BYTE, 20);
-    attribute(4, 4, gl.UNSIGNED_BYTE, 24);
+    for (let i = 0; i < FLOATS / 4; i++) {
+      gl.enableVertexAttribArray(1 + i);
+      gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, BYTES, i * 16);
+      gl.vertexAttribDivisor(1 + i, 1);
+    }
     gl.bindVertexArray(null);
 
     // Until the atlas is there: one empty pixel
@@ -132,26 +133,20 @@ export class PlanePass {
     this.count = 0;
   }
 
-  add(f: Flying, c: Course): void {
+  /** `from`: how much of it is there as the tick comes. */
+  add(f: Flying, c: Course, from: number): void {
     const plane = (PLANES as readonly string[]).indexOf(f.type);
     if (plane < 0) return;
     this.buf.ensureCapacity(this.count + 1);
-    const { float32, uint8 } = this.buf;
+    const { float32: d } = this.buf;
     const o = this.count++ * FLOATS;
-    float32[o] = c.x;
-    float32[o + 1] = c.y;
-    float32[o + 2] = f.owner;
-    float32[o + 3] = c.lastX;
-    float32[o + 4] = c.lastY;
-    const b = o * 4 + 20;
-    uint8[b] = plane;
-    uint8[b + 1] = f.there * 255;
-    uint8[b + 2] = headingByte(c.heading);
-    uint8[b + 3] = headingByte(c.lastHeading);
-    uint8[b + 4] = leanByte(f.bank);
-    uint8[b + 5] = leanByte(f.lastBank);
-    uint8[b + 6] = f.height * 255;
-    uint8[b + 7] = f.lastHeight * 255;
+    putCourse(d, o, c);
+    put(d, o + 12, f.bank);
+    put(d, o + 16, f.height);
+    d[o + 20] = f.owner;
+    d[o + 21] = from;
+    d[o + 22] = f.there;
+    d[o + 23] = plane + (f.id & 255) / 256;
   }
 
   /** All of them have been added. */

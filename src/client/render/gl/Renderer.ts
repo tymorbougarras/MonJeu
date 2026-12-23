@@ -18,7 +18,7 @@ import {
   prefersReducedMotion,
 } from "../../utilities/ReducedMotion";
 import { translateText } from "../../Utils";
-import type { TrainRun } from "../../view/MotionPlanResolver";
+import type { KnownWays } from "../../view/MotionPlanResolver";
 import type { GunSquare } from "../frame/derive/GunWaters";
 import type { LaidRail } from "../frame/RailroadCache";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
@@ -86,7 +86,7 @@ import { FalloutLightPass } from "./passes/FalloutLightPass";
 import { FxPass } from "./passes/fx-pass";
 import { GlobePass, type GlobeScene } from "./passes/GlobePass";
 import { type GunLayer, GunWatersPass } from "./passes/GunWatersPass";
-import { HullMarksPass, placeOf } from "./passes/HullMarksPass";
+import { HullMarksPass } from "./passes/HullMarksPass";
 import { IceMarchPass } from "./passes/IceMarchPass";
 import { InfluencePass } from "./passes/InfluencePass";
 import { LightmapPass } from "./passes/LightmapPass";
@@ -139,6 +139,7 @@ import type { CalledSky } from "./sky/Called";
 import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
 import { isSeasons } from "./storms/Storms";
 import type { Trace } from "./traces/WarScars";
+import { placeOf } from "./units/Courses";
 import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
@@ -793,7 +794,7 @@ export class GPURenderer {
       this.settings,
       {
         courseNow: (id) => this.unitPass.courseNow(id),
-        along: () => this.unitPass.along(),
+        part: () => this.unitPass.part(),
       },
       () => this.influences.darkness(this.gameSeconds()),
     );
@@ -1289,7 +1290,7 @@ export class GPURenderer {
   updateUnits(
     units: Map<number, UnitState>,
     gameTick: number,
-    trains?: ReadonlyMap<number, TrainRun>,
+    ways?: KnownWays,
   ): void {
     if (gameTick !== this.sunTick) {
       this.sunTick = gameTick;
@@ -1297,11 +1298,10 @@ export class GPURenderer {
     }
     this.lastUnits = units;
     this.frameTick++;
-    this.unitPass.setFrameTick(this.frameTick);
     const { guests, landed } = this.convoys.at(gameTick);
     this.landed = landed;
     this.unitPass.setGuests(guests);
-    this.unitPass.updateUnits(units, gameTick, trains);
+    this.unitPass.updateUnits(units, gameTick, ways);
     this.barPass.updateBars(units);
   }
 
@@ -1432,12 +1432,8 @@ export class GPURenderer {
   drawnAt(unitID: number): { x: number; y: number } | null {
     const course = this.unitPass.courseNow(unitID);
     if (course === undefined) return null;
-    const { x, y, lastX, lastY } = course;
-    const k = this.unitPass.along();
-    return {
-      x: lastX + (x - lastX) * k + 0.5,
-      y: lastY + (y - lastY) * k + 0.5,
-    };
+    const { x, y } = placeOf(course, this.unitPass.glide());
+    return { x, y };
   }
 
   /** The houses around feel a bomb, and a missile a little. */
@@ -1709,7 +1705,7 @@ export class GPURenderer {
       this.worldTextPass.setShipName(null);
       return;
     }
-    const { x, y, way } = placeOf(course, this.unitPass.along());
+    const { x, y, way } = placeOf(course, this.unitPass.glide());
     const { length, width } = drawnSize(ship.unitType, css);
     const down =
       (Math.abs(Math.sin(way)) * length + Math.abs(Math.cos(way)) * width) / 2;
@@ -1938,7 +1934,7 @@ export class GPURenderer {
     // Build the entries for this frame and prune dead unit IDs in place.
     const entries = this.selectionBoxEntries;
     entries.length = 0;
-    const along = this.unitPass.along();
+    const glide = this.unitPass.glide();
     let writeIdx = 0;
     for (let i = 0; i < this.selectedUnitIds.length; i++) {
       const id = this.selectedUnitIds[i];
@@ -1950,9 +1946,9 @@ export class GPURenderer {
       const course = this.unitPass.courseOf(id);
       const x = unit.pos % this.mapW;
       const y = (unit.pos - x) / this.mapW;
-      const back = 1 - along;
-      const centerX = course ? course.x - (course.x - course.lastX) * back : x;
-      const centerY = course ? course.y - (course.y - course.lastY) * back : y;
+      const at = course && placeOf(course, glide);
+      const centerX = at ? at.x - 0.5 : x;
+      const centerY = at ? at.y - 0.5 : y;
       // Lighten the owner's territory color by ~20% (mix toward white).
       const off = unit.ownerID * 4;
       const r = Math.min(
@@ -2573,8 +2569,8 @@ export class GPURenderer {
     if (pe.structure) this.structureLevelPass.draw(cam, zoom);
     // Small-player glow draws after structures so buildings can't hide it.
     this.smallPlayerGlowPass.draw(cam);
-    if (pe.bar) this.barPass.draw(cam, zoom, this.unitPass.along());
-    this.hullMarksPass.draw(cam, zoom, this.unitPass.along());
+    if (pe.bar) this.barPass.draw(cam, zoom, this.unitPass.glide());
+    this.hullMarksPass.draw(cam, zoom, this.unitPass.glide());
     this.updateSelectionBox();
     this.selectionBoxPass.draw(cam, this.frameTick);
     this.moveIndicatorPass.draw(cam, zoom);

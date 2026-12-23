@@ -6,8 +6,6 @@
  * seconds it takes.
  */
 
-import { headingByte } from "./UnitLooks";
-
 export enum Ending {
   /** Broken in two, the break under water first. */
   Sinks = 0,
@@ -50,8 +48,8 @@ export interface WreckView {
   owner: number;
   x: number;
   y: number;
-  /** Heading as headingByte gives it. */
-  turn: number;
+  /** Radians. */
+  heading: number;
   /** 0..255: how far gone it is. */
   gone: number;
 }
@@ -111,7 +109,7 @@ export class Wrecks {
         owner: wreck.owner,
         x: at.x,
         y: at.y,
-        turn: headingByte(wreck.heading + spin),
+        heading: wreck.heading + spin,
         gone: Math.min(255, Math.floor(t * 256)),
       };
     });

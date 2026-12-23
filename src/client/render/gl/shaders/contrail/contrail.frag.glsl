@@ -2,8 +2,9 @@
 precision highp float;
 
 // The thread in the map's own pixels: thin and white behind the plane, wider
-// as it grows old, then it goes pixel by pixel. No two pieces draw the same
-// pixel: each stops where the next begins, across the way the plane went.
+// and thinner as it grows old. Each pixel comes and goes by degrees: nothing
+// in it blinks. No two pieces draw the same pixel: each stops where the next
+// begins, across the way the plane went.
 
 in vec2 vWorld;
 flat in vec4 vEnds;
@@ -39,14 +40,15 @@ void main() {
   float grain = speck(cell);
   float wide = max(vLook.w * mix(1.0, 2.4, age * age), uPixel) * 0.5;
   // Ragged where it spreads.
-  if (across > wide * (1.0 + (grain - 0.5) * age * 0.9)) discard;
-  // From two thirds of its life on, fewer and fewer pixels are left of it.
-  float left = 1.0 - smoothstep(0.55, 1.0, age);
-  if (grain > left * 1.15) discard;
+  wide *= 1.0 + (grain - 0.5) * age * 0.9;
+  float covered = clamp((wide - across) / uPixel + 0.5, 0.0, 1.0);
+  // Some of its pixels go before the others.
+  float left = 1.0 - smoothstep(0.35 + 0.35 * grain, 1.0, age);
+  // It leaves the engines, it doesn't start all at once.
+  float fresh = smoothstep(0.0, 0.03, age);
 
-  float alpha = strength * mix(0.95, 0.5, smoothstep(0.0, 0.8, age));
-  // A step at a time, as everything here.
-  alpha = ceil(alpha * 6.0) / 6.0;
-  if (alpha <= 0.0) discard;
+  float alpha = strength * covered * left * fresh
+    * mix(0.95, 0.5, smoothstep(0.0, 0.8, age));
+  if (alpha <= 0.004) discard;
   fragColor = vec4(1.0, 1.0, 1.0, alpha);
 }

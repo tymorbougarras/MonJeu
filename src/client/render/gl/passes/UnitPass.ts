@@ -5,7 +5,8 @@
  * Every unit is a little top-down picture photographed in advance for 32
  * headings and three sizes (scripts/sovnation/unit_atlas.py): the light comes
  * from the same side whichever way it goes, and nothing is rotated here. The
- * atlas holds materials and light; the shader gives them their colours.
+ * atlas holds materials and light; the shader gives them their colours, and
+ * goes smoothly from one picture to the next as a unit turns.
  *
  * Two instanced draw calls per frame (three while something sinks or falls) —
  * ground units and missiles are split into separate buffers for correct layer
@@ -19,7 +20,7 @@
  * Data flow:
  *   FrameSnapshot.units → filter by typeToAtlasIdx → instance VBO → GPU,
  *   once a tick; the shader glides each unit from its last place to the next
- *   (Courses.ts says which: not quite the tiles the game has it on).
+ *   (Glide.ts; Courses.ts says which: not quite the tiles the game has it on).
  *   Shells emit 2 instances to match the live game's 2-pixel trail.
  */
 
@@ -27,7 +28,7 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { CARRIER_SERVICE_HEALTH } from "@sovnation/engine-lib/game/Balance";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
-import type { TrainRun } from "../../../view/MotionPlanResolver";
+import { type KnownWays, NO_WAYS } from "../../../view/MotionPlanResolver";
 import { moversOf } from "../../frame/UnitStates";
 import type { RendererConfig, UnitState } from "../../types";
 import {
@@ -53,11 +54,12 @@ import type { Guest } from "../influence/convoy";
 import type { RenderSettings } from "../RenderSettings";
 import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
-import { type Course, Courses, shortWay } from "../units/Courses";
+import { type Course, Courses, putCourse } from "../units/Courses";
 import { Flights, type Flying, type Strip, type Touch } from "../units/Flights";
+import { Fades, type Glide } from "../units/Glide";
 import { Rails, type Vehicle } from "../units/Rails";
 import { TickClock } from "../units/TickClock";
-import { drawnSize, headingByte, UNIT_LOOKS } from "../units/UnitLooks";
+import { drawnSize, UNIT_LOOKS } from "../units/UnitLooks";
 import { healthLeft, wearOf } from "../units/Wear";
 import { Ending, type Wreck, Wrecks } from "../units/Wrecks";
 import {
@@ -69,6 +71,7 @@ import {
 import { displayDpr } from "../utils/Dpr";
 import { effectPixel } from "../utils/EffectPixel";
 import { createProgram, shaderSrc } from "../utils/GlUtils";
+import { withPictures } from "../utils/UnitShaders";
 import { ContrailPass } from "./ContrailPass";
 import { PlanePass } from "./PlanePass";
 import { type Wake, WakePass, WakePower } from "./WakePass";
@@ -110,15 +113,15 @@ const TRAIN_FIRST_COL = UNIT_ORDER.indexOf("TrainEngine");
 // ---------------------------------------------------------------------------
 
 /**
- * Per-instance data (24 bytes):
- *   float x, y, ownerID    — 12 bytes
- *   uint8 atlas column, flags, heading (headingByte), its heading a tick ago
- *   or, for a wreck, how far gone it is — 4 bytes. The flags: what it is doing
- *   in the low four bits, how hurt it is (units/Wear.ts) in the next two, and
- *   two of its id, so that no two ships side by side wear the same scars
- *   float lastX, lastY     —  8 bytes, where it was a tick ago
+ * Per-instance data (64 bytes):
+ *   twelve floats: how it glides (putCourse)
+ *   float ownerID, how much of it is there as the tick comes and at its end
+ *   uint8 atlas column, flags, two numbers of its own. The flags: what it is
+ *   doing in the low four bits, how hurt it is (units/Wear.ts) in the next
+ *   two. The numbers: its id, so that no two ships side by side wear the same
+ *   scars nor blink together, and how far gone a wreck is
  */
-const FLOATS_PER_INSTANCE = 6;
+const FLOATS_PER_INSTANCE = 16;
 const BYTES_PER_INSTANCE = FLOATS_PER_INSTANCE * 4;
 
 /** Flag values — passed as uint8, received as float in the shader. */
@@ -134,15 +137,13 @@ const FLAGS = {
   FLAG_OUT_OF_SERVICE: 7,
   /** A submarine under water, seen by its own side only. */
   FLAG_SUBMERGED: 8,
-  /** Wrecks (Wrecks.ts): the last byte says how far gone they are. */
+  /** Wrecks (Wrecks.ts), last. */
   FLAG_SINKS: 9,
   FLAG_FALLS: 10,
   FLAG_DIVES: 11,
   FLAG_BREAKS: 12,
   FLAG_LEAVES: 13,
   FLAG_STAYS: 14,
-  /** Comes into sight: the last byte says how much of it is there. */
-  FLAG_COMES: 15,
 } as const;
 
 const WRECK_FLAGS: Readonly<Record<Ending, number>> = {
@@ -168,7 +169,6 @@ const TRAIN_ENGINE_COL = UNIT_ORDER.indexOf("TrainEngine");
 const TRAIN_CARRIAGE_COL = UNIT_ORDER.indexOf("TrainCarriage");
 const TRAIN_CARRIAGE_LOADED_COL = UNIT_ORDER.indexOf("TrainCarriageLoaded");
 
-const NO_TRAINS: ReadonlyMap<number, TrainRun> = new Map();
 /** Where an airport has its runways (PlaceMap.runways). */
 type Runways = (airport: number) => readonly Strip[];
 
@@ -196,8 +196,8 @@ type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 const UNIFORMS = [
   "uCamera",
   "uShadow",
-  "uAlong",
-  "uTick",
+  "uGlide",
+  "uPart",
   "uTime",
   "uUnitSize",
   "uZoom",
@@ -244,22 +244,16 @@ function createUnitVao(
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-  // Attribute 1: per-instance vec3 (x, y, ownerID)
+  // Attributes 1 to 5: the instance's
   gl.bindBuffer(gl.ARRAY_BUFFER, instanceBuf);
-  gl.enableVertexAttribArray(1);
-  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, BYTES_PER_INSTANCE, 0);
-  gl.vertexAttribDivisor(1, 1);
-
-  // Attribute 2: per-instance (column, flags, heading, last) — uint8s, as
-  // floats
-  gl.enableVertexAttribArray(2);
-  gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, BYTES_PER_INSTANCE, 12);
-  gl.vertexAttribDivisor(2, 1);
-
-  // Attribute 3: per-instance vec2 (lastX, lastY)
-  gl.enableVertexAttribArray(3);
-  gl.vertexAttribPointer(3, 2, gl.FLOAT, false, BYTES_PER_INSTANCE, 16);
-  gl.vertexAttribDivisor(3, 1);
+  const attribute = (i: number, n: number, type: number, at: number) => {
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i, n, type, false, BYTES_PER_INSTANCE, at);
+    gl.vertexAttribDivisor(i, 1);
+  };
+  for (let i = 0; i < 3; i++) attribute(1 + i, 4, gl.FLOAT, i * 16);
+  attribute(4, 3, gl.FLOAT, 48);
+  attribute(5, 4, gl.UNSIGNED_BYTE, 60);
 
   gl.bindVertexArray(null);
   return vao;
@@ -316,8 +310,6 @@ export class UnitPass {
   /** Where each unit is drawn, and which way. */
   private readonly courses: Courses;
 
-  /** Render frame counter received from renderer — drives the blinking */
-  private frameTick = 0;
   /** Last game engine tick received for smoothing calculation resets */
   private lastGameTick = -1;
   /** Wall-clock start, for uTime (seconds) — matches StructurePass so the
@@ -376,7 +368,7 @@ export class UnitPass {
     };
     this.program = createProgram(
       gl,
-      shaderSrc(unitVertSrc, {
+      shaderSrc(withPictures(unitVertSrc), {
         ATLAS_COLS,
         HEADINGS,
         MEDAL_CELL,
@@ -441,7 +433,6 @@ export class UnitPass {
         WARSHIP_COL: -9,
         TRAIN_FIRST_COL: 999,
       }),
-      FLAGS.FLAG_COMES,
     );
     this.planeUniforms = this.uniformsOf(this.planes.program);
     this.contrails = new ContrailPass(gl);
@@ -500,12 +491,19 @@ export class UnitPass {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, img);
   }
 
+  /** What is only partly there, or was: wakes, trains in a station... */
+  private readonly fades = new Fades();
+
+  /** `from`, `there`: how much of it is there as the tick comes, and at its
+   *  end. */
   private emit(
     missile: boolean,
+    id: number,
     owner: number,
     column: number,
     flags: number,
     c: Course,
+    from = 1,
     there = 1,
   ): void {
     const buf = missile ? this.missileBuf : this.groundBuf;
@@ -513,25 +511,20 @@ export class UnitPass {
     buf.ensureCapacity(i + 1);
     const { float32, uint8 } = buf;
     const f = i * FLOATS_PER_INSTANCE;
-    float32[f] = c.x;
-    float32[f + 1] = c.y;
-    float32[f + 2] = owner;
-    const b = f * 4 + 12;
+    putCourse(float32, f, c);
+    float32[f + 12] = owner;
+    float32[f + 13] = from;
+    float32[f + 14] = there;
+    const b = f * 4 + 60;
     uint8[b] = column;
-    uint8[b + 1] = there < 1 ? FLAGS.FLAG_COMES : flags;
-    uint8[b + 2] = headingByte(c.heading);
-    uint8[b + 3] = there < 1 ? there * 255 : headingByte(c.lastHeading);
-    float32[f + 4] = c.lastX;
-    float32[f + 5] = c.lastY;
+    uint8[b + 1] = flags;
+    uint8[b + 2] = id;
+    uint8[b + 3] = 0;
   }
 
   /** Screen pixels per tile; drives the least sizes and the medals. */
   setZoom(zoom: number): void {
     this.zoom = zoom;
-  }
-
-  setFrameTick(frameTick: number): void {
-    this.frameTick = frameTick;
   }
 
   private guests: readonly Guest[] = [];
@@ -553,21 +546,21 @@ export class UnitPass {
     return this.flights.touching;
   }
 
-  /** `trains`: those whose way is known, by their engine's id. */
   updateUnits(
     units: Map<number, UnitState>,
     gameTick: number,
-    trains: ReadonlyMap<number, TrainRun> = NO_TRAINS,
+    { trains, plans }: KnownWays = NO_WAYS,
   ): void {
     const begins = gameTick !== this.lastGameTick;
     let from = 0;
     if (begins) {
       this.lastGameTick = gameTick;
-      const shown = this.clock.tick(performance.now());
-      from = shown.from;
-      this.courses.begin(shown);
+      const over = this.clock.tick(performance.now());
+      from = over.from;
+      this.courses.begin(over);
+      this.fades.begin(over);
       this.vehicles = this.rails.step(trains, units, gameTick);
-      this.flying = this.flights.step(units, gameTick);
+      this.flying = this.flights.step(units, gameTick, over);
     }
     this.groundCount = 0;
     this.missileCount = 0;
@@ -595,39 +588,59 @@ export class UnitPass {
 
       if (atlasIdx === undefined || !this.shown(unit)) continue;
 
-      const course = this.courses.step(unit, gameTick);
+      const course = this.courses.step(unit, gameTick, plans.get(unit.id));
       if (SHIPS.has(unit.unitType)) this.wake(unit, course, zoom, wakes);
       const missile = MISSILE_TYPES.has(unit.unitType);
       const flags = this.flagsOf(unit, gameTick) | this.scarsOf(unit);
-      this.emit(missile, unit.ownerID, atlasIdx, flags, course);
-      // Shells emit a second instance at lastPos (2-pixel trail effect)
+      const { id, ownerID } = unit;
+      this.emit(missile, id, ownerID, atlasIdx, flags, course);
+      // Shells emit a second instance a tick behind (2-pixel trail effect)
       if (unit.unitType === UT_SHELL && unit.lastPos !== unit.pos) {
-        const back = { ...course, x: course.lastX, y: course.lastY };
-        this.emit(missile, unit.ownerID, atlasIdx, flags, back);
+        const behind = {
+          ...course,
+          x: course.x - course.vx,
+          y: course.y - course.vy,
+          lastX: course.lastX - course.lastVx,
+          lastY: course.lastY - course.lastVy,
+        };
+        this.emit(missile, id, ownerID, atlasIdx, flags, behind);
       }
     }
+    /** Traffic of any kind, some of it on its way in or out. */
+    const come = (
+      id: number,
+      owner: number,
+      column: number,
+      course: Course,
+      there: number,
+    ): number => {
+      const was = this.fades.aim(id, there, there < 1 ? 0 : 1);
+      if (Math.max(was, there) <= 0) return 0;
+      const flags = FLAGS.FLAG_NORMAL;
+      this.emit(false, id, owner, column, flags, course, was, there);
+      return was;
+    };
     for (const v of this.vehicles) {
-      const course = this.courses.place(v.id, v.x, v.y, v.heading, gameTick);
-      const column = vehicleColumn(v);
-      this.emit(false, v.owner, column, FLAGS.FLAG_NORMAL, course, v.there);
+      const course = this.courses.place(v.id, v, gameTick);
+      come(v.id, v.owner, vehicleColumn(v), course, v.there);
     }
     for (const { unit, there } of this.guests) {
       const course = this.courses.step(unit, gameTick);
       if (SHIPS.has(unit.unitType)) this.wake(unit, course, zoom, wakes);
       const column = this.typeToAtlasCol.get(unit.unitType);
       if (column === undefined) continue;
-      this.emit(false, unit.ownerID, column, FLAGS.FLAG_NORMAL, course, there);
+      come(unit.id, unit.ownerID, column, course, there);
     }
     this.planesFrom = this.groundCount;
     this.planes.begin();
     const planes = this.flying.map((flying) => {
-      const { id, x, y, heading, type, owner, there } = flying;
-      const course = this.courses.place(id, x, y, heading, gameTick);
+      const { id, type, owner, there } = flying;
+      const course = this.courses.place(id, flying, gameTick);
       const column = this.typeToAtlasCol.get(type);
       if (column !== undefined) {
-        this.emit(false, owner, column, FLAGS.FLAG_NORMAL, course, there);
+        const was = come(id, owner, column, course, there);
+        this.planes.add(flying, course, was);
       }
-      this.planes.add(flying, course);
       return { flying, course };
     });
     this.planes.end();
@@ -669,10 +682,14 @@ export class UnitPass {
     return this.courses.now(unitID);
   }
 
-  /** How far into the current tick what moves is drawn: about -0.4 to 0.6,
-   *  more when the next one is late (TickClock.ts). */
-  along(now = performance.now()): number {
-    return this.clock.along(now);
+  /** Where on their courses what moves is drawn now: see placeOf(). */
+  glide(now = performance.now()): Glide {
+    return this.clock.glide(now);
+  }
+
+  /** How much of the current tick has been drawn, 0..1. */
+  part(now = performance.now()): number {
+    return this.clock.part(now);
   }
 
   /**
@@ -681,27 +698,24 @@ export class UnitPass {
    */
   private wake(
     unit: UnitState,
-    { x, y, lastX, lastY, heading, lastHeading }: Course,
+    course: Course,
     zoom: number,
     into: Wake[],
   ): void {
     if (zoom < WAKE_ZOOM) return;
     // It cuts the water with its bow: none while it swings round.
-    const ahead =
-      (x - lastX) * Math.cos(heading) + (y - lastY) * Math.sin(heading);
-    const power = this.wakePower.of(unit.id, ahead > ADVANCES);
-    if (power < 0.05) return;
+    const { vx, vy, heading } = course;
+    const ahead = vx * Math.cos(heading) + vy * Math.sin(heading);
+    const [from, to] = this.wakePower.of(unit.id, ahead > ADVANCES);
+    if (Math.max(from, to) < 0.05) return;
     // Under water, or behind a medal seen from afar.
     if (unit.unitType === UT_SUBMARINE && !unit.targetable) return;
     const medal = UNIT_LOOKS[unit.unitType as keyof typeof UNIT_LOOKS].medal;
     if (medal > 0 && this.fromAfar()) return;
     const { length, width } = drawnSize(unit.unitType, zoom);
-    into.push({
-      ...{ x, y, lastX, lastY, heading, length, width },
-      swing: shortWay(heading - lastHeading),
-      // Traffic stays discreet.
-      power: medal > 0 ? power : power * 0.5,
-    });
+    // Traffic stays discreet.
+    const share = medal > 0 ? 1 : 0.5;
+    into.push({ course, length, width, from: from * share, to: to * share });
   }
 
   /** Whether medals stand for what fights. */
@@ -737,11 +751,11 @@ export class UnitPass {
     return owner === this.localPlayerID || this.friendlyOwners.has(owner);
   }
 
-  /** The upper bits of the flags: how hurt a ship is, and where. */
+  /** The upper bits of the flags: how hurt a ship is. */
   private scarsOf(unit: UnitState): number {
     if (unit.health === null) return 0;
     const wear = wearOf(healthLeft(unit, this.config));
-    return wear === 0 ? 0 : (wear << 4) | ((unit.id & 3) << 6);
+    return wear << 4;
   }
 
   private flagsOf(unit: UnitState, now: number): number {
@@ -820,8 +834,8 @@ export class UnitPass {
     const now = performance.now();
     gl.uniformMatrix3fv(u.uCamera, false, cameraMatrix);
     gl.uniform1f(u.uShadow, 0);
-    gl.uniform1f(u.uAlong, this.along(now));
-    gl.uniform1f(u.uTick, this.frameTick);
+    gl.uniform4f(u.uGlide, ...this.glide(now));
+    gl.uniform1f(u.uPart, this.part(now));
     gl.uniform1f(u.uTime, (now - this.startTime) / 1000);
     gl.uniform1f(u.uUnitSize, us.unitSize);
     gl.uniform1f(u.uZoom, this.zoom);
@@ -868,7 +882,8 @@ export class UnitPass {
       const now = performance.now();
       this.wakes.draw(
         cameraMatrix,
-        this.along(now),
+        this.glide(now),
+        this.part(now),
         effectPixel(this.zoom / displayDpr()),
         (now - this.startTime) / 1000,
       );
@@ -890,7 +905,7 @@ export class UnitPass {
   /** What flies, over all that is on the ground and at sea. */
   private drawPlanes(cameraMatrix: Float32Array): void {
     if (!this.altView) {
-      const now = this.lastGameTick + this.along();
+      const now = this.lastGameTick + this.clock.along(performance.now());
       this.contrails.draw(cameraMatrix, now, this.zoom / displayDpr());
     }
     if (this.fromAfar()) return;
@@ -912,13 +927,15 @@ export class UnitPass {
       if (column === undefined) continue;
       const f = n++ * FLOATS_PER_INSTANCE;
       // The shader adds the half tile the game's whole tiles lack.
+      float32.fill(0, f, f + 12);
       float32[f] = float32[f + 4] = v.x - 0.5;
       float32[f + 1] = float32[f + 5] = v.y - 0.5;
-      float32[f + 2] = v.owner;
-      const b = f * 4 + 12;
+      float32[f + 8] = float32[f + 10] = v.heading;
+      float32[f + 12] = v.owner;
+      const b = f * 4 + 60;
       uint8[b] = column;
       uint8[b + 1] = WRECK_FLAGS[v.ending];
-      uint8[b + 2] = v.turn;
+      uint8[b + 2] = v.owner;
       uint8[b + 3] = v.gone;
     }
     if (n === 0) return 0;

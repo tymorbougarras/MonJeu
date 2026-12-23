@@ -19,7 +19,7 @@ function lights(
   const inner = {
     gl: { ARRAY_BUFFER: 0, bindBuffer: vi.fn(), bufferSubData: vi.fn() },
     mapW: W,
-    moving: { courseNow, along: () => 0 },
+    moving: { courseNow, part: () => 0 },
     darkness: () => darkness,
     typeToIdx: new Map([
       ["City", 0],
@@ -52,14 +52,17 @@ function lights(
 
 describe("PointLightPass", () => {
   it("moves a ship's light with the ship as it is drawn", () => {
-    const course = { x: 8.5, y: 20, lastX: 7.5, lastY: 20 };
+    const course = {
+      ...{ x: 8.5, y: 20, vx: 1, vy: 0, heading: 0, turn: 0 },
+      ...{ lastX: 7.5, lastY: 20, lastVx: 1, lastVy: 0 },
+      ...{ lastHeading: 0, lastTurn: 0 },
+    };
     const [ship, city] = lights(
       [
         { unitType: "Warship", pos: 20 * W + 10 },
         { unitType: "City", pos: 30 * W + 40 },
       ],
-      (id) =>
-        id === 0 ? { ...course, heading: 0, lastHeading: 0 } : undefined,
+      (id) => (id === 0 ? course : undefined),
     );
     expect(ship).toEqual([8.5, 20, 7.5, 20]);
     expect(city).toEqual([40, 30, 40, 30]);

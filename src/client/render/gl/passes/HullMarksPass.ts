@@ -5,7 +5,8 @@
  */
 
 import type { FamousShip } from "../../types";
-import type { Course } from "../units/Courses";
+import { type Course, placeOf } from "../units/Courses";
+import type { Glide } from "../units/Glide";
 import { drawnSize } from "../units/UnitLooks";
 import { displayDpr } from "../utils/Dpr";
 import { createProgram } from "../utils/GlUtils";
@@ -34,18 +35,6 @@ const WHITE = [1, 0.96, 0.87] as const;
 const INK = [0.14, 0.11, 0.17] as const;
 /** From farther away (CSS pixels a tile) the ship is a medal. */
 const FROM = 2;
-
-/** Where the ship is now, and which way it points: between two ticks. */
-export function placeOf(c: Course, along: number) {
-  const by = c.heading - c.lastHeading;
-  // The short way round.
-  const turn = Math.atan2(Math.sin(by), Math.cos(by));
-  return {
-    x: c.lastX + (c.x - c.lastX) * along + 0.5,
-    y: c.lastY + (c.y - c.lastY) * along + 0.5,
-    way: c.lastHeading + turn * along,
-  };
-}
 
 /** How many of each fit. */
 export function marksOn({ sunk, boats }: Pick<HullMarks, "sunk" | "boats">) {
@@ -95,7 +84,7 @@ export class HullMarksPass {
     this.marks = marks;
   }
 
-  draw(camera: Float32Array, zoom: number, along: number): void {
+  draw(camera: Float32Array, zoom: number, glide: Glide): void {
     const { gl, at, marks } = this;
     if (marks === null) return;
     const css = zoom / displayDpr();
@@ -104,7 +93,7 @@ export class HullMarksPass {
     const all = tall + short;
     if (course === undefined || all === 0) return;
     const { length } = drawnSize(marks.unitType, css);
-    const { x, y, way } = placeOf(course, along);
+    const { x, y, way } = placeOf(course, glide);
     const step = STEP * length;
     const first = (-(all - 1) / 2) * step;
 

@@ -14,7 +14,6 @@ uniform sampler2D uEffect;        // RGBA32F — shared effect palette, keyed by
                                   //   1.a = styleId, 2.a = scalar0,
                                   //   3.a = scalar1)
 uniform float uTime;              // seconds, for animated effect styles
-uniform float uTick;
 uniform float uFlickerSpeed;
 uniform vec3  uAngryColor;
 uniform int   uAltView;
@@ -25,22 +24,29 @@ uniform float uGlowStrength;
 uniform float uGlowInner;
 uniform float uUntargetableAlpha;
 
-in vec2  vQuadPos;
-in vec2  vCellUV;
-in vec2  vWorldPos;
-flat in ivec2 vCell;
+// Which pictures show, and where on them (pictures.glsl).
+flat in ivec4 vCells;
+flat in float vNext;
+flat in vec4 vAxes;
 flat in float vSide;
+flat in float vTexel;
+in vec4  vUvA;
+in vec4  vUvB;
+flat in float vLean;
+in vec2  vHalo;
+in vec2  vWorldPos;
 flat in float vAtlasCol;
 flat in float vOwnerID;
 flat in float vFlags;
 flat in float vHash;
 flat in float vGlow;
 flat in float vGone;
-flat in vec2 vAxis;
 flat in float vWear;
 flat in float vScars;
 
 out vec4 fragColor;
+
+const float TAU = 6.2831853;
 
 // Red → orange → yellow → white: what burns on a missile.
 const vec3 HOT[4] = vec3[4](
@@ -80,10 +86,10 @@ bool flagged(int flag) {
   return abs(vFlags - float(flag)) < 0.1;
 }
 
-// Material and light of the picture's pixel under `uv`; 0 outside it.
+// Material and light of the first picture's pixel under `uv`; 0 outside it.
 vec2 atlas(vec2 uv) {
   if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) return vec2(0.0);
-  return texelFetch(uAtlas, vCell + ivec2(uv * vSide), 0).rg;
+  return texelFetch(uAtlas, vCells.xy + ivec2(uv * vSide), 0).rg;
 }
 
 // The owner's sprite cosmetic color, if equipped, from the effect-palette
@@ -138,15 +144,19 @@ vec4 paint(vec2 texel, vec3 hull, vec3 flank, float beat) {
   if (m == INK) return vec4(flank * 0.3, 1.0);
   if (m == SIDE) c = flank;
   else if (m == MAIN) c = hull;
-  else if (m == HOT_BAND) c = HOT[int(beat) % 4];
-  else if (m == LAMP) c = mix(c * 0.45, c, step(0.5, fract(uTime * 0.9 + vHash)));
-  else if (m == FLAME) c = HOT[1 + int(uTime * 14.0 + vHash * 8.0) % 3];
+  else if (m == HOT_BAND) c = mix(HOT[int(beat) % 4], HOT[(int(beat) + 1) % 4], fract(beat));
+  else if (m == LAMP) c *= 0.45 + 0.55 * smoothstep(-0.25, 0.25, sin((uTime * 0.9 + vHash) * TAU));
+  else if (m == FLAME) {
+    // It licks along the flame, it doesn't blink.
+    c = mix(HOT[1], HOT[3], 0.5 + 0.5 * sin(uTime * 13.0 + texel.g * 31.0 + vHash * TAU));
+  }
   else if (m == SPARK) {
     // Each pixel at its own moment.
-    float at = fract(texel.g * 37.0 + floor(uTime * 12.0) * 0.618 + vHash);
-    return vec4(at < 0.35 ? vec3(1.0) : at < 0.8 ? c : c * 0.55, 1.0);
+    float at = 0.5 + 0.5 * sin(texel.g * 230.0 + uTime * 9.0 + vHash * TAU);
+    return vec4(mix(c * 0.55, vec3(1.0), at * at), 1.0);
   }
-  else if (m == PROP) return vec4(c, 0.35 + 0.4 * step(0.5, fract(uTime * 9.0 + vHash)));
+  // Too fast to be seen turning.
+  else if (m == PROP) return vec4(c, 0.55);
   float k = texel.g;
   c = k <= 0.5 ? c * mix(vec3(0.42, 0.38, 0.55), vec3(1.0), k * 2.0)
                : mix(c, vec3(1.0), (k - 0.5) * 1.1);
@@ -160,9 +170,9 @@ float speck(vec2 at) {
 // What the hits have left on a ship's own pixels: soot, then holes with a torn
 // edge that catches the light, and that glow while it is in ruins. They are
 // placed on the ship itself, and turn with it.
-vec3 scarred(vec3 c, vec2 uv) {
+vec3 scarred(vec3 c, vec2 uv, vec2 axis) {
   vec2 p = uv - 0.5;
-  vec2 q = vec2(dot(p, vAxis), dot(p, vec2(-vAxis.y, vAxis.x)));
+  vec2 q = vec2(dot(p, axis), dot(p, vec2(-axis.y, axis.x)));
   vec2 cell = floor(q * vSide);
   float seed = vScars * 5.0 + vAtlasCol * 3.0 + vOwnerID;
   float torn = speck(cell + seed);
@@ -185,13 +195,56 @@ vec3 scarred(vec3 c, vec2 uv) {
       bool lit = vWear > 2.5 ? i % 2 == 0 : vWear > 1.5 && i == 0;
       c = lit && torn > 0.3 ? HOT[int(uTime * 7.0 + torn * 9.0) % 3] * 0.95
                             : mix(vec3(0.1, 0.075, 0.11), bare, 0.12);
-    } else if (d < 0.85 && dot(p - hit.x * vAxis - hit.y * vec2(-vAxis.y, vAxis.x), vec2(0.7)) > 0.0) {
+    } else if (d < 0.85 && dot(p - hit.x * axis - hit.y * vec2(-axis.y, axis.x), vec2(0.7)) > 0.0) {
       c = min(bare * 1.2 + 0.07, vec3(1.0));
     } else if (torn > (d - 0.7) * 1.1) {
       c = min(c, bare * 0.55);
     }
   }
   return c;
+}
+
+// What a screen pixel covers of a picture, each of its pixels for the share it
+// takes: it glides by less than a pixel at a time, and its edges are soft by
+// one, no more. Colours times how much of them there is.
+vec4 covered(ivec2 cell, vec2 uv, vec2 axis, vec3 hull, vec3 flank, float beat) {
+  vec2 at = uv * vSide;
+  float reach = min(vTexel, 3.0) * 0.5;
+  vec2 low = at - reach;
+  vec2 high = at + reach;
+  int side = int(vSide);
+  ivec2 from = max(ivec2(floor(low)), ivec2(0));
+  ivec2 to = min(ivec2(floor(high)), ivec2(side - 1));
+  vec4 sum = vec4(0.0);
+  for (int y = from.y; y <= to.y; y++) {
+    for (int x = from.x; x <= to.x; x++) {
+      vec2 texel = texelFetch(uAtlas, cell + ivec2(x, y), 0).rg;
+      if (texel.r == 0.0) continue;
+      vec2 share = min(high, vec2(x + 1, y + 1)) - max(low, vec2(x, y));
+      vec4 c = vec4(vec3(0.0), 1.0);
+      if (uShadow < 0.5) {
+        c = paint(texel, hull, flank, beat);
+        if (vWear > 0.5) c.rgb = scarred(c.rgb, (vec2(x, y) + 0.5) / vSide, axis);
+      }
+      sum += vec4(c.rgb * c.a, c.a) * share.x * share.y;
+    }
+  }
+  return sum / (4.0 * reach * reach);
+}
+
+// All the pictures of it that show, one going over into the next.
+vec4 pictured(vec3 hull, vec3 flank, float beat) {
+  vec4 sum = vec4(0.0);
+  ivec2 leaning = ivec2(int(vSide), 0);
+  float w = (1.0 - vNext) * (1.0 - vLean);
+  if (w > 0.004) sum += w * covered(vCells.xy, vUvA.xy, vAxes.xy, hull, flank, beat);
+  w = (1.0 - vNext) * vLean;
+  if (w > 0.004) sum += w * covered(vCells.xy + leaning, vUvA.zw, vAxes.xy, hull, flank, beat);
+  w = vNext * (1.0 - vLean);
+  if (w > 0.004) sum += w * covered(vCells.zw, vUvB.xy, vAxes.zw, hull, flank, beat);
+  w = vNext * vLean;
+  if (w > 0.004) sum += w * covered(vCells.zw + leaning, vUvB.zw, vAxes.zw, hull, flank, beat);
+  return sum;
 }
 
 // A ship in its last moments, on its picture's own pixels. The sea takes it
@@ -212,6 +265,7 @@ vec4 keel(float along, float u, float torn) {
 }
 
 vec4 goesUnder(vec2 uv, vec3 hull, vec3 flank, float beat) {
+  vec2 axis = vAxes.xy;
   bool whole = flagged(FLAG_DIVES);
   bool great = flagged(FLAG_BREAKS);
   float g = vGone;
@@ -226,8 +280,8 @@ vec4 goesUnder(vec2 uv, vec3 hull, vec3 flank, float beat) {
 
   vec2 p = (floor(uv * vSide) + 0.5) * px - 0.5;
   float torn = fract(sin(dot(floor(p * vSide), vec2(12.9898, 78.233))) * 43758.5453);
-  vec2 across = vec2(-vAxis.y, vAxis.x);
-  vec2 q = vec2(dot(p, vAxis), dot(p, across));
+  vec2 across = vec2(-axis.y, axis.x);
+  vec2 q = vec2(dot(p, axis), dot(p, across));
   vec4 best = vec4(0.0);
   for (int i = 0; i < 2; i++) {
     if (whole && i == 1) break;
@@ -275,7 +329,7 @@ vec4 goesUnder(vec2 uv, vec3 hull, vec3 flank, float beat) {
               : under ? (u / max(shown, 1e-4) - 0.5) * wide
                       : ((u - shown) / max(deck, 1e-4) - 0.5) * wide;
       if (!whole && (u < 0.0 || u > shown + deck)) y = 9.0;
-      vec2 at = vAxis * h.x + across * y;
+      vec2 at = axis * h.x + across * y;
       vec2 texel = atlas(at + 0.5);
       if (texel.r > 0.0) {
         c = under ? keel(abs(h.x), u / shown, torn) : paint(texel, hull, flank, beat);
@@ -292,7 +346,7 @@ vec4 goesUnder(vec2 uv, vec3 hull, vec3 flank, float beat) {
                                : ((v - shown) / max(deck, 1e-4) - 0.5) * wide;
         if (whole) near = side;
         if (line < -0.02 || torn < 0.45 + g * 0.4 ||
-            atlas(vAxis * h.x * 0.97 + across * near + 0.5).r == 0.0) continue;
+            atlas(axis * h.x * 0.97 + across * near + 0.5).r == 0.0) continue;
         c = vec4(0.88, 0.95, 1.0, 0.75);
       }
     }
@@ -307,17 +361,26 @@ vec4 goesUnder(vec2 uv, vec3 hull, vec3 flank, float beat) {
   return best;
 }
 
+// Taken away pixel by pixel, or brought there, each fading as its turn comes:
+// how much of this one is left. `gone`: 0..1.
+float left(float gone) {
+  if (gone <= 0.0) return 1.0;
+  float turn = speck(floor(vUvA.xy * vSide));
+  return clamp((turn - gone) * 5.0 + 1.0 - gone, 0.0, 1.0);
+}
+
 void main() {
   // Untargetable nukes render translucent so players know SAMs can't hit them
   float alphaMul = flagged(FLAG_FLICKER_UNTARGETABLE) ? uUntargetableAlpha : 1.0;
+  bool wreck = vFlags > float(FLAG_SINKS) - 0.1;
 
   // SovNation 3D: the shadow pass draws each unit's silhouette, offset by
   // its height (see the vertex shader), as a soft dark stain on the map.
   if (uShadow > 0.5) {
-    if (atlas(vCellUV).r == 0.0) discard;
-    if (flagged(FLAG_COMES)) alphaMul *= 1.0 - vGone;
-    else if (vFlags > float(FLAG_SINKS) - 0.1) alphaMul *= 1.0 - smoothstep(0.8, 1.0, vGone);
-    fragColor = vec4(0.04, 0.03, 0.07, 0.34 * alphaMul);
+    alphaMul *= wreck ? 1.0 - smoothstep(0.8, 1.0, vGone) : 1.0 - vGone;
+    float shade = pictured(vec3(0.0), vec3(0.0), 0.0).a * 0.34 * alphaMul;
+    if (shade < 0.004) discard;
+    fragColor = vec4(0.04, 0.03, 0.07, shade);
     return;
   }
 
@@ -331,7 +394,7 @@ void main() {
   // readable, and combat signals win (angry red, retreat blink).
   if (abs(vAtlasCol - float(WARSHIP_COL)) < 0.1) {
     vec3 effectRGB;
-    float dn = (vCellUV.x + vCellUV.y) * 0.5; // sprite diagonal, 0..1
+    float dn = (vUvA.x + vUvA.y) * 0.5; // sprite diagonal, 0..1
     if (spriteEffectColor(WARSHIP_EFFECT_ROW_BASE, int(vOwnerID + 0.5), dn, true, effectRGB)) {
       hull = effectRGB;
     }
@@ -350,50 +413,37 @@ void main() {
     hull = uAngryColor;
   } else if (flagged(FLAG_RETREATING)) {
     // Fleeing to port: the hull goes dark and back.
-    hull *= step(0.5, fract(uTick * 0.07)) > 0.5 ? 0.12 : 1.0;
+    hull *= 0.56 + 0.44 * cos(uTime * 4.4);
   }
 
-  // Four samples a screen pixel, so that the picture keeps even pixels at any
-  // zoom: art pixels are rarely a whole number of screen pixels.
-  float beat = uTick * uFlickerSpeed * 4.0 + vHash * 4.0;
+  float beat = uTime * uFlickerSpeed * 20.0 + vHash * 4.0;
   if (uAltView == 0 &&
       (flagged(FLAG_SINKS) || flagged(FLAG_DIVES) || flagged(FLAG_BREAKS))) {
-    fragColor = goesUnder(vCellUV, hull, flank, beat);
+    fragColor = goesUnder(vUvA.xy, hull, flank, beat);
     if (fragColor.a < 0.01) discard;
     return;
   }
-  vec2 px = vec2(dFdx(vCellUV.x), dFdy(vCellUV.y)) * 0.25;
-  vec4 sum = vec4(0.0);
-  for (int i = 0; i < 4; i++) {
-    vec2 o = vec2(i & 1, i >> 1) * 2.0 - 1.0;
-    vec4 p = paint(atlas(vCellUV + o * px), hull, flank, beat);
-    if (vWear > 0.5) p.rgb = scarred(p.rgb, vCellUV + o * px);
-    sum += vec4(p.rgb * p.a, p.a);
-  }
-  float alpha = sum.a * 0.25;
+  vec4 sum = pictured(hull, flank, beat);
+  float alpha = sum.a;
 
-  if (alpha < 0.01) {
-    // Around the big bombs, a halo in the map's own pixels: rings of dots
-    // that thin out.
-    if (vGlow > 0.0 && uAltView == 0) {
-      vec2 cell = floor(vQuadPos * float(GLOW_CELLS));
-      float d = length((cell + 0.5) / float(GLOW_CELLS) - 0.5) * 2.0;
-      float pulse = 0.8 + 0.2 * step(0.5, fract(uTime * 1.6 + vHash));
-      float g = (1.0 - smoothstep(uGlowInner * pulse, pulse, d)) * uGlowStrength;
-      const float BAYER[16] = float[16](
-        0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
-        3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0
-      );
-      ivec2 q = ivec2(cell) & 3;
-      if (g * 16.0 > BAYER[q.y * 4 + q.x] + 0.5) {
-        vec3 c = mix(HOT[1], uGlowColor, step(d, 0.55));
-        fragColor = vec4(c, (0.22 + 0.4 * g) * alphaMul);
-        return;
-      }
-    }
-    discard;
+  // Around the big bombs, a halo in the map's own pixels: rings of dots that
+  // thin out.
+  vec4 halo = vec4(0.0);
+  if (vGlow > 0.0 && uAltView == 0 && alpha < 0.99) {
+    vec2 cell = floor((vHalo * 0.5 + 0.5) * float(GLOW_CELLS));
+    float d = length((cell + 0.5) / float(GLOW_CELLS) - 0.5) * 2.0;
+    float pulse = 0.9 + 0.1 * sin((uTime * 1.6 + vHash) * TAU);
+    float g = (1.0 - smoothstep(uGlowInner * pulse, pulse, d)) * uGlowStrength;
+    const float BAYER[16] = float[16](
+      0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+      3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0
+    );
+    ivec2 q = ivec2(cell) & 3;
+    float dot_ = clamp(g * 16.0 - BAYER[q.y * 4 + q.x], 0.0, 1.0);
+    halo = vec4(mix(HOT[1], uGlowColor, step(d, 0.55)), dot_ * (0.22 + 0.4 * g));
   }
-  vec3 color = sum.rgb / sum.a;
+  if (max(alpha, halo.a) < 0.01) discard;
+  vec3 color = sum.rgb / max(alpha, 1e-4);
 
   // Alt-view: solid affiliation color
   if (uAltView != 0) {
@@ -404,18 +454,20 @@ void main() {
   } else if (flagged(FLAG_OUT_OF_SERVICE)) {
     // No planes, no landing: lights out.
     color = mix(color, vec3(dot(color, vec3(0.3, 0.5, 0.2))), 0.45) * 0.6;
-  } else if (flagged(FLAG_LEAVES) || flagged(FLAG_STAYS) || flagged(FLAG_COMES)) {
-    // Taken away pixel by pixel, or brought there.
-    vec2 at = floor(vCellUV * vSide);
-    float speck = fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
-    if (speck < (flagged(FLAG_COMES) ? vGone : smoothstep(0.72, 1.0, vGone))) discard;
+  } else if (flagged(FLAG_LEAVES) || flagged(FLAG_STAYS)) {
+    alpha *= left(smoothstep(0.72, 1.0, vGone));
   } else if (flagged(FLAG_FALLS)) {
     // Charred, and lit by its own fire.
-    float glow = step(0.5, fract(uTime * 11.0 + vCellUV.x * 3.0));
+    float glow = 0.5 + 0.5 * sin(uTime * 23.0 + vUvA.x * 9.0);
     color = mix(color * (1.0 - 0.6 * vGone), vec3(1.0, 0.5, 0.15), 0.22 * glow);
   } else if (flagged(FLAG_SUBMERGED)) {
     color = mix(color, vec3(0.16, 0.32, 0.46), 0.5);
     alphaMul = 0.6;
   }
-  fragColor = vec4(color, alpha * alphaMul);
+  if (!wreck) alpha *= left(vGone);
+  // It over its halo.
+  float under = halo.a * (1.0 - alpha);
+  float all = alpha + under;
+  if (all < 0.01) discard;
+  fragColor = vec4((color * alpha + halo.rgb * under) / all, all * alphaMul);
 }

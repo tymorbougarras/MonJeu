@@ -240,7 +240,7 @@ export class GameView implements GameLike {
       spiralRibbons: this.spiralTrails.getRibbons(),
       railroadState: this.railroadCache.railroadState,
       rails: this.railroadCache.rails,
-      trainRuns: this.motion.trainRuns(),
+      ways: this.motion.ways(),
       units: this._unitStates,
       players: this._playerStates,
       names: this._names,

@@ -14,8 +14,9 @@ import {
   UT_FIGHTER_JET,
   UT_TRANSPORT_PLANE,
 } from "../../types";
-import type { Course } from "./Courses";
+import { type Course, placeOf } from "./Courses";
 import type { Flying } from "./Flights";
+import { glideAt } from "./Glide";
 import { drawnSize } from "./UnitLooks";
 
 /** How a plane's threads are. */
@@ -61,6 +62,11 @@ const AHEAD = 1.5;
 /** A plane that went further than that in a tick was put there, tiles. */
 const LEAP = 24;
 
+const smooth = (t: number) => {
+  const k = Math.min(1, Math.max(0, t));
+  return k * k * (3 - 2 * k);
+};
+
 /** One end of a piece. */
 interface End {
   x: number;
@@ -80,9 +86,13 @@ export interface Piece {
   wide: number;
 }
 
+/** Where a tick is cut: a piece for each half of it, so that they bend with
+ *  the plane's way, and one that runs ahead. */
+const CUTS = [0.5, 1, AHEAD];
+
 export class Trails {
-  /** Where each thread of each plane was left at the last tick. */
-  private last = new Map<number, End[]>();
+  /** The ends of the pieces of each thread that grew at the last tick. */
+  private last = new Map<number, End[][]>();
 
   /**
    * A tick begins. `now`: the time it is drawn from, ticks; `from`: how far
@@ -96,49 +106,60 @@ export class Trails {
     done: (p: Piece) => void,
     growing: (p: Piece) => void,
   ): void {
-    const next = new Map<number, End[]>();
+    const next = new Map<number, End[][]>();
+    const cuts = [
+      from,
+      ...CUTS.map((c) => (c < 1 ? from + (1 - from) * c : c)),
+    ];
+    const glides = cuts.map((c) => glideAt(c, from));
     for (const { flying: f, course: c } of planes) {
       const threads = THREADS[f.type];
       if (threads === undefined) continue;
       const { length, width } = drawnSize(f.type, 1e4);
-      const end = (t: Thread, along: number): End => {
-        const heading = c.lastHeading + (c.heading - c.lastHeading) * along;
-        const height = f.lastHeight + (f.height - f.lastHeight) * along;
-        const bank = f.lastBank + (f.bank - f.lastBank) * along;
+      const showing = glides.map((g, i) => ({
+        ...placeOf(c, g),
+        high: smooth((f.height.at(g) - FROM) / (ALL_FROM - FROM)) * f.there,
+        bank: f.bank.at(g),
+        at: now + cuts[i] - from,
+      }));
+      const end = (t: Thread, i: number): End => {
+        const { x, y, way, high, bank, at } = showing[i];
         const back = -t.back * length;
         const side = t.side * width * (1 - 0.3 * Math.abs(bank));
-        const [cos, sin] = [Math.cos(heading), Math.sin(heading)];
-        const high = Math.min(1, (height - FROM) / (ALL_FROM - FROM));
+        const [cos, sin] = [Math.cos(way), Math.sin(way)];
         const leans =
-          t.leaning === 0 ? 1 : (Math.abs(bank) - t.leaning) / t.leaning;
+          t.leaning === 0
+            ? 1
+            : smooth((Math.abs(bank) - t.leaning) / t.leaning);
         return {
-          x: c.lastX + (c.x - c.lastX) * along + back * cos - side * sin,
-          y: c.lastY + (c.y - c.lastY) * along + back * sin + side * cos,
-          heading,
-          at: now + along - from,
-          strength:
-            t.strength *
-            Math.max(0, high) *
-            Math.max(0, Math.min(1, leans)) *
-            f.there,
+          x: x - 0.5 + back * cos - side * sin,
+          y: y - 0.5 + back * sin + side * cos,
+          heading: way,
+          at,
+          strength: t.strength * high * leans,
         };
       };
-      const here = threads.map((t) => end(t, from));
-      const was = this.last.get(f.id);
-      next.set(f.id, here);
-      threads.forEach((t, i) => {
-        const { life, wide } = t;
-        const a = was?.[i];
-        if (
-          a !== undefined &&
-          a.strength + here[i].strength > 0 &&
-          Math.hypot(a.x - here[i].x, a.y - here[i].y) < LEAP
-        ) {
-          done({ from: a, to: here[i], life, wide });
+      const was = f.jumps ? undefined : this.last.get(f.id);
+      const ends = threads.map((t) => cuts.map((_, i) => end(t, i)));
+      next.set(f.id, ends);
+      threads.forEach(({ life, wide }, i) => {
+        const [here] = ends[i];
+        // Those of the last tick, as far as the plane came.
+        const before = was?.[i];
+        for (let k = 0; before !== undefined && k < before.length - 1; k++) {
+          const a = before[k];
+          const last = before[k + 1].at >= now || k === before.length - 2;
+          const to = last ? here : before[k + 1];
+          const far = Math.hypot(a.x - to.x, a.y - to.y);
+          if (a.at < to.at && a.strength + to.strength > 0 && far < LEAP) {
+            done({ from: a, to, life, wide });
+          }
+          if (last) break;
         }
-        const to = end(t, AHEAD);
-        if (here[i].strength + to.strength > 0) {
-          growing({ from: here[i], to, life, wide });
+        for (let k = 0; k < cuts.length - 1; k++) {
+          const [a, to] = [ends[i][k], ends[i][k + 1]];
+          if (a.strength + to.strength > 0)
+            growing({ from: a, to, life, wide });
         }
       });
     }

@@ -5,6 +5,12 @@ import { PieceRing } from "../../../../src/client/render/gl/passes/ContrailPass"
 import { Courses } from "../../../../src/client/render/gl/units/Courses";
 import type { Flying } from "../../../../src/client/render/gl/units/Flights";
 import {
+  glideAt,
+  type Handover,
+  Slide,
+  speedAt,
+} from "../../../../src/client/render/gl/units/Glide";
+import {
   LONGEST,
   type Piece,
   Trails,
@@ -12,8 +18,17 @@ import {
 
 const plane = (type: string, more: Partial<Flying>): Flying => ({
   ...{ id: 4, type, owner: 1, x: 0, y: 0, heading: 0, there: 1 },
-  ...{ height: 1, lastHeight: 1, bank: 0, lastBank: 0 },
+  ...{ vx: 0, vy: 0, turn: 0, jumps: false },
+  ...{ height: new Slide(1), bank: new Slide(0) },
   ...more,
+});
+
+/** What a tick takes over from one that was drawn to `shown`. */
+const over = (shown: number): Handover => ({
+  from: shown - 1,
+  place: glideAt(shown, shown - 1),
+  speed: speedAt(shown, shown - 1),
+  part: 1,
 });
 
 /** A plane that goes round in a circle, each tick drawn to `shown` of it. */
@@ -29,10 +44,12 @@ function circle(type: string, ticks: number, shown: number, more = {}) {
       x: 100 + 12 * Math.sin(a),
       y: 100 - 12 * Math.cos(a),
       heading: a,
+      ...{ vx: 12 * 0.16 * Math.cos(a), vy: 12 * 0.16 * Math.sin(a) },
+      ...{ turn: 0.16, jumps: t === 1 },
       ...more,
     });
-    courses.begin({ shown, from });
-    const course = courses.place(4, f.x, f.y, f.heading, t);
+    courses.begin(over(shown));
+    const course = courses.place(4, f, t);
     growing = [];
     trails.step(
       [{ flying: f, course }],
@@ -48,16 +65,20 @@ function circle(type: string, ticks: number, shown: number, more = {}) {
 describe("a white thread", () => {
   it.each([1, 0.5])("has no gap and no angle, drawn to %s", (shown) => {
     const { done, growing } = circle("Cargo Plane", 30, shown);
-    expect(done).toHaveLength(29);
-    for (let i = 1; i < done.length; i++) {
-      expect(done[i].from).toBe(done[i - 1].to);
-      expect(done[i].to.at).toBeCloseTo(done[i].from.at + 1);
+    // Two for each tick, to bend with the way it goes.
+    expect(done).toHaveLength(58);
+    const joined = [...done, ...growing];
+    for (let i = 1; i < joined.length; i++) {
+      const [a, b] = [joined[i - 1].to, joined[i].from];
+      expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(1e-6);
+      expect(b.at).toBeCloseTo(a.at);
+      expect(joined[i].to.at).toBeGreaterThan(joined[i].from.at);
     }
-    // What grows goes on from there, by the plane's tail.
-    expect(growing).toHaveLength(1);
-    expect(growing[0].from).toBe(done[done.length - 1].to);
+    // What grows goes on from there, by the plane's tail, past this tick.
+    expect(growing).toHaveLength(3);
+    expect(growing[2].to.at).toBeGreaterThan(31);
     // On the circle the tail goes round.
-    for (const { to } of done.slice(3)) {
+    for (const { to } of done.slice(6)) {
       const far = Math.hypot(to.x - 100, to.y - 100);
       expect(far).toBeGreaterThan(11.8);
       expect(far).toBeLessThan(12.8);
@@ -65,14 +86,14 @@ describe("a white thread", () => {
   });
 
   it("begins once the plane is up", () => {
-    const low = { height: 0.2, lastHeight: 0.2 };
+    const low = { height: new Slide(0.2) };
     expect(circle("Cargo Plane", 9, 1, low).done).toHaveLength(0);
   });
 
   it("comes off both wing tips of the others, as they lean", () => {
     expect(circle("Fighter Jet", 9, 1).done).toHaveLength(0);
-    const leaning = { bank: 1, lastBank: 1 };
-    expect(circle("Fighter Jet", 9, 1, leaning).done).toHaveLength(16);
+    const leaning = { bank: new Slide(1) };
+    expect(circle("Fighter Jet", 9, 1, leaning).done).toHaveLength(32);
   });
 
   it("stops where a plane is put elsewhere", () => {
@@ -80,11 +101,11 @@ describe("a white thread", () => {
     const courses = new Courses(1000);
     const done = vi.fn();
     [100, 102, 500, 502].forEach((x, t) => {
-      const f = plane("Cargo Plane", { x, y: 50 });
-      const course = courses.place(4, x, 50, 0, t);
+      const f = plane("Cargo Plane", { x, y: 50, vx: 2, jumps: x === 500 });
+      const course = courses.place(4, f, t);
       trails.step([{ flying: f, course }], t, 0, done, () => {});
     });
-    expect(done.mock.calls.length).toBe(2);
+    expect(done.mock.calls.length).toBe(4);
   });
 });
 
