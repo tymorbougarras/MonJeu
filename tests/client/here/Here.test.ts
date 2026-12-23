@@ -1,5 +1,6 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import {
+  ClosedBy,
   WORLD_EVENTS,
   WorldEventKind,
 } from "@sovnation/engine-lib/game/WorldEvents";
@@ -73,6 +74,36 @@ describe("what the corner card tells", () => {
     expect(shownLines(all, true).length).toBeLessThanOrEqual(8);
     // Under another country's block there is room for two.
     expect(told({ owner: italy, events }).lines).toHaveLength(2);
+  });
+
+  test("who gets over a bridge, and what stops them", () => {
+    const spain = country("Spain", 3);
+    const bridge = fakeUnit(UnitType.MilitaryBridge, italy, 2700, 420, {
+      targetTile: () => at + 6,
+    });
+    const over = (f: Fake = {}, to = spain) => {
+      const owners = (x: number) => (x > 2703 ? to : italy);
+      const { lines } = told({ units: [bridge], owners, ticks: 100, ...f });
+      return lines.map(({ text, left }) => [text, left]);
+    };
+    const said = (key: string, left?: number | null) => [
+      `here.bridge.${key}`,
+      left,
+    ];
+    expect(over()).toContainEqual(said("joins"));
+    expect(over({ keptDry: true })).toContainEqual(said("dry"));
+    expect(
+      over({ closed: ClosedBy.Fire, season: { kind: "fire", until: 400 } }),
+    ).toContainEqual(said("shut", 30));
+    const peace = country("Portugal", 4);
+    const friend = country("Greece", 5);
+    Object.assign(italy, {
+      peaceUntil: (p: object) => (p === peace ? 1100 : 0),
+      isFriendly: (p: object) => p === friend,
+    });
+    expect(over({}, peace)).toContainEqual(said("barred", 100));
+    expect(over({}, friend)).toContainEqual(said("friends"));
+    Object.assign(italy, { peaceUntil: () => 0, isFriendly: () => false });
   });
 
   test("a submarine under water to its own side only", () => {

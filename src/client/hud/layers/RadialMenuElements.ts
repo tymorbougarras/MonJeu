@@ -64,6 +64,7 @@ import {
 import { peaceReason } from "../PeaceText";
 import {
   attackRefusal,
+  closedRefusal,
   beingBuilt,
   boatsOutRefusal,
   buildRefusal,
@@ -504,7 +505,7 @@ const roundTime = (s: number) => (s < 60 ? s : Math.floor(s / 60) * 60);
 
 function attackItem(p: WheelParams, label: string, title: string): WheelItem {
   const refusal = p.playerActions.canAttack
-    ? null
+    ? closedRefusal(p.game, p.myPlayer, p.tile)
     : (attackRefusal(p.game, p.myPlayer, p.tile) ?? { key: "out_of_reach" });
   return {
     id: "attack",

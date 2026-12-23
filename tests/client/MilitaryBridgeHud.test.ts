@@ -13,10 +13,16 @@ import {
   BRIDGE_BUILD_TICKS,
   BRIDGE_PRICE,
   BRIDGE_SPAN,
+  bridgeCauseway,
 } from "@sovnation/engine-lib/game/BridgeRules";
 import { frontSegment } from "@sovnation/engine-lib/game/Front";
+import {
+  ClosedBy,
+  WorldEventKind,
+} from "@sovnation/engine-lib/game/WorldEvents";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
 import type { Game, Player } from "@sovnation/engine/game/Game";
+import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
@@ -28,11 +34,13 @@ import { BuildPreviewController } from "../../src/client/controllers/BuildPrevie
 import {
   frontMask,
   frontTargetNear,
+  openPart,
 } from "../../src/client/controllers/FrontHoverController";
-import { buildRefusal } from "../../src/client/hud/Refusal";
+import { buildRefusal, closedFront } from "../../src/client/hud/Refusal";
 import { ToggleStructureEvent } from "../../src/client/InputHandler";
 import type { RegionMask } from "../../src/client/render/types";
 import { GameView, type PlayerView } from "../../src/client/view";
+import { rageAt } from "../util/Events";
 import { riverGame, riverMaps } from "../util/RiverMap";
 import { executeTicks } from "../util/utils";
 import {
@@ -290,6 +298,37 @@ describe("the front across an open bridge", () => {
     expect(lit(mask, AT + river + 1)).toBeGreaterThan(4);
   });
 
+  test("lights in a flood where the bridge keeps the way dry, no farther", () => {
+    const lit = () => {
+      const segment = frontSegment(
+        map(),
+        me.smallID(),
+        them.smallID(),
+        at(AT - 3),
+        false,
+        40,
+      );
+      return openPart(gameView(), segment, them.smallID()).map((t) =>
+        game.y(t),
+      );
+    };
+    Object.assign(game, { worldEvents: { all: () => worldEvents(game) } });
+    game.addExecution(
+      new ConstructionExecution(me, UnitType.MilitaryBridge, at(AT)),
+    );
+    executeTicks(game, 20 + BRIDGE_BUILD_TICKS);
+    const all = lit();
+    expect(all.length).toBeGreaterThan(0);
+    rageAt(game, WorldEventKind.Flood, at(AT), 60);
+    expect(lit()).toEqual(all);
+    expect(closedFront(gameView(), viewOf(me), at(AT + river))).toBe(null);
+    rageAt(game, WorldEventKind.Sandstorm, at(AT + river + 9), 30);
+    expect(lit()).toEqual([]);
+    expect(closedFront(gameView(), viewOf(me), at(AT + river))).toBe(
+      "sandstorm",
+    );
+  });
+
   test("the client's map joins the banks when the bridge is open", async () => {
     const { gameMap, miniGameMap } = await riverMaps({ river });
     const view = new GameView(
@@ -323,8 +362,23 @@ describe("the front across an open bridge", () => {
     tick(2, { underConstruction: false });
     expect(view.crossings(near)).toEqual([far]);
     expect(view.crossings(far)).toEqual([near]);
+    // And knows the land that the engine keeps out of the floods.
+    expect(new Set(view.causewayTiles)).toEqual(
+      bridgeCauseway(gameMap, near, far),
+    );
+    expect(view.isCauseway(far)).toBe(true);
+    const event = { id: 1, region: 0, warnAt: 0, startAt: 0, endAt: 999 };
+    const flood = { ...event, kind: WorldEventKind.Flood, tile: near };
+    expect(view.isKeptDry(far)).toBe(false);
+    vi.spyOn(view.worldEvents, "all").mockReturnValue([
+      { ...flood, radius: 60 },
+    ]);
+    expect(view.isKeptDry(far)).toBe(true);
+    expect(view.closedGround(far)).toBe(null);
     tick(3, { conversion: { start: 3, end: 5, emp: true } });
     expect(view.crossings(near)).toEqual([]);
+    expect(view.causewayTiles).toEqual([]);
+    expect(view.closedGround(far)).toBe(ClosedBy.Flood);
     // It opens again by itself, without a word from the engine.
     for (const n of [4, 5, 6]) view.update(makeEmptyGu(n));
     expect(view.crossings(near)).toEqual([far]);

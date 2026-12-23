@@ -7,6 +7,7 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import type { InfluenceOrder } from "@sovnation/engine-api/game/Influences";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { peaceInfo } from "@sovnation/engine/execution/nation/NationPeace";
 import { PeaceOfferExecution } from "@sovnation/engine/execution/peace/PeaceOfferExecution";
@@ -14,6 +15,7 @@ import { PeaceReplyExecution } from "@sovnation/engine/execution/peace/PeaceRepl
 import type { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { aimInfluence } from "@sovnation/engine/game/influence/Influence";
 import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
+import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { PlayerActionHandler } from "../../src/client/hud/layers/PlayerActionHandler";
@@ -43,6 +45,7 @@ import {
 } from "../../src/client/Transport";
 import type { UIState } from "../../src/client/UIState";
 import type { GameView, PlayerView } from "../../src/client/view";
+import { rageAt } from "../util/Events";
 import { setup } from "../util/Setup";
 import { executeTicks } from "../util/utils";
 
@@ -121,6 +124,7 @@ const gameView = (): GameView =>
     units: (...types: UnitType[]) =>
       types.flatMap((type) => game.units(type)).map(unitView),
     myPlayer: () => playerView(me),
+    worldEvents: { all: () => worldEvents(game) },
     elapsedGameSeconds: () => elapsed,
     inSpawnPhase: () => spawning,
     playerBySmallID: (id: number) => {
@@ -515,6 +519,19 @@ describe("on a country", () => {
     expect(sent[0]).toEqual(
       new BuildUnitIntentEvent(UnitType.EmpMissile, city.tile()),
     );
+  });
+});
+
+describe("while a fire rages on the border", () => {
+  test("no attack on foot, and the button says why; a boat still goes", () => {
+    const spot = of(foe, ALGERIA);
+    const attack = () => pick(wheel(spot), "attack").off;
+    expect(attack()).toBeUndefined();
+    const fire = rageAt(game, WorldEventKind.ForestFire, of(me, TUNIS), 90);
+    expect(attack()).toBe("refusal.closed_fire");
+    // Some of the border is open again.
+    fire.radius = 8;
+    expect(attack()).toBeUndefined();
   });
 });
 

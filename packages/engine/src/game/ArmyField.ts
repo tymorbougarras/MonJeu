@@ -139,6 +139,8 @@ export const POSTURE_REFRESH = 10;
  * target's border; farther, the front is gone and they stop.
  */
 export const LAUNCH_SEARCH_RADIUS = 2 * CELL;
+/** Tiles between an attack's front and what is still about that front. */
+const SAME_FRONT_REACH = 40;
 
 export enum OrderKind {
   Move = 0,
@@ -2355,32 +2357,37 @@ export class ArmyField {
     | ((p: Player, tile: TileRef, troops: number, from: TileRef) => void)
     | null = null;
 
-  /** Reinforcements on their way to an attack on `targetSmallID` stop. */
-  cancelReinforcements(p: Player, targetSmallID: number): void {
+  /** Reinforcements on their way to an attack on `targetSmallID` stop: all of
+   *  them, or those whose front lies about `near`. */
+  cancelReinforcements(
+    p: Player,
+    targetSmallID: number,
+    near: TileRef | null = null,
+  ): void {
     const f = this.field(p);
     for (const o of f.orders) {
       if (o.kind !== OrderKind.Reinforce || o.targetSmallID !== targetSmallID)
         continue;
+      if (
+        near !== null &&
+        this.mg.manhattanDist(near, o.target) > SAME_FRONT_REACH
+      ) {
+        continue;
+      }
       this.stop(f, o);
     }
     f.orders = f.orders.filter((o) => o.carried.size > 0);
   }
 
   private findAttack(p: Player, o: FieldOrder) {
-    const fx = this.mg.x(o.target);
-    const fy = this.mg.y(o.target);
     for (const a of p.outgoingAttacks()) {
       if (!a.isActive() || a.retreating() || a.sourceTile() !== null) continue;
       if (a.target().smallID() !== o.targetSmallID) continue;
       const ft = a.frontTile();
       if (ft === null) return a;
-      if (Math.abs(this.mg.x(ft) - fx) + Math.abs(this.mg.y(ft) - fy) <= 40) {
-        return a;
-      }
+      if (this.mg.manhattanDist(ft, o.target) <= SAME_FRONT_REACH) return a;
       for (const t of a.borderTiles()) {
-        if (Math.abs(this.mg.x(t) - fx) + Math.abs(this.mg.y(t) - fy) <= 40) {
-          return a;
-        }
+        if (this.mg.manhattanDist(t, o.target) <= SAME_FRONT_REACH) return a;
       }
     }
     return null;

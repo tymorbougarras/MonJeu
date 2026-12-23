@@ -1,5 +1,6 @@
 import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import type { BridgeBlock } from "@sovnation/engine-api/game/GameTypes";
+import { riversOf } from "./Rivers";
 
 // SovNation: the military bridge. Thrown from one's own coast to the land
 // across a narrow water, it makes the two banks touch: an attack walks over
@@ -9,6 +10,10 @@ import type { BridgeBlock } from "@sovnation/engine-api/game/GameTypes";
 // It stands on the bank it was built from, and obeys whoever holds that bank:
 // taken, it stays open. An EMP missile, a missile or a coup closes it for a
 // while; a bomb breaks it, and so does losing a bank to the water.
+//
+// While it is open, a strip of land behind each of its ends stays out of the
+// floods, up to the dry land: armies cross a river in flood by it, and only
+// by it.
 
 /** Gold of the first bridge, of each more one has, and the most one costs. */
 export const BRIDGE_PRICE = 150_000;
@@ -310,6 +315,65 @@ export function bridgeDeck(
     );
   }
   return deck;
+}
+
+/** Banks reach no further from a river than this (tiles on foot). */
+const CAUSEWAY_REACH = 30;
+
+/**
+ * The land an open bridge keeps out of the floods: from each of its ends, the
+ * shortest way to land that no flood ever covers, BRIDGE_HALF_WIDTH tiles
+ * wide on either side of it. A bank with no such land near it (an island in
+ * the river) stays dry as far as one walks.
+ */
+export function bridgeCauseway(
+  map: GameMap,
+  near: TileRef,
+  far: TileRef,
+): Set<TileRef> {
+  const dry = new Set<TileRef>();
+  for (const bank of [near, far]) {
+    for (const step of wayOffTheBank(map, bank)) {
+      const x = map.x(step);
+      const y = map.y(step);
+      for (let dy = -BRIDGE_HALF_WIDTH; dy <= BRIDGE_HALF_WIDTH; dy++) {
+        for (let dx = -BRIDGE_HALF_WIDTH; dx <= BRIDGE_HALF_WIDTH; dx++) {
+          if (!map.isValidCoord(x + dx, y + dy)) continue;
+          const t = map.ref(x + dx, y + dy);
+          if (map.isLand(t)) dry.add(t);
+        }
+      }
+    }
+  }
+  return dry;
+}
+
+/** The tiles from `bank` to the nearest land out of reach of any flood. */
+function wayOffTheBank(map: GameMap, bank: TileRef): TileRef[] {
+  const rivers = riversOf(map);
+  const cameFrom = new Map<TileRef, TileRef>([[bank, bank]]);
+  let edge = [bank];
+  let last = bank;
+  search: for (let step = 0; step < CAUSEWAY_REACH; step++) {
+    const next: TileRef[] = [];
+    for (const t of edge) {
+      last = t;
+      if (rivers.rank(rivers.cellOf(t)) === 0) break search;
+      for (const n of map.neighbors(t)) {
+        if (cameFrom.has(n) || !map.isLand(n) || map.isImpassable(n)) continue;
+        cameFrom.set(n, t);
+        next.push(n);
+      }
+    }
+    if (next.length === 0) break;
+    edge = next;
+  }
+  const way = [last];
+  for (let t = last; t !== bank;) {
+    t = cameFrom.get(t)!;
+    way.push(t);
+  }
+  return way;
 }
 
 /** What GameMap.setCrossings takes, for the lanes of every open bridge. */

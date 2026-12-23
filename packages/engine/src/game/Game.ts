@@ -48,6 +48,7 @@ import {
 } from "@sovnation/engine-api/Schemas";
 import type { FootWays } from "@sovnation/engine-lib/game/FootWays";
 import { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import type { Tiles } from "@sovnation/engine-lib/game/ShutFront";
 import type { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import type { EngineConfig } from "../configuration/EngineConfig";
 import type { Bridgehead } from "../execution/Bridgehead";
@@ -871,6 +872,13 @@ export interface Game extends GameLike {
   /** SovNation: what keeps attacks on foot off that land now, a flood, a
    *  sandstorm or a fire (ClosedGround.ts); null almost everywhere. */
   closedGround(tile: TileRef): ClosedBy | null;
+  /** SovNation: what closes all of `front`, tiles of one country, to attacks
+   *  on `target` (its small id), or null (engine-lib's ShutFront). */
+  shutFront(
+    front: Tiles,
+    target: number,
+    about?: TileRef | null,
+  ): TileRef | null;
   /** SovNation: closes water to ships besides the winter's ice (WaterManager). */
   closeWater(closed: ClosedWater): void;
   /**

@@ -302,7 +302,7 @@
       "grain_fields": "Pays gold every second. Only in Ukraine, France, the US Midwest and Argentina.",
       "hydrogen_bomb": "Cripples a big country. The blast is huge: keep it away from your own land.",
       "lumber_camp": "Pays gold every second. Only in Canada, Scandinavia and the Congo Basin.",
-      "military_bridge": "Joins your coast to the land across: your attacks and your army walk over it as over a border. Neither ships nor coastal batteries stop it. The enemy can cross it too: keep troops at its end. It takes 10 seconds to build, and the country across is warned. An EMP missile closes it for a while, a bomb breaks it.",
+      "military_bridge": "Joins your coast to the land across: your attacks and your army walk over it as over a border. Neither ships nor coastal batteries stop it, and it keeps a way dry through a flood. The enemy can cross it too: keep troops at its end. It takes 10 seconds to build, and the country across is warned. An EMP missile closes it for a while, a bomb breaks it.",
       "mirv": "Splits into dozens of bombs over the whole territory of one country.",
       "missile_silo": "Launches your bombs. Keep it far from the borders.",
       "oil_well": "Pays gold every second. Only in the Persian Gulf, Texas, Venezuela and Nigeria.",
@@ -2056,9 +2056,9 @@
     "atom_bomb_inbound_count": "{name} - {count, plural, other {# atom bombs}} inbound",
     "atom_bomb_shot_down": "Your atom bomb was shot down by {name}.",
     "attack_cancelled_retreat": "Attack cancelled, {troops} soldiers killed during retreat",
-    "attack_closed_fire": "The fire closes that border: your troops go home until it is out.",
-    "attack_closed_flood": "The river has drowned that border: only a landing gets through. Your troops go home until the water falls.",
-    "attack_closed_sandstorm": "The sandstorm closes that border: your troops go home until it has died down.",
+    "attack_closed_fire": "The fire closes that border: your troops wait until it is out.",
+    "attack_closed_flood": "The river has drowned that border: only a landing or a military bridge gets through. Your troops wait for the water to fall.",
+    "attack_closed_sandstorm": "The sandstorm closes that border: your troops wait until it has died down.",
     "attack_incoming": "Incoming",
     "attack_no_troops_here": "No troops on this front. Hold {g} to bring your army here first.",
     "attack_outgoing": "Outgoing",
@@ -2179,7 +2179,7 @@
     "mirv_warhead_shot_down": "{count, plural, one {# bomb of your MIRV was shot down by {name}.} other {# bombs of your MIRV were shot down by {name}.}}",
     "missile_intercepted": "Your SAM intercepted {unit}",
     "mobilization_over": "Mobilization over: your people go home, your land earns again.",
-    "monsoon": "The monsoon is here: the great rivers flood their banks. Nobody attacks across them, except by landing, and marches slow down.",
+    "monsoon": "The monsoon is here: the great rivers drown their banks. Nobody attacks across them on foot, except by a military bridge: land there, or throw one. Marches are slow.",
     "monsoon_ends": "The rains are over: the river banks are dry again, attacks go through.",
     "naval_invasion_inbound": "Naval invasion incoming from {name} ({troops})",
     "needs_carrier": "Another continent, across an ocean: send an aircraft carrier near that coast first.",
@@ -2789,7 +2789,7 @@
       "ground": "Snow makes attacks cost more soldiers, mud slows everybody down.",
       "harvest": "Once a year, at the end of the summer, each farm brings in {gold} gold per level. A drought, a flood or a fire can ruin its harvest.",
       "ice": "In winter the northern seas and rivers freeze: ships are caught and ports shut, but armies walk over the ice wherever it is less than {tiles} squares wide. You are told 30 seconds before the thaw, which turns them back.",
-      "monsoon": "The monsoon drowns the banks of the great rivers, in Asia from June to September, in the Amazon from March to June, never in the first year. Nobody attacks across them on foot: you have to land.",
+      "monsoon": "The monsoon drowns the banks of the great rivers, in Asia from June to September, in the Amazon from March to June, never in the first year. Nobody attacks across them on foot, except by a military bridge, which keeps a way dry: otherwise you have to land.",
       "open": "To open the ice, bomb it, or send an aircraft carrier (a wide channel, at full speed) or a warship (a narrow one, slowly). It stays open until the next winter.",
       "title": "The seasons",
       "weather": "Droughts empty rivers, and armies walk across. Freak cold closes straits. Sandstorms and fires stop attacks, storms damage ships. A message warns those they touch.",
@@ -2832,6 +2832,9 @@
       "free_easy": "Free land: almost no losses",
       "no_defence": "Attack: nobody left to defend",
       "pace": "With {troops} soldiers: {n} tiles a second",
+      "shut_fire": "Border closed by the fire",
+      "shut_flood": "Border under water: land, or bridge it",
+      "shut_sandstorm": "Border closed by the sandstorm",
       "swap": "Attack: {mine} of yours for {theirs} of theirs",
       "wait": "Attack: …"
     },
@@ -2908,9 +2911,13 @@
       "to": "Target:"
     },
     "bridge": {
+      "barred": "Barred by the peace",
       "both": "Open to all, the enemy too",
+      "dry": "A dry way through the flood, attacks too",
+      "friends": "Between friends: no attack crosses",
       "joins": "Cross on foot, attack over it too",
-      "ships_pass": "Ships pass under it"
+      "ships_pass": "Ships pass under it",
+      "shut": "One bank is closed by fire or sand"
     },
     "building": {
       "cut": "Switched off: no power",
@@ -2963,14 +2970,14 @@
       "dry_river": "Emptied by the drought",
       "earthquake": "Earthquake",
       "epidemic": "Epidemic",
-      "flood": "Flood: only a landing gets through",
+      "flood": "Flood: only by landing or by a bridge",
       "forest_fire": "Forest fire: no attack on foot",
       "great_cold": "Great cold",
       "heatwave": "Heatwave",
       "hurricane": "Hurricane",
       "locusts": "Locust swarm",
       "market_crash": "Market crash",
-      "monsoon": "Monsoon: only a landing gets through",
+      "monsoon": "Monsoon: only by landing or by a bridge",
       "new_deposit": "New deposit",
       "pirates": "Pirates",
       "port_strike": "Port strike",
@@ -3021,6 +3028,7 @@
       "farm": "Good land for a farm",
       "highland": "Highlands",
       "impassable": "Impassable land",
+      "kept_dry": "The bridge keeps this way dry",
       "march": "Your armies march {times}× slower here",
       "mountain": "Mountains",
       "mud": "Mud: attacks {slow}× slower",
@@ -4942,6 +4950,9 @@
     "building_off": "{unit} out of service for {seconds} s.",
     "click_far": "Too far for a simple click: the {key} key sends a boat there.",
     "click_far_wheel": "Too far for a simple click: right-click there, then pick Land.",
+    "closed_fire": "A fire closes this border: wait until it is out, or land there.",
+    "closed_flood": "The river has drowned this border: land from the sea, or throw a military bridge.",
+    "closed_sandstorm": "A sandstorm closes this border: wait until it has died down, or land there.",
     "coast_frozen": "The sea is frozen off that coast. A bomb or a carrier opens a way for your boats.",
     "defend_where": "Click one of your coasts.",
     "emp_no_launcher": "Build something first: any building launches it.",
@@ -6620,11 +6631,11 @@
     "everywhere": "the whole world",
     "flood": {
       "ended": "The water falls in {region}: the banks are open again.",
-      "warning": "The rivers overflow in {region}: nobody attacks across their banks, except from the sea."
+      "warning": "The rivers overflow in {region}: nobody attacks across their banks, except from the sea or by a military bridge."
     },
     "forest_fire": {
       "ended": "The fires in {region} are out.",
-      "warning": "Forest fires in {region}: no attack goes through the flames."
+      "warning": "Forest fires in {region}: no attack on foot goes through the flames."
     },
     "great_cold": {
       "ended": "The cold in {region} is easing.",
@@ -6664,7 +6675,7 @@
     },
     "sandstorm": {
       "ended": "The sandstorm over {region} has died down.",
-      "warning": "A sandstorm sweeps over {region}: no attack goes through, and planes stay on the ground."
+      "warning": "A sandstorm sweeps over {region}: no attack on foot goes through, and planes stay on the ground."
     },
     "sea_ice": {
       "ended": "The ice breaks up in {region}: ships sail again.",

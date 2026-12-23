@@ -474,6 +474,7 @@ export class WebGLFrameBuilder {
       events: gameView.worldEvents.all(),
       dry: gameView.seaIce.dryCells(),
       dryVersion: gameView.seaIce.closedVersion(),
+      kept: gameView.causewayTiles,
       farms: () => gameView.units(UnitType.Farm).map((u) => u.tile()),
     });
     if (picture !== null) this.view.setSeasonPicture(picture);

@@ -327,7 +327,7 @@ function tell(unit: UnitView, look: Look): { now: Line[]; more: Line[] } {
       };
     case UnitType.MilitaryBridge:
       return {
-        now: works ? [line("swap", "bridge.joins")] : [],
+        now: works ? [crossing(game, unit)] : [],
         more: [
           line("team", "bridge.both"),
           line("warship", "bridge.ships_pass"),
@@ -336,6 +336,30 @@ function tell(unit: UnitView, look: Look): { now: Line[]; more: Line[] } {
     default:
       return { now: [], more: [] };
   }
+}
+
+/** Who gets over a bridge now: nobody while the two banks are friends or at
+ *  peace, nor when a fire or a sandstorm closes one of them. */
+function crossing(game: GameView, bridge: UnitView): Line {
+  const ends = [bridge.tile(), bridge.targetTile() ?? bridge.tile()];
+  const [a, b] = ends.map((t) => game.owner(t));
+  if (a !== b && a.isPlayer() && b.isPlayer()) {
+    const [one, other] = [a as PlayerView, b as PlayerView];
+    if (one.isFriendly(other)) return line("alliance", "bridge.friends");
+    const left = Math.ceil((one.peaceUntil(other) - game.ticks()) / 10);
+    if (left > 0) return line("peace", "bridge.barred", {}, { left });
+  }
+  for (const end of ends) {
+    if (game.closedGround(end) === null) continue;
+    const event = game.seasonEventAt(end);
+    const left =
+      event === null ? null : Math.ceil((event.until - game.ticks()) / 10);
+    return line("lock", "bridge.shut", {}, { tone: "warn", left });
+  }
+  return line(
+    "swap",
+    ends.some((t) => game.isKeptDry(t)) ? "bridge.dry" : "bridge.joins",
+  );
 }
 
 /** Missiles ready to go, and when the next one is. */

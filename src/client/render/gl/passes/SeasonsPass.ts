@@ -395,6 +395,11 @@ export class SeasonsPass {
     this.looked = -Infinity;
   }
 
+  /** From now on floods spare these cells, and no other. */
+  keep(cells: ReadonlySet<number>): void {
+    this.soil.keep(cells);
+  }
+
   /** Some of what is to come or to go, a frame's worth. */
   private work(): void {
     const { soil } = this;

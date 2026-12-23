@@ -20,8 +20,10 @@ import {
 import { ENDGAME_UNITS, MAX_BOATS } from "@sovnation/engine-lib/game/Balance";
 import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
+import { CLOSED_NAMES } from "@sovnation/engine-lib/game/ClosedGround";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { EMP_LAUNCHERS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
+import { frontSegment } from "@sovnation/engine-lib/game/Front";
 import {
   fullResourceRegions,
   hasLevels,
@@ -30,7 +32,9 @@ import {
   RESOURCES,
   type ResourceType,
 } from "@sovnation/engine-lib/game/Resources";
+import { shutFront } from "@sovnation/engine-lib/game/ShutFront";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
+import type { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import {
   renderClock,
   renderDuration,
@@ -532,6 +536,50 @@ export function attackRefusal(
     continentRefusal(game, me, tile) ??
     iceRefusal(game, tile) ?? { key: "out_of_reach" }
   );
+}
+
+/**
+ * The flood, the fire or the sandstorm that closes all of my border a press
+ * at `tile` attacks over, or null when some of it is open.
+ */
+export function closedFront(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): (typeof CLOSED_NAMES)[ClosedBy] | null {
+  if (!mayClose(game)) return null;
+  const map = game as unknown as GameMap;
+  const target = game.ownerID(tile);
+  const front = frontSegment(map, me.smallID(), target, tile, target === 0);
+  const shut = shutFront(
+    map,
+    (t) => game.closedGround(t) !== null,
+    front,
+    target,
+  );
+  return shut === null ? null : CLOSED_NAMES[game.closedGround(shut)!];
+}
+
+/** Whether anything may close some ground now, before any is looked at. */
+export function mayClose(game: GameView): boolean {
+  return (
+    game.worldEvents.all().length > 0 ||
+    (game
+      .config()
+      .seasonAt(game.ticks())
+      ?.flood.some((rank) => rank > 0) ??
+      false)
+  );
+}
+
+/** The same as a refusal. */
+export function closedRefusal(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): Refusal | null {
+  const by = closedFront(game, me, tile);
+  return by === null ? null : { key: `closed_${by}` };
 }
 
 /**
