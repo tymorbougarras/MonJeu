@@ -26,6 +26,7 @@ import { armyField, LOCAL_RADIUS, type Landmasses } from "../../game/ArmyField";
 import { Attack, Game, Player, Unit } from "../../game/Game";
 import {
   canBuildTransportShip,
+  mainlandBoatsOut,
   targetTransportTile,
 } from "../../game/TransportShipUtils";
 import { PathFinding } from "../../pathfinding/PathFinder";
@@ -525,10 +526,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     // Check if we've already sent out the maximum number of transport ships
-    if (
-      this.player.unitCount(UnitType.TransportShip) >=
-      this.game.config().boatMaxNumber()
-    ) {
+    if (mainlandBoatsOut(this.game, this.player)) {
       return;
     }
 
@@ -1447,8 +1445,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     if (
       this.game.config().gameConfig().difficulty === Difficulty.Easy ||
       this.game.config().isUnitDisabled(UnitType.TransportShip) ||
-      this.player.unitCount(UnitType.TransportShip) >=
-        this.game.config().boatMaxNumber()
+      mainlandBoatsOut(this.game, this.player)
     ) {
       return [];
     }
@@ -1664,10 +1661,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
     }
 
     // Check if we've already sent out the maximum number of transport ships
-    if (
-      this.player.unitCount(UnitType.TransportShip) >=
-      this.game.config().boatMaxNumber()
-    ) {
+    if (mainlandBoatsOut(this.game, this.player)) {
       return null;
     }
 
@@ -2449,10 +2443,7 @@ export class NationAttackBehavior extends AiAttackBehavior {
   // Enemies across the water (not bordering us) whose main territory is within boat range
   // of ours; whether a boat really gets there is left to canReach
   private overseasTargets(borderingEnemies: Player[]): Player[] {
-    if (
-      this.player.unitCount(UnitType.TransportShip) >=
-      this.game.config().boatMaxNumber()
-    ) {
+    if (mainlandBoatsOut(this.game, this.player)) {
       return [];
     }
     const range = this.maxBoatRoute();

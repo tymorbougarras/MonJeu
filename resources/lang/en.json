@@ -2178,7 +2178,7 @@
     "monsoon_ends": "The rains are over: the river banks are dry again, attacks go through.",
     "naval_invasion_inbound": "Naval invasion incoming from {name} ({troops})",
     "needs_carrier": "Another continent, across an ocean: send an aircraft carrier near that coast first.",
-    "no_boats_available": "No boats available, max {max}",
+    "no_boats_available": "No more than {max} boats at sea at once",
     "no_bomber_ready": "No bomber ready in range of that place.",
     "other_players_count": "{count, plural, one {# other} other {# others}}",
     "peace_expired": "{name} never answered your offer of peace.",

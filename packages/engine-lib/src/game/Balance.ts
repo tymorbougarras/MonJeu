@@ -332,3 +332,7 @@ export function endgameOpensAtSeconds(
 
 /** Most transport boats a country has at sea at once. */
 export const MAX_BOATS = 3;
+/** Boats bound for small islands it may have on top of those (see Islets). */
+export const ISLET_BOATS = 5;
+/** Most land of a small island, in tiles: Sicily is one, Ireland isn't. */
+export const ISLET_TILES = 400;

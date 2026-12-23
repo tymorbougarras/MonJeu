@@ -19,7 +19,6 @@ import {
 } from "@sovnation/engine-lib/game/Airlift";
 import {
   ENDGAME_UNITS,
-  MAX_BOATS,
   SAM_LAND_SHARES,
   samLimit,
 } from "@sovnation/engine-lib/game/Balance";
@@ -27,6 +26,7 @@ import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
 import { isFarmland } from "@sovnation/engine-lib/game/Climate";
 import { canLandOn } from "@sovnation/engine-lib/game/Continents";
 import { EMP_LAUNCHERS, EMP_RANGE } from "@sovnation/engine-lib/game/EmpRules";
+import { boatsLeft, mostBoats } from "@sovnation/engine-lib/game/Islets";
 import {
   fullResourceRegions,
   hasLevels,
@@ -527,13 +527,20 @@ export function iceRefusal(game: GameView, tile: TileRef): Refusal | null {
   return iceAround(game, tile, BEACH_REACH) ? { key: "coast_frozen" } : null;
 }
 
-/** Every boat I may have is at sea already: the next one waits for it. */
-export function boatsOutRefusal(me: PlayerView): Refusal | null {
-  if (me.units(UnitType.TransportShip).length < MAX_BOATS) return null;
+/**
+ * Every boat I may send to `tile` is at sea already: the next one waits for
+ * it. Small islands have boats of their own (see Islets).
+ */
+export function boatsOutRefusal(
+  game: GameView,
+  me: PlayerView,
+  tile: TileRef,
+): Refusal | null {
+  if (boatsLeft(game, me, tile) > 0) return null;
   return {
     key: "boats_out",
     text: translateText("events_display.no_boats_available", {
-      max: MAX_BOATS,
+      max: mostBoats(game, tile),
     }),
   };
 }

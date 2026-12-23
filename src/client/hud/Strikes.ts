@@ -17,9 +17,12 @@ import {
 import {
   CARRIER_AIR_ZONE,
   ENDGAME_UNITS,
-  MAX_BOATS,
   SUBMARINE_RELOAD_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
+import {
+  boatsLeft,
+  boatsLeftForMainland,
+} from "@sovnation/engine-lib/game/Islets";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
 import {
   ASSAULT_PLANES,
@@ -318,11 +321,12 @@ export function bombsAt(
   return { sent, stopped };
 }
 
-function freeBoats(game: GameView, me: PlayerView): number {
-  const most = game.config().isUnitDisabled(UnitType.TransportShip)
-    ? 0
-    : MAX_BOATS;
-  return most - me.units(UnitType.TransportShip).length;
+/** The boats left for a landing: at `beach`, or before it is chosen. */
+function freeBoats(game: GameView, me: PlayerView, beach?: TileRef): number {
+  if (game.config().isUnitDisabled(UnitType.TransportShip)) return 0;
+  return beach === undefined
+    ? boatsLeftForMainland(game, me)
+    : boatsLeft(game, me, beach);
 }
 
 const ready = (
@@ -662,7 +666,7 @@ export function aimStrike(
           key: "landing_detail",
           params: {
             troops: renderTroops(troops),
-            count: Math.min(LANDING_BOATS, freeBoats(game, me)),
+            count: Math.min(LANDING_BOATS, freeBoats(game, me, tile)),
           },
         },
         warning: supportWarning(game, me, tile, ui),

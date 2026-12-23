@@ -1595,7 +1595,7 @@
     "monsoon": "La mousson est là : les grands fleuves noient leurs rives. On ne les attaque plus à pied, il faut débarquer, et les armées y avancent lentement.",
     "monsoon_ends": "Fin des pluies : les rives des fleuves sont sèches, on peut de nouveau y attaquer.",
     "naval_invasion_inbound": "Invasion navale : {name} ({troops})",
-    "no_boats_available": "Aucun bateau disponible, max {max}",
+    "no_boats_available": "Pas plus de {max} bateaux en mer à la fois",
     "received_gold_from_captured_plane": "Avion marchand pris ({name}) : {gold} d'or reçu",
     "received_gold_from_captured_ship": "Bateau capturé ({name}) : {gold} d'or reçu",
     "received_gold_from_conquest": "{name} conquis : {gold} d'or pris",
