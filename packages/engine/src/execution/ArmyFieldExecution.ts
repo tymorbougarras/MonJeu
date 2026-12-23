@@ -230,6 +230,7 @@ const OrderSchema = z.object({
   kind: zInt(),
   target: zInt(),
   goals: z.array(zInt()),
+  due: z.array(z.number()).optional(),
   spreadGoals: z.boolean(),
   cells: z.array(zInt()),
   mass: z.array(z.number()),
