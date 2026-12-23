@@ -5096,6 +5096,7 @@
     "no_silo": "Build a missile silo first.",
     "no_troops": "You have no troops left to send.",
     "not_yours": "Build on your own land.",
+    "on_fire": "This land is on fire: build further away, or wait for it to go out.",
     "out_of_reach": "Out of reach: you share no border with this land.",
     "own_land_bomb": "Those are your lands: aim at an enemy.",
     "own_land_strike": "This is your land: aim at an enemy.",
@@ -5120,6 +5121,7 @@
     "target_alone": "Targeting a country asks other players for help: there are none here.",
     "too_close": "Too close to another building.",
     "truce": "Truce: no country can be attacked for another {time}. Take the free land.",
+    "under_water": "The flood covers this land: build further away, or wait for the water to go.",
     "upgrade_where": "Aim at one of your buildings to upgrade it."
   },
   "relation": {

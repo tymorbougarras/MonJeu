@@ -44,6 +44,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { LiveWorldEvents } from "../src/client/view/LiveWorldEvents";
 import { SeaIce } from "../src/client/view/SeaIce";
 import { seasonEventAt } from "../src/client/view/SeasonEvents";
+import { rageAt } from "./util/Events";
 import { executeTicks } from "./util/utils";
 import {
   AMAZON_RAINS,
@@ -576,6 +577,33 @@ describe("sand and fire", () => {
     executeTicks(game, 10);
     expect(them.numTilesOwned()).toBeLessThan(theirs);
   });
+});
+
+test("no city is founded under water nor in the flames, a post is", () => {
+  me.addGold(100_000_000n);
+  // Wide enough for the first dry land to be too far.
+  const land = tileNear(game, 8, 25, (t) => game.isLand(t));
+  const x0 = game.x(land);
+  const y0 = game.y(land);
+  for (let y = y0 - 25; y <= y0 + 25; y++) {
+    for (let x = x0 - 25; x <= x0 + 25; x++) {
+      if (game.isLand(game.ref(x, y))) me.conquer(game.ref(x, y));
+    }
+  }
+  const city = (t: TileRef) => me.canBuild(UnitType.City, t);
+  expect(city(land)).toBe(land);
+  const edge = game.ref(x0 + 20, y0);
+  rageAt(game, WorldEventKind.ForestFire, land, 18);
+  expect(game.closedGround(land)).toBe(ClosedBy.Fire);
+  expect(city(land)).toBe(false);
+  expect(me.canBuild(UnitType.DefensePost, land)).toBe(land);
+  // Near its edge the works move to the first sound land.
+  const near = game.ref(x0 + 15, y0);
+  const moved = city(near);
+  expect(moved).not.toBe(false);
+  expect(moved).not.toBe(near);
+  expect(game.closedGround(moved as TileRef)).toBe(null);
+  expect(city(edge)).toBe(edge);
 });
 
 describe("troops set down in a sandstorm", () => {

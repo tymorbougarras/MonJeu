@@ -34,10 +34,7 @@ import {
 } from "@sovnation/engine-lib/game/Resources";
 import { shutFront } from "@sovnation/engine-lib/game/ShutFront";
 import { spawnImmunityBlocksAttack } from "@sovnation/engine-lib/game/SpawnImmunity";
-import {
-  type ClosedBy,
-  skyShutFor,
-} from "@sovnation/engine-lib/game/WorldEvents";
+import { ClosedBy, skyShutFor } from "@sovnation/engine-lib/game/WorldEvents";
 import {
   renderClock,
   renderDuration,
@@ -426,6 +423,12 @@ export function buildRefusal(
     return { key: "needs_coast" };
   }
   if (!game.isLand(tile)) return { key: "not_yours" };
+  // (A post is dug anywhere: PlayerImpl.driestOf.)
+  if (type !== UnitType.DefensePost) {
+    const closed = game.closedGround(tile);
+    if (closed === ClosedBy.Flood) return { key: "under_water" };
+    if (closed === ClosedBy.Fire) return { key: "on_fire" };
+  }
   if (isResourceType(type)) {
     return siteRefusal(game, me, type, tile) ?? { key: "resource_region" };
   }
