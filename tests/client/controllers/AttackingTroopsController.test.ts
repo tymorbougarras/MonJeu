@@ -1,0 +1,121 @@
+import {
+  type ArmyColumn,
+  ColumnState,
+  GameUpdateType,
+} from "@sovnation/engine-api/game/GameUpdates";
+import { EventBus } from "@sovnation/shared/EventBus";
+import {
+  AttackingTroopsController,
+  roughly,
+} from "../../../src/client/controllers/AttackingTroopsController";
+import type { MapRenderer } from "../../../src/client/render/gl";
+import type { AttackTroopLabel } from "../../../src/client/render/gl/passes/WorldTextPass";
+import type { UserSettings } from "../../../src/client/UserSettings";
+import type { GameView } from "../../../src/client/view";
+
+vi.mock("../../../src/client/Utils", async (whole) => ({
+  ...(await whole<typeof import("../../../src/client/Utils")>()),
+  translateText: (key: string, p?: { troops: string }) =>
+    `${p?.troops} ${key.split(".")[1]}`,
+}));
+
+describe("the figure beside a front", () => {
+  const ME = 1;
+  const BOT = 9;
+  let tick = 0;
+  let columns: ArmyColumn[] | null = null;
+  let labels: readonly AttackTroopLabel[] = [];
+  let frame: (() => void) | null = null;
+  let figures: AttackingTroopsController;
+
+  const column = (more: Partial<ArmyColumn> = {}): ArmyColumn => ({
+    id: 4,
+    attack: "a",
+    owner: ME,
+    target: 2,
+    front: 12_000_000,
+    coming: 32_000_000,
+    state: ColumnState.Holds,
+    at: 5,
+    ...more,
+  });
+  /** A step of the armies, then a frame. */
+  const step = (...now: ArmyColumn[]) => {
+    tick += 5;
+    columns = now;
+    figures.tick();
+    columns = null;
+    figures.tick();
+    frame!();
+    return labels.map((l) => [l.text, l.small]);
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal("requestAnimationFrame", (f: () => void) => {
+      frame = f;
+      return 1;
+    });
+    const game = {
+      ticks: () => tick,
+      myPlayer: () => ({ smallID: () => ME }),
+      playerBySmallID: (id: number) => ({
+        isPlayer: () => true,
+        type: () => (id === BOT ? "BOT" : "NATION"),
+      }),
+      x: (t: number) => t,
+      y: () => 0,
+      updatesSinceLastTick: () =>
+        columns === null ? {} : { [GameUpdateType.ArmyField]: [{ columns }] },
+    } as unknown as GameView;
+    figures = new AttackingTroopsController(
+      game,
+      new EventBus(),
+      { attackingTroopsOverlay: () => true } as UserSettings,
+      {
+        setAttackTroopLabels: (l: AttackTroopLabel[]) => (labels = l),
+      } as unknown as MapRenderer,
+    );
+    figures.init();
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("those at the front, those on the way, until all are there", () => {
+    expect(step(column())).toEqual([["1.2M front", "3.2M coming"]]);
+    expect(step(column({ front: 43_800_000, coming: 90_000 }))).toEqual([
+      ["4.4M front", ""],
+    ]);
+    // Nobody there yet.
+    expect(step(column({ front: 0 }))).toEqual([["3.2M coming", ""]]);
+    expect(step()).toEqual([]);
+  });
+
+  test("mine, and those of a country that attacks me", () => {
+    const theirs = { owner: 2, target: ME };
+    expect(step(column(theirs))).toHaveLength(1);
+    expect(step(column({ owner: 2, target: 3 }))).toHaveLength(0);
+    expect(step(column({ owner: BOT, target: ME }))).toHaveLength(0);
+    // Free land has nobody to compare with.
+    expect(step(column({ target: 0 }))).toHaveLength(0);
+  });
+
+  test("the colour changes once they have done it for two seconds", () => {
+    step(column());
+    const grey = labels[0].colorR;
+    step(column({ state: ColumnState.Advances }));
+    step(column({ state: ColumnState.Advances }));
+    expect(labels[0].colorR).toBe(grey);
+    step(column());
+    for (let i = 0; i < 5; i++) step(column({ state: ColumnState.Advances }));
+    expect(labels[0].colorR).toBe(1);
+  });
+
+  test("two figures are enough", () => {
+    expect([270, 9_900, 283_000, 5_140_000, 99_600_000].map(roughly)).toEqual([
+      "27",
+      "990",
+      "28K",
+      "510K",
+      "10M",
+    ]);
+  });
+});

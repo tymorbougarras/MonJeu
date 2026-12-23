@@ -47,6 +47,8 @@ const GHOST_COST_OUTLINE_WIDTH = 1.4;
  */
 const ATTACK_LABEL_SCREEN_SCALE = 17.0;
 const ATTACK_LABEL_OUTLINE_WIDTH = 1.2;
+/** Its second line, against the first. */
+const ATTACK_LABEL_SMALL = 0.8;
 
 /** The name of a battle: "BATTLE OF" against the place under it, whose size
  *  the title says; never smaller than this many CSS pixels. */
@@ -83,14 +85,15 @@ interface ActivePopup {
 }
 
 /**
- * Persistent attack-troop label rendered at a world-space position.
- * AttackingTroopsController pushes a fresh list each frame with already-
- * interpolated positions (smoothing happens controller-side).
+ * The figure beside a front (AttackingTroopsController, which pushes them all
+ * each frame, where they are then).
  */
 export interface AttackTroopLabel {
   x: number;
   y: number;
   text: string;
+  /** A second line, smaller; "" for none. */
+  small: string;
   colorR: number;
   colorG: number;
   colorB: number;
@@ -603,43 +606,51 @@ export class WorldTextPass {
     const attackScale =
       (ATTACK_LABEL_SCREEN_SCALE * dpr) / Math.max(zoom, 0.0001);
     for (const label of this.attackTroopLabels) {
-      if (bounds) {
-        const halfW = (label.text.length * 0.6 + 0.5) * attackScale;
-        const halfH = attackScale;
-        if (
-          label.x + halfW < bounds.minX ||
+      const long = Math.max(label.text.length, label.small.length);
+      const halfW = (long * 0.6 + 0.5) * attackScale;
+      const halfH = 2 * attackScale;
+      if (
+        bounds &&
+        (label.x + halfW < bounds.minX ||
           label.x - halfW > bounds.maxX ||
           label.y + halfH < bounds.minY ||
-          label.y - halfH > bounds.maxY
-        ) {
-          continue;
-        }
+          label.y - halfH > bounds.maxY)
+      ) {
+        continue;
       }
-
-      layoutString(
-        label.text,
-        this.glyph,
-        this.kernTable,
-        this.charCodes,
-        this.cursors,
-      );
-      const len = Math.min(label.text.length, MAX_CHARS);
-      for (let i = 0; i < len; i++) {
-        if (this.charCodes[i] === 0) continue;
-        if (count >= this.maxInstances) this.growBuffer();
-
-        const off = count * FLOATS_PER_INSTANCE;
-        this.instanceData[off + 0] = label.x;
-        this.instanceData[off + 1] = label.y;
-        this.instanceData[off + 2] = this.cursors[i];
-        this.instanceData[off + 3] = this.charCodes[i];
-        this.instanceData[off + 4] = 1;
-        this.instanceData[off + 5] = label.colorR;
-        this.instanceData[off + 6] = label.colorG;
-        this.instanceData[off + 7] = label.colorB;
-        this.instanceData[off + 8] = attackScale;
-        this.instanceData[off + 9] = ATTACK_LABEL_OUTLINE_WIDTH;
-        count++;
+      const smaller = attackScale * ATTACK_LABEL_SMALL;
+      for (const [text, down, scale] of [
+        [label.text, 0, attackScale],
+        [label.small, attackScale, smaller],
+      ] as const) {
+        layoutString(
+          text,
+          this.glyph,
+          this.kernTable,
+          this.charCodes,
+          this.cursors,
+        );
+        const len = Math.min(text.length, MAX_CHARS);
+        for (let i = 0; i < len; i++) {
+          if (this.charCodes[i] === 0) continue;
+          if (count >= this.maxInstances) this.growBuffer();
+          this.instanceData.set(
+            [
+              label.x,
+              label.y + down,
+              this.cursors[i],
+              this.charCodes[i],
+              1,
+              label.colorR,
+              label.colorG,
+              label.colorB,
+              scale,
+              ATTACK_LABEL_OUTLINE_WIDTH,
+            ],
+            count * FLOATS_PER_INSTANCE,
+          );
+          count++;
+        }
       }
     }
 

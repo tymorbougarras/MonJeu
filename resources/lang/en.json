@@ -2381,6 +2381,10 @@
     "withdraw": "Withdraw",
     "your_friends": "Your Friends"
   },
+  "front_figure": {
+    "coming": "{troops} on the way",
+    "front": "{troops} at the front"
+  },
   "front_page": {
     "at_war": "A world at war",
     "battle": "{a} attacks {b} in the {when}.",

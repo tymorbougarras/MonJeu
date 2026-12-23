@@ -1,76 +1,56 @@
 /**
- * AttackingTroopsController — pushes attack troop labels to the WebGL
- * WorldTextPass. Replaces the DOM-based AttackingTroopsOverlay.
- *
- * Per-tick (200ms) it polls the worker for clustered front-line positions of
- * each active attack involving the local player. Between polls it interpolates
- * smoothly from the previously-rendered position to the new target — the
- * worker poll cadence (200ms) and the animation duration (250ms) are matched
- * to what the old CSS transition did.
+ * AttackingTroopsController — one figure beside each front of mine: how many
+ * soldiers are there, and how many are still on their way ("1,2M at the
+ * front", "3,2M on the way"), as the engine counts them. White: they advance;
+ * grey: they hold; red: they fall back. A country that attacks me shows me
+ * the same.
  */
-import { Cell, PlayerType } from "@sovnation/engine-api/game/GameTypes";
-import { renderTroops } from "@sovnation/engine-lib/Format";
+import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  type ArmyColumn,
+  ColumnState,
+  GameUpdateType,
+} from "@sovnation/engine-api/game/GameUpdates";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { AlternateViewEvent } from "../InputHandler";
 import { MapRenderer } from "../render/gl";
 import type { AttackTroopLabel } from "../render/gl/passes/WorldTextPass";
 import { UserSettings } from "../UserSettings";
-import { GameView } from "../view";
+import { renderDecimal, translateText } from "../Utils";
+import { GameView, PlayerView } from "../view";
 
-// Aquarius (#3fa9f5) for outgoing, red-400 (#f87171) for incoming.
-const OUTGOING_R = 0x3f / 255;
-const OUTGOING_G = 0xa9 / 255;
-const OUTGOING_B = 0xf5 / 255;
-const INCOMING_R = 0xf8 / 255;
-const INCOMING_G = 0x71 / 255;
-const INCOMING_B = 0x71 / 255;
+const COLORS: Readonly<Record<ColumnState, readonly [number, number, number]>> =
+  {
+    [ColumnState.Advances]: [1, 1, 1],
+    [ColumnState.Holds]: [0.72, 0.72, 0.72],
+    [ColumnState.FallsBack]: [0.95, 0.52, 0.48],
+  };
+/** What they do is only said once it has lasted that long (ticks). */
+const LASTS = 20;
+/** Those on the way are not told below that share of the column. */
+const FEW = 0.02;
+/** The figure slides to where the front is now (ms), or jumps this far. */
+const SLIDE_MS = 400;
+const JUMP_TILES = 200;
 
-/** Animation duration for cluster shifts — matches old CSS transition. */
-const ANIM_MS = 250;
-/** Snap (no animation) when the worker reports a jump larger than this. */
-const SNAP_DISTANCE = 200;
-
-export interface Slot {
-  /** Last-rendered (interpolated) position. */
-  curX: number;
-  curY: number;
-  /** Animation start position. */
-  srcX: number;
-  srcY: number;
-  /** Animation target position. */
-  dstX: number;
-  dstY: number;
-  /** Animation start time (performance.now). */
-  startMs: number;
-}
-
-interface AttackEntry {
-  text: string;
-  isIncoming: boolean;
-  slots: Slot[];
-}
-
-export function alignClusterOrder(next: Cell[], prev: Slot[]): void {
-  if (next.length !== 2 || prev.length !== 2) return;
-  const dist = (a: number, b: number, c: Cell) =>
-    Math.abs(c.x - a) + Math.abs(c.y - b);
-  const direct =
-    dist(prev[0].dstX, prev[0].dstY, next[0]) +
-    dist(prev[1].dstX, prev[1].dstY, next[1]);
-  const swapped =
-    dist(prev[0].dstX, prev[0].dstY, next[1]) +
-    dist(prev[1].dstX, prev[1].dstY, next[0]);
-  if (swapped < direct) [next[0], next[1]] = [next[1], next[0]];
+/** A figure of the map; its label is what the renderer draws. */
+interface Figure {
+  readonly label: AttackTroopLabel;
+  /** What it says they do, what they do now, and since when. */
+  said: ColumnState;
+  now: ColumnState;
+  since: number;
+  /** It slides from there to there. */
+  from: [x: number, y: number];
+  to: [x: number, y: number];
+  at: number;
 }
 
 export class AttackingTroopsController implements Controller {
-  private attacks = new Map<string, AttackEntry>();
-  private inFlightRequest = false;
+  private figures = new Map<number, Figure>();
   private alternateView = false;
-  /** Reused buffer pushed to the view each frame. */
-  private labelBuf: AttackTroopLabel[] = [];
-  private labelPool: AttackTroopLabel[] = [];
+  private shown = false;
 
   constructor(
     private readonly game: GameView,
@@ -83,195 +63,108 @@ export class AttackingTroopsController implements Controller {
     this.eventBus.on(AlternateViewEvent, (e) => {
       this.alternateView = e.alternateView;
     });
-
     const drive = () => {
-      this.pushLabels();
+      this.draw(performance.now());
       requestAnimationFrame(drive);
     };
     requestAnimationFrame(drive);
   }
 
-  getTickIntervalMs() {
-    return 200;
-  }
-
   tick() {
-    if (!this.userSettings.attackingTroopsOverlay() || this.alternateView) {
-      if (this.attacks.size > 0) this.attacks.clear();
-      return;
-    }
-
-    const myPlayer = this.game.myPlayer();
-    if (!myPlayer) {
-      this.attacks.clear();
-      return;
-    }
-
-    const activeIDs = new Set<string>();
-
-    // Outgoing: only label attacks targeting another player.
-    for (const attack of myPlayer.outgoingAttacks()) {
-      if (!attack.targetID) continue;
-      const defender = this.game.playerBySmallID(attack.targetID);
-      if (!defender || !defender.isPlayer()) continue;
-      activeIDs.add(attack.id);
-      this.ensureEntry(attack.id, attack.troops, false);
-    }
-
-    // Incoming: only label attacks coming from another player; skip tribes.
-    for (const attack of myPlayer.incomingAttacks()) {
-      const attacker = this.game.playerBySmallID(attack.attackerID);
-      if (
-        !attacker ||
-        !attacker.isPlayer() ||
-        attacker.type() === PlayerType.Bot
-      ) {
-        continue;
-      }
-      activeIDs.add(attack.id);
-      this.ensureEntry(attack.id, attack.troops, true);
-    }
-
-    for (const id of this.attacks.keys()) {
-      if (!activeIDs.has(id)) this.attacks.delete(id);
-    }
-
-    // Single worker request per tick; skip if the previous one is still in flight.
-    if (this.inFlightRequest) return;
-    this.inFlightRequest = true;
-
-    void myPlayer
-      .attackClusteredPositions()
-      .then((attacks) => {
-        const now = performance.now();
-        for (const { id, positions } of attacks) {
-          const entry = this.attacks.get(id);
-          if (!entry) continue;
-          this.reconcileSlots(entry, positions, now);
-        }
-      })
-      .catch(() => {
-        // On error, hide all labels until the next successful response.
-        this.attacks.clear();
-      })
-      .finally(() => {
-        this.inFlightRequest = false;
-      });
+    const steps = this.game.updatesSinceLastTick()?.[GameUpdateType.ArmyField];
+    for (const step of steps ?? []) this.read(step.columns);
   }
 
-  private ensureEntry(attackID: string, troops: number, isIncoming: boolean) {
-    const text = renderTroops(troops);
-    const existing = this.attacks.get(attackID);
-    if (existing) {
-      existing.text = text;
-      existing.isIncoming = isIncoming;
-      return;
-    }
-    this.attacks.set(attackID, { text, isIncoming, slots: [] });
-  }
-
-  private reconcileSlots(
-    entry: AttackEntry,
-    positions: Cell[],
-    now: number,
-  ): void {
-    alignClusterOrder(positions, entry.slots);
-
-    // Trim extra slots.
-    if (entry.slots.length > positions.length) {
-      entry.slots.length = positions.length;
-    }
-
-    for (let i = 0; i < positions.length; i++) {
-      const next = positions[i];
-      const slot = entry.slots[i];
-      if (!slot) {
-        // New slot — snap to position (no animation).
-        entry.slots.push({
-          curX: next.x,
-          curY: next.y,
-          srcX: next.x,
-          srcY: next.y,
-          dstX: next.x,
-          dstY: next.y,
-          startMs: now,
-        });
-        continue;
-      }
-      // Compute the current (interpolated) position so animations chain from
-      // wherever the label is right now, not from the previous target.
-      const t = Math.min(1, (now - slot.startMs) / ANIM_MS);
-      const curX = slot.srcX + (slot.dstX - slot.srcX) * t;
-      const curY = slot.srcY + (slot.dstY - slot.srcY) * t;
-
-      const jump = Math.hypot(next.x - curX, next.y - curY);
-      if (jump > SNAP_DISTANCE) {
-        slot.curX = next.x;
-        slot.curY = next.y;
-        slot.srcX = next.x;
-        slot.srcY = next.y;
-        slot.dstX = next.x;
-        slot.dstY = next.y;
-        slot.startMs = now;
-      } else {
-        slot.srcX = curX;
-        slot.srcY = curY;
-        slot.curX = curX;
-        slot.curY = curY;
-        slot.dstX = next.x;
-        slot.dstY = next.y;
-        slot.startMs = now;
-      }
-    }
-  }
-
-  private pushLabels(): void {
-    if (this.alternateView || this.attacks.size === 0) {
-      if (this.labelBuf.length > 0) {
-        while (this.labelBuf.length > 0) {
-          this.labelPool.push(this.labelBuf.pop()!);
-        }
-        this.view.setAttackTroopLabels(this.labelBuf);
-      }
-      return;
-    }
-
+  private read(columns: readonly ArmyColumn[]): void {
+    const before = this.figures;
+    this.figures = new Map();
+    const me = this.game.myPlayer()?.smallID();
+    if (me === undefined) return;
     const now = performance.now();
-    let idx = 0;
+    const tick = this.game.ticks();
+    for (const c of columns) {
+      if (!this.concerns(c, me)) continue;
+      const x = this.game.x(c.at);
+      const y = this.game.y(c.at);
+      const f = before.get(c.id) ?? {
+        label: {
+          ...{ x, y, text: "", small: "" },
+          ...{ colorR: 1, colorG: 1, colorB: 1 },
+        },
+        ...{ said: c.state, now: c.state, since: tick },
+        ...{ from: [x, y], to: [x, y], at: now },
+      };
+      this.figures.set(c.id, f);
+      if (f.to[0] !== x || f.to[1] !== y) {
+        const far = Math.hypot(x - f.label.x, y - f.label.y) > JUMP_TILES;
+        f.from = far ? [x, y] : [f.label.x, f.label.y];
+        f.to = [x, y];
+        f.at = now;
+      }
+      if (c.state !== f.now) {
+        f.now = c.state;
+        f.since = tick;
+      }
+      if (tick - f.since >= LASTS) f.said = f.now;
+      const { label } = f;
+      [label.colorR, label.colorG, label.colorB] = COLORS[f.said];
+      const lines = [];
+      if (c.front >= 1) lines.push(said("front", c.front));
+      if (c.coming > FEW * (c.front + c.coming)) {
+        lines.push(said("coming", c.coming));
+      }
+      [label.text = "", label.small = ""] = lines;
+    }
+  }
 
-    for (const entry of this.attacks.values()) {
-      const r = entry.isIncoming ? INCOMING_R : OUTGOING_R;
-      const g = entry.isIncoming ? INCOMING_G : OUTGOING_G;
-      const b = entry.isIncoming ? INCOMING_B : OUTGOING_B;
-      for (const slot of entry.slots) {
-        const t = Math.min(1, (now - slot.startMs) / ANIM_MS);
-        slot.curX = slot.srcX + (slot.dstX - slot.srcX) * t;
-        slot.curY = slot.srcY + (slot.dstY - slot.srcY) * t;
-        let item = this.labelBuf[idx];
-        if (!item) {
-          item = this.labelPool.pop() ?? {
-            x: 0,
-            y: 0,
-            text: "",
-            colorR: 0,
-            colorG: 0,
-            colorB: 0,
-          };
-          this.labelBuf.push(item);
-        }
-        item.x = slot.curX;
-        item.y = slot.curY;
-        item.text = entry.text;
-        item.colorR = r;
-        item.colorG = g;
-        item.colorB = b;
-        idx++;
+  /** Between countries, and I am one of them. Tribes only defend. */
+  private concerns(c: ArmyColumn, me: number): boolean {
+    if (c.target === 0) return false;
+    if (c.owner === me) return true;
+    if (c.target !== me) return false;
+    const by = this.game.playerBySmallID(c.owner);
+    return by.isPlayer() && (by as PlayerView).type() !== PlayerType.Bot;
+  }
+
+  private draw(now: number): void {
+    const hidden =
+      this.alternateView || !this.userSettings.attackingTroopsOverlay();
+    const labels: AttackTroopLabel[] = [];
+    if (!hidden) {
+      for (const { label, from, to, at } of this.figures.values()) {
+        const t = Math.min(1, (now - at) / SLIDE_MS);
+        const k = t * t * (3 - 2 * t);
+        label.x = from[0] + (to[0] - from[0]) * k;
+        label.y = from[1] + (to[1] - from[1]) * k;
+        labels.push(label);
       }
     }
-
-    while (this.labelBuf.length > idx) {
-      this.labelPool.push(this.labelBuf.pop()!);
-    }
-    this.view.setAttackTroopLabels(this.labelBuf);
+    if (labels.length === 0 && !this.shown) return;
+    this.shown = labels.length > 0;
+    this.view.setAttackTroopLabels(labels);
   }
 }
+
+function said(what: "front" | "coming", troops: number): string {
+  return translateText(`front_figure.${what}`, { troops: roughly(troops) });
+}
+
+/** "4,4M", "510K", "28K": two figures are enough to compare armies. */
+export function roughly(troops: number): string {
+  let n = Math.round(troops / 10);
+  if (n >= 100) {
+    const step = 10 ** (Math.floor(Math.log10(n)) - 1);
+    n = Math.round(n / step) * step;
+  }
+  for (const [unit, name] of UNITS) {
+    if (n < unit) continue;
+    return renderDecimal(n / unit, n < 10 * unit ? 1 : 0) + name;
+  }
+  return String(n);
+}
+
+const UNITS = [
+  [1e9, "B"],
+  [1e6, "M"],
+  [1e3, "K"],
+] as const;

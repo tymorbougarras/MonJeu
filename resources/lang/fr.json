@@ -5116,6 +5116,10 @@
     "pays": "+{gold} d'or ({most} merveilles au maximum)",
     "soon": "+{gold} d'or dans {time}"
   },
+  "front_figure": {
+    "coming": "{troops} en route",
+    "front": "{troops} au front"
+  },
   "front_page": {
     "file": "une",
     "at_war": "Le monde en guerre",
