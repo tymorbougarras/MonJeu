@@ -16,6 +16,7 @@ import {
   LONGEST,
   type Takes,
   Trails,
+  WAS,
 } from "../../../../src/client/render/gl/units/Trails";
 
 const plane = (type: string, more: Partial<Flying>): Flying => ({
@@ -148,19 +149,20 @@ describe("a white thread", () => {
       for (let i = 1; i < done.length; i++) {
         expect(done[i].from).toEqual(done[i - 1].to);
       }
-      // From the first tick to the last, though the plane is gone.
+      // From before it was first seen, up there, to its last tick, though the
+      // plane is gone.
       const ends = [done[0].from, done[done.length - 1].to];
-      expect(ends[1].x - ends[0].x).toBeCloseTo(2 * (31 - from), 1);
-      expect(ends[1].at - ends[0].at).toBeCloseTo(31 - from);
+      expect(ends[1].x - ends[0].x).toBeCloseTo(2 * (WAS + 31 - from), 1);
+      expect(ends[1].at - ends[0].at).toBeCloseTo(WAS + 31 - from);
     },
   );
 
   it("stops where a plane is put elsewhere", () => {
     const { done } = straight([100, 500], 9);
     const long = done.map(({ from, to }) => to.x - from.x);
-    expect(Math.max(...long)).toBeLessThan(14);
+    expect(Math.max(...long.slice(1))).toBeLessThan(14);
     // All it left there and here, and nothing in between.
-    expect(long.reduce((a, b) => a + b, 0)).toBeCloseTo(36);
+    expect(long.reduce((a, b) => a + b, 0)).toBeCloseTo(36 + 2 * WAS);
   });
 });
 

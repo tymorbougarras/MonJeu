@@ -456,7 +456,7 @@ export class UnitPass {
       }),
     );
     this.trainUniforms = this.uniformsOf(this.trains.program);
-    this.contrails = new ContrailPass(gl);
+    this.contrails = new ContrailPass(gl, terrainBytesTex);
 
     // --- Ground instance buffer + VAO ---
     const groundGlBuf = gl.createBuffer()!;

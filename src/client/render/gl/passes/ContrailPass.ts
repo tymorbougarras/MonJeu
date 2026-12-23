@@ -155,7 +155,11 @@ export class ContrailPass {
   private readonly trails = new Trails();
   private lastNow = 0;
 
-  constructor(private readonly gl: WebGL2RenderingContext) {
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    /** The map's bytes, one a tile. */
+    private readonly terrainBytesTex: WebGLTexture,
+  ) {
     this.program = createProgram(
       gl,
       contrailVertSrc,
@@ -165,6 +169,8 @@ export class ContrailPass {
     this.u = Object.fromEntries(
       UNIFORMS.map((name) => [name, gl.getUniformLocation(this.program, name)]),
     ) as typeof this.u;
+    gl.useProgram(this.program);
+    gl.uniform1i(gl.getUniformLocation(this.program, "uTerrainBytes"), 0);
     this.quad = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.bufferData(
@@ -267,6 +273,8 @@ export class ContrailPass {
     gl.uniform1f(u.uPixel, effectPixel(zoom * 2) / 2);
     gl.uniform1f(u.uNow, now);
     gl.uniform1f(u.uStrength, strength);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.terrainBytesTex);
     for (const [first, n] of this.ring.runs()) {
       gl.bindVertexArray(this.ringVao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ringBuf);

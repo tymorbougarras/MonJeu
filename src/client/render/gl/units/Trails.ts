@@ -36,7 +36,7 @@ interface Thread {
 const THREADS: Readonly<Record<string, readonly Thread[]>> = {
   // The long white thread of an airliner.
   [UT_CARGO_PLANE]: [
-    { back: 0.55, side: 0, life: 34, wide: 0.5, strength: 1, leaning: 0 },
+    { back: 0.55, side: 0, life: 23, wide: 0.5, strength: 1, leaning: 0 },
   ],
   // The others leave a little mist off their wing tips when they turn.
   [UT_BOMBER]: tips(0.42, 9),
@@ -111,6 +111,18 @@ class Wisp {
   begun = false;
 
   constructor(readonly thread: Thread) {}
+}
+
+/** Ticks of a thread that are there when its plane comes into view. */
+export const WAS = 16;
+
+/** Puts the start of a straight thread so far back. */
+function before({ start: a, next }: Wisp): void {
+  const b = next[LAST];
+  const share = WAS / (b.at - a.at);
+  a.x -= (b.x - a.x) * share;
+  a.y -= (b.y - a.y) * share;
+  a.at -= WAS;
 }
 
 /** Whether all of `ends` lie on one line from `a`, gone along evenly. */
@@ -228,6 +240,11 @@ export class Trails {
       this.leave(w, jumps ? w.ends[LAST - 1] : here);
       w.start.set(here);
       w.straight = isStraight(here, w.next);
+      // First seen up there, on its way: it did not begin just now.
+      const { leaning } = w.thread;
+      if (!w.begun && w.straight && here.strength > 0 && leaning === 0) {
+        before(w);
+      }
     }
     w.begun = true;
     const { life, wide } = w.thread;

@@ -1,9 +1,10 @@
 #version 300 es
 precision highp float;
+precision highp usampler2D;
 
-// The thread in the map's own pixels: thin and white behind the plane, wider
-// and thinner as it grows old. Each pixel comes and goes by degrees: nothing
-// in it blinks. No two pieces draw the same pixel: each stops where the next
+// The thread in the map's own pixels: whole and white behind the plane, then
+// fainter all along, hardly wider, and in the end a few dots, then nothing.
+// Each pixel comes and goes by degrees: nothing in it blinks. No two pieces draw the same pixel: each stops where the next
 // begins, across the way the plane went.
 
 in vec2 vWorld;
@@ -14,11 +15,19 @@ flat in vec4 vLook;
 uniform float uPixel;
 uniform float uNow;
 uniform float uStrength; // 1, less from afar
+uniform usampler2D uTerrainBytes; // bit 7: land; bits 0-4 of water: how far from land
 
 out vec4 fragColor;
 
 float speck(vec2 at) {
   return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+// White on bright water shows more than on anything else.
+float discreet(ivec2 tile) {
+  uint t = texelFetch(uTerrainBytes, tile, 0).r;
+  if ((t & 0x80u) != 0u) return 1.0;
+  return mix(0.55, 0.85, clamp(float(t & 0x1fu) / 10.0, 0.0, 1.0));
 }
 
 void main() {
@@ -38,17 +47,18 @@ void main() {
   vec2 way = b - a;
   float across = abs(dot(p - a, vec2(-way.y, way.x))) / max(length(way), 1e-4);
   float grain = speck(cell);
-  float wide = max(vLook.w * mix(1.0, 2.4, age * age), uPixel) * 0.5;
+  float wide = max(vLook.w * mix(1.0, 1.5, age), uPixel) * 0.5;
   // Ragged where it spreads.
   wide *= 1.0 + (grain - 0.5) * age * 0.9;
   float covered = clamp((wide - across) / uPixel + 0.5, 0.0, 1.0);
-  // Some of its pixels go before the others.
-  float left = 1.0 - smoothstep(0.35 + 0.35 * grain, 1.0, age);
+  // Its pixels go one after the other: dots are left of it, then none.
+  float goes = 0.3 + 0.55 * grain;
+  float left = 1.0 - smoothstep(goes, goes + 0.15, age);
   // It leaves the engines, it doesn't start all at once.
-  float fresh = smoothstep(0.0, 0.03, age);
+  float fresh = smoothstep(0.0, 0.012, age);
 
   float alpha = strength * covered * left * fresh
-    * mix(0.95, 0.5, smoothstep(0.0, 0.8, age));
+    * 0.92 * pow(1.0 - age, 1.4) * discreet(ivec2(floor(p)));
   if (alpha <= 0.004) discard;
   fragColor = vec4(1.0, 1.0, 1.0, alpha);
 }
