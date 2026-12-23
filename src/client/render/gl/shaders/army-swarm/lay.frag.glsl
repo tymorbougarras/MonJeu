@@ -61,7 +61,7 @@ void main() {
   if (c.a <= 0.0) discard;
   if (owner == uMine && uMine != 0u) {
     // Champagne light over my army for a moment after H.
-    fragColor = vec4(mix(c.rgb, vec3(0.95, 0.86, 0.62), uFocus), c.a);
+    fragColor = vec4(mix(c.rgb, vec3(0.95, 0.86, 0.62), 0.7 * uFocus), c.a);
     return;
   }
   fragColor = vec4(c.rgb, c.a * (1.0 - 0.5 * uFocus));

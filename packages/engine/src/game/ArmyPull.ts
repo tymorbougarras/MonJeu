@@ -80,6 +80,9 @@ const TICKS_PER_SECOND = 10;
 export const GUARD_KEEP = 0.1;
 /** The absorbed army covers the ground this many times denser than average. */
 export const POOL_DENSITY = 3;
+/** And that dense at least (troops a tile): in a vast country too, G makes a
+ *  crowd one sees, and that weighs where it stands. */
+export const POOL_LEAST = 2_500;
 /** Cells from the cursor at which a quarter as many troops answer G. */
 const CALL_REACH = 6;
 /** How far, each tick, the troops under the cursor even out. */
@@ -369,7 +372,7 @@ export class ArmyPull {
   /** How wide (tiles) the troops of `o` pool under the cursor. */
   private poolRadius(o: FieldOrder, p: Player): number {
     const density = p.troops() / Math.max(1, p.numTilesOwned());
-    const tiles = sum(o.carried) / Math.max(1e-9, density * POOL_DENSITY);
+    const tiles = sum(o.carried) / Math.max(POOL_LEAST, density * POOL_DENSITY);
     return Math.sqrt(tiles / 3.14);
   }
 

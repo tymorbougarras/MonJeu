@@ -53,7 +53,7 @@ const ATTACK_LABEL_SMALL = 0.82;
 const ATTACK_LABEL_EDGE = 1.2;
 const ATTACK_LABEL_DARK = [0.06, 0.05, 0.05] as const;
 /** How far it stands from the front, in its own height, whichever the side. */
-const ATTACK_LABEL_AWAY = 1.5;
+const ATTACK_LABEL_AWAY = 2;
 
 /** The name of a battle: "BATTLE OF" against the place under it, whose size
  *  the title says; never smaller than this many CSS pixels. */

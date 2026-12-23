@@ -25,6 +25,8 @@ export function armyNews(
     const tell = (w: Walkers, column: number) => {
       for (const [c, m] of w.carried) {
         if (m < 1) continue;
+        // Those who stand under G, or where H sent them, are in the shade.
+        if (column === 0 && !w.next.has(c)) continue;
         const next = w.next.get(c) ?? c;
         const into = next === c ? 0 : (w.prog.get(c) ?? 0);
         const pace = round(field.paceOf(c, next));

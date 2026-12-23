@@ -2349,13 +2349,17 @@ export class ArmyField {
       return;
     }
     if (sent === undefined) this.sent.set(id, (sent = new CellMap(this.cw)));
-    /** All those of the cells where some stand at a front. */
+    /** All those of the cells where some stand at a front, or under G. */
     const fronts = this.fronts;
     fronts.clear();
+    const stand = (c: number, m: number) => {
+      fronts.set(c, (fronts.get(c) ?? f.rest.get(c) ?? 0) + m);
+    };
     for (const col of f.columns) {
-      for (const [c, m] of col.arrived) {
-        fronts.set(c, (fronts.get(c) ?? f.rest.get(c) ?? 0) + m);
-      }
+      for (const [c, m] of col.arrived) stand(c, m);
+    }
+    for (const o of f.orders) {
+      for (const [c, m] of o.carried) if (!o.next.has(c)) stand(c, m);
     }
     const { holders, cw } = this;
     const massAt = (c: number) => fronts.get(c) ?? f.rest.get(c) ?? 0;

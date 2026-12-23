@@ -3,6 +3,7 @@ import { PlayerInfo, PlayerType } from "@sovnation/engine-api/game/GameTypes";
 import {
   type ArmyPullUpdate,
   GameUpdateType,
+  WALKER_FIELDS,
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { ArmyHold } from "@sovnation/engine-api/Schemas";
 import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
@@ -18,6 +19,7 @@ import {
 import {
   chargeShare,
   GUARD_KEEP,
+  POOL_LEAST,
   PullPhase,
 } from "@sovnation/engine/game/ArmyPull";
 import { Game, Player } from "@sovnation/engine/game/Game";
@@ -370,6 +372,30 @@ describe("key G: absorption", () => {
     expect(seen.filter((u) => u.done)).toHaveLength(1);
     expect(seen[seen.length - 1].done).toBe(true);
     expect(seen[seen.length - 1].walking).toBe(false);
+  });
+
+  test("few troops on a vast land still make a crowd, dark under the cursor", () => {
+    order(70, 70, "grab");
+    let dark = 0;
+    for (let i = 0; i < 50; i++) {
+      const u = game.executeNextTick()[GameUpdateType.ArmyField];
+      for (const { owners, cells, values, walkers } of u ?? []) {
+        cells.forEach((c, k) => {
+          if (owners[k] === me.smallID() && c === cellAt(70, 70)) {
+            dark = values[k];
+          }
+        });
+        // Those who are there are no walkers any more.
+        for (let k = 0; k < walkers.length; k += WALKER_FIELDS) {
+          expect(walkers[k + 6]).toBeGreaterThan(0);
+        }
+      }
+    }
+    // As many of them a tile as the least there is, not three times the few
+    // of the whole country.
+    expect(me.troops() / me.numTilesOwned()).toBeLessThan(POOL_LEAST / 100);
+    expect(near(70, 70, 1)).toBeGreaterThan(carried(held()) * 0.6);
+    expect(dark).toBeGreaterThan(60);
   });
 
   test("the arrived troops make a pool that grows with them", () => {
