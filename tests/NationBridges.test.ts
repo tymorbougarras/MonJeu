@@ -15,6 +15,7 @@ import { NationBridges } from "@sovnation/engine/execution/nation/NationBridges"
 import { NationEmojiBehavior } from "@sovnation/engine/execution/nation/NationEmojiBehavior";
 import { NationEmp } from "@sovnation/engine/execution/nation/NationEmp";
 import { NationStance } from "@sovnation/engine/execution/nation/NationStance";
+import { NationStructureBehavior } from "@sovnation/engine/execution/nation/NationStructureBehavior";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
 import { armyField } from "@sovnation/engine/game/ArmyField";
@@ -237,4 +238,23 @@ test("an EMP missile of theirs really closes a bridge", async () => {
   expect(emp.closeBridge(bridge)).toBe(true);
   for (let i = 0; i < 300 && !bridge.isDisabled(); i++) game.executeNextTick();
   expect(bridge.isDisabled()).toBe(true);
+});
+
+test("the front of a post is over the bridge too, not only along the land", async () => {
+  await start(Difficulty.Hard);
+  const front = () =>
+    (
+      new NationStructureBehavior(
+        new PseudoRandom(1),
+        game,
+        nation,
+      ) as unknown as {
+        borderTilesFacing(players: ReadonlySet<Player>): TileRef[];
+      }
+    ).borderTilesFacing(new Set([foe]));
+  expect(front()).toEqual([]);
+  build(nation, at(EAST));
+  const bank = front();
+  expect(bank.length).toBeGreaterThan(0);
+  for (const t of bank) expect(game.owner(t)).toBe(nation);
 });

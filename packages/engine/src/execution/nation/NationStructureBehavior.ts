@@ -597,7 +597,10 @@ export class NationStructureBehavior implements NukeFund {
     return frontTiles;
   }
 
-  /** Our border tiles adjacent to land owned by any of `players`. */
+  /**
+   * Our border tiles adjacent to land owned by any of `players`, on foot: over
+   * a bridge, the ice or a dry river too.
+   */
   private borderTilesFacing(players: ReadonlySet<Player>): TileRef[] {
     const game = this.game;
     const frontTiles: TileRef[] = [];
@@ -611,6 +614,12 @@ export class NationStructureBehavior implements NukeFund {
       for (let i = 0; i < n; i++) {
         const owner = game.owner(nbuf[i]);
         if (players.has(owner as Player)) {
+          frontTiles.push(borderTile);
+          return;
+        }
+      }
+      for (const far of game.frontsAcross(borderTile)) {
+        if (players.has(game.owner(far) as Player)) {
           frontTiles.push(borderTile);
           return;
         }
