@@ -2076,7 +2076,9 @@ export class GPURenderer {
     }
     // Full uploads need a full border recompute; scatter uploads already
     // pushed per-tile border patches via the wired `borderPatchConsumer`.
-    if (this.territoryPass.flushTileTexture() === "full") {
+    const sent = this.territoryPass.flushTileTexture();
+    if (sent !== "none") this.armyTintPass.landTaken();
+    if (sent === "full") {
       this.borderPass.markGlobalDirty();
       this.defenseCoveragePass.markDirty();
     }
@@ -2224,6 +2226,7 @@ export class GPURenderer {
       );
     }
 
+    this.keepPictures(cam);
     if (compositingActive) {
       this.resizeSceneTargetIfNeeded(cw, ch);
       const sceneTex = toTarget(this.gl, this.sceneTarget, () =>
@@ -2245,6 +2248,17 @@ export class GPURenderer {
     }
 
     this.renderOverlays(cam, this.screenZoom());
+  }
+
+  /** Paints aside the layers that would be painted for nothing on screen. */
+  private keepPictures(camera: Float32Array): void {
+    const { width, height } = this.canvas;
+    const sight = { camera, width, height };
+    const zoom = this.screenZoom();
+    if (this.settings.passEnabled.terrain) {
+      this.terrainPass.keep(sight, zoom, this.seasons(), this.altView);
+    }
+    if (!this.altView) this.armyTintPass.keep(sight, zoom, performance.now());
   }
 
   /** SovNation globe: the land and its countries on a ball, seen from space. */
@@ -2380,7 +2394,10 @@ export class GPURenderer {
     const seasons = this.seasons();
     this.placesPass.setSeasons(seasons);
     this.naturePass?.setSeasons(seasons);
-    if (pe.terrain) {
+    // What was kept is for the screen, not for the globe's own picture.
+    const kept =
+      pe.terrain && this.skinZoom === null && this.terrainPass.drawKept(cam);
+    if (pe.terrain && !kept) {
       this.terrainPass.draw(cam, this.screenZoom(), seasons, this.altView);
     }
     gl.enable(gl.BLEND);
@@ -2453,7 +2470,12 @@ export class GPURenderer {
     if (!this.altView) this.worldEventPass.draw(cam);
     // The living army: a darker shade of each country where its troops are.
     if (!this.altView) {
-      this.armyTintPass.draw(cam, this.screenZoom(), performance.now());
+      this.armyTintPass.draw(
+        cam,
+        this.screenZoom(),
+        performance.now(),
+        this.skinZoom === null,
+      );
     }
     // The clouds' shade, on the land and never on the globe's own picture.
     if (this.skinZoom === null) this.skyPass.drawShade(cam, this.screenZoom());

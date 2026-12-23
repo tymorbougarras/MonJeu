@@ -31,6 +31,8 @@ interface Opening extends Hole {
   from: number;
 }
 
+const endOf = (o: Opening) => o.from + o.spread * 1000;
+
 export class BrokenIce {
   private tex: WebGLTexture | null = null;
   private cells = new Uint8Array(0);
@@ -99,13 +101,16 @@ export class BrokenIce {
     this.upload(0, 0, this.w, this.h);
   }
 
+  isOpening(now: number): boolean {
+    return this.openings.some((o) => endOf(o) > now);
+  }
+
   /** What is still opening, four numbers each: its middle, how far it is open
    *  and how far it will be, tiles. */
   opening(now: number): Float32Array {
     this.told.fill(0);
     if (this.openings.length === 0) return this.told;
-    const ends = (o: Opening) => o.from + o.spread * 1000;
-    this.openings = this.openings.filter((o) => ends(o) > now);
+    this.openings = this.openings.filter((o) => endOf(o) > now);
     this.openings.forEach((o, i) => {
       const t = Math.max(0, now - o.from) / (o.spread * 1000);
       this.told.set([o.x, o.y, t * o.reach, o.reach], i * 4);
