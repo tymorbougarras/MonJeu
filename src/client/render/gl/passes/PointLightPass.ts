@@ -60,7 +60,8 @@ interface LightConfig {
 const LIGHT_CONFIGS: Record<string, LightConfig> = {
   [UT_CITY]: { r: 1.0, g: 0.7, b: 0.32, radius: 13, intensity: 1.9 },
   [UT_PORT]: { r: 1.0, g: 0.74, b: 0.4, radius: 11, intensity: 1.5 },
-  [UT_FACTORY]: { r: 1.0, g: 0.5, b: 0.2, radius: 11, intensity: 1.6 },
+  // The lamps of a station, along its platforms.
+  [UT_FACTORY]: { r: 1.0, g: 0.83, b: 0.52, radius: 11, intensity: 1.6 },
   [UT_DEFENSE_POST]: { r: 0.85, g: 0.86, b: 0.9, radius: 7, intensity: 0.8 },
   [UT_SAM_LAUNCHER]: { r: 0.75, g: 0.85, b: 1.0, radius: 7, intensity: 0.9 },
   [UT_MISSILE_SILO]: { r: 1.0, g: 0.42, b: 0.24, radius: 8, intensity: 1.1 },
