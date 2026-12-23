@@ -122,6 +122,8 @@ interface Flash {
 /** Where what moves is drawn, for its light to go with it (UnitPass). */
 export interface Moving {
   courseNow(unitID: number): Course | undefined;
+  /** How much of it there is, 0..1: none inside a building. */
+  showsOf(unitID: number): number;
   /** How much of the current tick has been drawn, 0..1. */
   part(): number;
 }
@@ -285,7 +287,10 @@ export class PointLightPass {
       }
       const course = stands ? undefined : this.moving.courseNow(unit.id);
       const lit =
-        course === undefined ? (this.brightness?.(x, y, unit.ownerID) ?? 1) : 1;
+        course === undefined
+          ? (this.brightness?.(x, y, unit.ownerID) ?? 1)
+          : this.moving.showsOf(unit.id);
+      if (course !== undefined && lit <= 0) continue;
       const off = count * FLOATS_PER_LIGHT;
       const pOff = unit.ownerID * 4;
       this.lightData[off + 0] = course?.x ?? x;

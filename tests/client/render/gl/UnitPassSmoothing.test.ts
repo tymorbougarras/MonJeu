@@ -109,6 +109,8 @@ function play(
       deck: 20,
     }),
     planesNow: [],
+    partly: new Map(),
+    wasPartly: new Map(),
     listed: { near: false, far: false },
     planned: null,
     scope: new Scope(),

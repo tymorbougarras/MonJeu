@@ -794,6 +794,7 @@ export class GPURenderer {
       this.settings,
       {
         courseNow: (id) => this.unitPass.courseNow(id),
+        showsOf: (id) => this.unitPass.showsOf(id),
         part: () => this.unitPass.part(),
       },
       () => this.influences.darkness(this.gameSeconds()),
@@ -1286,9 +1287,6 @@ export class GPURenderer {
     this.placesPass.railsLaid(dirtyRowMin, dirtyRowMax);
   }
 
-  /** Convoys that reached their port with the last units placed. */
-  private landed: DeadUnitFx[] = [];
-
   planTraffic(
     units: Map<number, UnitState>,
     gameTick: number,
@@ -1313,16 +1311,17 @@ export class GPURenderer {
     this.lastUnits = units;
     this.frameTick++;
     const { guests, landed } = this.convoys.at(gameTick);
-    this.landed = landed;
     this.unitPass.setGuests(guests);
     this.unitPass.updateUnits(units, gameTick, ways);
+    // Convoys that reached their port.
+    if (landed.length > 0) this.effects.applyDeadUnits(landed);
     this.barPass.updateBars(units);
+    // Lights go by where the units are now, from the same picture on.
+    this.pointLightPass.updateLights(units, gameTick);
   }
 
   /** Fronts, wakes, launches: once updateUnits() has placed the units. */
   playEffects(units: Map<number, UnitState>, gameTick: number): void {
-    if (this.landed.length > 0) this.effects.applyDeadUnits(this.landed);
-    this.landed = [];
     if (gameTick === this.effectsTick) return;
     this.effectsTick = gameTick;
     this.effects.tick(units, gameTick);
@@ -1350,7 +1349,6 @@ export class GPURenderer {
     if (switched || this.placesPass.isLevyNews(gameTick)) {
       this.placesPass.update(units, gameTick);
     }
-    this.pointLightPass.updateLights(units, gameTick);
     this.heatManager.decayHeat();
   }
 
@@ -2401,6 +2399,7 @@ export class GPURenderer {
   private drawBaseLayer(cam: Float32Array): void {
     if (this.unitPass.look({ ...this.inView() })) {
       this.barPass.updateBars(this.lastUnits);
+      this.pointLightPass.updateLights(this.lastUnits, this.sunTick);
     }
     const gl = this.gl;
     const pe = this.settings.passEnabled;

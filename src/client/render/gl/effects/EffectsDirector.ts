@@ -148,6 +148,8 @@ const FALLS_IN: Readonly<Record<string, number>> = {
   [UT_TRANSPORT_PLANE]: 2,
 };
 const DIVES_IN = 1.8;
+/** Tiles a boat runs up on its beach at the most, from where it is seen. */
+const RUNS_UP = 6;
 /** Ticks a drop fills the sky for. */
 const DROP_TICKS = 50;
 /** A ship throws spray once every so many ticks. */
@@ -699,7 +701,8 @@ export class EffectsDirector {
         }
         return;
       case UT_TRAIN:
-        if (!d.reachedTarget) shotDown(k, x, y, 2.6);
+        // One inside a station blows up unseen.
+        if (!d.reachedTarget && road !== undefined) shotDown(k, x, y, 2.6);
         return;
     }
     const color = this.colorOf(d.ownerSmallID);
@@ -710,17 +713,30 @@ export class EffectsDirector {
     // It got where it was going.
     const drawn = drawnSize(type, this.zoom);
     if (type === UT_TRANSPORT) {
+      const beach = this.beachOf(d, road);
       beachLanding(k, x, y, heading, drawn, color);
       this.out.wreck({
-        type,
-        ending: Ending.Stays,
-        owner: d.ownerSmallID,
-        ...{ x, y, heading },
-        seconds: BEACHED,
+        ...{ type, owner: d.ownerSmallID, ending: Ending.Stays },
+        ...(beach === undefined || road === undefined ? { x, y } : road),
+        ...{ heading, beach, seconds: BEACHED },
       });
     } else if (type === UT_TRANSPORT_PLANE) this.drop(d, x, y, heading, color);
     else if (!this.close) return;
     else if (type === UT_TRADE_SHIP) foamBurst(k, x, y, drawn.length * 0.4);
+  }
+
+  /** The boat one sees comes a little behind the game's: it runs up on the
+   *  beach it is on, from as fast as it goes. */
+  private beachOf(d: DeadUnitFx, road: Road | undefined): Wreck["beach"] {
+    if (road === undefined) return undefined;
+    const x = (d.pos % this.mapW) + 0.5;
+    const y = Math.floor(d.pos / this.mapW) + 0.5;
+    const left = Math.hypot(x - road.x, y - road.y);
+    if (left < 0.05 || left > RUNS_UP) return undefined;
+    const speed = Math.hypot(road.dx, road.dy) / this.out.tickSeconds();
+    // It slows down evenly.
+    const seconds = Math.min(0.8, (2 * left) / Math.max(speed, 1));
+    return { x, y, seconds };
   }
 
   /** Wheels on the runway: once the plane one sees is there. */

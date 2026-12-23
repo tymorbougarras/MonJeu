@@ -26,6 +26,14 @@ describe("how big things are drawn", () => {
 });
 
 describe("wakes", () => {
+  it("grow once a tick, however often they are asked for", () => {
+    const power = new WakePower();
+    const once = power.of(1, true);
+    expect(power.of(1, true)).toEqual(once);
+    power.turn();
+    expect(power.of(1, true)[0]).toBe(once[1]);
+  });
+
   it("grow with way on, and die down once the ship stops", () => {
     const power = new WakePower();
     let now = 0;

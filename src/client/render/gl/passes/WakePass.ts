@@ -35,15 +35,15 @@ export class WakePower {
   private powers = new Map<number, number>();
   private next = new Map<number, number>();
 
-  /** Called once a tick for each ship; 0..1, as it comes and at its end. */
+  /** For each ship, once a tick or more; 0..1, as it comes and at its end. */
   of(id: number, moved: boolean): [number, number] {
     const was = this.powers.get(id) ?? 0;
-    const now = was + ((moved ? 1 : 0) - was) * EASE;
+    const now = this.next.get(id) ?? was + ((moved ? 1 : 0) - was) * EASE;
     this.next.set(id, now);
     return [Math.min(1, was / FULL_AT), Math.min(1, now / FULL_AT)];
   }
 
-  /** Ends the tick: ships not asked for are forgotten. */
+  /** A tick begins: ships not asked for during the last one are forgotten. */
   turn(): void {
     this.powers = this.next;
     this.next = new Map();

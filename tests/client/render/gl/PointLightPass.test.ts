@@ -14,12 +14,13 @@ function lights(
   units: Partial<UnitState>[],
   courseNow: Moving["courseNow"],
   darkness: Darkness | null = null,
+  showsOf: Moving["showsOf"] = () => 1,
 ) {
   const pass = Object.create(PointLightPass.prototype) as PointLightPass;
   const inner = {
     gl: { ARRAY_BUFFER: 0, bindBuffer: vi.fn(), bufferSubData: vi.fn() },
     mapW: W,
-    moving: { courseNow, part: () => 0 },
+    moving: { courseNow, showsOf, part: () => 0 },
     darkness: () => darkness,
     typeToIdx: new Map([
       ["City", 0],
@@ -51,6 +52,29 @@ function lights(
 }
 
 describe("PointLightPass", () => {
+  it("lights no lamp of what is inside a building", () => {
+    const course = {
+      ...{ x: 8.5, y: 20, vx: 1, vy: 0, heading: 0, turn: 0 },
+      ...{ lastX: 7.5, lastY: 20, lastVx: 1, lastVy: 0 },
+      ...{ lastHeading: 0, lastTurn: 0 },
+    };
+    const lamps = lights(
+      [
+        { unitType: "Warship", pos: 20 * W + 10 },
+        { unitType: "Warship", pos: 20 * W + 12 },
+        { unitType: "City", pos: 30 * W + 40 },
+      ],
+      (id) => (id < 2 ? course : undefined),
+      null,
+      (id) => (id === 0 ? 0 : 1),
+    );
+    expect(lamps).toEqual([
+      [8.5, 20, 7.5, 20],
+      [40, 30, 40, 30],
+      [0, 0, 0, 0],
+    ]);
+  });
+
   it("moves a ship's light with the ship as it is drawn", () => {
     const course = {
       ...{ x: 8.5, y: 20, vx: 1, vy: 0, heading: 0, turn: 0 },

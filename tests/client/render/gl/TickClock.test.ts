@@ -35,7 +35,7 @@ function film(
   let course = null as ReturnType<Courses["step"]> | null;
   for (let now = 1; tick < gaps.length; now += FRAME) {
     if (now >= next) {
-      courses.begin(clock.tick(now));
+      courses.begin(clock.tick(now), tick);
       const at = (t: number) => {
         const [x, y] = route(Math.max(0, t));
         return Math.round(y) * W + Math.round(x);
@@ -79,6 +79,27 @@ describe("the clock of what moves", () => {
     for (const step of last(slow)) {
       expect(step).toBeGreaterThan(((4 * FRAME) / 100) * 0.8);
       expect(step).toBeLessThan(((4 * FRAME) / 100) * 1.25);
+    }
+  });
+
+  const EVEN = FRAME / 100;
+  it.each([
+    ["the game is slowed down", [...Array(30).fill(33)]],
+    ["it went as fast as it could", [...Array(60).fill(16)]],
+    [
+      "ticks that were held up came at once",
+      [...Array(20).fill(100), 1000, ...Array(10).fill(10)],
+    ],
+  ])("is even again soon when %s", (_, before) => {
+    const gaps = [...before, ...Array(14).fill(100)];
+    const steps = paces(
+      film(gaps, (t) => [t, 100]),
+      0,
+    );
+    // From the fourth tick on.
+    for (const step of steps.slice(-Math.floor((10 * 100) / FRAME))) {
+      expect(step).toBeGreaterThan(EVEN * 0.6);
+      expect(step).toBeLessThan(EVEN * 1.4);
     }
   });
 

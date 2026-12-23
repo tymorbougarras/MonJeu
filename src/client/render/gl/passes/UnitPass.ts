@@ -58,7 +58,13 @@ import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
 import { type Course, Courses, putCourse, type Road } from "../units/Courses";
 import { Flights, type Flying, type Strip, type Touch } from "../units/Flights";
-import { Fades, type Glide, type Handover, STILL } from "../units/Glide";
+import {
+  type Fade,
+  Fades,
+  type Glide,
+  type Handover,
+  STILL,
+} from "../units/Glide";
 import { Rails, type Smoke, type Vehicle } from "../units/Rails";
 import { type Rect, Scope } from "../units/Scope";
 import { TickClock } from "../units/TickClock";
@@ -575,6 +581,9 @@ export class UnitPass {
   /** The planes, for the current tick. */
   private readonly flights: Flights;
   private planesNow: { flying: Flying; course: Course }[] = [];
+  /** Those that are not all there, on their way in or out; and a tick ago. */
+  private partly = new Map<number, Fade>();
+  private wasPartly = new Map<number, Fade>();
   /** Where all that moves is worked out, and whether that has just grown. */
   private readonly scope = new Scope();
   private view: Rect | null = null;
@@ -640,12 +649,15 @@ export class UnitPass {
     if (this.planned?.tick === gameTick) {
       this.lastGameTick = gameTick;
       this.over = this.clock.tick(performance.now());
-      this.courses.begin(this.over);
+      this.courses.begin(this.over, gameTick);
       this.fades.begin(this.over);
+      this.wakePower.turn();
       const { vehicles, flying } = this.planned;
       this.planned = null;
       this.trainsNow = [];
       this.planesNow = [];
+      this.wasPartly = this.partly;
+      this.partly = new Map();
       this.bring(vehicles, flying);
       this.threadsFrom = this.over.from;
     }
@@ -717,7 +729,6 @@ export class UnitPass {
     this.listed.near = this.listed.far = false;
     this.listTraffic();
     this.courses.turn(units, gameTick);
-    this.wakePower.turn();
     this.wakes.set(wakes);
     if (!this.listed.far) this.send(this.groundBuf, this.groundCount);
     this.send(this.missileBuf, this.missileCount);
@@ -729,10 +740,14 @@ export class UnitPass {
     const { over, courses, lastGameTick: tick } = this;
     for (const car of vehicles) {
       car.shows.aim(car.there, over.part);
+      if (car.there < 1 || car.shows.from < 1) {
+        this.partly.set(car.id, car.shows);
+      }
       this.trainsNow.push({ car, course: courses.place(car.id, car, tick) });
     }
     this.flights.glide(flying, over);
     for (const f of flying) {
+      if (f.shows.to < 1 || f.shows.from < 1) this.partly.set(f.id, f.shows);
       this.planesNow.push({ flying: f, course: courses.place(f.id, f, tick) });
     }
   }
@@ -804,9 +819,22 @@ export class UnitPass {
     return this.courses.of(unitID);
   }
 
-  /** What one sees of it until the next tick: see Road. */
+  /** What one sees of it until the next tick: see Road. Nothing of what is
+   *  inside a building. */
   roadOf(unitID: number): Road | undefined {
+    if (this.showsOf(unitID) === 0) return undefined;
     return this.courses.roadOf(unitID);
+  }
+
+  /** How much of it there is during this tick, 0..1; for what is just gone,
+   *  during the last one. */
+  showsOf(unitID: number): number {
+    const now = this.partly.get(unitID);
+    const fade =
+      now ?? (this.courseNow(unitID) ? undefined : this.wasPartly.get(unitID));
+    if (fade === undefined) return 1;
+    const { from, to } = fade;
+    return (Math.max(0, from) + Math.max(0, to)) / 2;
   }
 
   /** Seconds a tick lasts. */

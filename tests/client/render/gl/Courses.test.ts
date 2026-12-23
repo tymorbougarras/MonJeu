@@ -9,6 +9,7 @@ import {
   placeOf,
   shortWay,
 } from "../../../../src/client/render/gl/units/Courses";
+import { STILL } from "../../../../src/client/render/gl/units/Glide";
 import { TickClock } from "../../../../src/client/render/gl/units/TickClock";
 import type { UnitState } from "../../../../src/client/render/types";
 
@@ -34,6 +35,7 @@ function sail(route: string, unitType = "Warship"): Course[] {
     const pos = y * W + x;
     const u = { id: 1, unitType, pos, lastPos } as UnitState;
     lastPos = pos;
+    courses.begin(STILL, tick);
     return { ...courses.step(u, tick) };
   });
 }
@@ -146,6 +148,7 @@ describe("courses", () => {
     for (let t = 1; t < 50; t++) {
       const u = { id: 1, unitType: "Transport", pos: path[t] };
       const known = { ...u, lastPos: path[t - 1] } as UnitState;
+      courses.begin(STILL, t);
       const c = courses.step(known, t, way);
       if (t > 20) expect(Math.abs(c.x - 100 - t)).toBeLessThan(0.51);
     }
@@ -158,6 +161,7 @@ describe("courses", () => {
     for (let t = 1; t <= 20; t++) {
       const u = { id: 1, unitType: "Atom Bomb", pos: path[t] };
       const known = { ...u, lastPos: path[t - 1] } as UnitState;
+      courses.begin(STILL, t);
       const c = courses.step(known, t, way);
       if (t === 20) expect(c.x).toBeCloseTo(280);
     }
@@ -167,8 +171,10 @@ describe("courses", () => {
     const courses = new Courses(W);
     const at = (id: number) =>
       ({ id, unitType: "Warship", pos: 5, lastPos: 5 }) as UnitState;
+    courses.begin(STILL, 49);
     courses.step(at(1), 49);
     courses.step(at(2), 49);
+    courses.begin(STILL, 50);
     courses.step(at(2), 50);
     expect(courses.now(1)).toBeUndefined();
     expect(courses.now(2)).toBeDefined();
@@ -190,7 +196,7 @@ describe("courses", () => {
         lastPos: row + x - 1,
       }) as UnitState;
     for (let t = 1; t <= 40; t++) {
-      courses.begin(clock.tick(t * 100));
+      courses.begin(clock.tick(t * 100), t);
       const c = courses.step(at(100 + t), t);
       const road = courses.roadOf(1)!;
       const now = placeOf(c, clock.glide(t * 100));
@@ -200,9 +206,108 @@ describe("courses", () => {
     }
     const next = placeOf(courses.of(1)!, clock.glide(4100));
     // It is not there any more when this tick comes.
-    courses.begin(clock.tick(4100));
+    courses.begin(clock.tick(4100), 41);
     courses.step(at(100, 2), 41);
     expect(courses.roadOf(1)!.x).toBeCloseTo(next.x);
     expect(courses.roadOf(3)).toBeUndefined();
+  });
+
+  it("tell it too when nothing else moves", () => {
+    const courses = new Courses(W);
+    const clock = new TickClock(100);
+    const at = (x: number) =>
+      ({ id: 1, unitType: "Warship", pos: x, lastPos: x - 1 }) as UnitState;
+    for (let t = 1; t <= 40; t++) {
+      courses.begin(clock.tick(t * 100), t);
+      courses.step(at(100 + t), t);
+    }
+    const seen = placeOf(courses.of(1)!, clock.glide(4100));
+    courses.begin(clock.tick(4100), 41);
+    expect(courses.now(1)).toBeUndefined();
+    expect(courses.roadOf(1)!.x).toBeCloseTo(seen.x);
+    courses.begin(clock.tick(4200), 42);
+    expect(courses.roadOf(1)).toBeUndefined();
+  });
+});
+
+describe("what comes back into view", () => {
+  const FRAME = 100 / 6;
+  /** Sails east, a tile every `every` ticks, unseen from tick 60 on for so
+   *  many of them; then every picture of it, from its tile. */
+  function back(
+    unitType: string,
+    pace: number,
+    unseen: number,
+    route: (t: number) => number = (t) => t * pace,
+    known = true,
+  ) {
+    const courses = new Courses(4000);
+    const clock = new TickClock(100);
+    const tile = (t: number) => 9 * 4000 + 500 + Math.round(route(t));
+    const path = Array.from({ length: 300 }, (_, t) => tile(t));
+    const way = known ? { startTick: 0, ticksPerStep: 1, path } : undefined;
+    const off: number[] = [];
+    const paces: number[] = [];
+    const bows: number[] = [];
+    let was: number | null = null;
+    for (let t = 1; t < 120; t++) {
+      courses.begin(clock.tick(t * 100), t);
+      if (t >= 60 && t < 60 + unseen) continue;
+      const u = { id: 1, unitType, pos: tile(t), lastPos: tile(t - 1) };
+      const c = courses.step(u as UnitState, t, way);
+      if (t < 60) continue;
+      for (let k = 0; k < 6; k++) {
+        const { x, way: bow } = placeOf(c, clock.glide(t * 100 + k * FRAME));
+        if (was !== null) paces.push(x - was);
+        off.push(x - 500.5 - route(t));
+        bows.push(bow);
+        was = x;
+      }
+    }
+    return { off, paces, bows };
+  }
+
+  it.each([
+    ["Transport", 1, 9],
+    ["Trade Ship", 1, 30],
+    ["EMP Missile", 2.6, 9],
+    ["Atom Bomb", 10, 4],
+  ])("is where it is, at its pace: %s", (type, pace, unseen) => {
+    const { off, paces } = back(type, pace, unseen);
+    // Half a tick behind, and the picture's share of one ahead of that.
+    for (const o of off) expect(Math.abs(o)).toBeLessThan(1.6 * pace + 1);
+    for (const p of paces) {
+      expect(p).toBeGreaterThan((pace / 6) * 0.6);
+      expect(p).toBeLessThan((pace / 6) * 1.5);
+    }
+  });
+
+  it("points the way it goes, not the way it went", () => {
+    // It turned round meanwhile.
+    const route = (t: number) => (t < 70 ? t : 140 - t);
+    const { bows } = back("Aircraft Carrier", 1, 50, route, false);
+    for (const b of bows) expect(Math.cos(b)).toBeLessThan(-0.99);
+  });
+
+  it("keeps its bow when it has not moved", () => {
+    const { bows } = back("Warship", 1, 40, (t) => Math.min(t, 30), false);
+    for (const b of bows) expect(Math.cos(b)).toBeGreaterThan(0.99);
+  });
+
+  it("is where it was when a replay is wound back", () => {
+    for (const to of [195, 170, 140, 100]) {
+      const courses = new Courses(W);
+      const at = (t: number) => {
+        const pos = 9 * W + 50 + t;
+        return { id: 1, unitType: "Warship", pos, lastPos: pos - 1 };
+      };
+      for (let t = 100; t <= 200; t++) {
+        courses.begin(STILL, t);
+        courses.step(at(t) as UnitState, t);
+      }
+      courses.begin(STILL, to);
+      const c = courses.step(at(to) as UnitState, to);
+      expect(Math.abs(c.x - 50 - to)).toBeLessThan(1.1);
+    }
   });
 });

@@ -39,6 +39,8 @@ export interface Wreck {
   delay?: number;
   /** For a plane, the way it still has to go, tiles. */
   way?: number;
+  /** For a boat, the beach it runs up on, and how long that takes it. */
+  beach?: { x: number; y: number; seconds: number };
 }
 
 /** What the unit pass needs to draw one. */
@@ -61,6 +63,11 @@ const MOST = 60;
 /** Where a plane is, `t` from 0 to 1 of its last way: a falling one slows
  *  down. */
 export function fallen(w: Wreck, t: number): { x: number; y: number } {
+  if (w.beach !== undefined) {
+    const { x, y, seconds } = w.beach;
+    const left = Math.max(0, 1 - (t * w.seconds) / Math.max(seconds, 1e-3));
+    return { x: x + (w.x - x) * left ** 2, y: y + (w.y - y) * left ** 2 };
+  }
   const slows = w.ending === Ending.Falls;
   const far = (w.way ?? 0) * (slows ? 1 - (1 - t) ** 2 : t);
   return {

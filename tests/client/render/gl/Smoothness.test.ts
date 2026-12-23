@@ -74,7 +74,7 @@ function film(ticks: number, pace: (t: number) => number, scene: Scene) {
   for (let now = 1, tick = 0; tick < ticks; now += FRAME) {
     for (; due <= now && tick < ticks; due += pace(tick++)) {
       const over = clock.tick(due + 1);
-      courses.begin(over);
+      courses.begin(over, tick);
       shows = scene(tick, courses, over);
     }
     const glide = clock.glide(now);
@@ -153,14 +153,21 @@ function tilesOf(route: string): number[] {
   });
 }
 
-/** A unit that goes from tile to tile, on a way that is known or not. */
-function goes(unitType: string, tiles: readonly number[], known = false) {
+/** A unit that goes from tile to tile, on a way that is known or not; first
+ *  seen on the tile `first`. */
+function goes(
+  unitType: string,
+  tiles: readonly number[],
+  known = false,
+  first = 0,
+) {
   const way: Way | undefined = known
-    ? { startTick: 0, ticksPerStep: 1, path: tiles }
+    ? { startTick: -first, ticksPerStep: 1, path: tiles }
     : undefined;
   const scene: Scene = (tick, courses) => {
-    const pos = tiles[Math.min(tick, tiles.length - 1)];
-    const lastPos = tiles[Math.min(Math.max(0, tick - 1), tiles.length - 1)];
+    const n = tick + first;
+    const pos = tiles[Math.min(n, tiles.length - 1)];
+    const lastPos = tiles[Math.min(Math.max(0, n - 1), tiles.length - 1)];
     const u = { id: 1, unitType, pos, lastPos } as UnitState;
     return new Map([[1, { ...courses.step(u, tick, way) }]]);
   };
@@ -240,11 +247,11 @@ describe.each(Object.entries(PACES))("ticks %s", (_, pace) => {
     const known = type !== "Shell" && type !== "SAMMissile";
     const tiles = flies(speed, bow, 40);
     // It is off as it is first seen, and nothing is drawn once it is there.
-    const { scene } = goes(type, tiles, known);
+    const { scene } = goes(type, tiles, known, 1);
     const most = { step: 0.02 * speed + 0.2, turn: 0.9, swings: 0 };
     check(
       ...([type, speed] as const),
-      { ticks: tiles.length - 1, scene: (t, ...r) => scene(t + 1, ...r) },
+      { ticks: tiles.length - 1, scene },
       ...([pace, most] as const),
     );
   });
@@ -279,30 +286,32 @@ describe.each(Object.entries(PACES))("ticks %s", (_, pace) => {
     const units = new Map(
       [1, ...cars].map((id) => [
         id,
-        { id, isActive: true, ownerID: 1 } as UnitState,
+        { id, isActive: true, ownerID: 1, pos: path[0] } as UnitState,
       ]),
     );
     const ends = Math.ceil(sum / 2);
-    let shown = new Map<number, number>();
     let part = 0;
-    const scene: Scene = (tick, courses) => {
+    const leaps: number[] = [];
+    const scene: Scene = (tick, courses, over) => {
       if (tick === ends) units.forEach((u) => (u.reachedTarget = true));
       if (tick === ends) units.forEach((u) => (u.isActive = false));
       const all = rails.step(new Map([[1, run]]), units, tick);
-      const there = new Map(all.map((v) => [v.id, v.there]));
       // A car that turned round out of sight is another one.
       const seen = all.flatMap((v) => {
+        v.shows.aim(v.there, over.part);
         const c = { ...courses.place(v.id, v, tick) };
         if (v.jumps) part++;
-        const both = v.there > 0 && (shown.get(v.id) ?? 0) > 0;
-        return both ? [[v.id + part * 100, c] as const] : [];
+        if (v.jumps && tick > 0) leaps.push(v.shows.from);
+        return v.shows.any ? [[v.id + part * 100, c] as const] : [];
       });
-      shown = there;
       return new Map(seen);
     };
     // Its way winds, there and there.
     const most = { step: 0.45, turn: 0.9, swings: 1 };
     check("TrainEngine", 2, { ticks: ends + 30, scene }, pace, most);
+    // None of it showed as it turned round.
+    expect(leaps.length).toBeGreaterThanOrEqual(7);
+    expect(Math.max(...leaps)).toBeLessThanOrEqual(0);
   });
 
   it.each([

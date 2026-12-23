@@ -60,7 +60,7 @@ function circle(type: string, ticks: number, shown: number, more = {}) {
       ...{ turn: 0.16, jumps: t === 1 },
       ...more,
     });
-    courses.begin(over(shown));
+    courses.begin(over(shown), t);
     const course = courses.place(4, f, t);
     growing = [];
     trails.step(
@@ -127,7 +127,7 @@ describe("a white thread", () => {
           vx: 2,
           jumps,
         });
-        courses.begin(over(1 + from));
+        courses.begin(over(1 + from), t);
         const course = courses.place(4, f, t);
         growing = [];
         const planes = [{ flying: f, course }];

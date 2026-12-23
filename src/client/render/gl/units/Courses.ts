@@ -108,6 +108,12 @@ export interface Way {
   readonly path: ArrayLike<number>;
 }
 
+/** The tile it is on by then. */
+function tileOn({ path, startTick, ticksPerStep }: Way, tick: number): number {
+  const step = Math.floor((tick - startTick) / ticksPerStep);
+  return path[within(step, 0, path.length - 1)];
+}
+
 interface Gait {
   /** Its place is the mean of so many ticks, of the means of so many: stairs
    *  that repeat as often as that, or a whole number of times, are gone. */
@@ -354,10 +360,7 @@ class Track implements Course {
       let ax = x;
       let ay = y;
       if (way !== undefined) {
-        const s = Math.floor(
-          (tick + k * ticks - way.startTick) / way.ticksPerStep,
-        );
-        const tile = way.path[within(s, 0, way.path.length - 1)];
+        const tile = tileOn(way, tick + k * ticks);
         ax = tile % mapW;
         ay = (tile - ax) / mapW;
       }
@@ -409,6 +412,24 @@ class Track implements Course {
     this.heading += this.turn;
   }
 
+  /** It comes into view on a way that is known: it was on it before. */
+  cameAlong(way: Way, tick: number, mapW: number): void {
+    const { xs, ys, px, py, at, steps } = this;
+    const tileAt = (ago: number) => tileOn(way, tick - ago);
+    for (let k = 0; k < xs.length; k++) {
+      const tile = tileAt(k);
+      const i = (at - 1 - k + 2 * xs.length) % xs.length;
+      xs[i] = tile % mapW;
+      ys[i] = (tile - xs[i]) / mapW;
+    }
+    for (let k = 0; k < px.length; k++) {
+      const tile = tileAt(k);
+      const i = (steps - 1 - k + 2 * px.length) % px.length;
+      px[i] = tile % mapW;
+      py[i] = (tile - px[i]) / mapW;
+    }
+  }
+
   /** That is the way it points, as it is first seen. */
   point(way: number): void {
     this.aimed = true;
@@ -422,6 +443,17 @@ class Track implements Course {
     this.heading = this.aimed ? this.heading + by : way;
     this.turn = by;
     this.aimed = true;
+  }
+
+  /** It is placed by something else from now on. */
+  placed({ x, y, vx, vy, heading, turn }: Aim): void {
+    this.x = x;
+    this.y = y;
+    this.vx = vx;
+    this.vy = vy;
+    this.heading = heading;
+    this.turn = turn;
+    this.bearing = null;
   }
 
   /** What homes in on something: right after its tiles, the angles gone. */
@@ -485,6 +517,8 @@ class Track implements Course {
 export class Courses {
   private readonly tracks = new Map<number, Track>();
   private tick = -1;
+  /** The one that was drawn before it. */
+  private before = -1;
   /** What the tick that begins takes over from the last one. */
   private over: Handover = STILL;
   /** The weights of a tick from now. */
@@ -496,24 +530,25 @@ export class Courses {
   constructor(private readonly mapW: number) {}
 
   /** A tick comes: what TickClock.tick() said of it. */
-  begin(over: Handover): void {
+  begin(over: Handover, tick: number): void {
     this.over = over;
+    this.before = this.tick;
+    this.tick = tick;
     this.soon = glideAt(Math.min(1, over.from + 1), over.from);
   }
 
   /** How this unit is drawn during the tick that begins; once a tick. `way`:
    *  the one it takes, if that is known. */
   step(u: UnitState, tick: number, way?: Way): Course {
-    let t = this.tracks.get(u.id);
-    const isNew = t === undefined || tick - t.tick > LOST;
-    if (t === undefined) {
-      t = new Track(GAITS[u.unitType]);
-      this.tracks.set(u.id, t);
-    } else if (t.tick === tick) return t;
+    const known = this.tracks.get(u.id);
+    if (known?.tick === tick) return known;
     const x = u.pos % this.mapW;
     const y = (u.pos - x) / this.mapW;
+    const isNew = known === undefined || !this.goesOn(known);
+    const t = isNew ? new Track(GAITS[u.unitType]) : known;
+    if (isNew) this.tracks.set(u.id, t);
     const ticks = isNew ? 1 : tick - t.tick;
-    this.tick = t.tick = tick;
+    t.tick = tick;
     const { gait } = t;
     const leaps = isNew || far(x - t.x, y - t.y);
     if (t.atRest && way === undefined && x === t.x && y === t.y) return t;
@@ -528,10 +563,12 @@ export class Courses {
         const ahead = way === undefined ? 0 : aheadOf(WEIGHTS.get(gait)!);
         const [fromX, fromY] = here ? [x, y] : [lastX, lastY];
         t.rest(fromX, fromY, ahead);
+        if (way) t.cameAlong(way, tick - 2, this.mapW);
         t.step(fromX, fromY, gait, way, this.mapW, tick - 1, 1);
         // In port, it already points to the open sea.
-        const out = isNew && way ? this.outOf(way, tick, x, y) : null;
-        if (out !== null) t.point(out);
+        const out = isNew && way ? this.outOf(way, tick) : null;
+        const bow = out ?? (known && this.bowOf(known, x, y, tick));
+        if (typeof bow === "number") t.point(bow);
       }
       t.step(x, y, gait, way, this.mapW, tick, ticks);
     }
@@ -544,33 +581,43 @@ export class Courses {
   /** The same, for what is placed by something else (Rails.ts, Flights.ts). */
   place(id: number, aim: Aim, tick: number): Course {
     let t = this.tracks.get(id);
-    const isNew = t === undefined || tick - t.tick > LOST;
+    if (t?.tick === tick) return t;
+    const isNew = t === undefined || !this.goesOn(t);
     if (t === undefined) {
       t = new Track(undefined);
       this.tracks.set(id, t);
-    } else if (t.tick === tick) return t;
+    }
     const leaps = isNew || aim.jumps === true || far(aim.x - t.x, aim.y - t.y);
     const shown = leaps ? null : this.shownBy(t);
-    this.tick = t.tick = tick;
-    t.x = aim.x;
-    t.y = aim.y;
-    t.vx = aim.vx;
-    t.vy = aim.vy;
-    t.heading = aim.heading;
-    t.turn = aim.turn;
+    t.tick = tick;
+    t.placed(aim);
     if (shown === null) t.appear(this.over.from);
     else t.goOnFrom(shown);
     return t;
   }
 
-  /** Which way a ship is to go from (x, y) in the next few ticks. */
-  private outOf(way: Way, tick: number, x: number, y: number): number | null {
-    const steps = (tick + LOOKS_OUT - way.startTick) / way.ticksPerStep;
-    const { path } = way;
-    const tile = path[within(Math.floor(steps), 0, path.length - 1)];
-    const tx = tile % this.mapW;
-    const [dx, dy] = [tx - x, (tile - tx) / this.mapW - y];
+  /** Whether it was drawn right before the tick that begins. Out of view, or
+   *  in a replay that is wound back, where it was tells nothing. */
+  private goesOn(t: Track): boolean {
+    const since = this.tick - this.before;
+    return t.tick === this.before && since > 0 && since <= LOST;
+  }
+
+  /** Which way a ship goes on that way, over a few ticks around this one. */
+  private outOf(way: Way, tick: number): number | null {
+    const from = tileOn(way, tick - LOOKS_OUT);
+    const to = tileOn(way, tick + LOOKS_OUT);
+    const [fx, tx] = [from % this.mapW, to % this.mapW];
+    const [dx, dy] = [tx - fx, (to - tx - (from - fx)) / this.mapW];
     return dx === 0 && dy === 0 ? null : Math.atan2(dy, dx);
+  }
+
+  /** Which way it still points, seen again at (x, y): nobody knows, if it has
+   *  been away for long. */
+  private bowOf(t: Track, x: number, y: number, tick: number): number | null {
+    const away = tick - t.tick;
+    const lies = Math.abs(t.x - x) + Math.abs(t.y - y) < 1;
+    return lies || (away > 0 && away <= LOST) ? t.heading : null;
   }
 
   /** Where it shows as this tick comes, and how fast it goes there. */
@@ -590,9 +637,10 @@ export class Courses {
    *  where it was when it did, and how fast it went. */
   roadOf(unitID: number): Road | undefined {
     const t = this.tracks.get(unitID);
-    // Long out of view: nobody saw where it was.
-    if (t === undefined || this.tick - t.tick > 1) return undefined;
+    if (t === undefined) return undefined;
     if (t.tick !== this.tick) {
+      // Out of view: nobody saw where it was.
+      if (!this.goesOn(t)) return undefined;
       const { x, y, way, vx, vy } = this.shownBy(t);
       return { x: x + 0.5, y: y + 0.5, dx: vx, dy: vy, heading: way };
     }

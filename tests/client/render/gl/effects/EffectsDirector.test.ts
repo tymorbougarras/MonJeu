@@ -349,6 +349,27 @@ describe("units on their way out", () => {
     expect(leaves.x - wreck.x).toBeCloseTo(6);
   });
 
+  it("runs a boat up on its beach from where it is seen", () => {
+    const stage = new Stage();
+    const road = { x: 498.5, y: 500.5, dx: 1, dy: 0, heading: 0.1 };
+    stage.roads.set(9, road);
+    stage.dies("Transport", { reachedTarget: true, unitID: 9 });
+    const [boat] = stage.wrecks;
+    const at = (seconds: number) => fallen(boat, seconds / boat.seconds);
+    expect(at(0)).toEqual({ x: 498.5, y: 500.5 });
+    // As fast as it was: ten tiles a second.
+    expect(at(0.02).x - 498.5).toBeGreaterThan(0.17);
+    expect(at(0.02).x - 498.5).toBeLessThan(0.21);
+    expect(at(0.8)).toEqual({ x: 500.5, y: 500.5 });
+    expect(at(5)).toEqual({ x: 500.5, y: 500.5 });
+  });
+
+  it("leaves one that nobody saw come on its beach", () => {
+    const stage = new Stage();
+    stage.dies("Transport", { reachedTarget: true, unitID: 9 });
+    expect(fallen(stage.wrecks[0], 0)).toEqual({ x: 500.5, y: 500.5 });
+  });
+
   it("never keeps more than it can draw", () => {
     const wrecks = new Wrecks(() => 0);
     for (let i = 0; i < 500; i++) wrecks.add(wreck);
@@ -409,7 +430,7 @@ describe("The fire of missiles", () => {
         ...{ isActive: true, targetable: true, health: null },
         ...{ targetTile: null, trainType: null },
       } as Partial<UnitState> as UnitState;
-      courses.begin(clock.tick(now));
+      courses.begin(clock.tick(now), t);
       const course = courses.step(u, t);
       stage.roads.set(1, courses.roadOf(1)!);
       stage.particles = [];

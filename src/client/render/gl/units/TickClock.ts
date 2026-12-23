@@ -35,6 +35,13 @@ const LAST = 5;
 const EASE = 0.05;
 const NEAR = 0.15;
 const EASE_FAR = 0.6;
+/** Times the pace so far that two ticks in a row have to last to be the pace
+ *  from now on; and that one has to for it to be held up, the ticks after it
+ *  coming in a burst. */
+const SLOWER = 1.5;
+const HELD_UP = 2.5;
+/** Shorter than this share of it, a tick comes in such a burst. */
+const BURST = 0.6;
 /** Milliseconds a tick can last. */
 const LEAST = 8;
 const MOST = 400;
@@ -50,7 +57,11 @@ export class TickClock {
   private pace = 1;
   /** How fast it ran as the tick came, ticks a tick. */
   private ran = 1;
-  private readonly lasted: number[] = [];
+  private lasted: number[] = [];
+  /** How long the last tick took, if it was a long one; 0 otherwise. */
+  private long = 0;
+  /** Milliseconds that a burst of ticks still has to make up for. */
+  private owed = 0;
 
   /** `tickMs`: what a tick lasts, until enough of them came to tell. */
   constructor(private tickMs: number) {}
@@ -118,12 +129,31 @@ export class TickClock {
   }
 
   private measure(ms: number): void {
+    const { long, tickMs } = this;
+    this.long = ms > tickMs * SLOWER ? ms : 0;
+    if (long > 0 && this.long > 0) {
+      // One may be late; two are another pace.
+      this.owed = 0;
+      this.lasted = [within(long, LEAST, MOST), within(ms, LEAST, MOST)];
+      this.tickMs = (this.lasted[0] + this.lasted[1]) / 2;
+      return;
+    }
+    if (ms > tickMs * HELD_UP) {
+      this.owed = ms - tickMs;
+      return;
+    }
+    if (this.owed > 0 && ms < tickMs * BURST) {
+      // They were held up: that is not how fast the game goes.
+      this.owed -= tickMs - ms;
+      return;
+    }
+    this.owed = 0;
     const { lasted } = this;
     lasted.push(within(ms, LEAST, MOST));
     if (lasted.length > LAST) lasted.shift();
     const mean = lasted.reduce((a, b) => a + b, 0) / lasted.length;
     const off = Math.abs(Math.log(mean / this.tickMs)) - NEAR;
-    const more = lasted.length < LAST ? 0 : Math.max(0, off) * EASE_FAR;
+    const more = lasted.length < 3 ? 0 : Math.max(0, off) * EASE_FAR;
     this.tickMs += (mean - this.tickMs) * Math.min(EASE_FAR, EASE + more);
   }
 }

@@ -109,7 +109,15 @@ export function uploadSteps(
   return [
     ["land", () => uploadLand(view, frame)],
     ["traffic", () => view.planTraffic(units, tick, frame.ways)],
-    ["units", () => view.updateUnits(units, tick, frame.ways)],
+    [
+      "units",
+      () => {
+        view.updateUnits(units, tick, frame.ways);
+        // What sinks or falls is a wreck from the same picture on.
+        const { deadUnits } = frame.events;
+        if (deadUnits.length > 0) view.applyDeadUnits(deadUnits);
+      },
+    ],
     ["threads", () => view.leaveThreads()],
     ["effects", () => view.playEffects(units, tick)],
     ["followers", () => view.followUnits(units, tick)],
@@ -158,9 +166,6 @@ function uploadLand(view: FrameUploadTarget, frame: FrameData): void {
 
 function uploadRest(view: FrameUploadTarget, frame: FrameData): void {
   // --- Ephemeral effects ---
-  if (frame.events.deadUnits.length > 0) {
-    view.applyDeadUnits(frame.events.deadUnits);
-  }
   if (frame.events.conquestEvents.length > 0) {
     view.applyConquestEvents(frame.events.conquestEvents);
   }
