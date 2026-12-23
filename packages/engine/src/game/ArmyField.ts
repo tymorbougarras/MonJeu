@@ -642,7 +642,7 @@ export class ArmyField {
       shares.set(c, Math.min(1, left / there));
       left -= there;
     }
-    return this.strike(p, shares);
+    return shares.size > 0 ? this.strike(p, shares) : 0;
   }
 
   // ---- queries -------------------------------------------------------
@@ -659,9 +659,9 @@ export class ArmyField {
     return s;
   }
 
-  /** How fast those of `f` on `c` walk to `next` now, in tiles a tick. */
-  paceOf(f: PlayerField, c: number, next: number): number {
-    if (next === c || this.perils.waits(f, c, next)) return 0;
+  /** How fast those on `c` walk to `next` now, in tiles a tick. */
+  paceOf(c: number, next: number): number {
+    if (next === c || this.perils.waits(c, next)) return 0;
     return (CELL * MARCH_CELLS) / FIELD_STEP / this.stepCost(c, next);
   }
 
@@ -1090,6 +1090,7 @@ export class ArmyField {
       carried,
     );
     if (goals.sea === true) o.embark = tile;
+    else this.perils.forget(f, goals.cells);
     this.setDistances(f, o, dist);
     this.addOrder(f, o);
     return true;
@@ -2135,7 +2136,7 @@ export class ArmyField {
         let n = this.nextCell(c, d, dist, aim);
         if (peril) {
           n = this.perils.towards(f, c, n);
-          if (this.perils.waits(f, c, n)) {
+          if (this.perils.waits(c, n)) {
             next.set(c, n);
             break;
           }

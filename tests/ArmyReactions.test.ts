@@ -548,6 +548,42 @@ describe("a fire", () => {
     ).toBeGreaterThan(called / 2);
   });
 
+  test("leaves those G posts meanwhile at their new post", () => {
+    post(me, 100, 68);
+    const e = begin(WorldEventKind.ForestFire, game.ref(100, 68));
+    run(60);
+    const f = field.field(me);
+    // G takes everyone from where they wait to a place right beside.
+    const [{ at }] = f.posts.values();
+    const to = field.cellCentre(at - 2);
+    const hold = (h: ArmyHold) =>
+      game.addExecution(new ArmyExecution(me, to, 0, h));
+    hold("grab");
+    run(130);
+    hold("drop");
+    run(30);
+    const there = count((c) => f.stay.has(c));
+    expect(there).toBeCloseTo(me.troops(), 0);
+    end(e);
+    run(150);
+    expect(count((c) => field.cheb(c, at - 2) <= 3)).toBeCloseTo(there, 0);
+  });
+
+  test("stops nobody of a country that has no other land", () => {
+    rect(enemy, 60, 20, 120, 120);
+    rect(enemy, 20, 60, 60, 120);
+    run(1);
+    post(me, 28, 28);
+    const e = begin(WorldEventKind.ForestFire, game.ref(40, 40));
+    e.radius = 40;
+    run(1);
+    expect(field.field(me).threat.out.size).toBe(0);
+    send(me, game.ref(52, 52), me.troops());
+    run(40);
+    // They have all left for where they are sent.
+    expect(count((c) => field.cheb(c, cellAt(28, 28)) <= 1)).toBe(0);
+  });
+
   test("keeps the guard's line and new soldiers behind it", () => {
     // On the border with the enemy.
     const e = begin(WorldEventKind.ForestFire, game.ref(112, 68));
@@ -606,9 +642,8 @@ describe("a sandstorm", () => {
   test("slows them as much as the map is told, and nothing more", () => {
     const e = begin(WorldEventKind.Sandstorm, game.ref(60, 68));
     while (game.ticks() <= e.startAt) run(1);
-    const f = field.field(me);
     const [a, b] = [cellAt(60, 68), cellAt(68, 68)];
-    const pace = field.paceOf(f, a, b);
+    const pace = field.paceOf(a, b);
     const speed = worldEventArmySpeed(
       game.map(),
       worldEvents(game),
@@ -616,7 +651,7 @@ describe("a sandstorm", () => {
       game.ticks(),
     );
     expect(speed).toBe(WORLD_EVENTS[WorldEventKind.Sandstorm].armySpeed);
-    const clear = field.paceOf(f, cellAt(100, 68), cellAt(108, 68));
+    const clear = field.paceOf(cellAt(100, 68), cellAt(108, 68));
     expect(pace).toBeCloseTo(clear * speed, 5);
     // Nobody leaves it, and they cross it at that pace.
     post(me, 44, 68);
@@ -773,7 +808,7 @@ describe("a flood", () => {
     const [from, to] = [way[0], way[way.length - 1]];
     const n = me.troops();
     const waded = way.slice(1, -1);
-    const pace = field.paceOf(f, waded[0], waded[1]);
+    const pace = field.paceOf(waded[0], waded[1]);
     expect(pace).toBeGreaterThan(0);
     expect(pace).toBeLessThan(MARCH_SPEED / 10 / 2);
     f.orders = [];

@@ -586,7 +586,7 @@ export class ArmyPull {
       };
       let n = onward();
       while (n >= 0 && left > 0) {
-        if (af.perils.waits(f, c, n)) break;
+        if (af.perils.waits(c, n)) break;
         const cost = af.stepCost(c, n);
         const need = (1 - q) * cost;
         if (left < need) {
@@ -683,6 +683,7 @@ export class ArmyPull {
       if (o.embark < 0) af.addStay(f, c, m);
       there += m;
     }
+    if (o.embark < 0) af.perils.forget(f, pool.keys());
     if (there >= 1) {
       const l = this.landings.get(p.smallID()) ?? [];
       l.push(this.poolTile(o), Math.round(there));
