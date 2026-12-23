@@ -6,8 +6,9 @@
  * one would turn on the spot to leave by the other: there its way is a wide
  * bend from the one to the other. Everywhere else it is on its rails to the
  * hair. Where it would all but turn back there is no such bend: it goes into
- * the station, and comes out again on the other side. The same where the next railroad doesn't begin where the last one ends, for a
- * station that joined it a little further on: a train never leaves its rails.
+ * the station, and comes out again on the other side. The same where the next
+ * railroad doesn't begin where the last one ends, for a station that joined it
+ * a little further on: a train never leaves its rails.
  */
 
 import { measure, type RailLine } from "./RailLine";
@@ -52,15 +53,9 @@ function round(p0: number, p1: number, p2: number, p3: number, k: number) {
   );
 }
 
-/** The place `s` tiles along a line, between its points `a` and `b`; `lo`:
- *  the last of them before it. */
-function on(
-  { xs, ys, at }: RailLine,
-  s: number,
-  a: number,
-  b: number,
-  lo = before(at, s, a, b),
-) {
+/** The place `s` tiles along a line, between its points `a` and `b`. */
+function on({ xs, ys, at }: RailLine, s: number, a: number, b: number) {
+  const lo = before(at, s, a, b);
   const hi = Math.min(b, lo + 1);
   const gap = at[hi] - at[lo];
   const k = gap > 0 ? Math.max(0, Math.min(1, (s - at[lo]) / gap)) : 0;
@@ -94,7 +89,12 @@ const turnOf = (from: number, to: number) =>
 
 /** Makes each value from `from` to `to` the mean of those around it, as many
  *  as `reach` says. */
-function ease(v: number[], from: number, to: number, reach: Uint8Array): void {
+function ease(
+  v: Float64Array,
+  from: number,
+  to: number,
+  reach: Uint8Array,
+): void {
   const was = v.slice(from, to + 1);
   for (let i = from; i <= to; i++) {
     const r = Math.min(reach[i], i - from, to - i);
@@ -112,17 +112,23 @@ function drive(line: RailLine, a: number, b: number, joins: readonly number[]) {
   const [begins, ends] = [line.at[a], line.at[b]];
   const n = Math.max(1, Math.round((ends - begins) / STEP));
   const step = (ends - begins) / n;
-  const xs: number[] = [];
-  const ys: number[] = [];
-  const looks: number[] = [];
+  const xs = new Float64Array(n + 1);
+  const ys = new Float64Array(n + 1);
+  const looks = new Float64Array(n + 1);
+  // As on() has it, for a thousand points at once.
+  const { xs: px, ys: py, at } = line;
   let lo = a;
   for (let i = 0; i <= n; i++) {
     const s = begins + step * i;
-    while (lo < b - 1 && line.at[lo + 1] <= s) lo++;
-    const { x, y } = on(line, s, a, b, lo);
-    xs.push(x);
-    ys.push(y);
-    looks.push(s);
+    while (lo < b - 1 && at[lo + 1] <= s) lo++;
+    const hi = Math.min(b, lo + 1);
+    const gap = at[hi] - at[lo];
+    const k = gap > 0 ? Math.max(0, Math.min(1, (s - at[lo]) / gap)) : 0;
+    const o = Math.max(a, lo - 1);
+    const e = Math.min(b, hi + 1);
+    xs[i] = round(px[o], px[lo], px[hi], px[e], k);
+    ys[i] = round(py[o], py[lo], py[hi], py[e], k);
+    looks[i] = s;
   }
   const reach = new Uint8Array(n + 1);
   joins.forEach((i, k) => {
@@ -202,9 +208,8 @@ const breaksAt = ({ xs, ys }: RailLine, i: number) =>
 export function trainWay(line: RailLine, stops: ArrayLike<number>): TrainWay {
   const last = Math.max(0, line.at.length - 1);
   const at = (k: number) => (k < 0 ? 0 : Math.min(last, stops[k]));
-  const xs: number[] = [];
-  const ys: number[] = [];
-  const looks: number[] = [];
+  const parts: ReturnType<typeof drive>[] = [];
+  let n = 0;
   const doors: number[] = [];
   let from = 0;
   let joins: number[] = [];
@@ -224,33 +229,38 @@ export function trainWay(line: RailLine, stops: ArrayLike<number>): TrainWay {
     }
     const part = drive(line, from, to, joins);
     joins = [];
-    if (xs.length > 0) doors.push(xs.length);
-    xs.push(...part.xs);
-    ys.push(...part.ys);
-    looks.push(...part.looks);
+    if (n > 0) doors.push(n);
+    parts.push(part);
+    n += part.xs.length;
     from = i;
   }
 
-  const way: RailLine = {
-    xs: Float32Array.from(xs),
-    ys: Float32Array.from(ys),
-    at: new Float32Array(xs.length),
-  };
+  const xs = new Float32Array(n);
+  const ys = new Float32Array(n);
+  const looks = new Float64Array(n);
+  let done = 0;
+  for (const part of parts) {
+    xs.set(part.xs, done);
+    ys.set(part.ys, done);
+    looks.set(part.looks, done);
+    done += part.xs.length;
+  }
+  const way: RailLine = { xs, ys, at: new Float32Array(n) };
   measure(way, doors);
   // It passes a stop where it comes the nearest to it.
   const stands = new Float32Array(stops.length);
   let j = 0;
   for (let k = 0; k < stops.length; k++) {
     const i = at(k);
-    while (j < xs.length - 1 && looks[j] < line.at[i]) j++;
+    while (j < n - 1 && looks[j] < line.at[i]) j++;
     let least = Infinity;
-    for (let q = j; q < xs.length && q <= j + PAST / STEP; q++) {
+    for (let q = j; q < n && q <= j + PAST / STEP; q++) {
       const d = Math.hypot(xs[q] - line.xs[i], ys[q] - line.ys[i]);
       if (d >= least) continue;
       least = d;
       stands[k] = way.at[q];
     }
-    if (i === last && xs.length > 0) stands[k] = way.at[xs.length - 1];
+    if (i === last && n > 0) stands[k] = way.at[n - 1];
   }
   return { ...way, stands, doors };
 }

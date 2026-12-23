@@ -13,7 +13,7 @@ export interface Rect {
 
 /** Tiles around the view, at the least, and as a share of it. */
 const AROUND = 40;
-const SHARE = 0.35;
+const SHARE = 0.2;
 
 export class Scope {
   /** All of the map, until someone looks at it. */

@@ -54,9 +54,10 @@ const NOW = 0.25;
 /** Ticks at once, at the most: a game that is hurried on. */
 const MOST = 20;
 /** Ways of trains worked out in a tick at the most: of those in view, and of
- *  others so that they are ready. */
-const IN_VIEW = 12;
+ *  others around, so many tiles away, so that they are ready. */
+const IN_VIEW = 40;
 const READY = 2;
+const SOON = 120;
 /** Ticks in which a train fades that is called off on its way. */
 const FADES = 9;
 
@@ -131,10 +132,12 @@ class Spot {
 
   /** From the middle of the line to its right track. */
   keepRight(): void {
-    const long = Math.hypot(this.dx, this.dy);
+    // For every vehicle in view: Math.hypot takes far longer.
+    const { dx, dy } = this;
+    const long = Math.sqrt(dx * dx + dy * dy);
     if (long < 1e-6) return;
-    this.x -= (this.dy / long) * TRACK;
-    this.y += (this.dx / long) * TRACK;
+    this.x -= (dy / long) * TRACK;
+    this.y += (dx / long) * TRACK;
   }
 }
 
@@ -209,9 +212,11 @@ export class Vehicle {
     this.turn =
       long > 0 ? ((ox * (a.dy - b.dy) - oy * (a.dx - b.dx)) / long) * v : 0;
     // Inside a bend the way is shorter, outside it is longer.
-    const goes = Math.atan2(a.dy + b.dy, a.dx + b.dx);
-    this.vx -= Math.cos(goes) * TRACK * this.turn;
-    this.vy -= Math.sin(goes) * TRACK * this.turn;
+    const [gx, gy] = [a.dx + b.dx, a.dy + b.dy];
+    const goes = Math.sqrt(gx * gx + gy * gy);
+    if (goes < 1e-6) return;
+    this.vx -= (gx / goes) * TRACK * this.turn;
+    this.vy -= (gy / goes) * TRACK * this.turn;
   }
 }
 
@@ -294,12 +299,17 @@ export class Rails {
 
   constructor(private readonly mapW: number) {}
 
-  /** Works out the ways of a few trains ahead of time. When the view widens a
-   *  hundred of them come into it at once. */
-  prepare(runs: ReadonlyMap<number, TrainRun>): void {
+  /** Works out the ways of a few trains near `scope` ahead of time: when the
+   *  view moves, many of them may come into it at once. */
+  prepare(
+    runs: ReadonlyMap<number, TrainRun>,
+    units: ReadonlyMap<number, UnitState>,
+    scope: Scope,
+  ): void {
     let left = READY;
-    for (const run of runs.values()) {
+    for (const [engine, run] of runs) {
       if (this.ready.has(run)) continue;
+      if (this.passesUnseen(units, engine, scope, SOON)) continue;
       if (left-- === 0) return;
       void run.line;
       this.ready.add(run);
@@ -359,16 +369,18 @@ export class Rails {
     return out;
   }
 
-  /** Whether a train is so far out of `scope` that none of it can be in it. */
+  /** Whether a train is so far out of `scope`, or more than so many tiles
+   *  farther, that none of it can be in it. */
   private passesUnseen(
     units: ReadonlyMap<number, UnitState>,
     engine: number,
     scope: Scope,
+    more = 0,
   ): boolean {
     const u = units.get(engine);
     if (!u?.isActive) return false;
     const x = u.pos % this.mapW;
-    return !scope.has(x, (u.pos - x) / this.mapW, 2 * LONGEST);
+    return !scope.has(x, (u.pos - x) / this.mapW, 2 * LONGEST + more);
   }
 
   /** How great the station is that sent it out: the one where its way begins,

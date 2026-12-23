@@ -125,7 +125,13 @@ export function measure(
   for (let i = 1; i < xs.length; i++) {
     const broken = breaks[next] === i;
     if (broken) next++;
-    const far = Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
-    at[i] = at[i - 1] + (broken ? 0 : far);
+    if (broken) {
+      at[i] = at[i - 1];
+      continue;
+    }
+    // Every train's way comes by here: Math.hypot takes ten times as long.
+    const dx = xs[i] - xs[i - 1];
+    const dy = ys[i] - ys[i - 1];
+    at[i] = at[i - 1] + Math.sqrt(dx * dx + dy * dy);
   }
 }

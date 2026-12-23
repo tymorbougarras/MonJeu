@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { Scope } from "../../../../src/client/render/gl/units/Scope";
 
-const view = { minX: 1000, minY: 500, maxX: 1200, maxY: 600 };
+const view = { minX: 1000, minY: 500, maxX: 1300, maxY: 600 };
 
 describe("what moves is worked out", () => {
   it("everywhere, until someone looks", () => {
@@ -16,8 +16,8 @@ describe("what moves is worked out", () => {
     const scope = new Scope();
     scope.around(view);
     // A share of the view, but never less than so many tiles.
-    expect(scope.has(1000 - 69, 550)).toBe(true);
-    expect(scope.has(1000 - 71, 550)).toBe(false);
+    expect(scope.has(1000 - 59, 550)).toBe(true);
+    expect(scope.has(1000 - 61, 550)).toBe(false);
     expect(scope.has(1100, 600 + 39)).toBe(true);
     expect(scope.has(1100, 600 + 41)).toBe(false);
     // What is long counts from further away.
@@ -31,9 +31,9 @@ describe("what moves is worked out", () => {
       ...view,
       ...{ minX: view.minX + by, maxX: view.maxX + by },
     });
-    expect(scope.covers(moved(60))).toBe(true);
-    expect(scope.covers(moved(80))).toBe(false);
-    scope.around(moved(80));
-    expect(scope.covers(moved(80))).toBe(true);
+    expect(scope.covers(moved(50))).toBe(true);
+    expect(scope.covers(moved(70))).toBe(false);
+    scope.around(moved(70));
+    expect(scope.covers(moved(70))).toBe(true);
   });
 });

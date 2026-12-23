@@ -113,6 +113,8 @@ const WARSHIP_COL = UNIT_ORDER.indexOf(UT_WARSHIP);
  *  pixels, medals take over, the second number of pixels across: half of
  *  MEDAL_CELL, so that they stay sharp. */
 const MEDAL_BELOW_PX = 18;
+/** Trains are made ready to be seen from this many times farther on. */
+const SOON = 1.6;
 /** From here on, a screen pixel takes in so many of a picture, even of the
  *  smallest, that a few points of it are enough. Trains and planes, that are
  *  seen from near, always get all of them. */
@@ -627,8 +629,8 @@ export class UnitPass {
     if (tick === this.lastGameTick || tick === this.planned?.tick) return;
     const { scope } = this;
     if (this.view !== null) scope.around(this.view);
-    this.rails.prepare(trains);
     const near = !this.fromAfar();
+    if (!this.fromAfar(SOON)) this.rails.prepare(trains, units, scope);
     this.planned = {
       tick,
       vehicles: near ? this.rails.step(trains, units, tick, scope) : [],
@@ -907,9 +909,10 @@ export class UnitPass {
     into.push({ course, length, width, from: from * share, to: to * share });
   }
 
-  /** Whether medals stand for what fights. */
-  private fromAfar(): boolean {
-    const zoom = this.zoom / displayDpr();
+  /** Whether medals stand for what fights, or would once so many times
+   *  nearer. */
+  private fromAfar(times = 1): boolean {
+    const zoom = (this.zoom / displayDpr()) * times;
     return this.settings.unit.unitSize * zoom < MEDAL_BELOW_PX;
   }
 

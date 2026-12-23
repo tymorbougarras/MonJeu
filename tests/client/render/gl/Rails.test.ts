@@ -292,7 +292,7 @@ describe("a train nobody sees", () => {
     const line = run(FIRST).line;
     let asked = 0;
     const runs = new Map(
-      Array.from({ length: 30 }, (_, i) => {
+      Array.from({ length: 100 }, (_, i) => {
         const lazy: TrainRun = {
           ...{ startTick: START, speed: 2, path: FIRST, carUnitIds: [] },
           stops: [FIRST.length],
@@ -305,16 +305,22 @@ describe("a train nobody sees", () => {
       }),
     );
     const rails = new Rails(W);
-    rails.prepare(runs);
-    rails.prepare(runs);
-    expect(asked).toBe(4);
     const units = new Map([...runs.keys()].map((id) => [id, alive(id)]));
+    const all = new Scope();
+    rails.prepare(runs, units, all);
+    rails.prepare(runs, units, all);
+    expect(asked).toBe(4);
+    // None of those that are nowhere near.
+    const elsewhere = new Scope();
+    elsewhere.around({ minX: 1e4, minY: 1e4, maxX: 1e4, maxY: 1e4 });
+    rails.prepare(runs, units, elsewhere);
+    expect(asked).toBe(4);
     const drawn = [1, 2, 3].map((t) => {
       rails.step(runs, units, START + t);
       return [...runs.keys()].filter((id) => rails.drives(id)).length;
     });
     // Those that wait go from tile to tile meanwhile.
-    expect(drawn).toEqual([16, 28, 30]);
+    expect(drawn).toEqual([44, 84, 100]);
   });
 
   it("is where it should be when it is seen from near again", () => {
