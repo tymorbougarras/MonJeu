@@ -2,7 +2,10 @@
 
 import { writeFileSync } from "fs";
 import { describe, expect, it } from "vitest";
-import { shortWay } from "../../../../src/client/render/gl/units/Courses";
+import {
+  type Course,
+  shortWay,
+} from "../../../../src/client/render/gl/units/Courses";
 import {
   curveTo,
   type Pose,
@@ -49,9 +52,11 @@ type Shown = Omit<Flying, "height" | "bank"> & {
 class Game {
   readonly units = new Map<number, UnitState>();
   readonly strips = new Map<number, Strip[]>();
+  /** Where carriers are drawn. */
+  readonly decks = new Map<number, Course>();
   readonly flights = new Flights(W, {
     runways: (id) => this.strips.get(id) ?? [],
-    courseOf: () => undefined,
+    courseOf: (id) => this.decks.get(id),
     deck: 20,
   });
   tick = 0;
@@ -318,6 +323,103 @@ describe("a bomber", () => {
     }
     g.units.delete(5);
     expect(g.draw()).toHaveLength(0);
+  });
+});
+
+describe("a bomber on its way back to a carrier", () => {
+  /** The carrier sails half a tile a tick, and turns all the while. */
+  function comesBack(turn: number, far = 90, knownFrom = 0) {
+    const g = new Game();
+    const place = { x: 500, y: 500, heading: 0.4 };
+    const carrier = g.add(
+      unit(1, "Aircraft Carrier", { pos: at(500, 500), lastPos: at(500, 500) }),
+    );
+    let ticks = 0;
+    const sail = () => {
+      const { x, y } = place;
+      place.heading += turn;
+      place.x += Math.cos(place.heading) * 0.5;
+      place.y += Math.sin(place.heading) * 0.5;
+      const [vx, vy] = [place.x - x, place.y - y];
+      carrier.lastPos = carrier.pos;
+      carrier.pos = at(place.x, place.y);
+      // It is where it was drawn at the last tick that the planes are told.
+      if (ticks++ < knownFrom) return;
+      g.decks.set(1, { x, y, vx, vy, heading: place.heading, turn } as Course);
+    };
+    sail();
+    const u = g.add(
+      unit(5, "Bomber", {
+        ...{ pos: at(500 + far, 460), lastPos: at(500 + far + 2, 459) },
+        targetUnitId: 1,
+      }),
+    );
+    /** The plane, and where it is on the deck. */
+    const next = () => {
+      const [f] = g.draw();
+      const [dx, dy] = f ? [f.x - place.x, f.y - place.y] : [0, 0];
+      const [cos, sin] = [Math.cos(place.heading), Math.sin(place.heading)];
+      sail();
+      return (
+        f && { ...f, along: dx * cos + dy * sin, off: dy * cos - dx * sin }
+      );
+    };
+    /** Until the game has it there. */
+    const fly = () => {
+      const way = [next()!];
+      while (!g.go(u, place.x, place.y, 2)) way.push(next()!);
+      u.targetable = false;
+      return way;
+    };
+    return { g, u, next, fly };
+  }
+  const smooth = (way: readonly Shown[]) => {
+    for (let i = 1; i < way.length; i++) {
+      expect(step(way[i - 1], way[i])).toBeLessThan(3.4);
+      const turns = shortWay(way[i].heading - way[i - 1].heading);
+      expect(Math.abs(turns)).toBeLessThan(0.6);
+    }
+  };
+
+  it.each([0, 0.01, -0.02])("lands on its deck as it turns by %f", (turn) => {
+    const { fly, next, g } = comesBack(turn);
+    const way = fly();
+    for (let f = next(); f; f = next()) way.push(f);
+    smooth(way);
+    expect(g.touches).toHaveLength(1);
+    const lands = way.findIndex((f) => f.height === 0);
+    expect(lands).toBeGreaterThan(20);
+    for (const f of way.slice(lands)) {
+      expect(Math.abs(f.off)).toBeLessThan(0.7);
+      expect(Math.abs(f.along)).toBeLessThan(10);
+    }
+  });
+
+  it.each([8, 14, 25, 60])("comes into view with it, %d tiles off", (far) => {
+    const { fly, next } = comesBack(0.01, far, 2);
+    const way = fly();
+    for (let f = next(); f; f = next()) way.push(f);
+    for (const f of way) {
+      expect(Math.hypot(f.along, f.off)).toBeLessThan(far + 60);
+    }
+    const last = way[way.length - 1];
+    expect(Math.abs(last.off)).toBeLessThan(0.7);
+  });
+
+  it("stays where the deck was when that is sunk, or goes down with it", () => {
+    for (const goesDown of [false, true]) {
+      const { fly, next, g, u } = comesBack(0.01);
+      const way = fly();
+      way.push(next()!, next()!);
+      g.decks.delete(1);
+      g.units.delete(1);
+      const { decks } = g;
+      decks.set = () => decks;
+      if (goesDown) g.units.delete(u.id);
+      const after = next();
+      if (goesDown) expect(after).toBeUndefined();
+      else expect(step(way[way.length - 1], after!)).toBeLessThan(2);
+    }
   });
 });
 

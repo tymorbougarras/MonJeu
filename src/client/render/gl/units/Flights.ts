@@ -113,8 +113,10 @@ const LATEST = 10;
 /** Ticks: runways are looked for again, and what is called off fades. */
 const LOOKS_AGAIN = 8;
 const FADES = 8;
-/** A deck that has gone this far is not where it was to land. */
-const DRIFTS = 1.5;
+/** A deck that has gone this far, or turned by so much, is not where it was to
+ *  land. Little by little: one bend is better than ten corrections. */
+const DRIFTS = 0.3;
+const VEERS = 0.02;
 /** After more ticks than that at once, nothing goes on from where it was. */
 const TOO_LONG = 20;
 
@@ -202,6 +204,13 @@ export interface Ground {
   deck: number;
 }
 
+/** A carrier's deck at the end of the tick that comes. */
+interface Deck extends Pose {
+  /** Tiles a tick. */
+  vx: number;
+  vy: number;
+}
+
 class Flight implements Flying {
   s = 0;
   v = 0;
@@ -233,9 +242,13 @@ class Flight implements Flying {
   gameY = 0;
   plan: Plan | null = null;
   goal: Goal | null = null;
-  /** The deck it lands on was there then. */
-  deckX = 0;
-  deckY = 0;
+  /** The deck it lands on: where its plan has it, and where it is, or was when
+   *  it was last drawn. */
+  deck: Pose | null = null;
+  deckNow: Deck | null = null;
+  /** What the deck adds to its speed. */
+  carriedX = 0;
+  carriedY = 0;
   touched = false;
   /** The game is done with it: since when, and whether it was there. */
   gone = -1;
@@ -269,6 +282,13 @@ export class Flights {
   /** Where wheels touch the ground this tick. */
   get touching(): readonly Touch[] {
     return this.touches;
+  }
+
+  /** None of them is drawn from here for a while. */
+  clear(): void {
+    this.flights.clear();
+    this.touches = [];
+    this.tick = -Infinity;
   }
 
   /** Every plane in `scope` at a tick; glide() before they are drawn. Those
@@ -336,8 +356,8 @@ export class Flights {
         continue;
       }
       const v = f.v * ticks;
-      f.vx = Math.cos(f.heading) * v;
-      f.vy = Math.sin(f.heading) * v;
+      f.vx = Math.cos(f.heading) * v + f.carriedX * ticks;
+      f.vy = Math.sin(f.heading) * v + f.carriedY * ticks;
       f.turn = f.bends * ticks;
       out.push(f);
     }
@@ -355,7 +375,10 @@ export class Flights {
 
   /** The game is done with this plane; false when nothing more of it shows. */
   private leaves(f: Flight, tick: number): boolean {
-    if (f.gone >= 0) return true;
+    // One that goes down with its carrier is the effects' to show.
+    if (f.gone >= 0) {
+      return f.type !== UT_BOMBER || this.units.get(f.id)?.isActive === true;
+    }
     const { goal, plan } = f;
     // Its soldiers jumped, or it was shot down: the effects show the rest.
     if (plan === null || goal === null || f.type === UT_TRANSPORT_PLANE) {
@@ -410,6 +433,12 @@ export class Flights {
     if (f.plan === null || f.goal === null) return;
     // On time: the rest of its way in the ticks the game takes for its own.
     const { goal: to, plan } = f;
+    // A carrier sails on.
+    const base = to.base === null ? undefined : this.units.get(to.unit);
+    if (base !== undefined) {
+      to.x = base.pos % this.mapW;
+      to.y = (base.pos - to.x) / this.mapW;
+    }
     const due = this.tick + span(to.x - x, to.y - y) / speed;
     f.due = f.due < 0 ? due : f.due + (due - f.due) * BELIEVES;
     const ticks = f.due - this.tick;
@@ -465,8 +494,8 @@ export class Flights {
     toward: { x: number; y: number },
   ): Strip {
     if (base.unitType === UT_AIRCRAFT_CARRIER) {
-      const c = this.ground.courseOf(base.id);
-      if (c !== undefined) {
+      const c = this.deckOf(base.id);
+      if (c !== null) {
         const half = this.ground.deck / 2;
         const p = ahead(c, -half);
         const q = ahead(c, half);
@@ -483,12 +512,19 @@ export class Flights {
     return { x0: p.x, y0: p.y, x1: q.x, y1: q.y };
   }
 
-  /** An airport nobody has looked at yet has no runway. */
+  /** An airport nobody has looked at yet has no runway, nor is a carrier
+   *  drawn that has just come into view. */
   private isUnseen(base: UnitState): boolean {
-    return (
-      base.unitType !== UT_AIRCRAFT_CARRIER &&
-      this.ground.runways(base.id).length === 0
-    );
+    return base.unitType === UT_AIRCRAFT_CARRIER
+      ? this.deckOf(base.id) === null
+      : this.ground.runways(base.id).length === 0;
+  }
+
+  private deckOf(carrier: number): Deck | null {
+    const c = this.ground.courseOf(carrier);
+    if (c === undefined) return null;
+    const { x, y, vx, vy, heading, turn } = c;
+    return { ...{ x: x + vx, y: y + vy, vx, vy }, heading: heading + turn };
   }
 
   /** Somebody looks at last: what is on the ground there, or all but, is put
@@ -598,9 +634,8 @@ export class Flights {
         ...{ strip, guessed, home: null },
       };
     }
-    const deck = this.ground.courseOf(goal.base.id);
-    f.deckX = deck?.x ?? 0;
-    f.deckY = deck?.y ?? 0;
+    const isDeck = goal.base.unitType === UT_AIRCRAFT_CARRIER;
+    f.deck = f.deckNow = isDeck ? this.deckOf(goal.base.id) : null;
     return best!;
   }
 
@@ -612,10 +647,17 @@ export class Flights {
     const left = plan.touches - f.s;
     if (left < LATEST) return;
     if (base.unitType === UT_AIRCRAFT_CARRIER) {
-      if (left < COMMITTED) return;
-      const c = this.ground.courseOf(base.id);
-      if (c === undefined) return;
-      if (span(c.x - f.deckX, c.y - f.deckY) <= DRIFTS) return;
+      const { deck } = f;
+      if (deck !== null && left < COMMITTED) return;
+      const c = this.deckOf(base.id);
+      if (c === null) return;
+      if (
+        deck !== null &&
+        span(c.x - deck.x, c.y - deck.y) <= DRIFTS &&
+        Math.abs(shortWay(c.heading - deck.heading)) <= VEERS
+      ) {
+        return;
+      }
     } else {
       // Not laid out until somebody looks: then at once.
       const { guessed, strip: known } = plan;
@@ -656,6 +698,7 @@ export class Flights {
       f.v += within(want - f.v, -PULLS * speed, PULLS * speed);
     }
     f.s += f.v;
+    const { heading: was } = f;
     this.put(f);
     f.bends = f.v * bendAt(plan.curve, f.s - plan.joins);
     const aloft = f.s >= plan.lifts;
@@ -667,7 +710,7 @@ export class Flights {
         const { x, y, heading, type } = f;
         this.touches.push({ x, y, heading, type });
       }
-      this.withDeck(f);
+      this.withDeck(f, was);
     }
     this.leanTo(f, (f.bends * plan.curve.radius) / (f.v * 0.9));
   }
@@ -685,15 +728,36 @@ export class Flights {
     f.heading = p.heading;
   }
 
-  /** A carrier takes what lands on it along. */
-  private withDeck(f: Flight): void {
-    const base = f.goal?.base;
-    if (base?.unitType !== UT_AIRCRAFT_CARRIER) return;
-    const c = this.ground.courseOf(base.id);
-    if (c === undefined) return;
-    const k = 1 - within((f.plan!.touches - f.s) / COMMITTED, 0, 1);
-    f.x += (c.x - f.deckX) * k;
-    f.y += (c.y - f.deckY) * k;
+  /** A carrier takes what lands on it along, as it sails and as it turns: the
+   *  nearer it is, the more it goes by where the deck is now. One that has
+   *  been sunk is where it was. `headed`: the way it pointed a tick ago. */
+  private withDeck(f: Flight, headed: number): void {
+    const { deck: was, goal, plan } = f;
+    if (!goal?.base || was === null) return;
+    const seen = this.deckOf(goal.base.id);
+    if (seen !== null) f.deckNow = seen;
+    const now = f.deckNow!;
+    const near = within(1 - (plan!.touches - f.s) / COMMITTED, 0, 1);
+    const k = smooth(near);
+    const turned = shortWay(now.heading - was.heading);
+    const [cos, sin] = [Math.cos(turned), Math.sin(turned)];
+    const [ax, ay] = [f.x - was.x, f.y - was.y];
+    const offX = now.x + ax * cos - ay * sin - f.x;
+    const offY = now.y + ax * sin + ay * cos - f.y;
+    f.x += offX * k;
+    f.y += offY * k;
+    // It points the way it goes.
+    const [ux, uy] = [Math.cos(f.heading), Math.sin(f.heading)];
+    const comes = near < 1 ? (6 * near * (1 - near)) / COMMITTED : 0;
+    // Not the way the deck sails: only the bend of its own way.
+    const dx =
+      ux + (ux * cos - uy * sin - ux) * k + (offX - now.x + was.x) * comes;
+    const dy =
+      uy + (ux * sin + uy * cos - uy) * k + (offY - now.y + was.y) * comes;
+    f.heading = Math.atan2(dy, dx);
+    f.bends = shortWay(f.heading - headed);
+    f.carriedX = seen === null ? 0 : now.vx * k;
+    f.carriedY = seen === null ? 0 : now.vy * k;
   }
 
   // --------------------------------------------------------------- fighters
