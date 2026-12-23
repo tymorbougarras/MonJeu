@@ -127,7 +127,7 @@ Around around(vec2 p, uint owner) {
 float lures(vec2 p, uint owner) {
   if (ownerAt(p) != owner) return -1.0;
   vec4 g = texelFetch(uGround, blockOf(p), 0);
-  return 2.4 * g.r * (1.0 - 0.75 * g.r) - 1.4 * g.b;
+  return 2.4 * g.r * (1.0 - 1.5 * g.r) - 1.4 * g.b;
 }
 
 // Whether `p` is in one of the ranks an army draws up in along the border: 1,

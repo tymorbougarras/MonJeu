@@ -56,7 +56,7 @@ void main() {
   else if (edge > 0.0) c = laid(c, dark, 0.4 * thick);
   // Too small to be told apart, they darken it all together.
   c = laid(c, dark, float(SOLDIER) * float(COVER) * pow(high, float(COVER_BEND)) * (1.0 - uGrain));
-  c = laid(c, dark, float(SOLDIER) * max(man.b, man.r * uGrain));
+  c = laid(c, dark, float(SOLDIER) * max(man.b * mix(0.7, 1.0, uGrain), man.r * uGrain));
   c = laid(c, mix(dark, light, level > 0.0 ? 0.85 : 0.0), float(SOLDIER) * man.g * uGrain);
   if (c.a <= 0.0) discard;
   if (owner == uMine && uMine != 0u) {

@@ -30,5 +30,5 @@ float levelOf(float high) {
 
 // How much that step of the body covers the land.
 float thickOf(float level) {
-  return level > 0.0 ? 0.24 + 0.66 * level / float(LEVELS) : 0.0;
+  return level > 0.0 ? 0.22 + 0.56 * level / float(LEVELS) : 0.0;
 }

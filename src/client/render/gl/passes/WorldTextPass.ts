@@ -45,10 +45,15 @@ const GHOST_COST_OUTLINE_WIDTH = 1.4;
  * zoom each frame so the on-screen label size stays constant regardless of
  * how far the camera is zoomed.
  */
-const ATTACK_LABEL_SCREEN_SCALE = 17.0;
-const ATTACK_LABEL_OUTLINE_WIDTH = 1.2;
+const ATTACK_LABEL_SCREEN_SCALE = 18.0;
 /** Its second line, against the first. */
-const ATTACK_LABEL_SMALL = 0.8;
+const ATTACK_LABEL_SMALL = 0.82;
+/** Letters that small have no outline of their own: the text is written four
+ *  times in the dark first, that far around (CSS pixels). */
+const ATTACK_LABEL_EDGE = 1.2;
+const ATTACK_LABEL_DARK = [0.06, 0.05, 0.05] as const;
+/** How far it stands from the front, in its own height, whichever the side. */
+const ATTACK_LABEL_AWAY = 1.5;
 
 /** The name of a battle: "BATTLE OF" against the place under it, whose size
  *  the title says; never smaller than this many CSS pixels. */
@@ -94,6 +99,9 @@ export interface AttackTroopLabel {
   text: string;
   /** A second line, smaller; "" for none. */
   small: string;
+  /** From the front to where it stands beside it: 1 long, or 0. */
+  sideX: number;
+  sideY: number;
   colorR: number;
   colorG: number;
   colorB: number;
@@ -605,23 +613,25 @@ export class WorldTextPass {
     // a constant on-screen size regardless of how zoomed-in the camera is.
     const attackScale =
       (ATTACK_LABEL_SCREEN_SCALE * dpr) / Math.max(zoom, 0.0001);
+    const edge = (ATTACK_LABEL_EDGE * dpr) / Math.max(zoom, 0.0001);
     for (const label of this.attackTroopLabels) {
       const long = Math.max(label.text.length, label.small.length);
-      const halfW = (long * 0.6 + 0.5) * attackScale;
-      const halfH = 2 * attackScale;
+      const halfW = (long * 0.3 + 0.5) * attackScale;
+      const x = label.x + label.sideX * (halfW + 0.7 * attackScale);
+      const y = label.y + label.sideY * ATTACK_LABEL_AWAY * attackScale;
       if (
         bounds &&
-        (label.x + halfW < bounds.minX ||
-          label.x - halfW > bounds.maxX ||
-          label.y + halfH < bounds.minY ||
-          label.y - halfH > bounds.maxY)
+        (x + halfW < bounds.minX ||
+          x - halfW > bounds.maxX ||
+          y + 2 * attackScale < bounds.minY ||
+          y - attackScale > bounds.maxY)
       ) {
         continue;
       }
-      const smaller = attackScale * ATTACK_LABEL_SMALL;
+      const color = [label.colorR, label.colorG, label.colorB] as const;
       for (const [text, down, scale] of [
         [label.text, 0, attackScale],
-        [label.small, attackScale, smaller],
+        [label.small, attackScale, attackScale * ATTACK_LABEL_SMALL],
       ] as const) {
         layoutString(
           text,
@@ -631,25 +641,23 @@ export class WorldTextPass {
           this.cursors,
         );
         const len = Math.min(text.length, MAX_CHARS);
-        for (let i = 0; i < len; i++) {
-          if (this.charCodes[i] === 0) continue;
-          if (count >= this.maxInstances) this.growBuffer();
-          this.instanceData.set(
-            [
-              label.x,
-              label.y + down,
-              this.cursors[i],
-              this.charCodes[i],
-              1,
-              label.colorR,
-              label.colorG,
-              label.colorB,
-              scale,
-              ATTACK_LABEL_OUTLINE_WIDTH,
-            ],
-            count * FLOATS_PER_INSTANCE,
-          );
-          count++;
+        for (let copy = 0; copy < 5; copy++) {
+          const last = copy === 4;
+          const dx = last ? 0 : copy & 1 ? edge : -edge;
+          const dy = last ? 0 : copy & 2 ? edge : -edge;
+          const [r, g, b] = last ? color : ATTACK_LABEL_DARK;
+          for (let i = 0; i < len; i++) {
+            if (this.charCodes[i] === 0) continue;
+            if (count >= this.maxInstances) this.growBuffer();
+            this.instanceData.set(
+              [
+                ...[x + dx, y + down + dy, this.cursors[i], this.charCodes[i]],
+                ...[1, r, g, b, scale, 0],
+              ],
+              count * FLOATS_PER_INSTANCE,
+            );
+            count++;
+          }
         }
       }
     }

@@ -62,6 +62,10 @@ describe("the figure beside a front", () => {
         isPlayer: () => true,
         type: () => (id === BOT ? "BOT" : "NATION"),
       }),
+      // My land is to the left of the front, theirs to its right.
+      isValidCoord: () => true,
+      ref: (x: number) => x,
+      ownerID: (t: number) => (t <= 5 ? ME : 2),
       x: (t: number) => t,
       y: () => 0,
       updatesSinceLastTick: () =>
@@ -107,6 +111,13 @@ describe("the figure beside a front", () => {
     step(column());
     for (let i = 0; i < 5; i++) step(column({ state: ColumnState.Advances }));
     expect(labels[0].colorR).toBe(1);
+  });
+
+  test("it stands on the column's own side of the front", () => {
+    step(column());
+    expect([labels[0].sideX, labels[0].sideY]).toEqual([-1, 0]);
+    step(column({ id: 5, owner: 2, target: ME }));
+    expect([labels[0].sideX, labels[0].sideY]).toEqual([1, 0]);
   });
 
   test("two figures are enough", () => {

@@ -18,13 +18,24 @@ describe("the colours armies are painted in", () => {
     rgb,
   );
 
-  test("as light to the eye in every country, never black", () => {
-    for (const land of lands) {
-      for (const light of LIGHTS.slice(0, 2)) {
-        const c = deepened(land, light);
-        expect(oklab(c)[0]).toBeCloseTo(light, 1);
-        expect(Math.max(...c)).toBeGreaterThan(0.08);
+  test("as light to the eye on every land that isn't dark itself", () => {
+    for (const land of lands.slice(0, 3)) {
+      for (const row of [0, 1]) {
+        const light = oklab(deepened(land, row))[0];
+        expect(Math.abs(light - LIGHTS[row])).toBeLessThan(0.07);
       }
+    }
+  });
+
+  test("darker than its land, never black", () => {
+    // As the screen shows it: the mean of its channels.
+    const bright = (c: readonly number[]) => (c[0] + c[1] + c[2]) / 3;
+    for (const land of lands) {
+      const [soldier, body] = [0, 1].map((row) => deepened(land, row));
+      expect(oklab(soldier)[0]).toBeGreaterThan(0.44 * oklab(land)[0]);
+      expect(oklab(body)[0]).toBeGreaterThan(oklab(soldier)[0]);
+      expect(oklab(body)[0]).toBeLessThan(0.8 * oklab(land)[0]);
+      expect(bright(soldier)).toBeGreaterThan(0.35 * bright(land));
     }
   });
 
@@ -34,7 +45,7 @@ describe("the colours armies are painted in", () => {
       return Math.atan2(b, a);
     };
     for (const land of lands) {
-      const turn = hue(deepened(land, LIGHTS[1])) - hue(land);
+      const turn = hue(deepened(land, 1)) - hue(land);
       expect(Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)))).toBeLessThan(
         0.25,
       );

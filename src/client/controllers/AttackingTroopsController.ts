@@ -6,6 +6,7 @@
  * the same.
  */
 import { PlayerType } from "@sovnation/engine-api/game/GameTypes";
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   type ArmyColumn,
   ColumnState,
@@ -33,6 +34,13 @@ const FEW = 0.02;
 /** The figure slides to where the front is now (ms), or jumps this far. */
 const SLIDE_MS = 400;
 const JUMP_TILES = 200;
+/** Whose land it is, looked at that far around the front (tiles), says on
+ *  which side of it the column stands. */
+const AROUND = 12;
+const EVERY = 4;
+
+/** Where a figure is: a tile, and the side of the front it stands on. */
+type Place = readonly [x: number, y: number, sideX: number, sideY: number];
 
 /** A figure of the map; its label is what the renderer draws. */
 interface Figure {
@@ -41,9 +49,10 @@ interface Figure {
   said: ColumnState;
   now: ColumnState;
   since: number;
-  /** It slides from there to there. */
-  from: [x: number, y: number];
-  to: [x: number, y: number];
+  /** The tile of `to`; it slides from there to there. */
+  tile: TileRef;
+  from: Place;
+  to: Place;
   at: number;
 }
 
@@ -84,21 +93,15 @@ export class AttackingTroopsController implements Controller {
     const tick = this.game.ticks();
     for (const c of columns) {
       if (!this.concerns(c, me)) continue;
-      const x = this.game.x(c.at);
-      const y = this.game.y(c.at);
-      const f = before.get(c.id) ?? {
-        label: {
-          ...{ x, y, text: "", small: "" },
-          ...{ colorR: 1, colorG: 1, colorB: 1 },
-        },
-        ...{ said: c.state, now: c.state, since: tick },
-        ...{ from: [x, y], to: [x, y], at: now },
-      };
+      const f = before.get(c.id) ?? this.figureOf(c, tick);
       this.figures.set(c.id, f);
-      if (f.to[0] !== x || f.to[1] !== y) {
-        const far = Math.hypot(x - f.label.x, y - f.label.y) > JUMP_TILES;
-        f.from = far ? [x, y] : [f.label.x, f.label.y];
-        f.to = [x, y];
+      if (f.tile !== c.at) {
+        const { label } = f;
+        const to = this.placeOf(c);
+        const far = Math.hypot(to[0] - label.x, to[1] - label.y) > JUMP_TILES;
+        f.from = far ? to : [label.x, label.y, label.sideX, label.sideY];
+        f.to = to;
+        f.tile = c.at;
         f.at = now;
       }
       if (c.state !== f.now) {
@@ -115,6 +118,36 @@ export class AttackingTroopsController implements Controller {
       }
       [label.text = "", label.small = ""] = lines;
     }
+  }
+
+  private figureOf(c: ArmyColumn, tick: number): Figure {
+    const at = this.placeOf(c);
+    const [x, y, sideX, sideY] = at;
+    const color = { colorR: 1, colorG: 1, colorB: 1 };
+    return {
+      label: { x, y, sideX, sideY, text: "", small: "", ...color },
+      ...{ said: c.state, now: c.state, since: tick },
+      ...{ tile: c.at, from: at, to: at, at: 0 },
+    };
+  }
+
+  /** The middle of its front, and the side its own land is on. */
+  private placeOf(c: ArmyColumn): Place {
+    const x = this.game.x(c.at);
+    const y = this.game.y(c.at);
+    let sx = 0;
+    let sy = 0;
+    for (let dy = -AROUND; dy <= AROUND; dy += EVERY) {
+      for (let dx = -AROUND; dx <= AROUND; dx += EVERY) {
+        if (!this.game.isValidCoord(x + dx, y + dy)) continue;
+        const owner = this.game.ownerID(this.game.ref(x + dx, y + dy));
+        const sign = owner === c.owner ? 1 : owner === c.target ? -1 : 0;
+        sx += sign * dx;
+        sy += sign * dy;
+      }
+    }
+    const far = Math.hypot(sx, sy);
+    return far === 0 ? [x, y, 0, 1] : [x, y, sx / far, sy / far];
   }
 
   /** Between countries, and I am one of them. Tribes only defend. */
@@ -134,8 +167,11 @@ export class AttackingTroopsController implements Controller {
       for (const { label, from, to, at } of this.figures.values()) {
         const t = Math.min(1, (now - at) / SLIDE_MS);
         const k = t * t * (3 - 2 * t);
-        label.x = from[0] + (to[0] - from[0]) * k;
-        label.y = from[1] + (to[1] - from[1]) * k;
+        const between = (i: 0 | 1 | 2 | 3) => from[i] + (to[i] - from[i]) * k;
+        label.x = between(0);
+        label.y = between(1);
+        label.sideX = between(2);
+        label.sideY = between(3);
         labels.push(label);
       }
     }

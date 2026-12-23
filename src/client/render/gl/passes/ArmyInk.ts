@@ -1,8 +1,8 @@
 /**
  * ArmyInk — SovNation living army: the colours armies are painted in. Every
- * country's soldiers keep its own hue, and all are as light to the eye,
- * whether its land is pale or dark: as many of them look as dark everywhere.
- * Never black: a green country's are a deep green.
+ * country's soldiers keep its own hue, and nearly all are as light to the eye:
+ * as many of them look as dark everywhere. Never black: a green country's are
+ * a deep green, and its land still shows.
  */
 
 import { createTexture2D } from "../utils/GlUtils";
@@ -10,7 +10,11 @@ import { PALETTE_SIZE } from "../utils/PlayerPalette";
 
 /** How light (OKLab, 0..1) they are: a soldier, the body of an army, and what
  *  the light falls on. */
-export const LIGHTS = [0.23, 0.33, 0.58] as const;
+export const LIGHTS = [0.32, 0.39, 0.6] as const;
+/** On a pale land they are never darker than that share of its own light, */
+const ON_PALE = [0.45, 0.53, 0] as const;
+/** and on a dark one, never lighter than that one: darker than it, still its hue. */
+const ON_DARK = [0.66, 0.78, 1.1] as const;
 
 /**
  * How an army is painted: from how dark on it has a body, in how many steps,
@@ -19,7 +23,7 @@ export const LIGHTS = [0.23, 0.33, 0.58] as const;
 export const INK = { THIN: 0.4, LEVELS: 4, SOLDIER: 0.9 };
 /** How much of its hue it keeps: the land shows through its country's own
  *  colour, and is not as vivid either. */
-const VIVID = 0.82;
+const VIVID = 0.8;
 
 type Rgb = readonly [number, number, number];
 
@@ -56,10 +60,11 @@ function srgb([L, a, b]: Rgb): [number, number, number] {
   ];
 }
 
-/** The same hue, no lighter than `light`. */
-export function deepened(rgb: Rgb, light: number): [number, number, number] {
+/** The ink of a row of LIGHTS for a land of that colour: its hue, deeper. */
+export function deepened(rgb: Rgb, row: number): [number, number, number] {
   const [L, a, b] = oklab(rgb);
-  const to = Math.min(L, light);
+  const least = Math.max(LIGHTS[row], L * ON_PALE[row]);
+  const to = Math.min(L * ON_DARK[row], least);
   const by = L > 0 ? (to / L) * VIVID : 0;
   return srgb([to, a * by, b * by]);
 }
@@ -71,9 +76,9 @@ export function inksOf(palette: Float32Array, wide: number): Uint8Array {
     const k = id * 4;
     if (palette[k + 3] === 0 && palette[k] === 0) continue;
     const land: Rgb = [palette[k], palette[k + 1], palette[k + 2]];
-    LIGHTS.forEach((light, row) => {
+    LIGHTS.forEach((_, row) => {
       const at = (row * wide + id) * 4;
-      deepened(land, light).forEach((c, i) => {
+      deepened(land, row).forEach((c, i) => {
         out[at + i] = Math.round(c * 255);
       });
       out[at + 3] = 255;
