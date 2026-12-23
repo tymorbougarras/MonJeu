@@ -3,6 +3,7 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { DUEL_DAMAGE_PERCENT } from "@sovnation/engine-lib/game/Balance";
 import { DefensePostExecution } from "@sovnation/engine/execution/DefensePostExecution";
 import { ShellExecution } from "@sovnation/engine/execution/ShellExecution";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
@@ -68,9 +69,13 @@ describe("Shell Random Damage", () => {
 
     expect(damages.length).toBeGreaterThan(0);
 
-    const baseDamage = game.config().unitInfo(UnitType.Shell).damage ?? 250;
-    const minExpectedDamage = Math.round((baseDamage / 250) * 200);
-    const maxExpectedDamage = Math.round((baseDamage / 250) * 300);
+    // SovNation: a duel between ships lasts, each shell does a part of it.
+    const baseDamage =
+      ((game.config().unitInfo(UnitType.Shell).damage ?? 250) *
+        DUEL_DAMAGE_PERCENT) /
+      100;
+    const minExpectedDamage = Math.floor((baseDamage / 250) * 200);
+    const maxExpectedDamage = Math.ceil((baseDamage / 250) * 300);
 
     damages.forEach((damage) => {
       expect(damage).toBeGreaterThanOrEqual(minExpectedDamage);
@@ -126,9 +131,13 @@ describe("Shell Random Damage", () => {
     const uniqueDamages = new Set(damages);
     expect(uniqueDamages.size).toBeGreaterThan(1);
 
-    const baseDamage = game.config().unitInfo(UnitType.Shell).damage ?? 250;
-    const minExpectedDamage = Math.round((baseDamage / 250) * 200);
-    const maxExpectedDamage = Math.round((baseDamage / 250) * 300);
+    // SovNation: a duel between ships lasts, each shell does a part of it.
+    const baseDamage =
+      ((game.config().unitInfo(UnitType.Shell).damage ?? 250) *
+        DUEL_DAMAGE_PERCENT) /
+      100;
+    const minExpectedDamage = Math.floor((baseDamage / 250) * 200);
+    const maxExpectedDamage = Math.ceil((baseDamage / 250) * 300);
 
     damages.forEach((damage) => {
       expect(damage).toBeGreaterThanOrEqual(minExpectedDamage);

@@ -1,6 +1,11 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
+import {
+  DEPTH_CHARGE_FACTOR,
+  DUEL_DAMAGE_PERCENT,
+  WARSHIP_SONAR_RANGE,
+} from "@sovnation/engine-lib/game/Balance";
 import { COASTAL_BATTERY_BOAT_LOSS } from "@sovnation/engine-lib/game/CoastalBattery";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -33,6 +38,8 @@ export class ShellExecution implements Execution {
   private mg: Game;
   private destroyAtTick: number = -1;
   private random: PseudoRandom;
+  /** Where its target was last seen: a submarine that dived is lost there. */
+  private lostAt: TileRef | null = null;
 
   constructor(
     private spawn: TileRef,
@@ -72,13 +79,26 @@ export class ShellExecution implements Execution {
       this.destroyAtTick = this.mg.ticks() + this.mg.config().shellLifetime();
     }
 
+    if (
+      this.target.type() === UnitType.Submarine &&
+      !this.target.isTargetable()
+    ) {
+      this.lostAt ??= this.target.tile();
+    } else {
+      this.lostAt = null;
+    }
     for (let i = 0; i < 3; i++) {
       const result = this.pathFinder.next(
         this.shell.tile(),
-        this.target.tile(),
+        this.lostAt ?? this.target.tile(),
       );
       if (result.status === PathStatus.COMPLETE) {
         this.active = false;
+        if (this.lostAt !== null) {
+          // Into the water.
+          this.shell.delete(false);
+          return;
+        }
         const targetType = this.target.type();
         const targetWasActive = this.target.isActive();
         if (
@@ -154,7 +174,27 @@ export class ShellExecution implements Execution {
       );
     }
 
-    return Math.round((baseDamage / 250) * damageMultiplier);
+    const hit = Math.round((baseDamage / 250) * damageMultiplier);
+    return Math.round((hit * this.duelPercent()) / 100);
+  }
+
+  /** Between warships, and on submarines, a fight lasts (Balance.ts). */
+  private duelPercent(): number {
+    if (this.ownerUnit.type() !== UnitType.Warship) return 100;
+    switch (this.target.type()) {
+      case UnitType.Warship:
+        return DUEL_DAMAGE_PERCENT;
+      case UnitType.Submarine:
+        return this.mg.euclideanDistSquared(
+          this.ownerUnit.tile(),
+          this.target.tile(),
+        ) <=
+          WARSHIP_SONAR_RANGE * WARSHIP_SONAR_RANGE
+          ? DUEL_DAMAGE_PERCENT * DEPTH_CHARGE_FACTOR
+          : DUEL_DAMAGE_PERCENT;
+      default:
+        return 100;
+    }
   }
 
   public getEffectOnTargetForTesting(): number {
@@ -186,6 +226,7 @@ export class ShellExecution implements Execution {
       ownerUnit: w.unit(this.ownerUnit),
       target: w.unit(this.target),
       damage: this.damage ?? null,
+      ...(this.lostAt === null ? {} : { lostAt: this.lostAt }),
     });
   }
 
@@ -203,6 +244,7 @@ export class ShellExecution implements Execution {
     this.ownerUnit = r.unit(s.ownerUnit);
     this.target = r.unit(s.target);
     this.damage = s.damage ?? undefined;
+    this.lostAt = s.lostAt ?? null;
   }
 }
 
@@ -219,6 +261,7 @@ const ShellStateSchema = z.object({
   target: zRef(),
   /** Absent in snapshots from before fixed hits existed. */
   damage: zInt().nullable().optional(),
+  lostAt: zTile().optional(),
 });
 type ShellState = z.infer<typeof ShellStateSchema>;
 

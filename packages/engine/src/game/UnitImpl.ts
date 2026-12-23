@@ -520,13 +520,28 @@ export class UnitImpl implements Unit {
     const unit = SUNK_SHIP_NAMES[this._type];
     if (unit === undefined) return;
 
+    const by = this._destroyer;
+    if (by === undefined) {
+      this.mg.displayMessage(
+        "events_display.unit_destroyed",
+        MessageType.UNIT_DESTROYED,
+        this.owner().id(),
+        undefined,
+        { unit },
+        this.id(),
+      );
+      return;
+    }
+    // Who did it, and where: it is all its owner gets to know.
     this.mg.displayMessage(
-      "events_display.unit_destroyed",
+      "events_display.unit_destroyed_by",
       MessageType.UNIT_DESTROYED,
       this.owner().id(),
       undefined,
-      { unit },
+      { unit, name: by.displayName() },
       this.id(),
+      by.id(),
+      this.tile(),
     );
   }
 
