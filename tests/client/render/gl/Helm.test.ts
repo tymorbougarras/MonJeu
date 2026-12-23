@@ -3,7 +3,10 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { layRibbon } from "../../../../src/client/render/gl/passes/WakePass";
+import {
+  layRibbon,
+  REACH,
+} from "../../../../src/client/render/gl/passes/WakePass";
 import { Helm, type Hull } from "../../../../src/client/render/gl/units/Helm";
 import { SeaLanes } from "../../../../src/client/render/gl/units/SeaLanes";
 
@@ -194,6 +197,7 @@ describe("the ribbon of a wake", () => {
     const pieces = lay([]);
     const [, , x, y] = pieces[pieces.length - 1];
     expect(y).toBe(50);
-    expect(x).toBeLessThan(30);
+    // From its bow, 4.4 tiles ahead of its middle.
+    expect(x).toBeCloseTo(50 + 4.4 - 10 * (REACH.least + REACH.power));
   });
 });
