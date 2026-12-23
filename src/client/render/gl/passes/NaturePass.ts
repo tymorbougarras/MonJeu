@@ -77,6 +77,8 @@ const LOTS = 12;
 const MARCHES = 1;
 /** Chunks a frame while another size of the cache is made ready. */
 const READIED = 60;
+/** A chunk that is not to be seen lies there. */
+const NOWHERE = -1e5;
 /** Times a second that flames flicker. */
 const FLICKERS = 6;
 /** ...and that water moves where it falls, from that many screen pixels a tile
@@ -103,8 +105,10 @@ interface Cache {
   /** Chunks across and down. */
   wide: number;
   tall: number;
-  /** The chunk in each place, -1 none, and when it was drawn, seconds. */
+  /** The chunk in each place, -1 none or one that has changed since, the one
+   *  whose picture is still there, and when it was drawn, seconds. */
   holds: Int32Array;
+  shows: Int32Array;
   drawn: Float32Array;
 }
 
@@ -124,6 +128,8 @@ export class NaturePass {
   private readonly parts: Instances;
   private sightAtlas: WebGLTexture | null = null;
   private fell = 0;
+  /** Another cache is being made ready, or was a frame ago. */
+  private partly = false;
   private still = false;
   private layout: WebGLTexture | null = null;
   private plots: WebGLTexture | null = null;
@@ -476,7 +482,9 @@ export class NaturePass {
     }
     if (this.count === 0) return;
     this.bringUp(flora, now);
-    if (moved || this.fading > 0) {
+    const partly = this.coming !== null;
+    if (moved || partly || this.partly || this.fading > 0) {
+      this.partly = partly;
       this.tell(flora, now);
       // Told once more after the last has come, or it stays half there.
       if (now >= this.fading) this.fading = 0;
@@ -501,13 +509,19 @@ export class NaturePass {
 
   /** The chunks in view, and how much of each is there. */
   private tell(flora: Flora, now: number): void {
-    const { gl, at, count: n } = this;
+    const { gl, at, count: n, cache } = this;
     const data = new Float32Array(n * 3);
     for (let k = 0; k < n; k++) {
       const [x, y] = [at[k * 2], at[k * 2 + 1]];
       data[k * 3] = x;
       data[k * 3 + 1] = y;
-      const born = this.born[y * flora.wide + x];
+      const key = y * flora.wide + x;
+      const born = this.born[key];
+      // Its place in the cache still has the trees of somewhere else, as after
+      // a jump across the world: nowhere, until its own are drawn.
+      if (cache !== null && cache.shows[placeOf(cache, x, y)] !== key) {
+        data[k * 3] = NOWHERE;
+      }
       data[k * 3 + 2] = Math.min(1, (now - born) / APPEARS);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.inView.buf);
@@ -602,6 +616,7 @@ export class NaturePass {
       wide,
       tall,
       holds: new Int32Array(n).fill(-1),
+      shows: new Int32Array(n).fill(-1),
       drawn: new Float32Array(n),
     };
   }
@@ -705,6 +720,7 @@ export class NaturePass {
     for (let k = 0; k < at.length; k += 2) {
       const place = placeOf(c, at[k], at[k + 1]);
       c.holds[place] = at[k + 1] * flora!.wide + at[k];
+      c.shows[place] = c.holds[place];
       c.drawn[place] = now;
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.toDraw.buf);
