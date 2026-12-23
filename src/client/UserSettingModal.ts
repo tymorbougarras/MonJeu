@@ -3,6 +3,7 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import { html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import {
   formatKeyForDisplay,
   resolveKeybindLabel,
@@ -52,6 +53,8 @@ import type { AudioControls } from "./sound/CuePlayer";
 import { audioControls } from "./sound/CuePlayer";
 import type { CueCategory } from "./sound/Sounds";
 import "./sovnation/DaChooser";
+import { DaFold } from "./sovnation/DaFold";
+import { DoneMark } from "./sovnation/DoneMark";
 import { isSoloOnlyBuild } from "./sovnation/SoloOnly";
 import { canHandOffToSteam } from "./SteamHandoff";
 import type { UIState } from "./UIState";
@@ -175,7 +178,10 @@ export class UserSettingModal extends BaseModal {
   // of open() and invoked once on close. The in-game menu uses it to reappear.
   private onReturn?: () => void;
 
-  @state() private graphicsAdvancedOpen = false;
+  private readonly audioReset = new DoneMark(this);
+  private readonly graphicsAdvanced = new DaFold(this, () =>
+    this.querySelector("#graphics-advanced-inline"),
+  );
 
   @state() private userKeybinds: Record<
     string,
@@ -648,7 +654,7 @@ export class UserSettingModal extends BaseModal {
     // No confirmation: nothing is destroyed that a player cannot put back by
     // moving a slider, and the result is audible immediately.
     this.userSettings.resetAudio();
-    this.requestUpdate();
+    this.audioReset.show();
   }
 
   private toggleMuteOnBlur(e: Event) {
@@ -711,16 +717,13 @@ export class UserSettingModal extends BaseModal {
     return html`
       <button
         id="audio-${category}-test"
-        class="self-end px-3 py-1 text-sm font-medium rounded-lg border border-white/10 text-white transition-colors ${
-          muted || pending
-            ? "opacity-40 cursor-not-allowed"
-            : "bg-white/5 hover:bg-white/15"
-        }"
+        class="da-btn is-sm self-end ${pending ? "is-busy" : ""}"
         data-sound="none"
         ?disabled=${muted || pending}
         title=${muted ? translateText(hint) : ""}
         @click=${() => this.playTestCue(category)}
       >
+        <of-icon name=${muted ? "sound-off" : "sound"} size="14"></of-icon>
         ${translateText("user_setting.audio_test")}
       </button>
     `;
@@ -782,9 +785,15 @@ export class UserSettingModal extends BaseModal {
       <div class="flex justify-end pt-2">
         <button
           id="audio-reset"
-          class="px-3 py-1 text-sm font-medium rounded-lg border border-white/10 text-white bg-white/5 hover:bg-white/15 transition-colors"
+          type="button"
+          class="da-btn is-sm ${this.audioReset.on ? "is-done" : ""}"
           @click=${this.resetAudio}
         >
+          ${
+            this.audioReset.on
+              ? html`<of-icon name="check" size="14"></of-icon>`
+              : nothing
+          }
           ${translateText("user_setting.audio_reset")}
         </button>
       </div>
@@ -877,7 +886,7 @@ export class UserSettingModal extends BaseModal {
   /** Expand page controls in place; use a separate preview panel during a game. */
   public openGraphicsPanel(onReturn?: () => void): boolean {
     if (this.inline) {
-      this.graphicsAdvancedOpen = !this.graphicsAdvancedOpen;
+      this.graphicsAdvanced.toggle();
       return true;
     }
     const panel = this.querySelector<GraphicsSettingsModal>(
@@ -921,9 +930,13 @@ export class UserSettingModal extends BaseModal {
       default:
         body = this.renderGameplaySettings();
     }
-    return html`
-      <div class="flex flex-col gap-2 p-4 lg:p-[1.4rem]">${body}</div>
-    `;
+    // Keyed, so each tab is drawn anew and comes in the direction's own way.
+    return html`${keyed(
+      tab,
+      html`<div class="sn-tab-page flex flex-col gap-2 p-4 lg:p-[1.4rem]">
+        ${body}
+      </div>`,
+    )}`;
   }
 
   protected updated(): void {
@@ -931,6 +944,8 @@ export class UserSettingModal extends BaseModal {
   }
 
   protected onTabEnter(key: string): void {
+    // A tab starts at its top, wherever the last one was scrolled to.
+    this.modalEl?.setScrollTop(0);
     // BaseModal has no onTabLeave, so entering any other tab is what "left
     // the Display tab" looks like. Subscribing only while the tab is on
     // screen keeps a settings modal the player left open on Gameplay from
@@ -943,7 +958,7 @@ export class UserSettingModal extends BaseModal {
   }
 
   protected onClose(): void {
-    this.graphicsAdvancedOpen = false;
+    this.graphicsAdvanced.reset();
     this.querySelector<GraphicsSettingsModal>("graphics-settings-modal")?.close(
       {
         silent: true,
@@ -1346,16 +1361,12 @@ export class UserSettingModal extends BaseModal {
 
   private renderKeybindSettings() {
     return html`
-      <div
-        class="flex items-center gap-2 px-3 py-2 mb-3 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-300/70 text-xs"
-      >
-        <of-icon name="info" class="h-4 w-4 opacity-70"></of-icon>
+      <p class="sn-why mb-3">
+        <of-icon name="info" size="14"></of-icon>
         ${translateText("user_setting.keybinds_hint")}
-      </div>
+      </p>
 
-      <h2
-        class="text-blue-200 text-xl font-bold mt-4 mb-3 border-b border-white/10 pb-2"
-      >
+      <h2 class="sn-set-head mt-4">
         ${translateText("user_setting.view_options")}
       </h2>
 
@@ -1410,9 +1421,7 @@ export class UserSettingModal extends BaseModal {
             ></setting-keybind> `
       }
 
-      <h2
-        class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
-      >
+      <h2 class="sn-set-head mt-8">
         ${translateText("user_setting.build_controls")}
       </h2>
 
@@ -1439,9 +1448,7 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <h2
-        class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
-      >
+      <h2 class="sn-set-head mt-8">
         ${translateText("user_setting.menu_shortcuts")}
       </h2>
 
@@ -1553,9 +1560,7 @@ export class UserSettingModal extends BaseModal {
             ></setting-keybind> `
       }
 
-      <h2
-        class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
-      >
+      <h2 class="sn-set-head mt-8">
         ${translateText("user_setting.attack_ratio_controls")}
       </h2>
 
@@ -1583,9 +1588,7 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      <h2
-        class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
-      >
+      <h2 class="sn-set-head mt-8">
         ${translateText("user_setting.attack_keybinds")}
       </h2>
 
@@ -1673,9 +1676,7 @@ export class UserSettingModal extends BaseModal {
       ${
         isSoloOnlyBuild()
           ? nothing
-          : html`<h2
-                class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
-              >
+          : html`<h2 class="sn-set-head mt-8">
                 ${translateText("user_setting.ally_keybinds")}
               </h2>
 
@@ -1730,9 +1731,7 @@ export class UserSettingModal extends BaseModal {
               ></setting-keybind> `
       }
 
-      <h2
-        class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
-      >
+      <h2 class="sn-set-head mt-8">
         ${translateText("user_setting.zoom_controls")}
       </h2>
 
@@ -1804,9 +1803,7 @@ export class UserSettingModal extends BaseModal {
               ></setting-keybind> `
       }
 
-      <h2
-        class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
-      >
+      <h2 class="sn-set-head mt-8">
         ${translateText("user_setting.camera_movement")}
       </h2>
 
@@ -1981,9 +1978,9 @@ export class UserSettingModal extends BaseModal {
       <button
         type="button"
         data-open-graphics-panel
-        aria-expanded=${this.inline ? String(this.graphicsAdvancedOpen) : nothing}
+        aria-expanded=${this.inline ? String(this.graphicsAdvanced.open) : nothing}
         aria-controls=${this.inline ? "graphics-advanced-inline" : nothing}
-        class="w-full p-4 text-left text-white font-bold bg-white/5 border border-white/10 rounded-xl hover:bg-white/10 transition-colors"
+        class="sn-row-btn w-full p-4 text-left text-white font-bold"
         @click=${() => this.openGraphicsPanel()}
       >
         <span class="block"
@@ -1994,10 +1991,11 @@ export class UserSettingModal extends BaseModal {
         </span>
       </button>
       ${
-        this.inline && this.graphicsAdvancedOpen
+        this.inline && this.graphicsAdvanced.shown
           ? html`<graphics-advanced-settings
               id="graphics-advanced-inline"
-              class="flex flex-col gap-2"
+              class="da-fold flex flex-col gap-2"
+              ?inert=${!this.graphicsAdvanced.open}
               .mapLayers=${this.mapLayers}
             ></graphics-advanced-settings>`
           : nothing

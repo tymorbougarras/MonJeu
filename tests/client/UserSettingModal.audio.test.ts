@@ -410,14 +410,12 @@ describe("user-setting audio tab", () => {
     const el = await mountAudioTab();
     const track = () =>
       el.querySelector("#audio-music-slider input[type=range]") as HTMLElement;
-    expect(track().style.getPropertyValue("--fill")).toBe("10%");
+    expect(track().style.getPropertyValue("--at")).toBe("0.1");
 
     (el.querySelector("#audio-reset") as HTMLButtonElement).click();
     await el.updateComplete;
 
-    expect(parseFloat(track().style.getPropertyValue("--fill"))).toBeCloseTo(
-      70,
-    );
+    expect(parseFloat(track().style.getPropertyValue("--at"))).toBeCloseTo(0.7);
   });
 
   it("renders the same tab on the in-game instance", async () => {

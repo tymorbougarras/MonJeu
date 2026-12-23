@@ -1,6 +1,8 @@
 import { LitElement, html, type PropertyValues } from "lit";
 import { customElement, property } from "lit/decorators.js";
 
+let made = 0;
+
 @customElement("setting-slider")
 export class SettingSlider extends LitElement {
   @property() label = "Setting";
@@ -14,6 +16,8 @@ export class SettingSlider extends LitElement {
   @property({ type: Boolean }) easter = false;
   @property() unit = "%";
   @property({ attribute: false }) formatValue?: (value: number) => string;
+
+  private readonly trackId = `setting-slider-${++made}`;
 
   createRenderRoot() {
     return this;
@@ -43,15 +47,18 @@ export class SettingSlider extends LitElement {
   }
 
   private updateSliderStyle(slider: HTMLInputElement) {
-    const percent = ((this.value - this.min) / (this.max - this.min)) * 100;
-    const clamped = Math.max(0, Math.min(100, percent));
-    slider.style.setProperty("--fill", `${clamped}%`);
+    const at = (this.value - this.min) / (this.max - this.min);
+    slider.style.setProperty(
+      "--at",
+      String(Number.isFinite(at) ? Math.max(0, Math.min(1, at)) : 0),
+    );
   }
 
   /**
-   * The filled part of the track is a CSS custom property, which `handleInput`
-   * sets during a drag. Setting `.value` from outside — "Reset to defaults",
-   * or reopening the tab — moves the thumb but left the fill where it was.
+   * The filled part of the track (.da-range) reads a CSS custom property, which
+   * `handleInput` sets during a drag. Setting `.value` from outside — "Reset
+   * to defaults", or reopening the tab — moves the thumb but left the fill
+   * where it was.
    */
   protected updated(changed: PropertyValues) {
     if (!changed.has("value") && !changed.has("min") && !changed.has("max")) {
@@ -80,7 +87,9 @@ export class SettingSlider extends LitElement {
         class="flex flex-col sm:flex-row sm:items-center sm:justify-between w-full p-4 bg-white/5 border border-white/10 rounded-xl hover:bg-white/10 transition-all gap-3 sm:gap-4 ${rainbowClass}"
       >
         <div class="flex flex-col flex-1 min-w-0 sm:mr-4">
-          <label class="text-white font-bold text-base block mb-1"
+          <label
+            class="text-white font-bold text-base block mb-1"
+            for=${this.trackId}
             >${this.label}</label
           >
           <div class="text-white/50 text-sm leading-snug">
@@ -93,7 +102,7 @@ export class SettingSlider extends LitElement {
         >
           <div class="flex items-center gap-2 w-full">
             <span
-              class="text-white font-bold text-sm shrink-0 text-right min-w-[3ch]"
+              class="da-num text-white text-sm shrink-0 text-right min-w-[3ch]"
               >${
                 this.formatValue
                   ? this.formatValue(this.value)
@@ -102,12 +111,8 @@ export class SettingSlider extends LitElement {
             >
             <input
               type="range"
-              class="flex-1 w-auto appearance-none h-2 bg-transparent rounded outline-none 
-              [&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:rounded [&::-webkit-slider-runnable-track]:bg-[image:linear-gradient(to_right,var(--color-malibu-blue)_0%,var(--color-malibu-blue)_var(--fill),rgba(255,255,255,0.1)_var(--fill),rgba(255,255,255,0.1)_100%)]
-              [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-[18px] [&::-webkit-slider-thumb]:w-[18px] [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-malibu-blue [&::-webkit-slider-thumb]:cursor-pointer [&::-webkit-slider-thumb]:-mt-[6px] [&::-webkit-slider-thumb]:shadow-[var(--shadow-malibu-blue-ring-sm)] [&::-webkit-slider-thumb]:transition-all active:[&::-webkit-slider-thumb]:scale-110 active:[&::-webkit-slider-thumb]:shadow-[var(--shadow-malibu-blue-ring-lg)]
-              [&::-moz-range-track]:h-2 [&::-moz-range-track]:rounded [&::-moz-range-track]:bg-white/10
-              [&::-moz-range-progress]:h-2 [&::-moz-range-progress]:rounded [&::-moz-range-progress]:bg-malibu-blue
-              [&::-moz-range-thumb]:h-[18px] [&::-moz-range-thumb]:w-[18px] [&::-moz-range-thumb]:border-none [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-malibu-blue [&::-moz-range-thumb]:cursor-pointer [&::-moz-range-thumb]:shadow-[var(--shadow-malibu-blue-ring-sm)] [&::-moz-range-thumb]:transition-all active:[&::-moz-range-thumb]:scale-110 active:[&::-moz-range-thumb]:shadow-[var(--shadow-malibu-blue-ring-lg)]"
+              id=${this.trackId}
+              class="da-range flex-1 w-auto"
               min=${this.min}
               max=${this.max}
               step=${this.step}

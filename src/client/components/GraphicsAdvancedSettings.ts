@@ -10,6 +10,7 @@ import { type GraphicsOverrides } from "../render/gl";
 import { COSMETICS_SHOW_FROM } from "../render/gl/GraphicsOverrides";
 import renderDefaults from "../render/gl/render-settings.json";
 import { loadDayNightMode } from "../render/gl/utils/SunPosition";
+import { DoneMark } from "../sovnation/DoneMark";
 import { isSoloOnlyBuild } from "../sovnation/SoloOnly";
 import {
   GRAPHICS_KEY,
@@ -22,6 +23,7 @@ import "./baseComponents/setting/SettingColor";
 import "./baseComponents/setting/SettingSelect";
 import "./baseComponents/setting/SettingSlider";
 import "./baseComponents/setting/SettingToggle";
+import "./OfIcon";
 
 const FLAG_OPACITY_MIN = 0;
 const FLAG_OPACITY_MAX = 1;
@@ -265,6 +267,7 @@ function sliderValue(event: Event): number | null {
 @customElement("graphics-advanced-settings")
 export class GraphicsAdvancedSettings extends LitElement {
   private readonly userSettings = new UserSettings();
+  private readonly resetDone = new DoneMark(this);
 
   /** Map layers for the current game. Empty on the page instance. */
   @property({ attribute: false }) mapLayers: MapLayer[] = [];
@@ -917,17 +920,13 @@ export class GraphicsAdvancedSettings extends LitElement {
 
   private onResetClick() {
     applyGraphicsPreset(this.userSettings, {});
-    this.requestUpdate();
+    this.resetDone.show();
   }
 
   // ---- Rendering ----
 
   private static section(labelKey: string) {
-    return html`<div
-      class="text-white/60 text-xs font-semibold uppercase tracking-wider px-1 pt-3"
-    >
-      ${translateText(labelKey)}
-    </div>`;
+    return html`<div class="da-lab px-1 pt-3">${translateText(labelKey)}</div>`;
   }
 
   /**
@@ -1446,15 +1445,25 @@ export class GraphicsAdvancedSettings extends LitElement {
 
       <button
         id="graphics-reset"
-        class="flex flex-col items-start w-full p-4 mt-3 bg-white/5 border border-white/10 rounded-xl hover:bg-white/10 transition-all text-left"
+        type="button"
+        class="sn-row-btn flex items-center justify-between w-full p-4 mt-3 gap-4 text-left"
         @click=${this.onResetClick}
       >
-        <div class="text-white font-bold text-base block mb-1">
-          ${translateText("graphics_setting.reset_label")}
+        <div>
+          <div class="text-white font-bold text-base block mb-1">
+            ${translateText("graphics_setting.reset_label")}
+          </div>
+          <div class="text-white/50 text-sm leading-snug">
+            ${translateText("graphics_setting.reset_desc")}
+          </div>
         </div>
-        <div class="text-white/50 text-sm leading-snug">
-          ${translateText("graphics_setting.reset_desc")}
-        </div>
+        ${
+          this.resetDone.on
+            ? html`<span class="sn-done shrink-0"
+                ><of-icon name="check" size="16"></of-icon
+              ></span>`
+            : nothing
+        }
       </button>
     `;
   }
