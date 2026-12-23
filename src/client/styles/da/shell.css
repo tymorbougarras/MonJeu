@@ -1040,7 +1040,7 @@ sov-da-chooser {
   transition: background var(--da-t-med) var(--da-ease);
 }
 :root:not(.reduce-motion) sov-da-chooser {
-  animation: da-fade 260ms ease-out both;
+  animation: da-fade 260ms ease-out backwards;
 }
 .da-chooser {
   position: relative;

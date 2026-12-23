@@ -266,6 +266,10 @@ export class SavedGamesPanel extends LitElement {
     this.renamingId = save.id;
     this.renameValue = save.name;
     this.rowError = null;
+    // Ready to be typed over.
+    void this.updateComplete.then(() =>
+      this.querySelector<HTMLInputElement>(".saves-field.is-name")?.select(),
+    );
   }
 
   private async submitRename(save: SavedGame) {
@@ -435,7 +439,7 @@ export class SavedGamesPanel extends LitElement {
         )}
       </div>`;
     }
-    return html`<div class="saves-row saves-shared p-4" data-shared-save>
+    return html`<div class="saves-row saves-shared p-3" data-shared-save>
       <div class="da-lab mb-2">
         ${translateText("saved_games.shared_title")}
       </div>

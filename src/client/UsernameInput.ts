@@ -930,7 +930,11 @@ export class UsernameInput extends LitElement {
     // Wrong again before the bubble was gone: it comes back.
     if (this.validationError !== "") {
       for (const a of bubble?.getAnimations?.() ?? []) a.cancel();
-    } else this.shownError = "";
+      return;
+    }
+    this.shownError = "";
+    // The next one comes in as a new message, not as a click refused again.
+    this.classList.remove("is-refused");
   }
 
   // Where the name is kept (VIVERSE), the account name stands in for a name we

@@ -310,8 +310,10 @@ body:not(.in-game, .page-open) heads-up-message .sov-flash {
 [data-da-nav="crise"] .da-nav-btn:hover .da-ic {
   animation: da-crise-blink 200ms steps(2) 2;
 }
-.da-nav-btn.active {
-  animation: var(--da-anim-stamp) !important;
+/* The entrance stays first in the list: without it the button came in again,
+   from nothing, each time its page was left. */
+:root:not(.reduce-motion) .da-nav-links > .da-nav-btn.active {
+  animation: var(--da-anim-item), var(--da-anim-stamp);
 }
 
 /* The name that leads back home. */
@@ -476,6 +478,29 @@ body:not(.in-game, .page-open) heads-up-message .sov-flash {
   :is(.da-home-sec:hover:not([aria-disabled="true"]), .da-home-resume:hover) {
   box-shadow: inset 0 0 0 1px rgb(var(--da-acc-rgb) / 0.6);
 }
+/* When it was saved: a long line, that ran out of its frame in the wide
+   typewriter. Too long all the same, it takes a second line. */
+.da-home-resume {
+  padding-block: 8px;
+}
+.da-home-resume .da-play-text {
+  min-width: 0;
+  white-space: normal;
+}
+.da-home-resume .da-play-text span {
+  font-size: 12.5px;
+}
+/* The same typewriter, a hair narrower: "Against the nations of the world"
+   holds on its line. */
+[data-da-home="dossier"] .da-play-text span {
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+[data-da-home="dossier"] .da-home-resume .da-play-text span {
+  font-family: var(--da-font);
+  font-size: 12.5px;
+  font-weight: 550;
+}
 /* The doors that open later: grey, but they answer (SovHome.notYet). */
 .da-home-sec[aria-disabled="true"],
 .da-home-sec[aria-disabled="true"]:hover {
@@ -581,7 +606,8 @@ body:not(.in-game, .page-open) heads-up-message .sov-flash {
 /* ----------------------------------------------------------------- footer */
 
 /* A haze of the page's own colour under the credits: over the ocean they
-   were read at 2.5 to 1. */
+   were read at 2.5 to 1. Only behind their words, thinning out on every side:
+   the burnt edges of the paper stay. Salle de crise is dark enough. */
 sov-footer {
   position: relative;
   isolation: isolate;
@@ -589,24 +615,54 @@ sov-footer {
 sov-footer::before {
   content: "";
   position: absolute;
-  inset: -26px 0 0;
+  inset: -40px 0 0;
   z-index: -1;
   background: linear-gradient(
     0deg,
-    var(--home-haze),
-    color-mix(in srgb, var(--home-haze) 62%, transparent) 55%,
+    color-mix(in srgb, var(--home-haze) 55%, transparent),
+    var(--home-haze) 24%,
+    var(--home-haze) 42%,
+    color-mix(in srgb, var(--home-haze) 52%, transparent) 64%,
+    color-mix(in srgb, var(--home-haze) 14%, transparent) 84%,
     transparent
+  );
+  -webkit-mask: linear-gradient(
+    90deg,
+    transparent,
+    #000 min(6vw, 90px) 900px,
+    transparent 1320px
+  );
+  mask: linear-gradient(
+    90deg,
+    transparent,
+    #000 min(6vw, 90px) 900px,
+    transparent 1320px
   );
   pointer-events: none;
 }
+/* In one column (half a screen) the card comes down to it, and the brand's
+   words run over the land: the mist of Atlas lies on the whole top. */
+@media (max-width: 1023px) {
+  sov-footer::before {
+    inset-block-start: -14px;
+  }
+  :root[data-da="atlas"] body:not(.page-open) .da-bg-fog {
+    background: linear-gradient(
+      180deg,
+      rgb(240 246 255 / 0.74),
+      rgb(240 246 255 / 0.6) 45%,
+      rgb(240 246 255 / 0.2)
+    );
+  }
+}
 :root {
-  --home-haze: rgb(232 241 252 / 0.72);
+  --home-haze: rgb(232 241 252 / 0.62);
 }
 :root[data-da="dossier"] {
-  --home-haze: rgb(210 181 120 / 0.92);
+  --home-haze: rgb(212 184 124 / 0.84);
 }
-:root[data-da="crise"] {
-  --home-haze: rgb(7 10 16 / 0.7);
+:root[data-da="crise"] sov-footer::before {
+  content: none;
 }
 :root[data-da="atlas"] .da-footer-row {
   color: rgb(16 24 40 / 0.86);
@@ -1206,20 +1262,27 @@ sov-da-chooser.is-leaving {
   font-size: 18px;
   pointer-events: auto;
 }
-/* The click was not there: a ring of colour says it, and the card answers. */
+/* The click was not there: a ring of colour says it, and the card answers.
+   The entrance stays first in the list, or it would play again afterwards. */
 .onb-step.is-nudged {
   box-shadow:
     var(--da-surface-shadow),
     0 0 0 4px var(--da-warn);
 }
 :root[data-da="atlas"] .onb-step.is-nudged {
-  animation: home-refuse-atlas 300ms ease-in-out;
+  animation:
+    var(--da-anim-panel),
+    home-refuse-atlas 300ms ease-in-out;
 }
 :root[data-da="dossier"] .onb-step.is-nudged {
-  animation: onb-tap 260ms var(--da-ease);
+  animation:
+    var(--da-anim-panel),
+    onb-tap 260ms var(--da-ease);
 }
 :root[data-da="crise"] .onb-step.is-nudged {
-  animation: home-refuse-crise 300ms steps(2);
+  animation:
+    var(--da-anim-panel),
+    home-refuse-crise 300ms steps(2);
 }
 /* A sheet tapped by a finger. */
 @keyframes onb-tap {
@@ -1246,6 +1309,10 @@ sov-da-chooser.is-leaving {
     var(--da-surface-shadow),
     inset 0 0 0 2px var(--da-bad),
     0 0 0 4px rgb(from var(--da-bad) r g b / 0.28);
+}
+/* The red frame holds it: no amber corners on top. */
+.onb-low.da-panel::after {
+  content: none;
 }
 .onb-low-title {
   font-size: 24px;
@@ -1396,6 +1463,9 @@ sov-da-chooser.is-leaving {
 }
 :root:not(.reduce-motion) .sov-small-screen > :nth-child(4) {
   animation-delay: 190ms;
+}
+.sov-small-screen p {
+  text-wrap: balance;
 }
 /* Its target: a ripple, a wax seal, a lock that blinks twice. */
 .sov-small-mark {
@@ -1607,6 +1677,12 @@ sov-da-chooser.is-leaving {
 }
 .saves-field:focus {
   box-shadow: var(--da-field-focus);
+}
+.saves-field[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--da-bad);
+}
+:root[data-da="dossier"] .saves-field[aria-invalid="true"] {
+  box-shadow: inset 0 -2.4px 0 var(--da-bad);
 }
 .saves-field::placeholder {
   color: var(--da-sub);
