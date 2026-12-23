@@ -31,7 +31,12 @@ describe("aggregateTeamValues", () => {
     expect(
       Object.fromEntries(
         aggregateTeamValues(
-          game.allPlayers() as unknown as PlayerView[],
+          // What a view shows of the others' gold: all of it here.
+          game
+            .allPlayers()
+            .map((p) =>
+              Object.assign(p, { shownGold: () => p.gold() }),
+            ) as unknown as PlayerView[],
           [columnById("tiles"), columnById("gold")],
           game as unknown as GameView,
         ),
