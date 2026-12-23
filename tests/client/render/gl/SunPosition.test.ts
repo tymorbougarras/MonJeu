@@ -104,7 +104,7 @@ describe("the sun of the game's own year", () => {
 });
 
 describe("lightAt", () => {
-  it("is the map's own light, in its five steps", () => {
+  it("is the map's own light, in its small steps", () => {
     const random = new PseudoRandom(8);
     for (let i = 0; i < 200; i++) {
       const sun = {
@@ -114,8 +114,8 @@ describe("lightAt", () => {
       } as const;
       const [u, v] = [random.next(), random.next()];
       const light = lightAt({ sun, ambient: 0.8, night: 0.4 }, u, v);
-      expect(Math.abs(light - day(sun, u, v))).toBeLessThanOrEqual(0.1001);
-      expect((light * 5) % 1).toBeCloseTo(0);
+      expect(Math.abs(light - day(sun, u, v))).toBeLessThanOrEqual(0.0209);
+      expect(light * 24).toBeCloseTo(Math.round(light * 24));
     }
   });
 

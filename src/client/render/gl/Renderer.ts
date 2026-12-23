@@ -104,6 +104,8 @@ import { RegionHighlightPass } from "./passes/RegionHighlightPass";
 import { RisingPass } from "./passes/RisingPass";
 import { SAMRadiusPass } from "./passes/SamRadiusPass";
 import { SealPass } from "./passes/SealPass";
+import { SeaPass } from "./passes/SeaPass";
+import { mudAt, SeasonsPass } from "./passes/SeasonsPass";
 import { SelectionBoxPass } from "./passes/SelectionBoxPass";
 import { SkinAtlasArray } from "./passes/SkinAtlasArray";
 import { SkyPass } from "./passes/SkyPass";
@@ -126,8 +128,11 @@ import type { Land, Standing } from "./places/Plan";
 import type { Ravages } from "./places/Ravages";
 import { styleMap } from "./places/Styles";
 import type { RenderSettings } from "./RenderSettings";
+import type { SeaSeen } from "./sea/SeaAt";
+import type { Laid } from "./seasons/Soil";
 import type { CalledSky } from "./sky/Called";
-import type { SkyInView, Strike } from "./sky/Weather";
+import type { SkyAt, SkyInView, Strike } from "./sky/Weather";
+import type { Trace } from "./traces/WarScars";
 import { drawnSize } from "./units/UnitLooks";
 import { AffiliationPalette } from "./utils/Affiliation";
 import {
@@ -242,6 +247,7 @@ export class GPURenderer {
   private wonderPass: WonderPass;
   private skyPass: SkyPass;
   private tracesPass: TracesPass;
+  private seasonsPass: SeasonsPass;
   private countriesPass: CountriesPass;
   private regionHighlightPass: RegionHighlightPass;
   private frontHoverPass: RegionHighlightPass;
@@ -254,6 +260,8 @@ export class GPURenderer {
   private armies: ArmyTintState | null = null;
   private beastsPass: BeastsPass;
   private bridgePass: BridgePass;
+  /** What lives and lies in the seas. */
+  private readonly seaPass: SeaPass;
   /** Terrain as it stands: whether a tile is land. */
   private readonly terrain: Uint8Array;
   private armyTintPass: ArmyTintPass;
@@ -574,6 +582,14 @@ export class GPURenderer {
       styleAt,
       heightAt: (x, y) => this.terrain[y * mapW + x] & MAGNITUDE_MASK,
     };
+    this.seaPass = new SeaPass(
+      gl,
+      mapW,
+      mapH,
+      (x, y) => this.terrain[y * mapW + x],
+      () => this.gameSeconds(),
+      this.terrainBytesTex,
+    );
     this.placesPass = new PlacesPass(
       gl,
       this.res.tileTex,
@@ -816,6 +832,15 @@ export class GPURenderer {
     this.wonderPass = new WonderPass(gl, this.paletteTex);
     this.wonderPass.setShine(!prefersReducedMotion());
     this.skyPass = new SkyPass(gl, mapW, mapH);
+    this.seasonsPass = new SeasonsPass(
+      gl,
+      mapW,
+      mapH,
+      this.terrainBytesTex,
+      terrainBytes,
+      this.res.tileTex,
+      (x, y) => this.naturePass?.burnable(x, y) ?? 0,
+    );
     this.tracesPass = new TracesPass(
       gl,
       mapW,
@@ -1332,6 +1357,7 @@ export class GPURenderer {
     this.structurePass.updateStructures(units, this.sunTick);
     this.structureLevelPass.updateStructures(units);
     this.samRadiusPass.updateStructures(units);
+    this.seaPass.updateStructures(units);
     this.unitPass.setStructures(units);
     const posts: { x: number; y: number; ownerID: number }[] = [];
     const w = this.mapW;
@@ -1356,6 +1382,7 @@ export class GPURenderer {
     if (deadUnits.length > 0) {
       this.fxPass.applyDeadUnits(deadUnits);
       this.effects.applyDeadUnits(deadUnits);
+      this.seaPass.applyDeadUnits(deadUnits);
       for (const d of deadUnits) this.shakes(d);
     }
   }
@@ -1370,6 +1397,11 @@ export class GPURenderer {
   natureAt(x: number, y: number): NatureSeen | null {
     const flora = this.naturePass?.living;
     return flora ? natureAt(flora, x, y, this.sights) : null;
+  }
+
+  /** What lives or lies at that point of the water. */
+  seaAt(x: number, y: number): SeaSeen | null {
+    return this.seaPass.at(x, y, this.screenZoom());
   }
 
   /** The houses around feel a bomb, and a missile a little. */
@@ -1417,8 +1449,11 @@ export class GPURenderer {
     this.effects.setLevel(moving);
     this.skyPass.setLevel(moving);
     this.tracesPass.setLevel(level);
+    this.seasonsPass.setLevel(level);
+    this.seasonsPass.setLively(moving !== "least");
     this.countriesPass.setLevel(level);
     this.placesPass.setLevel(level);
+    this.seaPass.setLevel(level, prefersReducedMotion());
     this.naturePass?.setLevel(level);
     this.beastsPass.setLevel(level, prefersReducedMotion());
     this.terrainPass.setLively(level !== "least");
@@ -2072,6 +2107,22 @@ export class GPURenderer {
     return this.skyPass.inView();
   }
 
+  /** What the sky does over a tile; null when no sky is drawn. */
+  skyAt(x: number, y: number): SkyAt | null {
+    return this.skyPass.at(x, y);
+  }
+
+  /** What a war has left on a tile; null when none of it is drawn. */
+  traceAt(x: number, y: number): Trace | null {
+    if (this.altView || this.globePose !== null) return null;
+    return this.tracesPass.markAt(x, y);
+  }
+
+  /** What the season has laid on a tile: a flood, a dry river, a fire. */
+  laidAt(x: number, y: number): Laid {
+    return this.seasonsPass.at(x, y);
+  }
+
   /** Told of each flash of lightning as it is drawn. */
   onLightning(listener: ((strike: Strike) => void) | null): void {
     this.skyPass.onStrike = listener;
@@ -2103,6 +2154,7 @@ export class GPURenderer {
     } else {
       const view = this.camera.getWorldBounds(0, this.effectBounds);
       this.placesPass.prepare(view, this.screenZoom());
+      this.seaPass.prepare(view, this.screenZoom());
       this.naturePass?.prepare(view, this.screenZoom());
       this.beastsPass.prepare(
         view,
@@ -2295,6 +2347,10 @@ export class GPURenderer {
       if (this.altView && layerPass.placement === 0) continue;
       layerPass.draw(cam);
     }
+    if (this.skinZoom === null && !this.altView) {
+      this.seaPass.setSeasons(seasons);
+      this.seaPass.draw(cam, this.screenZoom(), renderScale());
+    }
     if (pe.territory) {
       this.territoryPass.setHeatTex(this.heatManager.getHeatTex());
       this.territoryPass.draw(cam);
@@ -2332,6 +2388,21 @@ export class GPURenderer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
+    // The ground as the season left it, under all that is drawn on it.
+    if (this.skinZoom === null && !this.altView && !this.inSpawnPhase) {
+      const seconds = this.gameSeconds();
+      this.seasonsPass.drawGround(
+        cam,
+        this.screenZoom(),
+        this.camera.getWorldBounds(0, this.effectBounds),
+        seconds,
+        this.seasons(),
+        this.config.seasons()
+          ? mudAt(seconds * 10, this.config.seasonShift())
+          : null,
+        this.nightCompositePass.daylight(this.isLightCompositingActive()),
+      );
+    }
     this.spawnOverlayPass.draw(cam);
     // World events tint the land under the borders and units.
     if (!this.altView) this.worldEventPass.draw(cam);
@@ -2395,6 +2466,14 @@ export class GPURenderer {
         this.screenZoom(),
         this.gameSeconds(),
         this.nightCompositePass.daylight(this.lit),
+      );
+    }
+    if (this.skinZoom === null && !this.altView && !this.inSpawnPhase) {
+      this.seasonsPass.drawSmoke(
+        cam,
+        this.screenZoom(),
+        this.camera.getWorldBounds(0, this.effectBounds),
+        this.gameSeconds(),
       );
     }
     this.skyPass.drawFall(cam, zoom);
@@ -2478,6 +2557,7 @@ export class GPURenderer {
     if (!this.terrainBytesTex) return;
     const gl = this.gl;
     const earth = earthOf(layers, images);
+    this.seaPass.setEarth(earth?.sea ?? null);
     this.terrainPass.paint.setEarth(earth);
     if (earth !== null) this.plant();
 
@@ -2636,12 +2716,14 @@ export class GPURenderer {
     this.wonderPass.dispose();
     this.skyPass.dispose();
     this.tracesPass.dispose();
+    this.seasonsPass.dispose();
     this.countriesPass.dispose();
     this.regionHighlightPass.dispose();
     this.frontHoverPass.dispose();
     this.coastalWallPass.dispose();
     this.gunWatersPass.dispose();
     this.placesPass.dispose();
+    this.seaPass.dispose();
     this.naturePass?.dispose();
     this.beastsPass.dispose();
     this.bridgePass.dispose();

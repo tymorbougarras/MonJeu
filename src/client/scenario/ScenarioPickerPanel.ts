@@ -1,3 +1,4 @@
+import "../components/OfIcon";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
 import {
   html,
@@ -216,16 +217,7 @@ export class ScenarioPickerPanel extends LitElement {
         class="${size} shrink-0 rounded-md bg-white/5 border border-white/10 flex items-center justify-center text-white/30"
         data-thumbnail-placeholder
       >
-        <svg
-          class="w-6 h-6"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          aria-hidden="true"
-        >
-          <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" />
-        </svg>
+        <of-icon name="map" class="w-6 h-6"></of-icon>
       </div>`;
     }
     return html`<img
@@ -425,16 +417,12 @@ export class ScenarioPickerPanel extends LitElement {
             : "bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20"
         }"
       >
-        <svg
+        <of-icon
+          name="chevron-right"
           class="w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
             expanded ? "rotate-90" : ""
           }"
-          viewBox="0 0 12 12"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path d="M4 2l5 4-5 4z" />
-        </svg>
+        ></of-icon>
         ${translateText("scenario_picker.title")}
       </button>
       ${
