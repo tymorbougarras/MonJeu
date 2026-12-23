@@ -84,7 +84,7 @@ const FLICKERS = 6;
 const FALLS = 6;
 const FALLS_FROM = 6;
 /** Numbers to a part of a sight: sight.vert.glsl. */
-const PART = 11;
+const PART = 12;
 /** Seconds a chunk takes to appear when it was in view before it was known. */
 const APPEARS = 0.7;
 
@@ -226,7 +226,7 @@ export class NaturePass {
     );
     this.inView = this.instances([3]);
     this.toDraw = this.instances([2]);
-    this.parts = this.instances([4, 4, 3]);
+    this.parts = this.instances([4, 4, 4]);
     this.armyBuf = gl.createBuffer()!;
     gl.bindVertexArray(this.inView.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.armyBuf);
@@ -742,7 +742,7 @@ export class NaturePass {
           Math.max(s.y, j * ch),
           Math.min(s.x + s.w, (i + 1) * cw),
           Math.min(s.y + s.h, (j + 1) * ch),
-          ...[s.x, s.y, ...s.from, i, j, burntOf(s)],
+          ...[s.x, s.y, ...s.from, i, j, burntOf(s), s.isle ? 1 : 0],
         );
       }
     }

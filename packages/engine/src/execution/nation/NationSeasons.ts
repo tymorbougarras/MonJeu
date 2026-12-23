@@ -13,11 +13,18 @@ import {
   WORLD_EVENTS,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import type { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
+import { underCoastalGuns } from "../../game/CoastalToll";
 import type { Game, Player, Unit } from "../../game/Game";
 import { worldEvents } from "../../game/WorldEventState";
+import { WaterPathFinder } from "../../pathfinding/PathFinder";
+import { CARRIER_TICKS_PER_TILE } from "../air/AirRules";
 import { MoveWarshipExecution } from "../MoveWarshipExecution";
 import { closestTwoTiles } from "../Util";
-import { cutOffByIce, routeWillFreeze } from "../utils/Winter";
+import {
+  cutOffByIce,
+  routeWillFreeze,
+  WARSHIP_ICE_TICKS,
+} from "../utils/Winter";
 
 /**
  * SovNation: what the nations make of the seasons. All of them know where
@@ -178,6 +185,30 @@ export function drownsEveryYear(mg: Game, tile: TileRef): boolean {
 const ICE_BREAKERS = [UnitType.AircraftCarrier, UnitType.Warship];
 /** A ship sent there already counts, this close to the coast (tiles). */
 const ON_ITS_WAY = 30;
+/** None leaves for a coast it would open later than this: the winter ends. */
+const ICE_TRIP_TICKS = 1200;
+
+/** How long `ship` takes to break its way to `off` (ticks): by sea, which may
+ *  be around half a continent. */
+function tripThroughIce(mg: Game, ship: Unit, off: TileRef): number {
+  const warship = ship.type() === UnitType.Warship;
+  const open = warship ? 1 : CARRIER_TICKS_PER_TILE;
+  const ice = warship ? WARSHIP_ICE_TICKS : CARRIER_TICKS_PER_TILE;
+  const reach = ICE_TRIP_TICKS / open;
+  if (mg.euclideanDistSquared(ship.tile(), off) > reach * reach) {
+    return Infinity;
+  }
+  const route = new WaterPathFinder(mg).findPath(
+    ship.tile(),
+    off,
+    null,
+    ice / open,
+  );
+  if (route === null) return Infinity;
+  let ticks = 0;
+  for (const tile of route) ticks += mg.isSolidIce(tile) ? ice : open;
+  return ticks;
+}
 
 /**
  * Sends a ship through the ice to the coast of `target` that `player` would
@@ -197,7 +228,8 @@ export function openTheIce(
     !u.isUnderConstruction() &&
     u.warshipState().state === "patrolling" &&
     u.targetUnit() === undefined;
-  const ships = ICE_BREAKERS.flatMap((type) => player.units(type).filter(free));
+  const fleet = ICE_BREAKERS.flatMap((type) => player.units(type));
+  const ships = fleet.filter(free);
   if (ships.length === 0 || !random.chance(dialsOf(mg).openIceOdds)) {
     return false;
   }
@@ -218,24 +250,42 @@ export function openTheIce(
   );
   if (closest === null) return false;
   const off = mg.neighbors(closest.y).find((t) => mg.isSolidIce(t));
-  if (off === undefined) return false;
+  // Under guns, the captain would refuse the order.
+  if (off === undefined || underCoastalGuns(mg, player, off)) return false;
   const near = ON_ITS_WAY * ON_ITS_WAY;
-  const sent = ships.some((u) => {
+  // On its way to another coast, it goes on: called from one to the next, it
+  // would open none.
+  const beforeOthers = (station: TileRef) =>
+    mg.isSolidIce(station) &&
+    mg
+      .neighbors(station)
+      .some((t) => mg.isLand(t) && mg.hasOwner(t) && mg.owner(t) !== player);
+  const sent = fleet.some((u) => {
     const station = u.warshipState().patrolTile;
     return (
-      station !== undefined && mg.euclideanDistSquared(station, off) < near
+      station !== undefined &&
+      (beforeOthers(station) || mg.euclideanDistSquared(station, off) < near)
     );
   });
   if (sent) return false;
-  const ship = ships.find((u) => {
+  let ship: Unit | null = null;
+  let soonest = ICE_TRIP_TICKS;
+  for (const u of ships) {
     const sea = mg.getWaterComponent(u.tile());
-    return (
-      sea !== null &&
-      mg.hasWaterComponent(closest.x, sea) &&
-      cutOffByIce(mg, u.tile(), off)
-    );
-  });
-  if (ship === undefined) return false;
+    if (
+      sea === null ||
+      !mg.hasWaterComponent(closest.x, sea) ||
+      !cutOffByIce(mg, u.tile(), off)
+    ) {
+      continue;
+    }
+    const trip = tripThroughIce(mg, u, off);
+    if (trip < soonest) {
+      ship = u;
+      soonest = trip;
+    }
+  }
+  if (ship === null) return false;
   mg.addExecution(new MoveWarshipExecution(player, [ship.id()], off));
   return true;
 }

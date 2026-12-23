@@ -22,6 +22,8 @@ export type SightName = keyof typeof atlas.sights;
 
 /** The world their places are measured on, tiles. */
 const WORLD = [4120, 2060];
+/** Those that stand in the sea of the map. */
+const ISLES: readonly SightName[] = ["djerba"];
 /** Rows of the picture to a stretch of `holds`. */
 const STRETCH = 2 * PX;
 /** Steps in which a burn heals. */
@@ -46,6 +48,8 @@ export interface Sight {
   readonly rise: number;
   /** Water falls in it. */
   readonly falls: boolean;
+  /** It stands in the sea of the map. */
+  readonly isle: boolean;
   readonly ground: readonly Claim[];
   /** Nothing is built on it. */
   stands: boolean;
@@ -62,6 +66,7 @@ export interface Keeper {
 
 export class Sights {
   readonly all: readonly Sight[];
+  private readonly isles: readonly Sight[];
   /** Those a chunk shows a part of, by its number. */
   private readonly chunks = new Map<number, Sight[]>();
   private readonly wide: number;
@@ -76,6 +81,7 @@ export class Sights {
     const known = mapW === WORLD[0] && mapH === WORLD[1];
     const sights = Object.entries(atlas.sights) as [SightName, Raw][];
     this.all = known ? sights.map(([name, raw]) => sightOf(name, raw)) : [];
+    this.isles = this.all.filter((s) => s.isle);
     for (const s of this.all) {
       this.settle(s);
       for (const key of this.chunksOf(s)) {
@@ -137,6 +143,16 @@ export class Sights {
     return null;
   }
 
+  /** An island is there, where the map has water: nothing swims or lies on
+   *  it. In tiles. */
+  isle(x: number, y: number): boolean {
+    for (const s of this.isles) {
+      const [px, py] = [x * PX - s.x, y * PX - s.y];
+      if (px >= 0 && py >= 0 && px < s.w && py < s.h) return true;
+    }
+    return false;
+  }
+
   private settle(s: Sight): void {
     for (const c of s.ground) {
       for (const { held, bundle } of this.soil.claims.hits(c)) {
@@ -196,6 +212,7 @@ function sightOf(name: SightName, raw: Raw): Sight {
     from: [ax, ay],
     rise: raw.rise,
     falls: raw.falls === true,
+    isle: ISLES.includes(name),
     ground: raw.holds.map(([x0, x1], row) => ({
       x: tx * PX + x0,
       y: ty * PX + row * STRETCH,

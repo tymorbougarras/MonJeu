@@ -9,6 +9,7 @@ import { EventBus } from "@sovnation/shared/EventBus";
 import { Controller } from "../Controller";
 import { setBed } from "../sound/CuePlayer";
 import { span, type Ear } from "../sound/Ear";
+import { PlaySoundEffectEvent } from "../sound/Sounds";
 import { PauseGameIntentEvent } from "../Transport";
 import type { GameView, PlayerView, UnitView } from "../view";
 
@@ -46,12 +47,16 @@ interface Crossing {
   attack: { by: PlayerView; foe: PlayerView; tick: number } | null;
   /** How crowded it sounds, 0–1. */
   crowd: number;
+  /** Peace holds between its two banks: both barriers are down. Unknown until
+   *  it is looked at once. */
+  barred: boolean | null;
 }
 
 /**
  * An army on a military bridge: boots on hollow wood, for as long as an
- * attack goes over it, or my own army from one of my banks to the other. The
- * bridge itself (built, shut, broken) is in SoundEffectController.
+ * attack goes over it, or my own army from one of my banks to the other. And
+ * its barriers, when peace shuts it. The rest of what happens to a bridge
+ * (built, struck, broken) is in SoundEffectController.
  */
 export class BridgeSoundController implements Controller {
   private readonly bridges = new Map<number, Crossing>();
@@ -93,6 +98,7 @@ export class BridgeSoundController implements Controller {
       if (unit === undefined || to === undefined) continue;
       const mine = this.isMine(unit.tile()) || this.isMine(to);
       const shut = unit.isUnderConstruction();
+      this.watch(unit, to, bridge, mine);
       const crowd = shut ? 0 : this.crowd(unit, bridge);
       bridge.crowd =
         crowd > bridge.crowd
@@ -131,6 +137,7 @@ export class BridgeSoundController implements Controller {
           moves: 0,
           attack: null,
           crowd: 0,
+          barred: null,
         });
       }
     }
@@ -145,6 +152,37 @@ export class BridgeSoundController implements Controller {
           Math.floor(this.game.x(t) / ARMY_FIELD_CELL),
       ),
     );
+  }
+
+  /** The barriers fall as peace is signed, and rise when it is over, as they
+   *  are drawn (places/BridgeLife.ts). */
+  private watch(
+    unit: UnitView,
+    to: TileRef,
+    bridge: Crossing,
+    mine: boolean,
+  ): void {
+    const barred = this.atPeace(unit.tile(), to);
+    const was = bridge.barred;
+    bridge.barred = barred;
+    if (was === null || was === barred || unit.isUnderConstruction()) return;
+    if (this.game.isCatchingUp()) return;
+    const at = this.ear.at(bridge.middle, {
+      size: DECK,
+      least: mine ? MINE : 0,
+    });
+    if (at === null) return;
+    const cue = barred ? "bridge/barred" : "bridge/reopen";
+    this.eventBus.emit(new PlaySoundEffectEvent(cue, at));
+  }
+
+  private atPeace(one: TileRef, two: TileRef): boolean {
+    const a = this.game.owner(one);
+    const b = this.game.owner(two);
+    if (a === b || !a.isPlayer() || !b.isPlayer()) return false;
+    const [p, q] = [a as PlayerView, b as PlayerView];
+    const now = this.game.ticks();
+    return p.isAlliedWith(q) || p.peaceUntil(q) > now || q.peaceUntil(p) > now;
   }
 
   /** How much of my army's shade moves under each bridge. */

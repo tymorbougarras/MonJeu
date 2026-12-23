@@ -15,8 +15,8 @@ import { createTexture2D } from "./GlUtils";
  *  place. */
 export const SPREADS = 2.6;
 export const TAKES = 1.4;
-/** Cells around it told that it is near: the sea's shader draws the ice a
- *  little beyond where it is, so that its edge wanders. */
+/** Cells around it told that it is near: the sea's shader draws floes adrift
+ *  some tiles beyond the ice. */
 const AROUND = 7;
 const NEAR = 1;
 

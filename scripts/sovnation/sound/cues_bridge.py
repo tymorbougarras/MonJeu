@@ -6,9 +6,11 @@ from parts import *
 from registry import cue
 
 F = "bridge"
-# Seconds. Drafts: the drawing leads, once it has times of its own.
-PLANKS, EVERY = 7, 0.16  # one plank after another, from our bank to theirs
-SNAP, FALLS, SPLASH = 0.05, 0.4, 0.75  # a bomb: the back breaks, it sags, it goes in
+T_ = drawn("bridgeTimes.ts")  # seconds: what is drawn leads
+PLANKS, EVERY = int(T_["PLANKS"]), T_["PLANK_EVERY"]  # one plank after another, from our bank to theirs
+FALL, DOWN, RISE = T_["BARRIERS_FALL"], T_["BARRIER"], T_["BARRIERS_RISE"]
+UNPLANK, DRAWN = T_["UNPLANK_EVERY"], T_["DRAWN_BACK"]  # its owner takes it back
+SNAP, FALLS, SPLASH = T_["SNAPS"], T_["SAGS"], T_["SINKS"]  # a bomb: the back breaks, it sags, it goes in
 
 
 def plank(rng, hz=250, w=1.0):
@@ -62,22 +64,59 @@ def crossed(rng, i):
     return loop(hp(x, 95, 1), 0.6)
 
 
+def barrier(rng, hz):
+    """A striped bar comes down on its post."""
+    return bal(0.6, (wood(hz, rng, 0.3, 0.4, 0.1), 0, 0.8), (chain(rng, 0.35, 34), 0.05, 0.3), (thump(150, 0.18, rng), 0, 0.4))
+
+
 @cue("shut", -23.5, F)
 def shut(rng, i):
     """An EMP: the lamps go, the barriers fall at both ends, nobody passes."""
-    s = EMP_SPARK
-    bar = lambda hz: bal(0.6, (wood(hz, rng, 0.3, 0.4, 0.1), 0, 0.8), (chain(rng, 0.35, 34), 0.05, 0.3), (thump(150, 0.18, rng), 0, 0.4))
+    s = 0.02
     lamp = crackle(0.35, rng, 110, 900, 4000, ([0, 0.1, 0.35], [1, 0.4, 0.02]), (0.003, 0.012))
-    x = bal(EMP_DARK + 0.7, (norm(lamp), s, 0.3), (bar(330), s + 0.35, 0.5, -0.5), (bar(294), s + 0.62, 0.52, 0.5),
-            (creak(rng, 0.7, 210, 0.8), s + 0.8, 0.16), (lapping(rng, 1.5, 1.2), s + 0.5, 0.2), (glass(293.66, rng, 0.7, 0.5, 0.1), EMP_DARK, 0.16))
+    x = bal(EMP_DARK + 0.7, (norm(lamp), s, 0.3), (barrier(rng, 330), FALL[0] + DOWN, 0.5, -0.5), (barrier(rng, 294), FALL[1] + DOWN, 0.52, 0.5),
+            (creak(rng, 0.7, 210, 0.8), 0.95, 0.16), (lapping(rng, 1.5, 1.2), 0.65, 0.2), (glass(293.66, rng, 0.7, 0.5, 0.1), EMP_DARK, 0.16))
     return reverb(wide(x, rng, 0.35), "field", 0.14)
+
+
+@cue("struck", -21, F)
+def struck(rng, i):
+    """A bomb goes through the deck but leaves it standing: splinters, both
+    barriers, and the fire that takes."""
+    d = 3.4
+    fire = crackle(2.6, rng, 26, 400, 2600, ([0, 0.5, 2.6], [0.1, 1, 0.05]), (0.006, 0.03))
+    glow = bp(brown(2.6, rng), 160, 900) * env([(0, 0), (0.7, 1), (2.6, 0)], 2.6)
+    x = bal(d, (wood(196, rng, 0.45, 0.6, 0.18), 0, 0.7), (norm(crackle(0.4, rng, 130, 300, 3000, ([0, 0.05, 0.4], [0.5, 1, 0.02]), (0.005, 0.03))), 0, 0.42), (splash(rng, 0.8, 0.3), 0.3, 0.26),
+            (barrier(rng, 330), FALL[0] + DOWN, 0.46, -0.5), (barrier(rng, 294), FALL[1] + DOWN, 0.48, 0.5), (creak(rng, 0.8, 180, 0.75), 0.5, 0.22), (norm(fire), 0.5, 0.26), (norm(glow), 0.5, 0.2))
+    return reverb(wide(x, rng, 0.35), "field", 0.14)
+
+
+@cue("barred", -24.5, F)
+def barred(rng, i):
+    """Peace: both banks lower their barrier, without haste. The way is shut to
+    armies, the lamps stay lit."""
+    x = bal(2.2, (chain(rng, 0.3, 30), FALL[0], 0.2, -0.4), (chain(rng, 0.3, 30), FALL[1], 0.2, 0.4), (barrier(rng, 349.23), FALL[0] + DOWN, 0.42, -0.5), (barrier(rng, 293.66), FALL[1] + DOWN, 0.44, 0.5),
+            (glass(587.33, rng, 0.9, 0.6, 0.1), FALL[1] + DOWN + 0.2, 0.14), (lapping(rng, 1.8, 1.2), 0.1, 0.2))
+    return reverb(wide(x, rng, 0.35), "field", 0.14)
+
+
+@cue("pulled", -24, F)
+def pulled(rng, i):
+    """Its owner takes it back: the planks one by one, faster than they were
+    laid, then the frame is winched to the bank."""
+    d = PLANKS * UNPLANK + DRAWN + 0.5
+    notes = [294, 262, 277, 247, 262, 247, 235]
+    up = [(plank(rng, notes[k % 7] * 1.06), k * UNPLANK, 0.4 - 0.02 * k, 0.6 - 1.2 * k / (PLANKS - 1)) for k in range(PLANKS)]
+    t = PLANKS * UNPLANK
+    x = bal(d, *up, (chain(rng, DRAWN - 0.1, 34), t, 0.26, -0.2), (creak(rng, DRAWN - 0.2, 170, 1.2), t + 0.05, 0.2), (splash(rng, 1.0, 0.25), t + 0.2, 0.2), (clank(rng, 240, 0.45, 0.2, 0.5), t + DRAWN - 0.06, 0.42, -0.4), (lapping(rng, d - 0.3, 1.3), 0, 0.18))
+    return fades(reverb(wide(x, rng, 0.35), "field", 0.14), 0.0005, 0.2)
 
 
 @cue("reopen", -24.5, F)
 def reopen(rng, i):
     """The barriers go back up, the lamps with them."""
     up = EMP_RELIGHT
-    x = bal(1.7, (chain(rng, 0.5, 30), 0, 0.26, -0.4), (chain(rng, 0.5, 30), 0.2, 0.24, 0.4), (wood(392, rng, 0.25, 0.5, 0.07), 0.45, 0.4, -0.4), (wood(440, rng, 0.25, 0.5, 0.07), 0.62, 0.42, 0.4),
+    x = bal(1.7, (chain(rng, 0.5, 30), 0, 0.26, -0.4), (chain(rng, 0.5, 30), 0.04, 0.24, 0.4), (wood(392, rng, 0.25, 0.5, 0.07), RISE - 0.03, 0.4, -0.4), (wood(440, rng, 0.25, 0.5, 0.07), RISE + 0.05, 0.42, 0.4),
             (glass(587.33, rng, 0.8, 0.5, 0.15), up * 0.6, 0.18), (glass(880, rng, 0.8, 0.5, 0.15), up * 0.85, 0.16), (lapping(rng, 1.4, 1.2), 0.1, 0.16))
     return reverb(wide(x, rng, 0.35), "field", 0.14)
 

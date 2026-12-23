@@ -30,6 +30,7 @@ function player(
     clanTag: () => clanTag,
     numTilesOwned: () => tiles,
     gold: () => BigInt(tiles),
+    shownGold: () => BigInt(tiles),
     tradeGold: () => 0,
     trainGold: () => 0,
     piracyGold: () => 0,
@@ -285,6 +286,7 @@ describe("PlayerStats default sort", () => {
       ...player(id, tiles),
       type: () => type,
       gold: () => BigInt(gold),
+      shownGold: () => BigInt(gold),
     } as unknown as PlayerView;
   }
 
@@ -422,9 +424,21 @@ describe("PlayerStats rows", () => {
   it("sorts by a header's column, descending first, then ascending", async () => {
     const playerStats = await mount(
       [
-        { ...player("alice", 90), gold: () => 10n } as unknown as PlayerView,
-        { ...player("bob", 10), gold: () => 50n } as unknown as PlayerView,
-        { ...player("carol", 50), gold: () => 90n } as unknown as PlayerView,
+        {
+          ...player("alice", 90),
+          gold: () => 10n,
+          shownGold: () => 10n,
+        } as unknown as PlayerView,
+        {
+          ...player("bob", 10),
+          gold: () => 50n,
+          shownGold: () => 50n,
+        } as unknown as PlayerView,
+        {
+          ...player("carol", 50),
+          gold: () => 90n,
+          shownGold: () => 90n,
+        } as unknown as PlayerView,
       ],
       null,
     );
@@ -941,8 +955,16 @@ describe("PlayerStats rows", () => {
     it("sorts at once when a header is clicked", async () => {
       const playerStats = await mount(
         [
-          { ...changing("alice", 90), gold: () => 10n } as PlayerView,
-          { ...changing("bob", 50), gold: () => 90n } as PlayerView,
+          {
+            ...changing("alice", 90),
+            gold: () => 10n,
+            shownGold: () => 10n,
+          } as PlayerView,
+          {
+            ...changing("bob", 50),
+            gold: () => 90n,
+            shownGold: () => 90n,
+          } as PlayerView,
         ],
         null,
       );
@@ -1903,6 +1925,7 @@ describe("gold rate history", () => {
       team: () => "Blue",
       numTilesOwned: () => 1,
       gold: () => 0n,
+      shownGold: () => 0n,
       goldEarned: () => earned,
       tradeGold: () => 0,
       trainGold: () => 0,
@@ -2122,6 +2145,7 @@ describe("PlayerStats glide", () => {
       numTilesOwned: () => land.get(id) ?? 0,
       // The reverse of land, so a sort by gold turns the list over.
       gold: () => BigInt(1000 - (land.get(id) ?? 0)),
+      shownGold: () => BigInt(1000 - (land.get(id) ?? 0)),
     } as unknown as PlayerView;
   }
 

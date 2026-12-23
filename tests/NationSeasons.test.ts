@@ -324,6 +324,55 @@ describe("the ice before a coast it wants", () => {
     expect(openTheIce(game, me, them, new PseudoRandom(3))).toBe(true);
   });
 
+  test("opens for the ship that gets there first, never for one a world away", async () => {
+    const { game, me, them } = await play(Difficulty.Impossible, DEEP_WINTER);
+    me.conquer(shoreAt(game, [16.5, 57]));
+    them.conquer(shoreAt(game, [21.5, 63.3]));
+    const warship = (lon: number, lat: number) => {
+      const sea = tileNear(
+        game,
+        lon,
+        lat,
+        (t) => game.isOcean(t) && !game.isClosedWater(t),
+      );
+      return me.buildUnit(UnitType.Warship, sea, { patrolTile: sea });
+    };
+    const pacific = warship(150, 20);
+    expect(openTheIce(game, me, them, new PseudoRandom(3))).toBe(false);
+    const station = pacific.warshipState().patrolTile;
+    const biscay = warship(-5, 46);
+    const baltic = warship(18, 56.5);
+    expect(openTheIce(game, me, them, new PseudoRandom(3))).toBe(true);
+    executeTicks(game, 2);
+    expect(pacific.warshipState().patrolTile).toBe(station);
+    expect(biscay.warshipState().patrolTile).toBe(biscay.tile());
+    expect(game.isSolidIce(baltic.warshipState().patrolTile!)).toBe(true);
+  });
+
+  test("is not left half open for another coast", async () => {
+    const { game, me, them } = await play(Difficulty.Impossible, DEEP_WINTER);
+    me.conquer(shoreAt(game, [16.5, 57]));
+    them.conquer(shoreAt(game, [21.5, 63.3]));
+    const sea = tileNear(
+      game,
+      18,
+      56.5,
+      (t) => game.isOcean(t) && !game.isClosedWater(t),
+    );
+    const ship = me.buildUnit(UnitType.Warship, sea, { patrolTile: sea });
+    expect(openTheIce(game, me, them, new PseudoRandom(3))).toBe(true);
+    executeTicks(game, 2);
+    const goal = ship.warshipState().patrolTile!;
+    // Then it would rather have the other end of the gulf of Finland.
+    const other = game.addPlayer(
+      new PlayerInfo("other", PlayerType.Nation, null, "other_id"),
+    );
+    other.conquer(shoreAt(game, [27.5, 60.4]));
+    expect(openTheIce(game, me, other, new PseudoRandom(3))).toBe(false);
+    executeTicks(game, 2);
+    expect(ship.warshipState().patrolTile).toBe(goal);
+  });
+
   test("stays shut in a game without seasons, or with no ship", async () => {
     const { game, me, them } = await play(Difficulty.Impossible, DEEP_WINTER);
     them.conquer(shoreAt(game, [21.5, 63.3]));

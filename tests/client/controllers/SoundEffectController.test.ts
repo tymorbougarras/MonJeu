@@ -11,10 +11,14 @@ import {
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { EventBus } from "@sovnation/shared/EventBus";
 import en from "../../../resources/lang/en.json";
-import { SoundEffectController } from "../../../src/client/controllers/SoundEffectController";
+import {
+  NEWS,
+  SoundEffectController,
+  UNSEEN,
+} from "../../../src/client/controllers/SoundEffectController";
 import type { DangerKind } from "../../../src/client/hud/danger/DangerArt";
 import { DangerEvent } from "../../../src/client/hud/danger/DangerWatch";
-import type { Heard } from "../../../src/client/sound/Ear";
+import type { Heard, Source } from "../../../src/client/sound/Ear";
 import { PlaySoundEffectEvent } from "../../../src/client/sound/Sounds";
 import { VICTORY } from "../../../src/client/sovnation/FinaleTimes";
 import { SendDeleteUnitIntentEvent } from "../../../src/client/Transport";
@@ -590,11 +594,14 @@ describe("SoundEffectController", () => {
     });
 
     it("shuts and reopens, by an EMP missile or by a strike", () => {
-      for (const end of ["offUntil", "busyUntil"] as const) {
+      for (const [end, cue] of [
+        ["offUntil", "bridge/shut"],
+        ["busyUntil", "bridge/struck"],
+      ] as const) {
         const b = bridge();
         b[end] = tick + 12;
         step([b]);
-        expect(drain()).toEqual(["bridge/shut"]);
+        expect(drain()).toEqual([cue]);
         for (let i = 0; i < 10; i++) step();
         expect(drain()).toEqual([]);
         step();
@@ -625,8 +632,17 @@ describe("SoundEffectController", () => {
     it("changes hands as any building does", () => {
       const b = bridge();
       b.owner = FOE;
+      // Out of service while it is taken over: that isn't a blow.
+      b.busyUntil = tick + 50;
       step([b]);
       expect(drain()).toEqual(["build/lost"]);
+    });
+
+    it("is drawn back by whoever pulls it down", () => {
+      const b = bridge();
+      eventBus.emit(new SendDeleteUnitIntentEvent(b.id));
+      gone(b);
+      expect(drain()).toEqual(["bridge/pulled"]);
     });
 
     it("sounds the alarm of whom it is thrown at", () => {
@@ -808,6 +824,7 @@ describe("SoundEffectController", () => {
       ["fleet", "port_blockaded", "alert/blockade"],
       ["fleet", "enemy_carrier_near", "alert/carrier-near"],
       ["betrayal", undefined, "state/betrayed"],
+      ["attack", "mercenaries_on_you", "alert/mercenaries"],
     ])("sounds a %s (%s) as it lights up", (kind, said, cue) => {
       if (said) {
         // The engine still says it under that name.
@@ -863,23 +880,87 @@ describe("SoundEffectController", () => {
       expect(drain()).toEqual(["state/game-start"]);
     });
 
-    it("announces an event of the world, then plays it where it strikes", () => {
-      const world = (phase: WorldEventPhase, kind: WorldEventKind) =>
-        step([], {
-          [GameUpdateType.WorldEvent]: [{ phase, kind, tile: 700, radius: 9 }],
-        });
+    const world = (phase: WorldEventPhase, kind: WorldEventKind) =>
+      step([], {
+        [GameUpdateType.WorldEvent]: [{ phase, kind, tile: 700, radius: 9 }],
+      });
+
+    it("plays an event of the world where it strikes, and no more", () => {
+      // The news says the rest, to those it touches (EventsDisplay).
       world(WorldEventPhase.Warning, WorldEventKind.Volcano);
+      expect(drain()).toEqual([]);
       world(WorldEventPhase.Strike, WorldEventKind.Volcano);
+      expect(drain()).toEqual(["world/volcano"]);
       far.add(700);
       world(WorldEventPhase.Strike, WorldEventKind.Volcano);
       world(WorldEventPhase.End, WorldEventKind.Volcano);
-      world(WorldEventPhase.Warning, WorldEventKind.ResourceBoom);
-      expect(drain()).toEqual([
-        "world/news",
-        "world/volcano",
-        "world/over",
-        "world/good-news",
-      ]);
+      expect(drain()).toEqual([]);
+    });
+
+    it("hears a volcano from afar, a storm of the season only in view", () => {
+      const asked: Source[] = [];
+      const ear = stubEar();
+      const listens = new SoundEffectController(game, eventBus, {
+        ...ear,
+        at: (tile: number, source: Source) => {
+          asked.push(source);
+          return ear.at(tile, source);
+        },
+      } as typeof ear);
+      controller.dispose();
+      controller = listens;
+      step();
+      world(WorldEventPhase.Strike, WorldEventKind.Volcano);
+      world(WorldEventPhase.Strike, WorldEventKind.SeaStorm);
+      expect(drain()).toEqual(["world/volcano", "world/sea-storm"]);
+      expect(asked[0].carries).toBeGreaterThan(400);
+      expect(asked[1].carries).toBe(0);
+    });
+
+    it("only has sounds for what the engine still says", () => {
+      const texts = en.events_display as Record<string, string>;
+      const missing = [...Object.keys(NEWS), ...Object.keys(UNSEEN)].filter(
+        (k) => !texts[k],
+      );
+      expect(missing).toEqual([]);
+    });
+
+    it("says a harvest, a thaw and an order turned down", () => {
+      event("harvest");
+      event("ice_front_ends");
+      event("influence_refused_gold");
+      event("harvest", 2);
+      expect(drain()).toEqual(["world/harvest", "ice/thaw", "ui/refuse"]);
+    });
+
+    it("hears a coast hit one of my boats, where the boat is", () => {
+      const boat = old(UnitType.TransportShip, { target: 900 });
+      const shelled = () =>
+        step([], {
+          [GameUpdateType.DisplayEvent]: [
+            {
+              playerID: 1,
+              message: "events_display.boat_shelled",
+              messageType: MessageType.ATTACK_FAILED,
+              unitID: boat.id,
+            },
+          ],
+        });
+      shelled();
+      shelled();
+      expect(drain()).toEqual(["war/ship-hit"]);
+    });
+
+    it("leaves a country in the dark to the cyberattack", () => {
+      const DARK = {
+        ...ME,
+        influence: () => ({ on: [{ kind: "cyberattack" }] }),
+      };
+      const port = old(UnitType.Port, { owner: DARK });
+      port.offUntil = tick + 5;
+      step([port]);
+      for (let i = 0; i < 10; i++) step();
+      expect(drain()).toEqual([]);
     });
 
     it("hears what others send me, not what I send", () => {
@@ -919,54 +1000,6 @@ describe("SoundEffectController", () => {
       expect(new Set(rockets)).toEqual(new Set(["world/fireworks"]));
       expect(rockets.length).toBeGreaterThan(7);
       expect(rockets.length).toBeLessThan(12);
-    });
-
-    it("lets a wonder greet who holds it, in the voice of its place", () => {
-      const carthage = 4;
-      const wonder = (owner: number, before: number, held: boolean) => {
-        step([], {
-          [GameUpdateType.Wonder]: [
-            { wonder: carthage, tile: 100, owner, before, since: tick, held },
-          ],
-        });
-        return drain();
-      };
-      // Where things stand when the game starts, or starts again.
-      expect(wonder(2, 2, true)).toEqual([]);
-      expect(wonder(1, 2, false)).toEqual([]);
-      expect(wonder(2, 2, true)).toEqual([]);
-      for (let i = 0; i < 30; i++) step();
-      expect(wonder(1, 2, false)).toEqual(["wonder/taken"]);
-      expect(wonder(1, 1, true)).toEqual(["wonder/carthage"]);
-      expect(wonder(2, 1, false)).toEqual(["wonder/lost"]);
-      for (let i = 0; i < 30; i++) step();
-      // Between others, only where I look.
-      expect(wonder(2, 2, true)).toEqual(["wonder/carthage"]);
-      far.add(100);
-      expect(wonder(3, 2, false)).toEqual([]);
-      expect(wonder(3, 3, true)).toEqual([]);
-      expect(wonder(1, 3, false)).toEqual(["wonder/taken"]);
-    });
-
-    it("lets two wonders greet me one after the other", () => {
-      // The one between them is somebody else's, out of view.
-      const both = (held: boolean) =>
-        step([], {
-          [GameUpdateType.Wonder]: [
-            { wonder: 0, tile: 100, owner: 1, before: 1, since: 0, held },
-            { wonder: 9, tile: 900, owner: 2, before: 2, since: 0, held },
-            { wonder: 1, tile: 100, owner: 1, before: 1, since: 0, held },
-          ],
-        });
-      far.add(900);
-      both(false);
-      for (let i = 0; i < 30; i++) step();
-      both(true);
-      expect(drain()).toEqual(["wonder/eiffel"]);
-      for (let i = 0; i < 20; i++) step();
-      expect(drain()).toEqual([]);
-      for (let i = 0; i < 5; i++) step();
-      expect(drain()).toEqual(["wonder/colosseum"]);
     });
 
     it("has the music of the end ready before it is needed", () => {

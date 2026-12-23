@@ -23,6 +23,7 @@ function ffaGame(): GameView {
     clanTag: () => null,
     numTilesOwned: () => 10,
     gold: () => 100n,
+    shownGold: () => 100n,
     tradeGold: () => 0,
     trainGold: () => 0,
     piracyGold: () => 0,

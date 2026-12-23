@@ -15,6 +15,7 @@ uniform int uCoarse;         // 1, 2 or 4: pixels to one of the picture's
 in vec2 vAt;
 flat in vec4 vFrom;
 flat in float vBurnt;
+flat in float vIsle;
 out vec4 fragColor;
 
 void main() {
@@ -51,5 +52,5 @@ void main() {
     float black = vBurnt * 1.15 - 0.6 * dice(px / 3) - 0.4 * dice(px);
     c.rgb = mix(c.rgb, vec3(0.13, 0.11, 0.13), black > 0.0 ? 0.72 : vBurnt * 0.4);
   }
-  fragColor = vec4(c.rgb, 1.0);
+  fragColor = vec4(c.rgb, vIsle > 0.5 ? 1.0 : KNOWN);
 }

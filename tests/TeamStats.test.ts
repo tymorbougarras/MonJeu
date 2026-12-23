@@ -31,7 +31,12 @@ describe("aggregateTeamValues", () => {
     expect(
       Object.fromEntries(
         aggregateTeamValues(
-          game.allPlayers() as unknown as PlayerView[],
+          // What a view shows of the others' gold: all of it here.
+          game
+            .allPlayers()
+            .map((p) =>
+              Object.assign(p, { shownGold: () => p.gold() }),
+            ) as unknown as PlayerView[],
           [columnById("tiles"), columnById("gold")],
           game as unknown as GameView,
         ),
@@ -73,6 +78,7 @@ describe("TeamStats", () => {
         team: () => "Blue",
         numTilesOwned: () => 10,
         gold: () => 10n,
+        shownGold: () => 10n,
         tradeGold: () => 0,
         trainGold: () => 0,
         piracyGold: () => 0,
@@ -85,6 +91,7 @@ describe("TeamStats", () => {
         team: () => "Red",
         numTilesOwned: () => 5,
         gold: () => 20n,
+        shownGold: () => 20n,
         tradeGold: () => 0,
         trainGold: () => 0,
         piracyGold: () => 0,
@@ -139,6 +146,7 @@ describe("TeamStats", () => {
       team: () => team,
       numTilesOwned: () => 10 - i,
       gold: () => 10n,
+      shownGold: () => 10n,
       isAlive: () => true,
     })) as unknown as PlayerView[];
     const mount = async (me: PlayerView | null) => {
@@ -175,6 +183,7 @@ describe("TeamStats", () => {
         team: () => "Blue",
         numTilesOwned: () => 10,
         gold: () => 10n,
+        shownGold: () => 10n,
         isAlive: () => true,
       },
     ] as unknown as PlayerView[];
@@ -212,6 +221,7 @@ describe("TeamStats", () => {
       team: () => team,
       numTilesOwned: () => tiles,
       gold: () => 10n,
+      shownGold: () => 10n,
       isAlive: () => alive,
     })) as unknown as PlayerView[];
     const teamStats = new TeamStats();
@@ -263,6 +273,7 @@ describe("TeamStats", () => {
         team: () => "Team 16",
         numTilesOwned: () => 10,
         gold: () => 10n,
+        shownGold: () => 10n,
         tradeGold: () => 0,
         trainGold: () => 0,
         piracyGold: () => 0,
@@ -275,6 +286,7 @@ describe("TeamStats", () => {
         team: () => "Team 17",
         numTilesOwned: () => 5,
         gold: () => 20n,
+        shownGold: () => 20n,
         tradeGold: () => 0,
         trainGold: () => 0,
         piracyGold: () => 0,

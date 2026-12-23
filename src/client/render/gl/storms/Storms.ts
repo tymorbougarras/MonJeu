@@ -77,7 +77,10 @@ export function placeOf(s: Storm, second: number): { x: number; y: number } {
 
 /** 0..1: it gathers from the warning on, is whole when it strikes, and goes
  *  once it is over. */
-export function strengthOf(s: Storm, second: number): number {
+export function strengthOf(
+  s: Pick<Storm, "announced" | "strikes" | "over">,
+  second: number,
+): number {
   const comes = (second - s.announced) / Math.max(0.1, s.strikes - s.announced);
   const goes = 1 - (second - s.over) / GOES;
   const v = Math.min(1, Math.max(0, Math.min(comes, goes)));

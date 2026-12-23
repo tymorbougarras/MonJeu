@@ -3,6 +3,9 @@
 Atlas is glass under a finger, Dossier is wood, paper and a stamp, Salle de
 crise is a console's relays. Same gestures, same lengths, same levels."""
 
+import os
+import re
+
 from dsp import *
 from parts import *
 from registry import cue
@@ -368,3 +371,47 @@ def crise_wheel_blocked(rng, i):
 def crise_wheel_close(rng, i):
     x = mix(0.26, *[(relay(rng, 2300 - 160 * k), 0.024 * k, 0.45) for k in range(4)], (tone(ramp([(0, A4), (0.16, D4)], 0.16, True), 0.16, rng, 1100), 0.02, 0.16))
     return reverb(wide(x, rng, 0.35), "desk", 0.12)
+
+
+# ----------------------------------------------------------- the end screen
+# Once a game, over its last chord: as long as what is drawn over the screen.
+
+
+def shown(kind):
+    """Seconds an effect of the interface lasts, by art direction."""
+    path = os.path.join(os.path.dirname(__file__), "../../../src/client/sovnation/fx/UiFxTimes.ts")
+    row = re.search(rf"^  {kind}: \{{ atlas: (\d+), dossier: (\d+), crise: (\d+) \}}", open(path).read(), re.M)
+    return dict(zip((A, D, C), (int(ms) / 1000 for ms in row.groups())))
+
+
+ENDS = shown("end")
+# The seal of the Dossier lands (sov-fx-seal in styles/da/effects.css).
+SEALED = 0.72 + 0.34
+
+
+@cue("end", -25, A)
+def atlas_end(rng, i):
+    """Light runs over the glass from one side to the other, and its rim rings."""
+    d = ENDS[A]
+    f = ramp([(0, 1200), (d * 0.6, 4200), (d, 2600)], d, True)
+    gleam = norm(sweep(white(d, rng), f, 7, "bp")) * env([(0, 0), (d * 0.5, 1), (d, 0)], d, 1.6)
+    x = mix(d + 0.9, *[(soft(h, 1.3, 0.9, rng, 0.02), d * (0.18 + 0.17 * k), 0.34, -0.6 + 0.4 * k) for k, h in enumerate((D5, F5, A5, D6))], (gleam, 0, 0.05))
+    return reverb(x, "study", 0.18)
+
+
+@cue("end", -22, D)
+def dossier_end(rng, i):
+    """The roller of the press goes down the last page, then the seal."""
+    roll = mix(ENDS[D], (paper(SEALED, rng, 700, 3200, 90, env([(0, 0), (0.25, 1), (SEALED, 0.1)], SEALED)), 0, 0.22), (wood(150, rng, 0.3, 0.2, 0.12), 0.02, 0.3))
+    x = mix(ENDS[D] + 0.3, (roll, 0, 1), (hp(stamp(rng), 130), SEALED - 0.004, 1), (wood(262, rng, 0.3, 0.35, 0.1), SEALED - 0.004, 0.8), (brass(D4, rng, 0.9, 0.7, 0.15), SEALED + 0.01, 0.06))
+    return reverb(wide(x, rng, 0.25), "desk", 0.24)
+
+
+@cue("end", -24.5, C)
+def crise_end(rng, i):
+    """The radar turns once behind the last report: one echo, and it goes dark."""
+    d = ENDS[C]
+    turn = lp(harmonics(D4 / 2, [1, 0.4, 0.3, 0.12], d), 700) * env([(0, 0), (0.2, 0.7), (d * 0.8, 1), (d, 0)], d, 1.4)
+    air = norm(sweep(white(d, rng), ramp([(0, 500), (d, 1700)], d, True), 5, "bp")) * env([(0, 0), (d * 0.7, 1), (d, 0)], d, 1.5)
+    x = mix(d + 0.8, (turn, 0, 0.22), (air, 0, 0.05), (relay(rng), 0, 0.7), (tone(A5, 0.7, rng, 2400), d * 0.55, 0.26, 0.25), (tone(A5, 0.6, rng, 1400), d * 0.55 + 0.32, 0.09, 0.4), (relay(rng, 1600), d, 0.6))
+    return reverb(wide(x, rng, 0.35), "study", 0.18)

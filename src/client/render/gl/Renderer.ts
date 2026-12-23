@@ -591,7 +591,8 @@ export class GPURenderer {
       gl,
       mapW,
       mapH,
-      (x, y) => this.terrain[y * mapW + x],
+      // What lives in the sea keeps off a known island.
+      (x, y) => (this.sights.isle(x, y) ? 0x80 : this.terrain[y * mapW + x]),
       () => this.gameSeconds(),
       this.terrainBytesTex,
     );
@@ -678,6 +679,8 @@ export class GPURenderer {
       mapW,
       mapH,
       ownerAt: (x, y) => this.territoryPass.ownerAt(x, y),
+      ownersAlong: (y, stride, into) =>
+        this.territoryPass.ownersAlong(y, stride, into),
       me: () => this.localPlayerID,
     });
     this.convoys = new Convoys(

@@ -470,6 +470,40 @@ def chott(g):
     g.lit -= 0.2 * (cracks & (e < 0.88) & ~pool)
 
 
+# In the sea, bigger than it is so as to be seen. The two tiles of land that the
+# map has there are its way to the coast; ships keep east of it by themselves.
+@sight("djerba", 2050, 659.5, 10, 11)
+def djerba(g):
+    """The island of palms: flat pale sand in turquoise shallows, white farms
+    under their domes, a white mosque, the causeway of the Romans."""
+    sea = wet(g)
+    sq = (np.abs((g.x - 29) / 18.5) ** 2.6 + np.abs((g.y - 28) / 14) ** 2.6) ** (1 / 2.6)
+    # Its south-east goes down towards the mainland.
+    foot = np.hypot((g.x - 39) / 7, (g.y - 40) / 7.5)
+    isle = np.minimum(sq, foot) * (1 + 0.12 * g.noise(7)) + 0.03 * g.noise(3)
+    land = isle < 1
+    # The shallows are the clearer the nearer, and end nowhere in particular.
+    bank = isle + 0.1 * g.noise(6, 4) + 0.07 * g.grain()
+    g.paint((bank < 1.4) & sea, "turq", 0.0)
+    g.paint((bank < 1.3) & sea, "turq", 0.12)
+    g.paint((bank < 1.14) & sea, "turq", 0.3)
+    way = np.abs(g.x - 39) < 1.1
+    g.paint(way & (g.y > 44) & (g.y < 63), "cream", -0.05)
+    g.paint(land, "sand", 0.24)
+    inner = land & (isle < 0.86)
+    g.paint(inner, "sand", 0.02)
+    g.lit += 0.1 * g.noise(5, 3) * inner
+    for x, y, r in ((17, 35, 5), (38, 20, 5), (40, 34, 4)):
+        grove = np.hypot(g.x - x, (g.y - y) * 1.5) * (1 + 0.3 * g.noise(3)) < r
+        g.paint(inner & grove, "olive", 0.1)
+    g.z = np.where(land, 1.2, 0)
+    stamp(g, 26, 30, MOSQUE)
+    for x, y, art in ((16, 22, MENZEL), (25, 39, FARM), (42, 26, FARM), (40, 43, MENZEL)):
+        stamp(g, x, y, art)
+    for x, y in ((26, 18), (35, 19), (41, 20), (14, 32), (19, 35), (15, 38), (35, 33), (40, 35), (34, 40)):
+        stamp(g, x, y, PALM)
+
+
 @sight("richat", 1797, 812, 11, 9)
 def richat(g):
     d = g.disc(rough=0.07, over=16) + 0.015 * g.noise(4)
@@ -835,6 +869,59 @@ def baobab(g, x, y, n):
                 if (i / r) ** 2 + (j / 1.9) ** 2 <= 1:
                     lit = 0.58 - 0.07 * i + 0.13 * j
                     g.over.append((x + cx + i, y - n - cy - j, "oak", lit))
+
+
+MENZEL = """
+.WWg....
+WWWwg...
+WWWWWWWg
+wwwwbwgg
+wwwwbwgg
+"""
+FARM = """
+.....WWg.
+.Wg.WWWwg
+WWWWWWWWg
+wwbwwwwgg
+wwbwwwwgg
+"""
+MOSQUE = """
+...n........
+..Wwg.......
+..Wbg.......
+..Wwg.......
+..Wwg.WWg...
+..WbgWWWwg..
+..WwgWWWwwgg
+WgWwgwwwwwwg
+WWWWWWWWWWWg
+wwwbwwbwwbgg
+wwwbwwbwwbgg
+"""
+PALM = """
+..p.PP.
+.pPPPpp
+PpPtp.p
+p..t..p
+...t...
+...t...
+"""
+INKS = {"W": ("salt", 0.95), "w": ("salt", 0.62), "g": ("salt", 0.1), "b": ("deep", 0.2),
+        "n": ("algae", 0.6), "P": ("palm", 0.8), "p": ("palm", 0.4), "t": ("barkpale", 0.25)}
+
+
+def stamp(g, x, y, art):
+    """A small thing drawn by hand, the middle of its foot at `x` `y`; its
+    shadow on the sand, to the right."""
+    rows = art.strip("\n").split("\n")
+    wide = len(rows[0])
+    foot = [i for i, ink in enumerate(rows[-1]) if ink != "."]
+    for i in range(foot[0] + 1, foot[-1] + 3):
+        g.over.append((x - wide // 2 + i, y + 1, "sand", 0))
+    for j, row in enumerate(rows):
+        for i, ink in enumerate(row):
+            if ink != ".":
+                g.over.append((x - wide // 2 + i, y - len(rows) + 1 + j, *INKS[ink]))
 
 
 def draw(name):

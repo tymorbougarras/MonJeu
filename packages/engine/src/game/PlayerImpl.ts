@@ -2111,23 +2111,38 @@ export class PlayerImpl implements Player {
       ? LAWLESS_MIN_DIST
       : this.mg.config().structureMinDist();
     const minDistSquared = minDist ** 2;
+    const taken = nearbyUnits.map(({ unit }) => unit.tile());
+    const takenX = taken.map((t) => t % w);
+    const takenY = taken.map((t) => (t / w) | 0);
     const valid: TileRef[] = [];
+    // The nearest first, those as near in the order they were met: counted
+    // by distance (whole numbers under searchRadiusSquared), not compared.
+    const distances: number[] = [];
+    const from = new Uint16Array(searchRadiusSquared + 1);
     for (const t of nearbyTiles) {
+      const x = t % w;
+      const y = (t / w) | 0;
       let blocked = false;
-      for (const { unit } of nearbyUnits) {
-        if (this.mg.euclideanDistSquared(unit.tile(), t) < minDistSquared) {
+      for (let i = 0; i < taken.length; i++) {
+        const dx = takenX[i] - x;
+        const dy = takenY[i] - y;
+        if (dx * dx + dy * dy < minDistSquared) {
           blocked = true;
           break;
         }
       }
-      if (!blocked) valid.push(t);
+      if (blocked) continue;
+      const distance = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+      valid.push(t);
+      distances.push(distance);
+      from[distance + 1]++;
     }
-    valid.sort(
-      (a, b) =>
-        this.mg.euclideanDistSquared(a, tile) -
-        this.mg.euclideanDistSquared(b, tile),
-    );
-    return valid;
+    for (let d = 1; d < from.length; d++) from[d] += from[d - 1];
+    const sorted = new Array<TileRef>(valid.length);
+    for (let i = 0; i < valid.length; i++) {
+      sorted[from[distances[i]]++] = valid[i];
+    }
+    return sorted;
   }
 
   /** The own tile nearest `from` within `radius` (Chebyshev rings). */
