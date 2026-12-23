@@ -30,6 +30,7 @@ export class CityExecution implements Execution {
       this.active = false;
       return;
     }
+    this.mg.rest(this, Infinity);
   }
 
   isActive(): boolean {

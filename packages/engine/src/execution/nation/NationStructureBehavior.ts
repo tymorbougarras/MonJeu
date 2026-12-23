@@ -19,6 +19,7 @@ import {
 import { assertNever } from "@sovnation/engine-lib/Util";
 import { z } from "zod";
 import { MIRV_BASE_COST } from "../../configuration/EngineConfig";
+import { contactsOf } from "../../game/Contacts";
 import { Attack, Game, Player, Unit } from "../../game/Game";
 import type {
   SnapshotReader,
@@ -323,9 +324,6 @@ const PROACTIVE_DEFENSE_POST_HOSTILE_TROOP_RATIO: Partial<
 /** Random tiles tried when looking for a defense post spot */
 const DEFENSE_POST_SAMPLE_ATTEMPTS = 150;
 
-// Reusable neighbor buffer for hot loops; the simulation is single-threaded.
-const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
-
 export class NationStructureBehavior implements NukeFund {
   private placement: NationStructurePlacement;
   private lastStructureTick: number | null = null;
@@ -605,26 +603,15 @@ export class NationStructureBehavior implements NukeFund {
     const game = this.game;
     const frontTiles: TileRef[] = [];
     if (players.size === 0) return frontTiles;
-    // Set.forEach + a reused neighbor buffer: border sets are huge, and
-    // for..of over a Set allocates an iterator-result object per element.
-    // "Any neighbor is one of them" is order-insensitive.
-    const nbuf = NEIGHBOR_SCRATCH;
-    this.player.borderTiles().forEach((borderTile) => {
-      const n = game.neighbors4(borderTile, nbuf);
-      for (let i = 0; i < n; i++) {
-        const owner = game.owner(nbuf[i]);
-        if (players.has(owner as Player)) {
-          frontTiles.push(borderTile);
-          return;
-        }
-      }
-      for (const far of game.frontsAcross(borderTile)) {
-        if (players.has(game.owner(far) as Player)) {
-          frontTiles.push(borderTile);
-          return;
-        }
-      }
-    });
+    const ids = new Set<number>();
+    for (const p of players) ids.add(p.smallID());
+    const { count, ours, theirs } = contactsOf(game, this.player);
+    for (let i = 0; i < count; i++) {
+      // Beside it, or over a bridge, the ice, a dry river.
+      const t = ours[i];
+      if (frontTiles[frontTiles.length - 1] === t) continue;
+      if (ids.has(game.ownerID(theirs[i]))) frontTiles.push(t);
+    }
     return frontTiles;
   }
 

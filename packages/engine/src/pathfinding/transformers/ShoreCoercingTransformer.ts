@@ -11,18 +11,38 @@ import { PathFinder } from "../types";
 const NEIGHBOR_SCRATCH: TileRef[] = [0, 0, 0, 0];
 const NEIGHBOR_SCRATCH_INNER: TileRef[] = [0, 0, 0, 0];
 
+/** The water each start sets out from, and the last start of each. */
+interface Launches {
+  readonly waterFrom: TileRef[];
+  readonly waterToOriginal: ReadonlyMap<TileRef, TileRef>;
+}
+
 export class ShoreCoercingTransformer implements PathFinder<number> {
+  /** The last list of starts asked for (see MiniMapTransformer). */
+  private starts: TileRef[] | null = null;
+  private terrain = -1;
+  private launched: Launches = { waterFrom: [], waterToOriginal: new Map() };
+
   constructor(
     private inner: PathFinder<number>,
     private map: GameMap,
   ) {}
 
-  findPath(from: TileRef | TileRef[], to: TileRef): TileRef[] | null {
-    const fromArray = Array.isArray(from) ? from : [from];
+  private launches(from: TileRef | TileRef[]): Launches {
+    if (!Array.isArray(from)) return this.coerce([from]);
+    const terrain = this.map.terrainVersion();
+    if (from !== this.starts || terrain !== this.terrain) {
+      this.starts = from;
+      this.terrain = terrain;
+      this.launched = this.coerce(from);
+    }
+    return this.launched;
+  }
+
+  private coerce(from: readonly TileRef[]): Launches {
     const waterToOriginal = new Map<TileRef, TileRef>();
     const waterFrom: TileRef[] = [];
-
-    for (const f of fromArray) {
+    for (const f of from) {
       if (this.map.isWater(f)) {
         waterFrom.push(f);
         // A raw water source needs no shore restoration — and overrides any
@@ -37,7 +57,11 @@ export class ShoreCoercingTransformer implements PathFinder<number> {
         }
       }
     }
+    return { waterFrom, waterToOriginal };
+  }
 
+  findPath(from: TileRef | TileRef[], to: TileRef): TileRef[] | null {
+    const { waterFrom, waterToOriginal } = this.launches(from);
     if (waterFrom.length === 0) {
       return null;
     }

@@ -70,9 +70,10 @@ export class Rivers {
     // Direct terrain access, same precedent as ConnectedComponents.
     const { terrain } = map as unknown as { terrain?: Uint8Array };
     this.survey(
-      terrain === undefined
-        ? (tile) => map.terrainByte(tile)
-        : (tile) => terrain[tile],
+      terrain ??
+        Uint8Array.from({ length: w * map.height() }, (_, tile) =>
+          map.terrainByte(tile),
+        ),
     );
     this.placeMonsoons();
   }
@@ -110,35 +111,15 @@ export class Rivers {
     return Monsoon.None;
   }
 
-  private survey(terrain: (tile: TileRef) => number): void {
-    const { cells, width, height, mapWidth: w } = this;
+  private survey(terrain: Uint8Array): void {
+    const { cells, width, height } = this;
     const deep = new Uint8Array(cells.length);
     const plain = new Uint8Array(cells.length);
     const water = new Uint8Array(cells.length);
     for (let cy = 0; cy < height; cy++) {
-      for (let cx = 0; cx < width; cx++) {
-        const cell = cy * width + cx;
-        const t = cy * 2 * w + cx * 2;
-        let wet = false;
-        let low = false;
-        let sea = false;
-        for (let i = 0; i < 4; i++) {
-          const byte = terrain(t + (i & 1) + (i >> 1) * w);
-          const magnitude = byte & MAGNITUDE;
-          if ((byte & LAND) === 0) {
-            wet = true;
-            sea ||= magnitude >= DEEP;
-          } else {
-            low ||= magnitude < HILL;
-          }
-        }
-        if (wet) water[cell] = 1;
-        if (sea) deep[cell] = 1;
-        // One tile of plain is enough: no army slips by at a hill's foot.
-        if (low) plain[cell] = 1;
-      }
+      this.readRow(terrain, cy, deep, plain, water);
     }
-    const sea = this.widen(this.widen(deep, 1), width);
+    const sea = this.widenDown(this.widenAcross(deep));
     let front: number[] = [];
     const seen = new Uint8Array(cells.length);
     for (let cell = 0; cell < cells.length; cell++) {
@@ -179,25 +160,56 @@ export class Rivers {
     }
   }
 
-  /** Every cell within NEAR_SEA of a marked one, along rows or columns. */
-  private widen(marks: Uint8Array, step: 1 | number): Uint8Array {
+  /** What there is in each cell of a row: its method of its own, or V8 never
+   *  settles on how to run the loop over the whole map. */
+  private readRow(
+    terrain: Uint8Array,
+    cy: number,
+    deep: Uint8Array,
+    plain: Uint8Array,
+    water: Uint8Array,
+  ): void {
+    const { width, mapWidth: w } = this;
+    let cell = cy * width;
+    let t = cy * 2 * w;
+    for (let cx = 0; cx < width; cx++, cell++, t += 2) {
+      let wet = 0;
+      let low = 0;
+      let sea = 0;
+      for (let i = 0; i < 4; i++) {
+        const byte = terrain[t + (i & 1) + (i >> 1) * w];
+        if ((byte & LAND) === 0) {
+          wet = 1;
+          if ((byte & MAGNITUDE) >= DEEP) sea = 1;
+        } else if ((byte & MAGNITUDE) < HILL) {
+          low = 1;
+        }
+      }
+      water[cell] = wet;
+      deep[cell] = sea;
+      // One tile of plain is enough: no army slips by at a hill's foot.
+      plain[cell] = low;
+    }
+  }
+
+  /** Every cell within NEAR_SEA of a marked one along its row. */
+  private widenAcross(marks: Uint8Array): Uint8Array {
     const { width, height } = this;
     const out = new Uint8Array(marks.length);
-    const lines = step === 1 ? height : width;
-    const length = step === 1 ? width : height;
-    const across = step === 1 ? width : 1;
-    for (let line = 0; line < lines; line++) {
-      const start = line * across;
-      let last = -Infinity;
-      for (let i = 0; i < length; i++) {
-        if (marks[start + i * step] !== 0) last = i;
-        if (i - last <= NEAR_SEA) out[start + i * step] = 1;
-      }
-      last = Infinity;
-      for (let i = length - 1; i >= 0; i--) {
-        if (marks[start + i * step] !== 0) last = i;
-        if (last - i <= NEAR_SEA) out[start + i * step] = 1;
-      }
+    for (let y = 0; y < height; y++) widenRow(marks, out, y * width, width);
+    return out;
+  }
+
+  /** ...along its column. Row by row all the same: the memory likes it. */
+  private widenDown(marks: Uint8Array): Uint8Array {
+    const { width, height } = this;
+    const out = new Uint8Array(marks.length);
+    /** Of each column, how many rows ago one was marked. */
+    const since = new Uint16Array(width).fill(NEAR_SEA + 1);
+    for (let y = 0; y < height; y++) spreadRow(marks, out, y * width, since);
+    since.fill(NEAR_SEA + 1);
+    for (let y = height - 1; y >= 0; y--) {
+      spreadRow(marks, out, y * width, since);
     }
     return out;
   }
@@ -212,6 +224,44 @@ export class Rivers {
         }
       }
     }
+  }
+}
+
+function widenRow(
+  marks: Uint8Array,
+  out: Uint8Array,
+  start: number,
+  length: number,
+): void {
+  const end = start + length;
+  let left = 0;
+  for (let i = start; i < end; i++) {
+    if (marks[i] !== 0) left = NEAR_SEA + 1;
+    if (left > 0) {
+      out[i] = 1;
+      left--;
+    }
+  }
+  left = 0;
+  for (let i = end - 1; i >= start; i--) {
+    if (marks[i] !== 0) left = NEAR_SEA + 1;
+    if (left > 0) {
+      out[i] = 1;
+      left--;
+    }
+  }
+}
+
+function spreadRow(
+  marks: Uint8Array,
+  out: Uint8Array,
+  start: number,
+  since: Uint16Array,
+): void {
+  for (let x = 0; x < since.length; x++) {
+    const rows = marks[start + x] !== 0 ? 0 : since[x] + 1;
+    since[x] = Math.min(rows, NEAR_SEA + 1);
+    if (rows <= NEAR_SEA) out[start + x] = 1;
   }
 }
 

@@ -464,6 +464,8 @@ export interface Player extends PlayerLike {
   tileChangeVersion(): number;
   /** Whether its structures may have lost their land since this was asked. */
   takeUnsettled(): boolean;
+  /** Whether some that did stayed its own: they are looked over again. */
+  structuresLeftBehind(some: boolean): void;
 
   isDisconnected(): boolean;
   markDisconnected(
@@ -655,6 +657,8 @@ export interface Game extends GameLike {
   height(): number;
   map(): GameMap;
   miniMap(): GameMap;
+  /** Bumped when a tile changes hands, or its fallout or its terrain does. */
+  territoryVersion(): number;
   forEachTile(fn: (tile: TileRef) => void): void;
   // Zero-allocation neighbor iteration (cardinal only), in the same N, S, W, E
   // order as neighbors().
@@ -767,6 +771,14 @@ export interface Game extends GameLike {
   addExecution(...exec: Execution[]): void;
   executions(): Execution[];
   removeExecution(exec: Execution): void;
+  /**
+   * SovNation: said by an execution at the end of its tick: until that tick
+   * the only thing left for it to do is to end with its building. It isn't
+   * ticked again before, unless a building or a nuke comes, goes, changes
+   * hands or changes in any way: then all are, once (wakeExecutions).
+   */
+  rest(exec: Execution, until: Tick): void;
+  wakeExecutions(): void;
   takeoverPlayer(
     player: Player | PlayerID,
     localClientID: ClientID,

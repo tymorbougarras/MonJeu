@@ -210,6 +210,8 @@ export class CheatOrderExecution implements Execution {
     );
     mg.config().setCheats(on ? rules : undefined);
     if (reset) mg.config().clearSoloCheats();
+    // The season may be another.
+    mg.wakeExecutions();
     if (on) CheatDirectorExecution.ensure(mg, this.gameID);
     // The rules a price, a cap or a build time comes from have changed.
     mg.queueViewResync();

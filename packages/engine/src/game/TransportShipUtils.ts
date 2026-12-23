@@ -7,6 +7,7 @@ import {
 import { SpatialQuery } from "../pathfinding/spatial/SpatialQuery";
 import { armyField } from "./ArmyField";
 import { Game, Player } from "./Game";
+import { shoresTowards } from "./Shores";
 
 /** SovNation: how many more boats `player` may send to land at `landing`. */
 export function boatsLeftFor(
@@ -96,16 +97,14 @@ export function launchShore(
       nearest
     );
   }
-  const sea = game.getWaterComponent(landing);
   let best = nearest;
   let least = Infinity;
-  player.borderTiles().forEach((t) => {
-    if (!game.isShore(t)) return;
+  for (const t of shoresTowards(game, player, landing)) {
     const d = game.manhattanDist(t, landing);
-    if (d < least && holds(t) && game.getWaterComponent(t) === sea) {
+    if (d < least && holds(t)) {
       least = d;
       best = t;
     }
-  });
+  }
   return best;
 }

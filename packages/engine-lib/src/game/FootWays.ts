@@ -217,21 +217,28 @@ export class FootWays {
     const ways: [TileRef, TileRef][] = [];
     /** The last land met in each column. */
     const above = new Int32Array(w).fill(-1);
-    for (let y = 0; y < h; y++) {
-      const row = y * w;
-      let left = -1;
-      for (let x = 0; x < w; x++) {
-        const t = row + x;
-        if ((terrain[t] & LAND) === 0) continue;
-        if (left >= 0 && t - left > 1) this.propose(ways, left, t, 1);
-        if (above[x] >= 0 && t - above[x] > w) {
-          this.propose(ways, above[x], t, w);
-        }
-        left = t;
-        above[x] = t;
-      }
-    }
+    for (let y = 0; y < h; y++) this.surveyRow(terrain, y * w, above, ways);
     return ways;
+  }
+
+  private surveyRow(
+    terrain: Uint8Array,
+    row: TileRef,
+    above: Int32Array,
+    ways: [TileRef, TileRef][],
+  ): void {
+    const w = above.length;
+    let left = -1;
+    for (let x = 0; x < w; x++) {
+      const t = row + x;
+      if (terrain[t] < LAND) continue;
+      if (left >= 0 && t - left > 1) this.propose(ways, left, t, 1);
+      if (above[x] >= 0 && t - above[x] > w) {
+        this.propose(ways, above[x], t, w);
+      }
+      left = t;
+      above[x] = t;
+    }
   }
 
   private propose(

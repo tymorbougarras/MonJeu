@@ -58,10 +58,12 @@ export class TrainStationExecution implements Execution {
       this.active = false;
       return;
     }
-    // Struck or just captured, a factory sends no train until it works again.
-    if (this.spawnTrains && !this.unit.isUnderConstruction()) {
-      this.spawnTrain(this.station, ticks);
+    if (!this.spawnTrains) {
+      this.mg.rest(this, Infinity);
+      return;
     }
+    // Struck or just captured, a factory sends no train until it works again.
+    if (!this.unit.isUnderConstruction()) this.spawnTrain(this.station, ticks);
   }
 
   private shouldSpawnTrain(): boolean {
