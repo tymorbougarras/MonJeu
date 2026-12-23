@@ -217,12 +217,26 @@ body.in-game .sov-under-chip b {
   font-weight: 700;
   color: var(--da-ink);
 }
-/* What it does, on a line of its own under its name. */
+/* What it does, under its name and beside its badge. */
+body.in-game .sov-under-list:has(small) {
+  gap: 12px;
+}
 body.in-game .sov-under-chip:has(small) {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 1px 8px;
+  align-items: baseline;
+}
+body.in-game .sov-under-chip:has(small) effect-badge {
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+body.in-game .sov-under-chip:has(small) > span {
+  font-weight: 600;
+  color: var(--da-ink);
 }
 body.in-game .sov-under-chip small {
-  flex-basis: 100%;
+  grid-column: 2 / -1;
   font-size: 12px;
   line-height: 1.35;
 }

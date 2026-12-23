@@ -991,7 +991,25 @@ export class PlayerPanel extends LitElement implements Controller {
     `;
   }
 
+  /** Why the two of them don't trade, or null when they do. */
+  private tradeStopped(other: PlayerView, my: PlayerView): string | null {
+    // Either side's embargo stops the trade; say when it is mine.
+    if (other.hasEmbargo(my)) {
+      return translateText(
+        other.hasEmbargoAgainst(my)
+          ? "player_panel.stopped"
+          : "player_panel.stopped_by_you",
+      );
+    }
+    // SovNation: the whole world left one of them (Influence).
+    if (other.influenceOf?.("embargo") || my.influenceOf?.("embargo")) {
+      return translateText("player_panel.stopped_by_world");
+    }
+    return null;
+  }
+
   private renderStats(other: PlayerView, my: PlayerView) {
+    const stopped = this.tradeStopped(other, my);
     return html`
       <!-- Betrayals -->
       <div class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
@@ -1008,31 +1026,6 @@ export class PlayerPanel extends LitElement implements Controller {
         </div>
       </div>
 
-      ${
-        other.bounty() > 0
-          ? html`<div class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-              <div
-                class="flex items-center gap-2 text-[15px] font-medium text-zinc-100 leading-snug"
-              >
-                <span class="grid size-5 place-items-center">
-                  <of-icon
-                    name="inf-bounty"
-                    size="16"
-                    class="text-white/70"
-                  ></of-icon>
-                </span>
-                <span>${translateText("influence.name.bounty")}</span>
-              </div>
-              <div
-                class="text-end text-[14px] font-bold tabular-nums"
-                translate="no"
-              >
-                ${renderNumber(other.bounty())}
-              </div>
-            </div>`
-          : ""
-      }
-
       <!-- Trading / Embargo -->
       <div class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
         <div
@@ -1046,20 +1039,9 @@ export class PlayerPanel extends LitElement implements Controller {
         <div
           class="flex items-center justify-end gap-2 text-[14px] font-semibold"
         >
-          ${
-            // Either side's embargo stops the trade; say when it is mine.
-            other.hasEmbargo(my)
-              ? html`<span class="text-amber-400"
-                  >${translateText(
-                    other.hasEmbargoAgainst(my)
-                      ? "player_panel.stopped"
-                      : "player_panel.stopped_by_you",
-                  )}</span
-                >`
-              : html`<span class="text-blue-400"
-                  >${translateText("player_panel.active")}</span
-                >`
-          }
+          <span class=${stopped === null ? "text-blue-400" : "text-amber-400"}
+            >${stopped ?? translateText("player_panel.active")}</span
+          >
         </div>
       </div>
     `;

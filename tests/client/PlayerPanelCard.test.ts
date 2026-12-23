@@ -409,11 +409,13 @@ describe("player panel: chat and alliances are for people", () => {
   });
 
   it("says who stopped the trade", () => {
-    const trade = (mine: boolean, theirs: boolean) => {
+    const trade = (mine: boolean, theirs: boolean, world = false) => {
       const nation = Object.assign(player(null, PlayerType.Nation), {
         betrayals: () => 0,
         hasEmbargo: () => mine || theirs,
         hasEmbargoAgainst: () => theirs,
+        influenceOf: (kind: string) =>
+          world && kind === "embargo" ? { kind } : null,
       });
       const { panel, me } = withPlayers(nation);
       return flatten(panel.renderStats(nation, me));
@@ -421,6 +423,9 @@ describe("player panel: chat and alliances are for people", () => {
     expect(trade(false, false)).toContain("player_panel.active");
     expect(trade(true, false)).toContain("player_panel.stopped_by_you");
     expect(trade(false, true)).toMatch(/player_panel\.stopped(?!_)/);
+    expect(trade(false, false, true)).toContain(
+      "player_panel.stopped_by_world",
+    );
   });
 
   it("lists alliances only where two people can sign one", () => {
