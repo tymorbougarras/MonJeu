@@ -187,8 +187,8 @@ const HARD: ReadonlySet<string> = new Set([
   "no_troops",
 ]);
 
+/** That nobody crosses a glacier is told with the ground. */
 const REFUSED: Readonly<Record<string, OfIconName>> = {
-  impassable: "lock",
   ally: "alliance",
   at_peace: "peace",
   truce: "peace",

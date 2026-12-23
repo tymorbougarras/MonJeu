@@ -16,6 +16,7 @@ import {
   UnitUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
 import { isMercenary } from "@sovnation/engine-api/game/Influences";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   CARRIER_BURST_DAMAGE,
   CARRIER_SINK_SECONDS,
@@ -518,13 +519,17 @@ export class UnitImpl implements Unit {
     // too low-stakes to surface.
     const unit = SUNK_SHIP_NAMES[this._type];
     if (unit === undefined) return;
+    // Those aboard go down with it: how many matters more than the boat.
+    const drowned = this._type === UnitType.TransportShip && this._troops > 0;
 
     this.mg.displayMessage(
-      "events_display.unit_destroyed",
+      drowned
+        ? "events_display.boat_sunk_with"
+        : "events_display.unit_destroyed",
       MessageType.UNIT_DESTROYED,
       this.owner().id(),
       undefined,
-      { unit },
+      drowned ? { troops: renderTroops(this._troops) } : { unit },
       this.id(),
     );
   }

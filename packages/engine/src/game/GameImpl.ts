@@ -573,7 +573,7 @@ export class GameImpl implements Game {
     this.detachAlliance(alliance);
   }
 
-  rejectAllianceRequest(request: AllianceRequestImpl) {
+  rejectAllianceRequest(request: AllianceRequestImpl, unanswered = false) {
     this.allianceRequests = this.allianceRequests.filter(
       (ar) => ar !== request,
     );
@@ -584,6 +584,7 @@ export class GameImpl implements Game {
       type: GameUpdateType.AllianceRequestReply,
       request: request.toUpdate(),
       accepted: false,
+      ...(unanswered ? { unanswered } : {}),
     });
   }
 

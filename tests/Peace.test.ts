@@ -107,8 +107,33 @@ describe("War ledger", () => {
     for (const x of a.outgoingAttacks()) x.delete();
     run(WAR_IDLE_TICKS - 20);
     expect(game.wars().atWar(a, b)).toBe(true);
+    expect(events()).toEqual([]);
     run(40);
     expect(game.wars().atWar(a, b)).toBe(false);
+    // Both are told, once.
+    expect(events()).toEqual(["faded"]);
+    expect([seen[0].from, seen[0].to].sort()).toEqual(
+      [a.smallID(), b.smallID()].sort(),
+    );
+  });
+
+  it("says nothing of a war that never was one, nor of the nations'", async () => {
+    const [a, b, n, m] = await stripes([
+      ["a", HUMAN, 40],
+      ["b", HUMAN, 40],
+      ["n", NATION, 40],
+      ["m", NATION, 40],
+    ]);
+    // One shot that took nothing.
+    game.wars().hostile(a, b, game.ticks());
+    attack(n, m);
+    run(30);
+    expect(game.wars().between(n, m)!.takenByA).toBeGreaterThan(0);
+    for (const x of n.outgoingAttacks()) x.delete();
+    run(WAR_IDLE_TICKS + 40);
+    expect(game.wars().atWar(a, b)).toBe(false);
+    expect(game.wars().atWar(n, m)).toBe(false);
+    expect(events()).toEqual([]);
   });
 
   it("counts whoever a bomb really hits, not only whose land it was aimed at", async () => {

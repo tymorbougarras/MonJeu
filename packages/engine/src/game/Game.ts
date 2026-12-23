@@ -236,7 +236,8 @@ export interface Attack {
 
 export interface AllianceRequest {
   accept(): void;
-  reject(): void;
+  /** `unanswered`: nobody turned it down, its time ran out. */
+  reject(unanswered?: boolean): void;
   requestor(): Player;
   recipient(): Player;
   createdAt(): Tick;

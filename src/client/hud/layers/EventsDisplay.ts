@@ -1238,7 +1238,8 @@ export class EventsDisplay extends LitElement implements Controller {
     }
 
     if (
-      event.message === "events_display.unit_destroyed" &&
+      (event.message === "events_display.unit_destroyed" ||
+        event.message === "events_display.boat_sunk_with") &&
       event.unitID !== undefined &&
       this.toldLosses.delete(event.unitID)
     ) {
@@ -1462,7 +1463,9 @@ export class EventsDisplay extends LitElement implements Controller {
           name: recipient.displayName(),
           status: update.accepted
             ? translateText("events_display.alliance_accepted")
-            : translateText("events_display.alliance_rejected"),
+            : update.unanswered
+              ? translateText("events_display.alliance_unanswered")
+              : translateText("events_display.alliance_rejected"),
         },
         ["name"],
       ),

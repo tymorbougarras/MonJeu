@@ -39,7 +39,7 @@ const DYNAMIC_KEY_PATTERNS: RegExp[] = [
   /^unit_type\.[^.]+$/,
   // PeaceText.peaceReason, and EventsDisplay.onPeaceEvent.
   /^peace_reason\.[^.]+$/,
-  /^events_display\.peace_(offer|signed|refused|refused_because|expired|over)$/,
+  /^events_display\.peace_(offer|signed|refused|refused_because|expired|over|faded)$/,
   // AttackExecution (engine), and what names what closed the ground.
   /^events_display\.attack_closed_(flood|sandstorm|fire)$/,
   // Influence.say (engine): what is told of an influence, by its short name.
