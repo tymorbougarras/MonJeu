@@ -170,8 +170,8 @@ class SnapshotByteWriter {
   deltas(v: Uint32Array): void {
     // A delta of two uint32 takes 33 bits zigzagged: 5 bytes at most.
     this.ensure(v.length * 5);
-    const end = tileDeltas(v, this.buf, this.pos);
-    this.pos = end !== null ? end : wideDeltas(v, this.buf, this.pos);
+    this.pos =
+      tileDeltas(v, this.buf, this.pos) ?? wideDeltas(v, this.buf, this.pos);
   }
 
   /** A tag, then a string as zbin's str() writes it. */
