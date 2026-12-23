@@ -28,7 +28,7 @@ export interface BedHost {
 const LOOP_FROM_S = 0.1;
 /** A silent bed stops after this, and its file is let go after that. */
 const STOP_AFTER_MS = 4_000;
-const FORGET_AFTER_MS = 60_000;
+const FORGET_AFTER_MS = 30_000;
 const SILENT = 0.002;
 const QUICK_S = 0.08;
 /** The sea, where it stands in for an ambience that isn't there. */

@@ -6,6 +6,7 @@ import {
   WorldEventKind,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { Controller } from "../Controller";
+import type { HereView } from "../hud/here/Look";
 import {
   stormOf,
   strengthOf,
@@ -18,15 +19,23 @@ import {
 } from "../render/gl/utils/SunPosition";
 import { setBed, setSoloBed, soloBed } from "../sound/CuePlayer";
 import { span, type Ear } from "../sound/Ear";
-import { CRICKETS, landscapes, type Landscape } from "../sound/Landscapes";
-import type { BedName } from "../sound/Sounds";
+import { landscapes, NIGHTS, type Landscape } from "../sound/Landscapes";
+import {
+  ASLEEP,
+  BY_NIGHT,
+  PLACES,
+  type Place,
+  wildAt,
+  WORKS,
+} from "../sound/Places";
 import { worldEventTouchesMe } from "../TouchesMe";
 import { GameView } from "../view";
 
-export type Place = Extract<BedName, `amb/${string}`>;
+export type { Place };
 
-/** The weather over what is in view, as it is drawn. */
-export interface Sky {
+/** What the map draws: the weather over what is in view, and what there is at
+ *  a point. */
+export interface Sky extends Partial<HereView> {
   /** How much of the screen is under each, 0–1, and on which side most of it
    *  is (-1 left … 1 right). Null when none is drawn. */
   skyInView(): {
@@ -43,24 +52,6 @@ export function holdAmbience(place: Place | null): void {
   setSoloBed(place);
 }
 
-const PLACES: ReadonlyMap<UnitType, Place> = new Map([
-  [UnitType.City, "amb/city"],
-  [UnitType.Factory, "amb/factory"],
-  [UnitType.Port, "amb/port"],
-  [UnitType.Fishery, "amb/port"],
-  [UnitType.Airport, "amb/airport"],
-  [UnitType.Farm, "amb/farm"],
-  [UnitType.GrainFields, "amb/farm"],
-  [UnitType.Plantation, "amb/farm"],
-  [UnitType.LumberCamp, "amb/forest"],
-  [UnitType.MissileSilo, "amb/silo"],
-  [UnitType.SAMLauncher, "amb/radar"],
-  [UnitType.OilWell, "amb/pump"],
-  [UnitType.GasField, "amb/pump"],
-  [UnitType.GoldMine, "amb/mine"],
-  [UnitType.UraniumMine, "amb/mine"],
-  [UnitType.RareEarthMine, "amb/mine"],
-]);
 const PLACE_TYPES: readonly UnitType[] = [...PLACES.keys()];
 
 /** Zoom (pixels a tile) between which the high wind gives way to the ground,
@@ -72,6 +63,13 @@ const PLACE = { from: 2.5, to: 9 };
 const VOICES = 2;
 /** What is left of the landscape behind a place right under the eye. */
 const BEHIND = 0.45;
+/** Somebody else's town, against mine, for whoever leans right over it. What
+ *  happens between others is far quieter (sound/Ear.ts): this only lasts. */
+const THEIRS = { from: 5, to: 12, level: 0.5 };
+/** A wood, a reef or a waterfall, against a place of mine. */
+const WILD = 0.8;
+/** What is left at night of a place that sleeps. */
+const SLEEPS = 0.35;
 /** Zoom between which the weather comes down from the sky, and what is left of
  *  the country under it: birds wait for the end of a shower, and snow muffles
  *  everything. */
@@ -89,9 +87,12 @@ const STORMS: Readonly<Record<StormKind, Place>> = {
 /** What an event is heard as for as long as it stays; null, not that way. */
 function bedOf(kind: number): Place | null {
   if (kind === WorldEventKind.Flood) return "amb/flood";
+  if (kind === WorldEventKind.Locusts) return "amb/locusts";
   const storm = stormOf(kind);
   return storm && STORMS[storm];
 }
+/** They stay on the ground: birds go on over them. */
+const LOW: ReadonlySet<Place> = new Set<Place>(["amb/flood", "amb/locusts"]);
 /** The banks a monsoon covers are narrow: they say this much more than the
  *  part of the view they take. */
 const BANKS = 5;
@@ -112,16 +113,17 @@ const COUNTRIES = 2;
  *  camera still moves while the game is paused. */
 const EVERY_MS = 200;
 
-/** Cosine of the sun's angle under which crickets sing, and are all out. */
+/** Cosine of the sun's angle under which the night begins, and is whole. */
 const DUSK = 0.02;
 const DARK = -0.15;
 
 /**
  * The world under the map: a hush from space, wind when it is seen whole, then
  * the sea and the country in view, by the part of the world it is in
- * (sound/Landscapes.ts), under its weather, then the place the player leans
- * over (sound/Beds.ts does the melting): one of theirs, for somebody else's
- * town is a murmur.
+ * (sound/Landscapes.ts) and by the hour, under its weather, then what the
+ * player leans over (sound/Places.ts): what they built first, more softly what
+ * others did, or the wood and the reef that grow there. sound/Beds.ts does the
+ * melting.
  *
  * It costs a few lookups, five times a second.
  */
@@ -130,6 +132,9 @@ export class AmbienceController implements Controller {
   private clock: ReturnType<typeof setInterval> | null = null;
   /** Beds this has turned up, to turn down what is gone. */
   private up = new Set<Place>();
+  /** The wild place in the middle at the last look: one that is only flown
+   *  over isn't worth fetching. */
+  private passing: Place | null = null;
   private readonly landAt: ReturnType<typeof landscapes>;
 
   constructor(
@@ -150,6 +155,11 @@ export class AmbienceController implements Controller {
     this.clock = null;
     window.removeEventListener("sov-day-night", this.onDayNight);
     this.bring(new Map());
+  }
+
+  /** Whether the night is more than half there, in the middle of the screen. */
+  isDark(): boolean {
+    return this.darkness() > 0.5;
   }
 
   private onDayNight = (e: Event): void => {
@@ -175,16 +185,18 @@ export class AmbienceController implements Controller {
     if (low < 1) want.set("amb/sky", { level: 1 - low, pan: 0 });
     if (low > 0) {
       const near = span(zoom, PLACE.from, PLACE.to);
+      const dark = this.darkness();
       const places = near > 0 ? this.places(near) : [];
-      for (const p of places) want.set(p.bed, p);
+      const wild = this.wild(near * WILD);
+      if (places.length === 0 && wild !== null) places.push(wild);
+      for (const p of places) this.byHour(want, p, dark);
       const loudest = places.reduce((m, p) => Math.max(m, p.level), 0);
       const storms = this.storms();
-      // The birds go on over a flood.
       const raging = storms
-        .filter((s) => s.bed !== "amb/flood")
+        .filter((s) => !LOW.has(s.bed))
         .reduce((m, s) => Math.max(m, s.level), 0);
       const open = this.weather(want, zoom) * (1 - (1 - SHELTERED) * raging);
-      this.landscape(want, low * open * (1 - (1 - BEHIND) * loudest));
+      this.landscape(want, low * open * (1 - (1 - BEHIND) * loudest), dark);
       for (const s of storms) {
         if (s.level > (want.get(s.bed)?.level ?? 0)) want.set(s.bed, s);
       }
@@ -196,6 +208,38 @@ export class AmbienceController implements Controller {
     for (const bed of this.up) if (!want.has(bed)) setBed(bed, 0);
     for (const [bed, { level, pan }] of want) setBed(bed, level, pan);
     this.up = new Set(want.keys());
+  }
+
+  /** Brings a place as it is at that hour, over what is already heard. */
+  private byHour(
+    want: Map<Place, { level: number; pan: number }>,
+    { bed, level, pan }: { bed: Place; level: number; pan: number },
+    dark: number,
+  ): void {
+    const louder = (name: Place, l: number) => {
+      if (l > (want.get(name)?.level ?? 0)) want.set(name, { level: l, pan });
+    };
+    const night = BY_NIGHT[bed];
+    if (night === undefined) {
+      const left = ASLEEP.has(bed) ? 1 - (1 - SLEEPS) * dark : 1;
+      louder(bed, level * left);
+      return;
+    }
+    // Equal power: dusk is as loud as noon.
+    louder(bed, level * Math.sqrt(1 - dark));
+    louder(night, level * Math.sqrt(dark));
+  }
+
+  /** What grows or lives in the middle of the screen. */
+  private wild(
+    level: number,
+  ): { bed: Place; level: number; pan: number } | null {
+    if (level <= 0 || this.sky === null) return null;
+    const { left, top, right, bottom } = this.ear.view();
+    const bed = wildAt(this.sky, (left + right) / 2, (top + bottom) / 2);
+    const stays = bed !== null && bed === this.passing;
+    this.passing = bed;
+    return stays ? { bed, level, pan: 0 } : null;
   }
 
   /** Brings the rain and the storm; returns what they leave of the rest. */
@@ -212,6 +256,12 @@ export class AmbienceController implements Controller {
     const rain = near * Math.sqrt(Math.max(0, sky.rain - sky.storm));
     if (storm > 0) want.set("amb/storm", { level: storm, pan });
     if (rain > 0) want.set("amb/rain", { level: rain, pan });
+    if (sky.snow > 0) {
+      want.set("amb/snow", { level: near * Math.sqrt(sky.snow), pan });
+    }
+    const { left, top, right, bottom } = this.ear.view();
+    const above = this.sky?.skyAt?.((left + right) / 2, (top + bottom) / 2);
+    if (above?.aurora) want.set("amb/aurora", { level: near, pan: 0 });
     const over = near * Math.min(1, Math.max(sky.rain, sky.storm, sky.snow));
     return 1 - (1 - SHELTERED) * over;
   }
@@ -244,6 +294,7 @@ export class AmbienceController implements Controller {
   private landscape(
     want: Map<Place, { level: number; pan: number }>,
     level: number,
+    dark: number,
   ): void {
     const { left, top, right, bottom } = this.ear.view();
     let sea = 0;
@@ -275,37 +326,36 @@ export class AmbienceController implements Controller {
     if (all === 0) return;
     if (sea > 0) {
       // Equal power: half and half is as loud as either alone.
-      want.set("amb/sea", {
-        level: level * Math.sqrt(sea / all),
-        pan: (seaSide / sea) * 0.5,
-      });
+      const share = level * Math.sqrt(sea / all);
+      const pan = (seaSide / sea) * 0.5;
+      this.byHour(want, { bed: "amb/sea", level: share, pan }, dark);
     }
     if (land === 0) return;
     if (wet > 0) {
       const banks = Math.sqrt(Math.min(1, (BANKS * wet) / all));
       want.set("amb/flood", { level: level * banks, pan: 0 });
     }
-    const dark = this.darkness((left + right) / 2, (top + bottom) / 2);
     const widest = [...lands].sort((a, b) => b[1] - a[1]).slice(0, COUNTRIES);
     const heard = widest.reduce((sum, [, n]) => sum + n, 0);
     const ground = level * Math.sqrt(land / all);
-    let night = 0;
     for (const [bed, n] of widest) {
       const share = n / heard;
-      const asleep = dark * CRICKETS[bed];
-      night += share * asleep;
-      if (asleep < 1) {
-        const awake = ground * Math.sqrt(share * (1 - asleep));
-        want.set(bed, { level: awake, pan: 0 });
+      for (const [at, part] of [
+        [bed, 1 - dark],
+        [NIGHTS[bed], dark],
+      ] as const) {
+        const l = ground * Math.sqrt(share * part);
+        if (l > (want.get(at)?.level ?? 0)) want.set(at, { level: l, pan: 0 });
       }
-    }
-    if (night > 0) {
-      want.set("amb/night", { level: ground * Math.sqrt(night), pan: 0 });
     }
   }
 
-  /** 0 by day, 1 at night, for the sun the map is lit by. */
-  private darkness(x: number, y: number): number {
+  /** 0 by day, 1 at night, in the middle of the screen, for the sun the map
+   *  is lit by. */
+  private darkness(): number {
+    const { left, top, right, bottom } = this.ear.view();
+    const x = (left + right) / 2;
+    const y = (top + bottom) / 2;
     const sun = sunFor(
       this.mode,
       new Date(),
@@ -328,16 +378,20 @@ export class AmbienceController implements Controller {
     if (!this.game.isValidCoord(cx, cy)) return [];
     const reach = Math.min(REACH_TILES, ((bottom - top) / 2) * REACH);
     const me = this.game.myPlayer();
-    const others = this.ear.others();
+    const others =
+      THEIRS.level * span(this.ear.scale(), THEIRS.from, THEIRS.to);
     const best = new Map<Place, { d: number; tile: TileRef; mine: boolean }>();
     for (const { unit, distSquared } of this.game.nearbyUnits(
       this.game.ref(cx, cy),
       reach,
       PLACE_TYPES,
+      undefined,
+      true,
     )) {
-      if (unit.isUnderConstruction()) continue;
-      const bed = PLACES.get(unit.type())!;
+      const bed = unit.isUnderConstruction() ? WORKS : PLACES.get(unit.type())!;
       const mine = me !== null && unit.owner() === me;
+      // Never the way to find a submarine that hides.
+      if (!mine && unit.type() === UnitType.Submarine) continue;
       const d = Math.sqrt(distSquared) / reach;
       if (d >= 1 || (!mine && others === 0)) continue;
       const was = best.get(bed);

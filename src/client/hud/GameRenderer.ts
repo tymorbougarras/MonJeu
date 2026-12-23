@@ -15,6 +15,7 @@ import { HoverHighlightController } from "../controllers/HoverHighlightControlle
 import { HullController } from "../controllers/HullController";
 import { IceSoundController } from "../controllers/IceSoundController";
 import { InfluenceSoundController } from "../controllers/InfluenceSoundController";
+import { LifeSoundController } from "../controllers/LifeSoundController";
 import { LiveStatsController } from "../controllers/LiveStatsController";
 import { MapLayerController } from "../controllers/MapLayerController";
 import { OrderSoundController } from "../controllers/OrderSoundController";
@@ -431,6 +432,7 @@ export function createRenderer(
   onboardingOverlay.transformHandler = transformHandler;
   onboardingOverlay.uiState = uiState;
 
+  const ambience = new AmbienceController(game, ear, view);
   const layers: Controller[] = [
     new WarshipSelectionController(
       game,
@@ -472,7 +474,8 @@ export function createRenderer(
     new IceSoundController(game, eventBus, ear),
     new InfluenceSoundController(game, eventBus, ear),
     new StorySoundController(game, eventBus, ear),
-    new AmbienceController(game, ear, view),
+    ambience,
+    new LifeSoundController(game, ear, view, () => ambience.isDark()),
     new ThunderController(view, ear, game),
     new GlobeSoundController(eventBus, transformHandler),
     ...(mapLayerController ? [mapLayerController] : []),

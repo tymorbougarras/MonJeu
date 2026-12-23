@@ -85,7 +85,7 @@ describe("Beds", () => {
     await settle();
     const [source] = audio.sources;
     expect(source.loop).toBe(true);
-    expect(source.loopEnd - source.loopStart).toBeCloseTo(16);
+    expect(source.loopEnd - source.loopStart).toBeCloseTo(24);
     const [, from] = source.start.mock.calls[0];
     expect(from).toBeGreaterThanOrEqual(source.loopStart);
     expect(from).toBeLessThan(source.loopEnd);

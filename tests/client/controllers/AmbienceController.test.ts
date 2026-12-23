@@ -6,6 +6,7 @@ import {
   holdAmbience,
   type Sky,
 } from "../../../src/client/controllers/AmbienceController";
+import type { NatureSeen } from "../../../src/client/render/gl/nature/NatureAt";
 import type { Ear, Source } from "../../../src/client/sound/Ear";
 import type { GameView } from "../../../src/client/view";
 import { listenIn, MURMUR } from "../../util/soundStubs";
@@ -31,6 +32,7 @@ describe("AmbienceController", () => {
   let ticks: number;
   let sky: ReturnType<Sky["skyInView"]>;
   let events: object[];
+  let wild: NatureSeen | null;
   let myLand: boolean;
 
   const structure = (
@@ -104,7 +106,11 @@ describe("AmbienceController", () => {
       others: () => (zoom > 5 ? MURMUR : 0),
     } as unknown as Ear;
     sky = null;
-    controller = new AmbienceController(game, ear, { skyInView: () => sky });
+    wild = null;
+    controller = new AmbienceController(game, ear, {
+      skyInView: () => sky,
+      natureAt: () => wild,
+    });
     controller.init();
     sun("day");
   });
@@ -194,11 +200,38 @@ describe("AmbienceController", () => {
     expect(loudest()).toBe("amb/land");
   });
 
-  it("has only wind over the mountains, by night too", () => {
+  it("has only wind over the mountains, and their own night", () => {
     terrain = TerrainType.Mountain;
     expect(look()).toEqual({ "amb/cold": 1 });
     sun("night");
-    expect(look()).toEqual({ "amb/cold": 1 });
+    expect(look()).toEqual({ "amb/night-cold": 1 });
+  });
+
+  it("gives each part of the world, the sea and the towns their night", () => {
+    sun("night");
+    const loudest = () =>
+      Object.entries(look()).sort((a, b) => b[1] - a[1])[0][0];
+    for (const [lat, lon, bed] of [
+      [40, 22, "amb/night-south"],
+      [24, 12, "amb/night-desert"],
+      [-2, 23, "amb/night-jungle"],
+      [-5, 34, "amb/night-savanna"],
+    ] as const) {
+      over(lat, lon);
+      expect(loudest()).toBe(bed);
+    }
+    [left, top] = [490, 88];
+    coast = 41;
+    expect(look()).toEqual({ "amb/night-sea": 1 });
+    coast = 0;
+    nearby = [structure(UnitType.City, 0)];
+    const town = look();
+    expect(town["amb/night-city"]).toBe(1);
+    expect(town["amb/city"]).toBeUndefined();
+    // A farm sleeps: its crickets are louder than itself.
+    nearby = [structure(UnitType.Farm, 0)];
+    const farm = look();
+    expect(farm["amb/farm"]).toBeLessThan(farm["amb/night"]);
   });
 
   it("melts two countries into each other, no more", () => {
@@ -243,18 +276,18 @@ describe("AmbienceController", () => {
     expect(level["amb/farm"]).toBeUndefined();
   });
 
-  it("murmurs somebody else's town, behind anything of mine", () => {
+  it("softens somebody else's town, behind anything of mine", () => {
     nearby = [structure(UnitType.City, 0, false, FOE)];
     const theirs = look();
-    expect(theirs["amb/city"]).toBeCloseTo(MURMUR);
-    expect(theirs["amb/land"]).toBeGreaterThan(0.85);
+    expect(theirs["amb/city"]).toBeCloseTo(0.5);
+    expect(theirs["amb/land"]).toBeGreaterThan(0.7);
     nearby.push(
       structure(UnitType.City, 8),
       structure(UnitType.Port, 2, false, FOE),
       structure(UnitType.Farm, 9),
     );
     const level = look();
-    expect(level["amb/city"]).toBeGreaterThan(MURMUR);
+    expect(level["amb/city"]).toBeGreaterThan(0.4);
     expect(level["amb/farm"]).toBeGreaterThan(0);
     expect(level["amb/port"]).toBeUndefined();
     // From a little higher up, nothing of theirs at all.
@@ -263,9 +296,38 @@ describe("AmbienceController", () => {
     expect(look()["amb/city"]).toBeUndefined();
   });
 
-  it("doesn't hear a building site as the place it will be", () => {
+  it("hears a building site as one, not as the place it will be", () => {
     nearby = [structure(UnitType.City, 0, true)];
+    expect(look()["amb/works"]).toBe(1);
     expect(look()["amb/city"]).toBeUndefined();
+  });
+
+  it("leans over what goes by, but never gives a submarine away", () => {
+    nearby = [structure(UnitType.Train, 0)];
+    expect(look()["amb/train"]).toBe(1);
+    nearby = [structure(UnitType.Submarine, 0)];
+    expect(look()["amb/deep"]).toBe(1);
+    nearby = [structure(UnitType.Submarine, 0, false, FOE)];
+    expect(look()["amb/deep"]).toBeUndefined();
+  });
+
+  it("hears the wood, the falls or the reef it stays over", () => {
+    const wood = {
+      kind: "tree",
+      name: "nature.plant.oak",
+      state: null,
+    } as const;
+    wild = { ...wood, wood: "nature.wood.atlantic" };
+    expect(look()["amb/woods"]).toBeUndefined();
+    expect(look()["amb/woods"]).toBeCloseTo(0.8);
+    wild = { ...wood, kind: "sight", name: "nature.sight.niagara", wood: null };
+    look();
+    const falls = look();
+    expect(falls["amb/falls"]).toBeCloseTo(0.8);
+    expect(falls["amb/woods"]).toBeUndefined();
+    // What was built there comes first.
+    nearby = [structure(UnitType.City, 0)];
+    expect(look()["amb/falls"]).toBeUndefined();
   });
 
   it("needs the ground to be near", () => {
@@ -297,7 +359,7 @@ describe("AmbienceController", () => {
     const dry = look()["amb/land"];
     sky = { rain: 0, snow: 1, storm: 0, lean: 0 };
     const white = look();
-    expect(Object.keys(white)).toEqual(["amb/land"]);
+    expect(Object.keys(white).sort()).toEqual(["amb/land", "amb/snow"]);
     expect(white["amb/land"]).toBeLessThan(dry);
   });
 
@@ -328,6 +390,9 @@ describe("AmbienceController", () => {
     events = [storm(WorldEventKind.Sandstorm)];
     ticks = from + 60;
     expect(look()["amb/desert"]).toBe(1);
+    // They cover the ground: the birds go on over them.
+    events = [storm(WorldEventKind.Locusts)];
+    expect(look()).toEqual({ "amb/land": 1, "amb/locusts": 0.5 });
     // Not a storm: its fire is heard elsewhere (BurningGroundController).
     events = [storm(WorldEventKind.ForestFire)];
     expect(look()["amb/storm"]).toBeUndefined();
