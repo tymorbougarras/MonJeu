@@ -1,0 +1,189 @@
+import { html, LitElement } from "lit";
+import { customElement, property } from "lit/decorators.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OModal } from "../../src/client/components/baseComponents/Modal";
+import "../../src/client/components/baseComponents/setting/SettingKeybind";
+import type { SettingKeybind } from "../../src/client/components/baseComponents/setting/SettingKeybind";
+import "../../src/client/components/baseComponents/setting/SettingSelect";
+import type { SettingSelect } from "../../src/client/components/baseComponents/setting/SettingSelect";
+import { BaseModal } from "../../src/client/components/BaseModal";
+import { DaFold } from "../../src/client/sovnation/DaFold";
+
+/** SovNation: the small moments of the menus: leaving, folding, refusing. */
+
+@customElement("test-leaving-modal")
+class TestLeavingModal extends BaseModal {
+  @property() words = "before";
+  protected renderBody() {
+    return html`<p id="words">${this.words}</p>`;
+  }
+}
+
+@customElement("test-folding-page")
+class TestFoldingPage extends LitElement {
+  fold = new DaFold(this, () => this.querySelector("#block"));
+  createRenderRoot() {
+    return this;
+  }
+  render() {
+    return this.fold.shown ? html`<div id="block"></div>` : html``;
+  }
+}
+
+/** An `animate` that ends when the test says so. */
+function slowMotion() {
+  const ends: (() => void)[] = [];
+  const animate = vi.fn(() => ({
+    finished: new Promise<void>((done) => ends.push(done)),
+    cancel: () => {},
+  }));
+  Object.assign(Element.prototype, { animate, getAnimations: () => [] });
+  return {
+    animate,
+    async end() {
+      for (const done of ends.splice(0)) done();
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    },
+  };
+}
+
+afterEach(() => {
+  document.body.replaceChildren();
+  delete (Element.prototype as { animate?: unknown }).animate;
+  delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+});
+
+describe("a window that closes", () => {
+  let modal: TestLeavingModal;
+  const windowOf = () => modal.querySelector("o-modal") as OModal;
+  const drawn = () => windowOf().shadowRoot?.querySelector("aside") ?? null;
+
+  beforeEach(async () => {
+    modal = document.createElement("test-leaving-modal") as TestLeavingModal;
+    document.body.append(modal);
+    await modal.updateComplete;
+  });
+
+  it("is gone at once where nothing can be animated", async () => {
+    modal.open();
+    await windowOf().updateComplete;
+    expect(drawn()).not.toBeNull();
+    modal.close();
+    await windowOf().updateComplete;
+    expect(modal.isOpen()).toBe(false);
+    expect(drawn()).toBeNull();
+  });
+
+  it("is closed for everyone, and drawn as it was until its exit ends", async () => {
+    const motion = slowMotion();
+    modal.open();
+    await windowOf().updateComplete;
+    modal.close();
+    await windowOf().updateComplete;
+    expect(modal.isOpen()).toBe(false);
+    expect(drawn()?.hasAttribute("inert")).toBe(true);
+    expect(motion.animate).toHaveBeenCalled();
+
+    // What it says does not change while it goes.
+    modal.words = "after";
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(modal.querySelector("#words")?.textContent).toBe("before");
+
+    await motion.end();
+    await windowOf().updateComplete;
+    await modal.updateComplete;
+    expect(drawn()).toBeNull();
+    expect(modal.querySelector("#words")?.textContent).toBe("after");
+  });
+
+  it("stays when it is opened again while it leaves", async () => {
+    const motion = slowMotion();
+    modal.open();
+    await windowOf().updateComplete;
+    modal.close();
+    await windowOf().updateComplete;
+    modal.open();
+    await motion.end();
+    await windowOf().updateComplete;
+    expect(modal.isOpen()).toBe(true);
+    expect(drawn()?.hasAttribute("inert")).toBe(false);
+  });
+});
+
+describe("a block that folds", () => {
+  it("answers its button at once and stays drawn while it folds", async () => {
+    const page = document.createElement("test-folding-page") as TestFoldingPage;
+    document.body.append(page);
+    const motion = slowMotion();
+    page.fold.toggle();
+    await page.updateComplete;
+    expect(page.querySelector("#block")).not.toBeNull();
+    page.fold.toggle();
+    await page.updateComplete;
+    expect(page.fold.open).toBe(false);
+    expect(page.querySelector("#block")).not.toBeNull();
+    await motion.end();
+    await page.updateComplete;
+    expect(page.querySelector("#block")).toBeNull();
+  });
+
+  it("folds at once where nothing can be animated", async () => {
+    const page = document.createElement("test-folding-page") as TestFoldingPage;
+    document.body.append(page);
+    page.fold.toggle();
+    page.fold.toggle();
+    await page.updateComplete;
+    expect(page.fold.shown).toBe(false);
+  });
+});
+
+describe("controls of the settings", () => {
+  it("gives each list its own label", async () => {
+    const lists = [0, 1].map(() => {
+      const el = document.createElement("setting-select") as SettingSelect;
+      el.label = "Size";
+      el.options = [{ value: "a", label: "A" }];
+      document.body.append(el);
+      return el;
+    });
+    for (const el of lists) await el.updateComplete;
+    const ids = lists.map((el) => el.querySelector("select")!.id);
+    expect(ids[0]).not.toBe(ids[1]);
+    expect(lists[1].querySelector("label")?.getAttribute("for")).toBe(ids[1]);
+  });
+
+  it("listens for a key, takes it, or shows that it was refused", async () => {
+    const key = document.createElement("setting-keybind") as SettingKeybind;
+    key.action = "toggleView";
+    key.defaultKey = "Space";
+    key.value = "Space";
+    document.body.append(key);
+    await key.updateComplete;
+    const cap = () => key.querySelector<HTMLElement>(".sn-keycap")!;
+    const press = async (code: string) => {
+      cap().click();
+      await key.updateComplete;
+      expect(cap().classList).toContain("is-listening");
+      cap().dispatchEvent(
+        new KeyboardEvent("keydown", { code, key: "v", bubbles: true }),
+      );
+      await key.updateComplete;
+      await key.updateComplete;
+      expect(cap().classList).not.toContain("is-listening");
+    };
+
+    // The settings give the old key back: another order has this one.
+    const refuse = (e: Event) => {
+      key.value = (e as CustomEvent<{ prevValue: string }>).detail.prevValue;
+    };
+    key.addEventListener("change", refuse);
+    await press("KeyV");
+    expect(cap().classList).toContain("is-refused");
+    expect(key.value).toBe("Space");
+
+    key.removeEventListener("change", refuse);
+    await press("KeyJ");
+    expect(cap().classList).toContain("is-taken");
+  });
+});
