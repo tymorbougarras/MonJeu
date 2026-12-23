@@ -19,11 +19,13 @@ import { bankMeant, BRIDGE_HALF, deckAt } from "../BridgeAt";
 import { influenceDesk } from "../Influence";
 import { clickedLand } from "../Overseas";
 import { giftRefusal, showRefusal } from "../Refusal";
+import { fleetDesk } from "../SeaOrders";
 import { PlayerActionHandler } from "./PlayerActionHandler";
 import { emptyPlayerActions, PlayerPanel } from "./PlayerPanel";
 import { CloseRadialMenuEvent, RadialMenu } from "./RadialMenu";
 import { buildWheel } from "./RadialMenuElements";
-import { Ring } from "./WheelItems";
+import { Ring, type WheelParams } from "./WheelItems";
+import { askAhead } from "./WheelSea";
 import { newSpot, readSpot, refreshSpot, type WheelSpot } from "./WheelSpot";
 
 /** A click this close to a building on screen (px) means that building. */
@@ -71,6 +73,7 @@ export class MainRadialMenu implements Controller {
     // The engine says what an Influence costs a moment after the ring asked,
     // and in a pause no tick reads it again.
     influenceDesk(this.game).listen(() => this.readAgain());
+    fleetDesk(this.game).listen(() => this.readAgain());
     this.eventBus.on(CloseViewEvent, () => {
       this.menuRequest = null;
       this.pendingDonations.clear();
@@ -129,9 +132,16 @@ export class MainRadialMenu implements Controller {
     const myPlayer = this.game.myPlayer();
     if (myPlayer === null) return;
     this.lookAround(myPlayer, clickedTile, request);
-    myPlayer
-      .actions(clickedTile)
-      .then((actions) => {
+    // What the fleet could do there is asked at the same time: the wheel
+    // opens with it, and nothing in it moves a moment later.
+    const nothing = emptyPlayerActions();
+    Promise.all([
+      myPlayer.actions(clickedTile),
+      this.game.inSpawnPhase()
+        ? undefined
+        : askAhead(this.params(myPlayer, nothing, clickedTile)),
+    ])
+      .then(([actions]) => {
         // A tap or click elsewhere can close the menu while this query is in
         // flight. Its late result must not reopen the menu over eg. a build preview.
         if (this.menuRequest !== request) return;
@@ -266,22 +276,28 @@ export class MainRadialMenu implements Controller {
   /** What the wheel shows of `tile`, from what the engine allows there. */
   private read(myPlayer: PlayerView, actions: PlayerActions, tile: TileRef) {
     this.lastActions = actions;
+    this.radialMenu.setModel(buildWheel(this.params(myPlayer, actions, tile)));
+  }
+
+  private params(
+    myPlayer: PlayerView,
+    playerActions: PlayerActions,
+    tile: TileRef,
+  ): WheelParams {
     const owner = this.game.owner(tile);
-    this.radialMenu.setModel(
-      buildWheel({
-        myPlayer,
-        selected: owner.isPlayer() ? (owner as PlayerView) : null,
-        tile,
-        playerActions: actions,
-        game: this.game,
-        playerActionHandler: this.playerActionHandler,
-        playerPanel: this.playerPanel,
-        eventBus: this.eventBus,
-        uiState: this.uiState,
-        reach: this.reach(),
-        spot: this.spot,
-      }),
-    );
+    return {
+      myPlayer,
+      selected: owner.isPlayer() ? (owner as PlayerView) : null,
+      tile,
+      playerActions,
+      game: this.game,
+      playerActionHandler: this.playerActionHandler,
+      playerPanel: this.playerPanel,
+      eventBus: this.eventBus,
+      uiState: this.uiState,
+      reach: this.reach(),
+      spot: this.spot,
+    };
   }
 
   async tick() {

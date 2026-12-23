@@ -33,6 +33,20 @@ export interface WheelSpot {
   growth: Growth | null;
   /** The bridge whose deck was clicked. */
   deck?: UnitView;
+  /** What a click at sea is on. */
+  sea?: SeaSpot;
+  /** Whether soldiers land there behind the fleet: settled as it opened. */
+  fleetLands?: boolean;
+}
+
+/** What the water clicked is about. */
+export interface SeaSpot {
+  /** A ship of a country I can fight. */
+  prey: UnitView | null;
+  /** The coast of such a country, where that is what the click is for. */
+  coast: TileRef | null;
+  /** Whether that is in a great passage. */
+  strait: boolean;
 }
 
 /** My building under the click, if it can grow. */

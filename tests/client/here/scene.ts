@@ -155,5 +155,6 @@ export const bareView = (rest: Partial<HereView> = {}): HereView => ({
   traceAt: () => null,
   natureAt: () => null,
   seaAt: () => null,
+  drawnAt: () => null,
   ...rest,
 });

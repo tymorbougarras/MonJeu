@@ -11,11 +11,18 @@
  * value comes back exactly.
  */
 
+import {
+  FLEET_ORDERS,
+  FLEET_STAGES,
+  type FleetCount,
+  type FleetMissionStatus,
+} from "@sovnation/engine-api/game/Fleets";
 import type {
   Diplomacy,
   LandingPhase,
   LandingStatus,
 } from "@sovnation/engine-api/game/GameTypes";
+import { HULL_PARTS } from "@sovnation/engine-api/game/GameUpdates";
 import {
   INFLUENCE_KINDS,
   type InfluenceKind,
@@ -349,6 +356,61 @@ const INFLUENCE = struct<PlayerInfluence>({
   veil: F64,
 });
 
+/** One of the words of `words`, stored as its index. */
+function oneOf<W extends string>(words: readonly W[]): ValueCodec<W> {
+  return {
+    write: (w, v) => w.writeU8(words.indexOf(v)),
+    read: (r) => words[r.readU8()] ?? words[0],
+    eq: same,
+  };
+}
+
+const FLEET = list(
+  struct<FleetMissionStatus>({
+    id: U32,
+    order: oneOf(FLEET_ORDERS),
+    tile: U32,
+    place: U32,
+    target: U16,
+    wanted: list(U16) as unknown as ValueCodec<FleetCount>,
+    ships: list(U32),
+    mending: U16,
+    stage: oneOf(FLEET_STAGES),
+    holding: list(U32),
+    gold: F64,
+  }),
+);
+
+/**
+ * Where the hull of a ship is: the game tells it in whole parts of a tile and
+ * of a radian (HULL_PARTS), so a step is a few bytes.
+ */
+const HULL: ValueCodec<NonNullable<UnitState["hull"]> | undefined> = {
+  write(w, v, prev, ctx) {
+    w.writeU8(v === undefined ? 0 : 1);
+    if (v === undefined) return;
+    for (const k of ["x", "y", "heading"] as const) {
+      const p = HULL_PARTS[k];
+      COUNTER.write(w, v[k] * p, prev && prev[k] * p, ctx);
+    }
+  },
+  read(r, prev, ctx) {
+    if (r.readU8() === 0) return undefined;
+    const part = (k: keyof typeof HULL_PARTS) => {
+      const p = HULL_PARTS[k];
+      return COUNTER.read(r, prev && prev[k] * p, ctx) / p;
+    };
+    return { x: part("x"), y: part("y"), heading: part("heading") };
+  },
+  eq: (a, b) =>
+    a === b ||
+    (a !== undefined &&
+      b !== undefined &&
+      a.x === b.x &&
+      a.y === b.y &&
+      a.heading === b.heading),
+};
+
 /** A unit type, stored as its index in the file's unit type dictionary. */
 const UNIT_TYPE: ValueCodec<string> = {
   write: (w, v, _prev, ctx) => w.writeU8(ctx.unitTypeIndex(v)),
@@ -461,7 +523,7 @@ export const PLAYER_FIELDS: readonly FieldDef<PlayerFields>[] = [
   field(["outgoingEmojis", list(EMOJI)]),
   // SovNation
   field(["continents", maybe(U16, undefined)]),
-  field(["landing", maybe(LANDING, null)]),
+  field(["landing", maybe(LANDING, null)], ["fleet", maybe(FLEET, null)]),
   field(["diplomacy", maybe(DIPLOMACY, null)]),
   field(["influence", maybe(INFLUENCE, null)]),
 ];
@@ -499,7 +561,12 @@ export const UNIT_FIELDS: readonly FieldDef<UnitFields>[] = [
     ["conversionEnd", maybe(F64, null)],
   ),
   // SovNation: structures an EMP missile switched off.
-  field(["disabledStart", maybe(F64, null)], ["disabledEnd", maybe(F64, null)]),
+  field(
+    ["disabledStart", maybe(F64, null)],
+    ["disabledEnd", maybe(F64, null)],
+    ["disabledBy", maybe(U16, null)],
+  ),
+  field(["hull", HULL]),
 ];
 
 for (const [name, schema] of [

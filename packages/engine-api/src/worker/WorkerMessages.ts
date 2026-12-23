@@ -1,5 +1,6 @@
 import { NationMind } from "../Cheats";
 import { EditorCommand } from "../EditorCommands";
+import type { FleetAsk, FleetForecast } from "../game/Fleets";
 import { TileRef } from "../game/GameMap";
 import {
   BuildableUnit,
@@ -46,6 +47,8 @@ export type WorkerMessageType =
   | "attack_clustered_positions_result"
   | "transport_ship_spawn"
   | "transport_ship_spawn_result"
+  | "fleet_forecasts"
+  | "fleet_forecasts_result"
   | "army_front"
   | "army_front_result"
   | "click_forecast"
@@ -250,11 +253,11 @@ export interface TransportShipSpawnResultMessage extends BaseWorkerMessage {
   result: TileRef | false;
 }
 
-/** SovNation: the soldiers on both sides of a border, near `tile`. */
+/** SovNation: the soldiers on each side of a front, near `tile`. */
 export interface ArmyFrontMessage extends BaseWorkerMessage {
   type: "army_front";
   playerID: PlayerID;
-  /** smallID of the player across the border. */
+  /** smallID of the player across the front. */
   targetSmallID: number;
   tile: TileRef;
 }
@@ -293,6 +296,19 @@ export interface GroundForecastResultMessage extends BaseWorkerMessage {
   type: "ground_forecast_result";
   /** Null where there is nothing to take: the sea, a wall of ice. */
   forecast: GroundForecast | null;
+}
+
+/** SovNation: what each of these orders to the fleet would do now. */
+export interface FleetForecastsMessage extends BaseWorkerMessage {
+  type: "fleet_forecasts";
+  playerID: PlayerID;
+  asks: FleetAsk[];
+}
+
+export interface FleetForecastsResultMessage extends BaseWorkerMessage {
+  type: "fleet_forecasts_result";
+  /** In the order they were asked. */
+  forecasts: FleetForecast[];
 }
 
 /** SovNation: what each of these Influence orders would do, and cost, now. */
@@ -406,6 +422,7 @@ export type MainThreadMessage =
   | PlayerBorderTilesMessage
   | AttackClusteredPositionsMessage
   | TransportShipSpawnMessage
+  | FleetForecastsMessage
   | ArmyFrontMessage
   | ClickForecastMessage
   | GroundForecastMessage
@@ -433,6 +450,7 @@ export type WorkerMessage =
   | PlayerBorderTilesResultMessage
   | AttackClusteredPositionsResultMessage
   | TransportShipSpawnResultMessage
+  | FleetForecastsResultMessage
   | ArmyFrontResultMessage
   | ClickForecastResultMessage
   | GroundForecastResultMessage

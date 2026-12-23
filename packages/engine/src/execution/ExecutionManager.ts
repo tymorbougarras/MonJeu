@@ -28,6 +28,11 @@ import { EmbargoAllExecution } from "./EmbargoAllExecution";
 import { EmbargoExecution } from "./EmbargoExecution";
 import { EmojiExecution } from "./EmojiExecution";
 import {
+  FleetChangeExecution,
+  FleetOrderExecution,
+  SinkShipExecution,
+} from "./fleet/FleetOrderExecution";
+import {
   InfluenceExecution,
   StopInfluenceExecution,
 } from "./InfluenceExecution";
@@ -141,6 +146,21 @@ export class Executor {
           salvo: intent.salvo ?? false,
           bombers: intent.bombers ?? false,
         });
+      case "fleet_order":
+        return new FleetOrderExecution(player, {
+          order: intent.order,
+          tile: intent.tile,
+          ships: [intent.warships, intent.submarines, intent.carriers],
+          share: intent.share,
+        });
+      case "fleet_change":
+        return new FleetChangeExecution(player, intent.id, [
+          intent.warships,
+          intent.submarines,
+          intent.carriers,
+        ]);
+      case "sink_ship":
+        return new SinkShipExecution(player, intent.unitID);
       case "allianceRequest":
         return new AllianceRequestExecution(player, intent.recipient);
       case "allianceReject":

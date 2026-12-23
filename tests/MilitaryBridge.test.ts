@@ -545,12 +545,38 @@ describe("in a flood", () => {
     expect(game.isCauseway(at(east()))).toBe(false);
   });
 
+  test("soldiers stay on the way it keeps dry, as long as it stands", async () => {
+    await start(6);
+    flood();
+    const stands = (x: number, p = me) => {
+      const cell = field.cellOf(at(x));
+      return field.perils.behind(field.field(p), cell) === cell;
+    };
+    executeTicks(game, 2);
+    expect(stands(AT - 1)).toBe(false);
+    const bridge = build();
+    executeTicks(game, 2);
+    expect(stands(AT - 1)).toBe(true);
+    expect(stands(east(), them)).toBe(true);
+    // A saved game says the same at once, before it looks at its bridges.
+    const { perils } = field;
+    const saved = perils.toState();
+    perils.fromState(saved);
+    expect(perils.toState()).toEqual(saved);
+    expect(stands(AT - 1)).toBe(true);
+    bridge.disable(EMP_OFF_TICKS);
+    executeTicks(game, 2);
+    expect(stands(AT - 1)).toBe(false);
+  });
+
   test("an attack crosses by the bridge, and wins the land behind", async () => {
     await start(6);
     build();
     flood();
+    me.setTroops(400_000);
+    them.setTroops(40_000);
     attack(me, them, at(east()));
-    expect(heard(100)).not.toContain("events_display.attack_closed_flood");
+    expect(heard(200)).not.toContain("events_display.attack_closed_flood");
     expect(landEast(me)).toBeGreaterThan(60);
     // Never over the drowned bank beside the dry way.
     me.tiles().forEach((t) => {

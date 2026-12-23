@@ -9,7 +9,7 @@ import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { PathStatus } from "@sovnation/engine/pathfinding/types";
 import { setup } from "./util/Setup";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 const coastX = 7;
 let game: Game;
@@ -40,6 +40,10 @@ describe("Warship", () => {
 
     player1 = game.player("player_1_id");
     player2 = game.player("player_2_id");
+    // Alive, or their war would be over.
+    player1.conquer(game.ref(0, 0));
+    player2.conquer(game.ref(0, 15));
+    declareWar(game, player1, player2);
 
     // Advance past the manualMoveRetreatDisabledDuration window.
     executeTicks(game, 50);
@@ -653,12 +657,14 @@ describe("Warship", () => {
     const execution = new WarshipExecution(warship);
     const executionInternals = execution as unknown as {
       findTargetUnit: () => typeof transport | undefined;
+      findBoatToStop: () => null;
       pathfinder: {
         next: () => { status: PathStatus; node: number };
       };
     };
     execution.init(game, game.ticks());
 
+    vi.spyOn(executionInternals, "findBoatToStop").mockReturnValue(null);
     vi.spyOn(executionInternals, "findTargetUnit")
       .mockReturnValueOnce(transport)
       .mockReturnValueOnce(undefined);
@@ -668,7 +674,7 @@ describe("Warship", () => {
     });
 
     execution.tick(game.ticks());
-    expect(warship.tile()).toBe(movedTile);
+    expect(game.sea().pilotOf(warship)).toBe(movedTile);
 
     execution.tick(game.ticks());
     expect(warship.targetUnit()).toBeUndefined();
@@ -1021,7 +1027,7 @@ describe("Warship", () => {
     expect(warship.targetUnit()).toBe(enemyTransport);
 
     // Warship should still be moving (not frozen at tileBeforeCombat)
-    game.executeNextTick();
+    executeTicks(game, 5);
     expect(warship.tile()).not.toBe(tileBeforeCombat);
   });
 
@@ -1057,8 +1063,7 @@ describe("Warship", () => {
   });
 
   test("Warship uses greedy pursuit to capture trade ship within 20 tiles", async () => {
-    // Trade ship is within the 20-tile greedy range but outside the 5-tile instant-capture
-    // range. The warship should use direct neighbor movement (not minimap pathfinding)
+    // Trade ship is within the 20-tile greedy range but out of boarding range. The warship should use direct neighbor movement (not minimap pathfinding)
     // and close the gap cleanly.
     player1.buildUnit(UnitType.Port, game.ref(coastX, 3), {});
     const warship = player1.buildUnit(
@@ -1084,9 +1089,9 @@ describe("Warship", () => {
     vi.spyOn(executionInternals, "findTargetUnit").mockReturnValue(tradeShip);
 
     expect(tradeShip.owner().id()).toBe(player2.id());
-    // 10 tiles at 2 steps/tick = 5 ticks minimum
     for (let i = 0; i < 10; i++) {
       execution.tick(game.ticks());
+      game.sea().tick();
       if (tradeShip.owner() === player1) break;
     }
     expect(tradeShip.owner()).toBe(player1);

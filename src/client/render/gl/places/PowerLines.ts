@@ -1,7 +1,7 @@
 /**
- * PowerLines — once a factory has run for a while, pylons walk from it
- * straight across the land to the nearest town of its country. Only to look
- * at, like the roads.
+ * PowerLines — a station runs on steam, then on current: once it has stood for a
+ * while, pylons walk from it straight across the land to the nearest town of
+ * its country. Only to look at, like the roads.
  */
 
 import { dice } from "./Dice";

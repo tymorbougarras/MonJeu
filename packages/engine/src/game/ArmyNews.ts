@@ -73,7 +73,7 @@ export function walkersOf(
       if (column === 0 && !w.next.has(c)) continue;
       const next = w.next.get(c) ?? c;
       const into = next === c ? 0 : (w.prog.get(c) ?? 0);
-      const pace = round(field.paceOf(c, next));
+      const pace = round(field.paceOf(f, c, next));
       walkers.push(
         f.smallID,
         column,

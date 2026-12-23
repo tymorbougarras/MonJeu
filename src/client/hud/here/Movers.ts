@@ -3,6 +3,7 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import { isCarrierInService } from "@sovnation/engine-lib/game/Airlift";
 import {
+  ATOM_LEVELS,
   CARRIER_AIR_ZONE,
   CARRIER_FIGHTERS,
   SUBMARINE_RELOAD_SECONDS,
@@ -101,14 +102,15 @@ export function moverSheet(unit: UnitView, look: Look): Sheet {
 }
 
 function unitUnder(look: Look): UnitView | null {
-  const { game, me, scale, before } = look;
+  const { game, me, scale, before, view, x, y } = look;
   let best: UnitView | null = null;
   let bestD = Infinity;
   for (const type of MOVERS) {
     const reach = reachOf(type, scale);
     for (const unit of game.units(type)) {
       if (!unit.isActive() || isSecret(unit, me)) continue;
-      let d = farFrom(look, unit.tile());
+      const at = view?.drawnAt(unit.id());
+      let d = at ? Math.hypot(at.x - x, at.y - y) : farFrom(look, unit.tile());
       if (d >= reach) continue;
       if (before === `u${unit.id()}`) d *= 0.7;
       if (d < bestD) {
@@ -536,7 +538,14 @@ function bomb(name: string, icon: OfIconName): Kind {
       })();
       const more = [...rest];
       if (radius !== null) {
-        more.push(line("explosion", "bomb.radius", { n: radius }));
+        more.push(
+          unit.type() === UnitType.AtomBomb
+            ? line("explosion", "bomb.radius_atom", {
+                n: radius,
+                levels: ATOM_LEVELS,
+              })
+            : line("explosion", "bomb.radius", { n: radius }),
+        );
       }
       return { lines: first === undefined ? [] : [first], more };
     },

@@ -32,6 +32,7 @@ interface UnitTrail {
   value: number;
   tiles: Set<number>;
   lastPosStamped: number; // tile ref of the last position we stamped
+  held: number; // where a nuke was a tick ago: not stamped before the next
 }
 
 export class TrailManager {
@@ -97,17 +98,19 @@ export class TrailManager {
     for (const id of trackedIds) {
       const unit = units.get(id);
       if (!unit) continue;
+      // A missile is drawn a tick and a half behind the tile the game has it on
+      // (gl/units/TickClock.ts, Courses.ts): its trail stops two ticks behind,
+      // at its tail, or it would show ahead of its nose.
       const isNuke = SMOOTHED_NUKE_TYPES.has(unit.unitType);
       let trail = this.unitTrails.get(id);
       if (!trail) {
         const value = unit.ownerID | (isNuke ? NUKE_TRAIL_BIT : 0);
-        trail = { value, tiles: new Set(), lastPosStamped: -1 };
+        trail = { value, tiles: new Set(), lastPosStamped: -1, held: -1 };
         this.unitTrails.set(id, trail);
       }
-      // Smoothed nukes render lastPos→pos interpolated per frame (UnitPass);
-      // stamp their trail only up to lastPos so the tail never leads the
-      // rendered missile.
-      const head = isNuke ? unit.lastPos : unit.pos;
+      const wasAt = trail.held === -1 ? unit.lastPos : trail.held;
+      const head = isNuke ? wasAt : unit.pos;
+      trail.held = unit.lastPos;
       if (trail.lastPosStamped === -1) {
         // First sighting — just stamp the current head
         this.claim(head, trail);

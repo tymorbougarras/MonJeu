@@ -61,6 +61,11 @@ export class Bridges {
     );
   }
 
+  /** The land the open ones keep out of the floods (GameMap.isCauseway). */
+  dryLand(): Iterable<ReadonlySet<TileRef>> {
+    return this.causeways.values();
+  }
+
   /** Opens the bridge `id`, changes it, or closes it (null). */
   set(id: number, bridge: OpenBridge | null): void {
     const before = this.byId.get(id);

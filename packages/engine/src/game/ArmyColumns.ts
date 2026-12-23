@@ -50,8 +50,9 @@ export class Column implements Walkers {
   trapped = 0;
   /** All it has lost so far, whoever killed them. */
   dead = 0;
-  /** Its soldiers at the front for each one they face, as last counted. */
-  strong = 0;
+  /** Its soldiers at the front for each one they face, as last counted
+   *  (-1: nobody has fought yet). */
+  strong = -1;
   // Not stored.
   /** Its places as last counted: cell, attackers a defender, the reverse. */
   fights: number[] = [];
@@ -326,7 +327,8 @@ export class ArmyColumns {
   /**
    * What `plan` comes to: the column once the last of its soldiers is there,
    * those of the one it joins too, and the steps they take. They walk as in
-   * the game, but on paper: nothing changes, and nobody dies on the way.
+   * the game, but on paper: nothing changes, and nobody dies on the way. Those
+   * whom a storm or a fire holds up are still on their way in it.
    */
   foresee(p: Player, plan: Plan): { column: Column; steps: number } {
     const f = this.af.field(p);
@@ -342,8 +344,8 @@ export class ArmyColumns {
     this.enlist(column, plan);
     this.arrive(f, column);
     let steps = 0;
-    for (; column.carried.size > 0; steps++) this.walkOn(f, column, () => {});
-    if (steps === 0 && column.target !== 0) this.evenOut(column);
+    while (column.carried.size > 0 && this.walkOn(f, column, () => {})) steps++;
+    if (steps === 0 && column.target !== 0) this.evenOut(f, column);
     return { column, steps };
   }
 
@@ -578,13 +580,14 @@ export class ArmyColumns {
     }
   }
 
-  /** `cut`: for those who have no way to the front any more. */
+  /** `cut`: for those who have no way to the front any more. Whether anybody
+   *  walked. */
   private walkOn(
     f: PlayerField,
     col: Column,
     cut: (cell: number, soldiers: number) => void,
-  ): void {
-    this.af.walk(
+  ): boolean {
+    const walked = this.af.walk(
       f,
       col,
       col.dist!,
@@ -593,8 +596,9 @@ export class ArmyColumns {
       cut,
       reachOf(col),
     );
-    if (col.target !== 0) this.evenOut(col);
+    if (col.target !== 0) this.evenOut(f, col);
     col.changed();
+    return walked;
   }
 
   /** Those whose land was lost under them step back, or are lost with it. */
@@ -622,7 +626,7 @@ export class ArmyColumns {
 
   /** Keeps the way to its stretch up to date with its land. */
   private way(f: PlayerField, col: Column): void {
-    if (col.dist === null || col.distLoss !== f.lossVersion) {
+    if (col.dist === null || this.af.waysLost(f, col)) {
       this.know(f, col, this.af.distances(f, col.stretch));
       // One of its cells was just lost: it may be back at the next step, and
       // these distances don't know it.
@@ -636,18 +640,21 @@ export class ArmyColumns {
   /**
    * The line has moved on: those right behind it (STEP_UP cells) are still in
    * the fight and step up into the nearest cells of the front, whatever the
-   * ground; those left further back walk again.
+   * ground; those left further back walk again. So does everyone where nobody
+   * stays for now.
    */
   private leaveBehind(p: Player, f: PlayerField, col: Column): void {
+    const { perils } = this.af;
     const reach = reachOf(col);
-    const on = new Set(col.stretch);
+    const on = new Set(col.stretch.filter((c) => !perils.flees(f, c)));
     for (const [c, m] of [...col.arrived]) {
       const d = col.dist!.get(c);
-      if (d !== undefined && d <= reach) continue;
+      const flees = perils.flees(f, c);
+      if (d !== undefined && d <= reach && !flees) continue;
       col.arrived.delete(c);
       const beside: number[] = [];
       for (let r = 1; r <= STEP_UP && beside.length === 0; r++) {
-        if (d === undefined || d > reach + r) continue;
+        if (flees || d === undefined || d > reach + r) continue;
         this.af.forCellsAround(c, r, (n) => {
           if (on.has(n)) beside.push(n);
         });
@@ -704,9 +711,10 @@ export class ArmyColumns {
    * cell has as many: over a tree of the cells that touch, so nobody goes
    * further than needed.
    */
-  private evenOut(col: Column): void {
+  private evenOut(f: PlayerField, col: Column): void {
     const { cw } = this.af;
-    const { stretch, arrived } = col;
+    const { arrived } = col;
+    const stretch = this.af.perils.safe(f, col.stretch);
     const at = new Map<number, number>();
     stretch.forEach((c, i) => at.set(c, i));
     const parent = new Int32Array(stretch.length).fill(-2);
@@ -793,7 +801,7 @@ export class ArmyColumns {
       c.cut = s.cut;
       c.trapped = s.trapped;
       c.dead = s.dead ?? 0;
-      c.strong = s.strong ?? 0;
+      c.strong = s.strong ?? -1;
       s.cells.forEach((x, i) => {
         c.carried.set(x, s.mass[i]);
         if (s.prog[i] > 0) c.prog.set(x, s.prog[i]);

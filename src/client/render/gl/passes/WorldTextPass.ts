@@ -9,6 +9,7 @@
 
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import type { BonusEvent, ConquestFx } from "../../types";
+import type { Rgb } from "../effects/recipes";
 import type { RenderSettings } from "../RenderSettings";
 import { displayDpr } from "../utils/Dpr";
 import { createProgram } from "../utils/GlUtils";
@@ -38,6 +39,7 @@ const CONQUEST_Y_OFFSET = 8;
 /** World-space font size for conquest popups. */
 const CONQUEST_SCALE = 6;
 const CONQUEST_OUTLINE_WIDTH = 2.0;
+const WORD_LIFETIME_MS = 2200;
 /** Matches player-name outline width for a consistent UI look. */
 const GHOST_COST_OUTLINE_WIDTH = 1.4;
 /**
@@ -105,6 +107,17 @@ export interface AttackTroopLabel {
   colorR: number;
   colorG: number;
   colorB: number;
+}
+
+/** Where the lines of an AttackTroopLabel stand from the tile it is about:
+ *  their middle, half their width, and the first line's em. In CSS pixels. */
+export function attackLabelAt(label: AttackTroopLabel) {
+  const em = ATTACK_LABEL_SCREEN_SCALE;
+  const long = Math.max(label.text.length, label.small.length);
+  const halfW = (long * 0.3 + 0.5) * em;
+  const x = label.sideX * (halfW + 0.7 * em);
+  const y = label.sideY * ATTACK_LABEL_AWAY * em;
+  return { x, y, halfW, em };
 }
 
 /** The name of a place of the map, shown for a moment over it. */
@@ -369,6 +382,24 @@ export class WorldTextPass {
     }
   }
 
+  /** A word that rises from (x, y) and fades, like the gold of a port. */
+  addWord(x: number, y: number, text: string, color: Rgb): void {
+    const s = this.settings.bonusPopup;
+    this.active.push({
+      x,
+      y: y + s.yOffset,
+      text,
+      startMs: this.now(),
+      lifetimeMs: WORD_LIFETIME_MS,
+      riseSpeed: s.riseSpeed,
+      colorR: color[0],
+      colorG: color[1],
+      colorB: color[2],
+      scale: s.scale,
+      outlineWidth: s.outlineWidth,
+    });
+  }
+
   applyBonusEvents(events: BonusEvent[]): void {
     if (this.mapW === 0) return;
     const now = this.now();
@@ -611,14 +642,14 @@ export class WorldTextPass {
     // Attack troop labels — persistent, no fade. Controller interpolates
     // positions before pushing. Scale is divided by zoom so the label keeps
     // a constant on-screen size regardless of how zoomed-in the camera is.
-    const attackScale =
-      (ATTACK_LABEL_SCREEN_SCALE * dpr) / Math.max(zoom, 0.0001);
-    const edge = (ATTACK_LABEL_EDGE * dpr) / Math.max(zoom, 0.0001);
+    const px = dpr / Math.max(zoom, 0.0001);
+    const attackScale = ATTACK_LABEL_SCREEN_SCALE * px;
+    const edge = ATTACK_LABEL_EDGE * px;
     for (const label of this.attackTroopLabels) {
-      const long = Math.max(label.text.length, label.small.length);
-      const halfW = (long * 0.3 + 0.5) * attackScale;
-      const x = label.x + label.sideX * (halfW + 0.7 * attackScale);
-      const y = label.y + label.sideY * ATTACK_LABEL_AWAY * attackScale;
+      const at = attackLabelAt(label);
+      const halfW = at.halfW * px;
+      const x = label.x + at.x * px;
+      const y = label.y + at.y * px;
       if (
         bounds &&
         (x + halfW < bounds.minX ||

@@ -102,6 +102,61 @@ function take(taker: Player, victim: Player, count: number) {
   return taken;
 }
 
+describe("How many wars a nation wages", () => {
+  /** nation (100 tiles wide) | a | b, each with those soldiers. */
+  async function between(ours: number, theirs: number) {
+    const [nation, a, b, tribe] = await stripes(Difficulty.Hard, [
+      ["nation", PlayerType.Nation, 80],
+      ["a", PlayerType.Nation, 40],
+      ["b", PlayerType.Human, 40],
+      ["tribe", PlayerType.Bot, 40],
+    ]);
+    nation.setTroops(ours);
+    a.setTroops(theirs);
+    b.setTroops(theirs);
+    const stance = new NationStance(
+      new PseudoRandom(5),
+      game,
+      nation,
+      "conqueror",
+    );
+    return { nation, a, b, tribe, stance };
+  }
+
+  it("one: at war with one, it leaves the others in peace", async () => {
+    const { nation, a, b, stance } = await between(500_000, 200_000);
+    expect(stance.mayWage(a)).toBe(true);
+    expect(stance.mayWage(b)).toBe(true);
+    nation.createAttack(a, 100_000, null, new Set());
+    expect(stance.mayWage(a)).toBe(true);
+    expect(stance.mayWage(b)).toBe(false);
+  });
+
+  it("not even at the one who attacks it meanwhile: it defends", async () => {
+    const { nation, a, b, stance } = await between(500_000, 200_000);
+    nation.createAttack(a, 100_000, null, new Set());
+    b.createAttack(nation, 50_000, null, new Set());
+    expect(stance.mayWage(b)).toBe(false);
+  });
+
+  it("two when it has twice as many as both together, never three", async () => {
+    const { nation, a, b, stance } = await between(1_000_000, 200_000);
+    nation.createAttack(a, 100_000, null, new Set());
+    expect(stance.mayWage(b)).toBe(true);
+    nation.createAttack(b, 100_000, null, new Set());
+    expect(stance.mayWage(a)).toBe(true);
+    const third = game.addPlayer(playerInfo("third", PlayerType.Nation));
+    third.setTroops(1_000);
+    expect(stance.mayWage(third)).toBe(false);
+  });
+
+  it("tribes don't count", async () => {
+    const { nation, a, tribe, stance } = await between(500_000, 200_000);
+    nation.createAttack(tribe, 100_000, null, new Set());
+    expect(stance.mayWage(a)).toBe(true);
+  });
+});
+
 describe("Alliances are between people only", () => {
   it.each([PlayerType.Nation, PlayerType.Bot])(
     "a person can't ally with a %s, nor it with them",

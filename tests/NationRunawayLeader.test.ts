@@ -207,10 +207,11 @@ describe("Attacking a runaway leader - end-to-end via maybeAttack", () => {
       const { game, helper, leader, nation, runnerUp, attackBehavior } =
         await setupStripes(difficulty);
       setTroops(game, nation, runnerUp);
-      leader.setTroops(1_000_000);
+      leader.setTroops(400_000);
       helper.setTroops(300_000);
       game.addExecution(new AttackExecution(200_000, helper, leader.id()));
-      game.executeNextTick();
+      // The armies take their places
+      for (let i = 0; i < 6; i++) game.executeNextTick();
 
       const spy = vi.spyOn(game, "addExecution");
       attackBehavior.maybeAttack();
@@ -250,12 +251,13 @@ describe("Attacking a runaway leader - end-to-end via maybeAttack", () => {
         }
       }
       setTroops(game, nation, runnerUp);
-      leader.setTroops(1_000_000);
+      leader.setTroops(400_000);
       helper.setTroops(300_000);
       helper2.setTroops(300_000);
       game.addExecution(new AttackExecution(200_000, helper, leader.id()));
       game.addExecution(new AttackExecution(200_000, helper2, leader.id()));
-      game.executeNextTick();
+      // The armies take their places
+      for (let i = 0; i < 6; i++) game.executeNextTick();
 
       const spy = vi.spyOn(game, "addExecution");
       attackBehavior.maybeAttack();

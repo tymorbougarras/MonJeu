@@ -49,8 +49,9 @@ export function turnTo(game: Game, minute: number): void {
     (Math.round(minute * 600) - game.ticks() + 10 * YEAR_TICKS) % YEAR_TICKS;
 }
 
-/** The real Earth, half size (as a compact game plays it), loaded afresh. */
-async function loadEarth() {
+/** The real Earth, half size (as a compact game plays it) unless `whole`,
+ *  loaded afresh. */
+async function loadEarth(whole = false) {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(EARTH, "manifest.json"), "utf8"),
   );
@@ -59,7 +60,9 @@ async function loadEarth() {
       manifest[part],
       new Uint8Array(fs.readFileSync(path.join(EARTH, `${part}.bin`))),
     );
-  return { gameMap: await load("map4x"), miniGameMap: await load("map16x") };
+  return whole
+    ? { gameMap: await load("map"), miniGameMap: await load("map4x") }
+    : { gameMap: await load("map4x"), miniGameMap: await load("map16x") };
 }
 
 /** A game on the real Earth, at that minute's season, one tick old. With
@@ -69,13 +72,14 @@ export async function setupSeasons(
   minute = SUMMER,
   difficulty = Difficulty.Medium,
   spawning = false,
+  whole = false,
 ): Promise<Game> {
   console.debug = () => {};
-  const { gameMap, miniGameMap } = await loadEarth();
+  const { gameMap, miniGameMap } = await loadEarth(whole);
   const config = new CalendarConfig(
     {
       gameMap: GameMapType.World4000,
-      gameMapSize: GameMapSize.Compact,
+      gameMapSize: whole ? GameMapSize.Normal : GameMapSize.Compact,
       gameMode: GameMode.FFA,
       gameType: GameType.Singleplayer,
       difficulty,

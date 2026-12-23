@@ -151,7 +151,6 @@ export class CosmeticPreviewRenderer {
   private explosionParams?: NukeExplosionRenderParams;
   private isDisposed = false;
   private initialized = false;
-  private frameTick = 0;
   private lastUnitTick = -1;
 
   private unitMap = new Map<number, UnitState>();
@@ -547,8 +546,6 @@ export class CosmeticPreviewRenderer {
       // missiles lastPos→pos between ticks, and the flicker hash re-rolls per
       // tick instead of every frame.
       this.lastUnitTick = tick;
-      this.frameTick++;
-      this.unitPass.setFrameTick(this.frameTick);
       this.unitPass.updateUnits(this.unitMap, tick);
     }
     if (snapshot.units.length > 0) {
@@ -575,7 +572,8 @@ export class CosmeticPreviewRenderer {
     );
     pass.setLocalPlayer(PREVIEW_OWNER_ID);
     pass.setLocalRailColor(...LOCAL_RAIL_COLOR);
-    pass.uploadRailroadState(getPreviewRailLoop().railroadState);
+    const { railroadState, rails } = getPreviewRailLoop();
+    pass.uploadRailroadState(railroadState, rails);
     return pass;
   }
 

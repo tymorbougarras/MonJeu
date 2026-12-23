@@ -43,6 +43,9 @@ export function contactRatio(
   return mine / Math.max(1, weight * theirs);
 }
 
+/** Tiles side by side at one place. */
+const PLACE_TILES = 8;
+
 /** Tiles a second the line moves for the side that has `ratio`; 0: it holds. */
 export function lineSpeed(ratio: number): number {
   if (!(ratio > EDGE)) return 0;
@@ -71,6 +74,25 @@ export function contactLosses(
     attacker: KILL * Math.min(weight * (there + militia), LOSS_CAP * sent),
     defender: KILL * Math.min(sent, LOSS_CAP * there),
   };
+}
+
+/**
+ * What each tile taken costs the attacker: those the front loses while the
+ * line gets there, and the `garrison` it leaves. `held`: what holds a place,
+ * in attackers (weight times soldiers and inhabitants), against `there` of
+ * its own. Infinity where the line doesn't move.
+ */
+export function tileCost(
+  there: number,
+  held: number,
+  slowness: number,
+  garrison: number,
+): number {
+  const speed = lineSpeed(contactRatio(there, 1, held));
+  if (!(speed > 0)) return Infinity;
+  // A soldier in the window of three places is hit by a third of each.
+  const dead = (KILL * Math.min(held, LOSS_CAP * there)) / 3;
+  return garrison + (dead * slowness) / (speed * PLACE_TILES);
 }
 
 /** How wide a front a country of that many tiles opens, in cells. */
@@ -119,6 +141,9 @@ export interface HeldGround {
   fallout: number;
   /** Times easier when a traitor holds it (1: it isn't one). */
   traitor: number;
+  /** Times easier, or harder, for the ships off that coast (SeaRules'
+   *  seaFirePercent; 1 or left out: none counts). */
+  ships?: number;
 }
 
 const TERRAIN_WEIGHT: Partial<Record<TerrainType, number>> = {
@@ -138,7 +163,8 @@ export function groundWeight(g: HeldGround): number {
       (g.post ? POST_WEIGHT : 1) *
       GROUND_RULES[g.ground ?? Ground.Firm].loss *
       g.fallout *
-      g.traitor,
+      g.traitor *
+      (g.ships ?? 1),
   );
 }
 

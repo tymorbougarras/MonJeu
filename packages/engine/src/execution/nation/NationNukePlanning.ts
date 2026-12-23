@@ -5,6 +5,7 @@ import {
   Tick,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { ATOM_LEVELS } from "@sovnation/engine-lib/game/Balance";
 import { Game, Player, Unit } from "../../game/Game";
 import { UniversalPathFinding } from "../../pathfinding/PathFinder";
 import { MirvExecution } from "../MIRVExecution";
@@ -355,7 +356,8 @@ export function planSamSalvo(
       (sum, sam) => sum + sam.level(),
       0,
     );
-    const bombsNeeded = totalInterceptions + 1;
+    const bombsNeeded =
+      totalInterceptions + Math.ceil(targetSam.level() / ATOM_LEVELS);
     // Add extra bombs: 1 for every 5 to account for enemy building more SAMs
     // while our bombs are in flight
     const extraBombs = Math.floor(bombsNeeded / 5);

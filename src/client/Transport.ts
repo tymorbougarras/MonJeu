@@ -137,6 +137,17 @@ export class SendAttackIntentEvent implements GameEvent {
   ) {}
 }
 
+/** SovNation: an order to the fleet, a change of one of its missions, or a ship
+ *  to sink. */
+export class SendFleetIntentEvent implements GameEvent {
+  constructor(
+    public readonly intent: Extract<
+      Intent,
+      { type: "fleet_order" | "fleet_change" | "sink_ship" }
+    >,
+  ) {}
+}
+
 /** SovNation: an Influence order, or the end of one's own mercenaries. */
 export class SendInfluenceIntentEvent implements GameEvent {
   constructor(
@@ -434,6 +445,7 @@ export class Transport {
     );
     this.subscribe(SendAirliftIntentEvent, (e) => this.onSendAirliftIntent(e));
     this.subscribe(SendStrikeIntentEvent, (e) => this.onSendStrikeIntent(e));
+    this.subscribe(SendFleetIntentEvent, (e) => this.sendIntent(e.intent));
     this.subscribe(SendInfluenceIntentEvent, (e) => this.sendIntent(e.intent));
     this.subscribe(SendUpgradeStructureIntentEvent, (e) =>
       this.onSendUpgradeStructureIntent(e),

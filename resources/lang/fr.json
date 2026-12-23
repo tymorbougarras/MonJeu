@@ -197,9 +197,9 @@
   "build_menu": {
     "desc": {
       "emp_missile": "Part de n'importe lequel de vos bâtiments, d'un porte-avions ou d'un sous-marin, sans silo. Il ne casse rien : le bâtiment touché s'arrête 30 secondes. Un silo ne tire plus, un port ne commerce plus, une ville garde une partie de ses soldats hors du combat. Attaquez juste derrière. Les batteries antimissiles et les postes de défense l'abattent, et chaque tir augmente le prix pendant une minute.",
-      "atom_bomb": "Ouvre une brèche dans une frontière, une flotte ou une ville. Attaquez juste derrière.",
+      "atom_bomb": "Ouvre une brèche dans une frontière ou une flotte, et retire 3 niveaux à chaque bâtiment touché : ceux de niveau 3 ou moins sont rasés. Attaquez juste derrière.",
       "city": "De la place pour plus de soldats. Utile quand votre armée est pleine.",
-      "defense_post": "Tient une frontière menacée : autour, l'attaquant perd bien plus de soldats.",
+      "defense_post": "Tient une frontière menacée : autour, vos soldats comptent double.",
       "factory": "Ses trains rapportent à chaque ville et port desservi. À placer près d'eux.",
       "hydrogen_bomb": "Estropie un grand pays. Le souffle est immense : loin de vos propres terres.",
       "mirv": "Se sépare en dizaines de bombes sur tout le territoire d'un seul pays.",
@@ -1614,9 +1614,9 @@
     "atom_bomb_detonated": "{name} - Bombe atomique explosée",
     "atom_bomb_inbound": "{name} : bombe atomique en approche",
     "attack_cancelled_retreat": "Attaque annulée, {troops} soldats ont été tués pendant la retraite",
-    "attack_closed_fire": "L'incendie ferme cette frontière : vos troupes attendent qu'il s'éteigne.",
-    "attack_closed_flood": "Le fleuve a noyé cette frontière : seul un débarquement ou un pont militaire passe. Vos troupes attendent la décrue.",
-    "attack_closed_sandstorm": "La tempête de sable ferme cette frontière : vos troupes attendent qu'elle retombe.",
+    "attack_closed_fire": "L'incendie ferme cette frontière : vos soldats attendent qu'il s'éteigne.",
+    "attack_closed_flood": "Le fleuve a noyé cette frontière : seul un débarquement ou un pont militaire passe. Vos soldats attendent la décrue.",
+    "attack_closed_sandstorm": "La tempête de sable ferme cette frontière : vos soldats attendent qu'elle retombe.",
     "attack_crushed": "Attaque écrasée : {dead} morts.",
     "attack_cut_off": "{troops} soldats coupés du front : ils se défendent sur place.",
     "attack_front_gone": "Front terminé : {troops} soldats restent sur place.",
@@ -1734,8 +1734,8 @@
     "sites_stopped_flood": "Crue : {count, plural, one {un de vos champs est} other {# de vos champs sont}} sous l'eau. Pas d'or de ce côté pendant {seconds} s.",
     "sites_stopped_forest_fire": "Incendie : {count, plural, one {un de vos sites de ressources s'arrête} other {# de vos sites de ressources s'arrêtent}} pendant {seconds} s, les flammes sont trop près.",
     "sites_stopped_locusts": "Criquets : plus rien à récolter sur {count, plural, one {un de vos champs} other {# de vos champs}}. Pas d'or de ce côté pendant {seconds} s.",
-    "carrier_driven_back": "Votre porte-avions a été repoussé par une batterie côtière : une fois réparé, il attend vos ordres devant son port.",
-    "warship_driven_back": "Votre navire de guerre a été repoussé par une batterie côtière : il se répare et attend vos ordres au port.",
+    "carrier_driven_back": "Votre porte-avions a été repoussé par une batterie côtière : une fois réparé, il tiendra son poste un peu plus au large, hors de portée des canons.",
+    "warship_driven_back": "Votre navire de guerre a été repoussé par une batterie côtière : il va se réparer, puis tiendra son poste un peu plus au large, hors de portée des canons.",
     "warship_kept_back": "Des batteries côtières couleraient votre navire de guerre sur le chemin de son poste : il reste de ce côté. Redonnez-lui l'ordre pour qu'il y aille quand même.",
     "enemy_carrier_near": "{name} a un porte-avions devant vos côtes : des troupes peuvent débarquer.",
     "enemy_fleet_scuttled": "{name} n'a plus aucun port : {count, plural, one {son dernier navire s'est sabordé} other {ses {count} navires se sont sabordés}}.",
@@ -1848,7 +1848,21 @@
     "influence_refused_gold": "Vous n'avez plus assez d'or pour ça.",
     "atom_bomb_shot_down": "{count, plural, one {Votre bombe atomique a été abattue} other {# de vos bombes atomiques ont été abattues}} par {name}.",
     "hydrogen_bomb_shot_down": "{count, plural, one {Votre bombe à hydrogène a été abattue} other {# de vos bombes à hydrogène ont été abattues}} par {name}.",
-    "mirv_warhead_shot_down": "{count, plural, one {# bombe de votre MIRV a été abattue par {name}.} other {# bombes de votre MIRV ont été abattues par {name}.}}"
+    "mirv_warhead_shot_down": "{count, plural, one {# bombe de votre MIRV a été abattue par {name}.} other {# bombes de votre MIRV ont été abattues par {name}.}}",
+    "unit_destroyed_by": "{name} a coulé chez vous : {unit}",
+    "warship_goes_to_mend": "Votre navire de guerre abîmé part se réparer au port, puis revient à son poste.",
+    "warship_repairs_first": "Votre navire de guerre est trop abîmé pour continuer : il rentre se réparer, puis repart là où vous l'avez envoyé.",
+    "submarine_heard": "{name} entend votre sous-marin : il peut maintenant être visé.",
+    "fleet_war_over": "{name} : la guerre est finie. Vos navires rentrent.",
+    "landing_guns_hold": "Les canons tiennent encore. Vos soldats sont restés au port.",
+    "passage_toll": "{passage} : {name} prend un quart de la cargaison.",
+    "fleet_no_ships": "Vous n'avez aucun navire à envoyer.",
+    "fleet_not_at_war": "Vous n'êtes pas en guerre avec ce pays.",
+    "fleet_no_passage": "Choisissez un détroit ou un canal.",
+    "port_held": "Un sous-marin ennemi ({name}) ferme un de vos ports. Un destroyer le chasse.",
+    "gun_held": "Un sous-marin ennemi ({name}) fait taire un de vos canons côtiers. Un destroyer le chasse.",
+    "holds_port": "Votre sous-marin ferme un port ennemi ({name}).",
+    "holds_gun": "Votre sous-marin fait taire un canon côtier ennemi ({name})."
   },
   "featured_stream": {
     "expand": "Agrandir",
@@ -2145,7 +2159,7 @@
       "title": "Vos cinq premières minutes",
       "spawn": "Choisissez votre départ. La carte en bas propose des endroits dégagés : loin des autres, on grandit tranquille.",
       "land": "Cliquez sur les terres libres autour de vous, encore et encore. Personne ne peut attaquer pendant {truce} secondes : c'est le moment d'en prendre le plus possible.",
-      "build": "Dès que vous avez l'or, construisez une ville, puis une usine à côté, ou un port si vous avez une côte.",
+      "build": "Dès que vous avez l'or, construisez une ville, puis une gare à côté, ou un port si vous avez une côte.",
       "look": "Survolez vos voisins : la fiche en bas à gauche donne leur force et leur humeur.",
       "attack": "Attaquez le plus faible, en gardant assez de soldats face aux autres. Une frontière vide attire tout le monde."
     },
@@ -2161,7 +2175,7 @@
     "gold": {
       "title": "L'or et les soldats",
       "land": "Chaque terre travaille pour vous : plus le pays est grand, plus il rapporte d'or et plus il peut avoir de soldats.",
-      "trade": "Les ports commercent par la mer, les usines par le rail. Le monde compte au plus {ships} navires marchands : ne vivez pas que de vos ports.",
+      "trade": "Les ports commercent par la mer, les gares par le rail. Le monde compte au plus {ships} navires marchands : ne vivez pas que de vos ports.",
       "full": "Les soldats reviennent le plus vite quand votre armée est à moitié pleine. Pleine, elle ne grandit plus : attaquez, ou construisez une ville.",
       "price": "Chaque bâtiment d'un même type coûte plus cher que le précédent."
     },
@@ -2184,7 +2198,7 @@
       "move": "Cliquez un navire, puis la mer, pour le déplacer. {key} sélectionne tous vos navires de guerre.",
       "orders": "Le panneau Opérations ({key}) commande toute la flotte, et lance tout ce qui suit.",
       "continent": "Une mer se traverse librement : depuis une de ses côtes, bateaux et avions atteignent toutes ses terres et ses îles, comme la Sardaigne depuis Tunis. Pas un océan : sur un continent qui n'a aucune mer en commun avec vous, personne ne débarque ni n'envoie de bombardiers sans un porte-avions près de cette côte.",
-      "blockade": "{ships} navires de guerre devant un port ennemi le ferment : ses navires marchands restent à quai et la moitié de leur or vous revient. Contre un blocus, brisez la flotte ou commercez par avion."
+      "blockade": "En guerre, {ships} destroyers devant un port ennemi le ferment : ses navires marchands restent à quai et la moitié de leur or vous revient. Contre un blocus, brisez la flotte ou commercez par avion."
     },
     "strikes": {
       "title": "Débarquements, avions et missiles",
@@ -2337,7 +2351,7 @@
     "cities": "Villes",
     "clan": "Clan",
     "configure_columns": "Configurer les colonnes",
-    "factories": "Usines",
+    "factories": "Gares",
     "gold": "Or",
     "goldIncomePerMin": "Revenu d'or/min",
     "launchers": "Lanceurs",
@@ -2946,7 +2960,7 @@
     "solo": "Solo",
     "stats_cities_per_game": "Villes Construites",
     "stats_defense_posts_per_game": "Postes de Défense construits",
-    "stats_factories_per_game": "Usines Construites",
+    "stats_factories_per_game": "Gares Construites",
     "stats_group_buildings": "Bâtiments",
     "stats_group_combat": "Combat",
     "stats_group_gold": "Or Gagné",
@@ -3206,9 +3220,6 @@
     "cant_give": "Les dons ne sont pas possibles ici.",
     "defend": "Défendre",
     "drop": "Parachuter",
-    "fleet": "Envoyer",
-    "fleet_detail": "Ils y vont et tiennent la mer.",
-    "fleet_title": "Envoyer la flotte ici",
     "fly": "Par avion",
     "free_land": "Terre libre",
     "gather": "Rassembler",
@@ -3285,7 +3296,34 @@
     "buy_ships": "Acheter",
     "buy_ships_title": "Acheter un navire",
     "buy_ships_detail": "Il sort de votre port le plus proche et vient ici.",
-    "fleet_count": "{count, plural, one {Envoyer # navire ici} other {Envoyer # navires ici}}"
+    "fleet_count": "{count, plural, one {Envoyer # navire ici} other {Envoyer # navires ici}}",
+    "ships": "{count, plural, one {# navire} other {# navires}}",
+    "fleet_send": "Envoyer",
+    "fleet_support": "Soutenir",
+    "fleet_land": "Débarquer",
+    "fleet_hold": "Bloquer",
+    "fleet_hunt": "Chasser",
+    "fleet_sink": "Couler",
+    "fleet_send_title": "Envoyer la flotte ici",
+    "fleet_support_title": "Soutenir votre armée : {name}",
+    "fleet_land_title": "Débarquer derrière la flotte",
+    "fleet_hold_title": "Bloquer : {passage}",
+    "fleet_hunt_title": "Chasser dans ces eaux",
+    "fleet_sink_title": "Couler ce navire : {name}",
+    "fleet_opens_war": "Cela ouvre la guerre avec ce pays.",
+    "fleet_prey_gone": "Ce navire n'est plus là.",
+    "fleet_see": "Voir : {passage}",
+    "fleet_snag": {
+      "no_ships": "aucun navire",
+      "no_crew": "mauvais navires",
+      "no_way": "hors d'atteinte",
+      "not_at_war": "pas en guerre",
+      "no_beach": "pas de plage",
+      "no_carrier": "sans porte-avions",
+      "no_passage": "trop loin",
+      "no_sea": "loin de la mer"
+    },
+    "fleet_hold_any": "Bloquer un passage"
   },
   "relation": {
     "default": "Défaut",
@@ -3768,8 +3806,8 @@
       "attack_ratio": "Ce curseur règle la part de l'armée envoyée à chaque attaque : déplacez-le.",
       "attack_wilderness": "Cliquez sur les terres libres autour de vous pour les prendre, le plus vite possible.",
       "buy_city": "Appuyez sur {key}, puis cliquez sur vos terres : une ville ajoute {troops} soldats à votre limite.",
-      "buy_defense_post": "Appuyez sur {key} et posez un poste de défense sur une frontière menacée : l'attaquant y perd 3,5 fois plus de soldats.",
-      "buy_factory": "Appuyez sur {key} et posez une usine près d'une ville : ses trains rapportent de l'or.",
+      "buy_defense_post": "Appuyez sur {key} et posez un poste de défense sur une frontière menacée : autour, vos soldats comptent double.",
+      "buy_factory": "Appuyez sur {key} et posez une gare près d'une ville : ses trains rapportent de l'or.",
       "earn_gold": "Prochain bâtiment : {unit}. Il faut {cost}, votre or est affiché en haut. En attendant, prenez des terres.",
       "read_nations": "Survolez le pays marqué : la fiche en bas à gauche dit sa force et s'il vous craint.",
       "spawn": "Cliquez sur une terre libre pour y fonder votre pays.",
@@ -3791,7 +3829,7 @@
     "boat": "Bateau",
     "city": "Ville",
     "defense_post": "Poste de défense",
-    "factory": "Usine",
+    "factory": "Gare",
     "farm": "Ferme",
     "hydrogen_bomb": "Bombe à hydrogène",
     "mirv": "MIRV",
@@ -3849,7 +3887,7 @@
     "audio_alerts_when_unfocused": "Garder les alertes audibles lorsque le jeu est en arrière-plan",
     "audio_alerts_when_unfocused_desc": "Continuer à émettre les alertes et les demandes d’alliance lorsque le jeu est en arrière-plan et muet.",
     "audio_ambience": "Ambiance",
-    "audio_ambience_desc": "Sons d’ambiance des villes, usines et silos lorsque vous zoomez dessus.",
+    "audio_ambience_desc": "Sons d’ambiance des villes, gares et silos lorsque vous zoomez dessus.",
     "audio_effects": "Effets sonores",
     "audio_effects_desc": "Constructions, lancements de missiles, impacts, et fin de partie.",
     "audio_interface": "Interface",
@@ -4831,7 +4869,7 @@
   "unit_short": {
     "city": "Ville",
     "farm": "Ferme",
-    "factory": "Usine",
+    "factory": "Gare",
     "port": "Port",
     "airport": "Aéroport",
     "defense_post": "Poste",
@@ -4957,7 +4995,14 @@
     "inf_no_city": "Il faut une ville pour lever des soldats.",
     "inf_nothing_to_stop": "Ce pays n'a rien qui marche à l'électricité.",
     "inf_too_little": "Une prime commence à {gold} d'or.",
-    "inf_waiting": "Le précédent n'est pas encore parti : les ordres donnés en pause partent à la reprise."
+    "inf_waiting": "Le précédent n'est pas encore parti : les ordres donnés en pause partent à la reprise.",
+    "fleet_no_ships": "Vous n'avez encore aucun navire : achetez-en un, il peut partir aussitôt.",
+    "fleet_no_crew": "Un sous-marin ne peut pas s'en charger : il faut un navire de surface.",
+    "fleet_no_way": "Aucun de vos navires ne peut aller là.",
+    "fleet_not_at_war": "Vos navires soutiennent une guerre en cours : attaquez d'abord ce pays.",
+    "fleet_no_beach": "Aucune barge ne peut débarquer ici : cliquez plus près de la côte.",
+    "fleet_no_passage": "Aucun détroit ni canal ici. Le plus proche : {passage}.",
+    "fleet_no_sea": "La mer est trop loin de là pour vos navires."
   },
   "build_fact": {
     "city": "+{troops} soldats au maximum",
@@ -4965,7 +5010,7 @@
     "factory": "Des trains : de l'or à chaque ville et port de la ligne",
     "port": "Navires marchands : plus loin ils vont, plus ils rapportent",
     "airport": "Avions marchands, bombardiers et avions de troupes",
-    "defense_post": "L'attaquant perd {times}× plus à {range} cases autour",
+    "defense_post": "Vos soldats comptent ×{times} à {range} cases autour",
     "sam_launcher": "Abat bombes et avions à {range} cases autour",
     "sam_launcher_full": "{count, plural, one {Vous avez votre batterie : cliquez-la} other {Vous avez vos # batteries : cliquez-en une}} pour l'améliorer",
     "coastal_battery": "Tire sur les navires qui longent sa côte, divise les débarquements par 2",
@@ -4975,7 +5020,7 @@
     "submarine": "Invisible, coule les porte-avions, tire sur les côtes",
     "missile_silo": "Lance les bombes, 1 toutes les {seconds} s",
     "emp_missile": "Éteint un bâtiment {seconds} s, à {range} cases au plus",
-    "atom_bomb": "Rase tout à {radius} cases autour",
+    "atom_bomb": "Retire {levels} niveaux aux bâtiments, à {radius} cases autour",
     "hydrogen_bomb": "Rase tout à {radius} cases autour",
     "mirv": "Une pluie de bombes sur tout un pays",
     "resource": "+{gold} d'or/min · {where}",
@@ -5443,7 +5488,7 @@
       "mercenaries": "Ils débarquent sur la frontière ou la côte de votre choix et avancent. Vous payez pour les engager, puis chaque seconde de combat. Le pays est prévenu 10 secondes avant. Les terres qu'ils prennent ne sont à personne : entrez-y le premier.",
       "bounty": "Mettez de l'or sur la tête d'un pays. Tout le monde le voit, et chacun touche sa part en prenant de ses terres. Plus la somme est grosse, plus il attire de pays. Ce que personne n'a gagné en 5 minutes vous revient.",
       "embargo": "Le monde entier arrête de commercer avec ce pays : plus de navires, d'avions ni de trains étrangers. Sans pétrole, ses navires de guerre et ses avions restent chez eux. Un seul puits de pétrole suffit à les faire partir. Plus il vit du commerce, plus ça fait mal.",
-      "cyberattack": "Tout ce qui marche à l'électricité s'arrête : silos, antimissiles, ports, aéroports, usines, fermes et villes. Ses soldats défendent toujours. Préparez d'abord vos bombes ou votre attaque : ça ne dure que {seconds} secondes."
+      "cyberattack": "Tout ce qui marche à l'électricité s'arrête : silos, antimissiles, ports, aéroports, gares, fermes et villes. Ses soldats défendent toujours. Préparez d'abord vos bombes ou votre attaque : ça ne dure que {seconds} secondes."
     },
     "click": {
       "guerrilla": "Cliquez les terres que vous venez de perdre.",
@@ -5575,7 +5620,9 @@
       "highland": "Hautes terres : défense ×{worth}, temps ×{slow}",
       "mountain": "Montagnes : défense ×{worth}, temps ×{slow}",
       "post": "Poste de défense : soldats ×{worth}",
-      "traitor": "Pays traître : défense ×{worth}"
+      "traitor": "Pays traître : défense ×{worth}",
+      "ships": "Soutien naval : défense ×{worth}",
+      "held_ships": "Navires ennemis : défense ×{worth}"
     },
     "building": {
       "works": "En construction",
@@ -5594,7 +5641,7 @@
       "troops": "+{troops} soldats au maximum",
       "levied": "Mobilisée : elle ne rapporte plus rien",
       "trains": "Les trains y laissent de l'or",
-      "no_trains": "Une usine proche y amènerait des trains"
+      "no_trains": "Une gare proche y amènerait des trains"
     },
     "port": {
       "trade": "Plus le trajet est long, plus il paie",
@@ -5620,8 +5667,7 @@
       "ruined": "Récolte perdue cette année"
     },
     "post": {
-      "losses": "Pertes ennemies ×{times} à {range} cases",
-      "slow": "L'ennemi y avance {times}× moins vite",
+      "holds": "Ses soldats comptent ×{times} à {range} cases",
       "no_ships": "Ne tire pas sur les navires"
     },
     "sam": {
@@ -5678,7 +5724,8 @@
       "on_sea": "Cible : la mer",
       "on_free_land": "Cible : une terre libre",
       "where": "Tombe {where}",
-      "radius": "Rase tout à {n} cases autour"
+      "radius": "Rase tout à {n} cases autour",
+      "radius_atom": "Retire {levels} niveaux aux bâtiments, à {n} cases autour"
     },
     "ship": {
       "docked": "À quai pour réparations",
@@ -5918,7 +5965,14 @@
     "aim_saturation": "Tirer plusieurs bombes à la fois",
     "aim_saturation_why": "Cliquez ensuite leur cible",
     "grow": "Agrandir : {unit}",
-    "grow_why": "{gain}"
+    "grow_why": "{gain}",
+    "call_off": "{count, plural, one {Rappeler le navire} other {Rappeler les # navires}}",
+    "land_fleet": "Débarquer derrière la flotte",
+    "land_fleet_why": "Vos navires couvrent les barges",
+    "land_boat": "Débarquer en une seule barge",
+    "land_boat_why": "Tout de suite, sous leurs canons",
+    "hold": "Bloquer : {passage}",
+    "hold_why": "Ennemis arrêtés, péage pour les autres"
   },
   "building_gain": {
     "city": "+{troops} soldats max",
@@ -6009,5 +6063,56 @@
       "2": "{n, plural, one {site antimissile} other {sites antimissiles}}",
       "3": "{n, plural, one {bouclier antimissile} other {boucliers antimissiles}}"
     }
+  },
+  "map_words": {
+    "prize": "Prise !",
+    "robbed": "Cargo volé"
+  },
+  "passage": {
+    "gibraltar": "Gibraltar",
+    "suez": "Suez",
+    "bab_el_mandeb": "Bab el-Mandeb",
+    "sicily": "Détroit de Sicile",
+    "bosphorus": "Bosphore",
+    "panama": "Panama",
+    "good_hope": "Cap de Bonne-Espérance",
+    "hormuz": "Ormuz",
+    "malacca": "Malacca",
+    "danish_straits": "Détroits danois",
+    "channel": "Manche"
+  },
+  "fleet_forecast": {
+    "about_send": "Ils y vont et tiennent ces eaux jusqu'à votre rappel.",
+    "about_support": "Ils suivent votre armée le long de la côte et tirent devant elle.",
+    "about_land": "Ils font taire les canons de la côte, puis vos soldats débarquent.",
+    "about_hold": "Vos ennemis n'y passent plus. Les autres vous laissent un quart de leur cargaison.",
+    "about_hunt": "Ils coulent tout navire ennemi dans ces eaux, barges comprises.",
+    "about_sink": "Le jeu envoie juste assez de navires : ils le coulent, puis redeviennent libres.",
+    "shell": "Les combats sont loin de la mer : ils tirent sur les bâtiments de la côte.",
+    "outgunned": "Les navires ennemis y sont aussi forts : votre armée n'y gagne rien encore.",
+    "faster": "À l'attaque, vos soldats y comptent ×{times}.",
+    "holds": "En défense, vos soldats y comptent ×{times}.",
+    "silence": "Ils font taire {guns, plural, one {le canon} other {les # canons}} de la côte, puis {boats, plural, one {une barge débarque} other {# barges débarquent}} {troops} soldats.",
+    "cover": "Aucun canon sur cette côte : ils couvrent {boats, plural, one {la barge et ses} other {les # barges et leurs}} {troops} soldats.",
+    "traffic": "En ce moment : {count, plural, one {# cargo, {gold} d'or} other {# cargos, {gold} d'or chacun}}.",
+    "prey": "{count, plural, one {Un navire ennemi est en vue dans ces eaux.} other {# navires ennemis sont en vue dans ces eaux.}}",
+    "no_prey": "Aucun ennemi en vue : ils guettent et coulent ce qui vient.",
+    "there_in": "{count, plural, one {# navire} other {# navires}}, sur place dans {time}.",
+    "there": "{count, plural, one {# navire} other {# navires}}, déjà sur place.",
+    "mending": "{count, plural, one {Un autre suit, une fois réparé.} other {# autres suivent, une fois réparés.}}",
+    "mend_first": "Ils partent une fois réparés.",
+    "leaving": "{count, plural, one {Un navire quitte une autre mission.} other {# navires quittent une autre mission.}}",
+    "subs_guns": "{count, plural, one {Le sous-marin fait taire le canon} other {Les sous-marins font taire # canons}}, puis la flotte passe.",
+    "subs_ports": "{count, plural, one {Un sous-marin ferme un port.} other {Les sous-marins ferment # ports.}}",
+    "ashore": "{boats, plural, one {Une barge débarque} other {# barges débarquent}} {troops} soldats."
+  },
+  "fleet_mission": {
+    "send": "Ils tiennent ces eaux",
+    "support": "Ils soutiennent votre armée",
+    "land": "Ils ouvrent la voie à vos soldats",
+    "hold": "Ils bloquent : {passage}",
+    "hold_gold": "{passage} : {gold} d'or déjà pris",
+    "hunt": "Ils chassent ici",
+    "waiting": "Ils attendent que le sous-marin fasse taire le canon"
   }
 }

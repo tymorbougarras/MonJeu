@@ -250,7 +250,7 @@ export class WebGLFrameBuilder {
     // marked dirty, now force
     view.updateStructures(frameData.units as Map<number, UnitState>);
     view.updatePlaces(frameData.units as Map<number, UnitState>);
-    view.uploadRailroadState(frameData.railroadState);
+    view.uploadRailroadState(frameData.railroadState, frameData.rails);
     view.updateRelations(frameData.relationMatrix, frameData.relationSize);
 
     this.update(gameView);

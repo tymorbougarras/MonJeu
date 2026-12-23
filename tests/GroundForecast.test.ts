@@ -33,6 +33,7 @@ import { rageAt } from "./util/Events";
 import { setup } from "./util/Setup";
 import { diffSnapshots, restoreTestGame } from "./util/Snapshot";
 import { UseRealAttackLogic } from "./util/TestConfig";
+import { declareWar } from "./util/utils";
 
 /** On big plains (200×200, all land): me x ∈ [0,100), the enemy the rest. */
 let game: Game;
@@ -241,6 +242,50 @@ describe("before a click", () => {
   });
 });
 
+describe("ships off that coast", () => {
+  beforeEach(async () => {
+    await start(PlayerType.Human, PlayerType.Human);
+    declareWar(game, me, enemy);
+    line(enemy, 104, 50_000);
+    line(me, 96, 50_000, 80, 112);
+  });
+
+  const ships = (p: Player, n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      p.buildUnit(UnitType.Warship, at(100 + i), { patrolTile: at(100 + i) }),
+    );
+  const card = () => groundForecast(game, me, at(102), 200_000)!;
+
+  test("three of ours make each who holds it worth half", () => {
+    const bare = ask(200_000);
+    const cost = card();
+    ships(me, 3);
+    const helped = ask(200_000);
+    expect(helped.battle!.theirs).toBe(bare.battle!.theirs);
+    expect(helped.battle!.ratio / bare.battle!.ratio).toBeCloseTo(2, 5);
+    expect(card().hardships).toEqual([{ what: "ships", worth: 0.5, slow: 1 }]);
+    expect(card().loss).toBeLessThan(cost.loss);
+    click(200_000);
+    while (!(me.outgoingAttacks()[0]?.column()?.fights.length ?? 0)) run(1);
+    expect(counted() / helped.battle!.ratio).toBeCloseTo(1, 1);
+  });
+
+  test("theirs weigh for them, and as many of ours make up for them", () => {
+    const bare = ask(200_000);
+    ships(enemy, 3);
+    expect(ask(200_000).battle!.ratio / bare.battle!.ratio).toBeCloseTo(
+      1 / 1.5,
+      5,
+    );
+    expect(card().hardships).toEqual([
+      { what: "held_ships", worth: 1.5, slow: 1 },
+    ]);
+    ships(me, 3);
+    expect(ask(200_000).battle!.ratio).toBeCloseTo(bare.battle!.ratio, 5);
+    expect(card().hardships).toEqual([]);
+  });
+});
+
 describe("ground closed to every attack", () => {
   beforeEach(async () => {
     await start();
@@ -356,4 +401,23 @@ test("asking at every tick changes nothing in the game", async () => {
   expect(answers).toBeGreaterThan(500);
   expect(asked.player("me_id").numTilesOwned()).not.toBe(20_000);
   expect(diffSnapshots(snapshotGame(asked), snapshotGame(left))).toEqual([]);
+});
+
+test("sand over the whole border closes it, over a part of it does not", async () => {
+  await start();
+  line(me, 96, 40_000);
+  const front = at(100);
+  const shut = () => groundForecast(game, me, front, 60_000)!.shut;
+  expect(shut()).toBe(null);
+  const storm = rageAt(game, WorldEventKind.Sandstorm, front, 10);
+  expect(shut()).toBe(null);
+  expect(
+    clickForecast(game, me, enemy.smallID(), front, 60_000),
+  ).not.toBeNull();
+  storm.radius = 150;
+  expect(groundForecast(game, me, front, 60_000)).toMatchObject({
+    open: false,
+    shut: "sandstorm",
+  });
+  expect(clickForecast(game, me, enemy.smallID(), front, 60_000)).toBeNull();
 });

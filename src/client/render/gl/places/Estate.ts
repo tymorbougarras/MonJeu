@@ -51,6 +51,8 @@ const WAYS: Readonly<Record<"tar" | "track", Road>> = {
 };
 
 const RUNWAY_WIDE = 7;
+/** A runway's patch goes that much further than its two ends, pixels. */
+export const STRIP_PAD = 6;
 const RUNWAYS = [108, 88, 70, 54];
 /** The bearings a runway tries, from the one its seed picks. */
 const BEARINGS = [0, 0.3, -0.3, 0.62, -0.62, 1.05, -1.05, Math.PI / 2];
@@ -170,8 +172,11 @@ export class Estate implements Place {
     const work = WORKS[site.type];
     const name = site.rising ? "works" : work.main(site.level, this.style);
     const p = picture(name);
+    const south = site.rising ? 0 : (work.onRails?.(site.level) ?? 0);
+    const y = spot.y + south;
+    const rails = work.onRails !== undefined;
     if (name === this.mainLooks && this.main?.standing) {
-      if (this.hem?.standing === false) this.widen(p);
+      if (this.hem?.standing === false) this.widen(p, y, rails);
       return;
     }
     const had = this.main;
@@ -179,8 +184,9 @@ export class Estate implements Place {
     if (this.works !== null) this.stage.hurry(this.works);
     this.works = null;
     const b = bundleOf(site.id, true);
-    b.things.push(this.thing(p, spot.x, spot.y, seed, LEAST.main));
-    const foot = this.widen(p);
+    const main = this.thing(p, spot.x, y, seed, LEAST.main);
+    b.things.push(south > 0 ? { ...main, station: true } : main);
+    const foot = this.widen(p, y, rails);
     b.patches.push(
       this.patch(grown(foot, 1), Ground.Plaza, work.floor, LEAST.main),
     );
@@ -196,11 +202,12 @@ export class Estate implements Place {
   }
 
   /** What an enlarged building stands on, its core and what it goes over: it
-   *  clears that of anything that is not another building. */
-  private widen({ plot: [w, d] }: Picture): Rect {
+   *  clears that of anything that is not another building. `y`: its south
+   *  edge. */
+  private widen({ plot: [w, d] }: Picture, y: number, rails: boolean): Rect {
     const { claims, land } = this.stage;
     const { site } = this;
-    const { core, x, y } = this.spot;
+    const { core, x } = this.spot;
     if (this.hem !== null) this.stage.raze(this.hem, 0);
     this.hem = null;
     const foot = { x: x - w / 2, y: y - d, w, h: d };
@@ -224,8 +231,8 @@ export class Estate implements Place {
     b.claims.push({ ...all, held: Held.Part, hem: true, bundle: b });
     this.stage.raise(b, 0);
     this.hem = b;
-    // By the water, a border or its tracks, the ground is not all its own.
-    return solid(land, all, site.owner) ? all : core;
+    // By the water, a border or tracks, the ground is not all its own.
+    return solid(land, all, site.owner, rails) ? all : core;
   }
 
   /** The fields and woods it works, whoever's they are now. */
@@ -458,12 +465,11 @@ export class Estate implements Place {
   }
 
   private strip(p: { x: number; y: number }, q: { x: number; y: number }) {
-    const pad = 6;
     const rect = {
-      x: Math.min(p.x, q.x) - pad,
-      y: Math.min(p.y, q.y) - pad,
-      w: Math.abs(p.x - q.x) + 2 * pad,
-      h: Math.abs(p.y - q.y) + 2 * pad,
+      x: Math.min(p.x, q.x) - STRIP_PAD,
+      y: Math.min(p.y, q.y) - STRIP_PAD,
+      w: Math.abs(p.x - q.x) + 2 * STRIP_PAD,
+      h: Math.abs(p.y - q.y) + 2 * STRIP_PAD,
     };
     const falls = p.x < q.x === p.y < q.y;
     return {

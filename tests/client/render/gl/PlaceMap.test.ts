@@ -1046,6 +1046,32 @@ describe("the places on the map", () => {
     expect(game.things().length).toBeGreaterThan(alone);
   });
 
+  it("tell where an airport has its runways", () => {
+    const game = new Game();
+    const airport = site(2, { type: "Airport", x: 60, level: 2 });
+    game.map.update(new Map([[2, airport]]));
+    // Nobody has looked yet.
+    expect(game.map.runways(2)).toEqual([]);
+    game.look();
+    const strips = game.map.runways(2);
+    expect(strips.length).toBeGreaterThan(0);
+    const runways = [...game.map.inside(EVERYWHERE)]
+      .flatMap(([, s]) => s.patches)
+      .filter((p) => p.kind === Ground.Runway || p.kind === Ground.RunwayUp);
+    for (const { x0, y0, x1, y1 } of strips) {
+      expect(Math.hypot(x1 - x0, y1 - y0)).toBeGreaterThan(7);
+      expect(Math.hypot((x0 + x1) / 2 - 60, (y0 + y1) / 2 - 60)).toBeLessThan(
+        20,
+      );
+      // On a patch, falling or climbing as it does.
+      const its = runways.find(
+        (p) => (x0 + 0.5) * PX > p.x && (x0 + 0.5) * PX < p.x + PX * 2,
+      )!;
+      if (y0 !== y1) expect(its.kind === Ground.Runway).toBe(y1 > y0);
+    }
+    expect(game.map.runways(7)).toEqual([]);
+  });
+
   it("make a city of the size of its level", () => {
     const sizes = [1, 3, 8].map((level) => {
       const game = new Game();

@@ -20,7 +20,7 @@ import {
   STRIKE_MAX_SHARE,
   type StrikeHits,
 } from "@sovnation/engine-lib/game/StrikeRules";
-import { armyField, takeTroopsNear } from "../../game/ArmyField";
+import { armyField } from "../../game/ArmyField";
 import type { Game, Player, Unit } from "../../game/Game";
 import { isWalledCoast } from "../CoastalBatteryExecution";
 
@@ -194,7 +194,8 @@ function isLastCity(owner: Player, building: Unit): boolean {
   );
 }
 
-/** Kills part of the troops standing around `tile`; returns how many. */
+/** Kills part of the soldiers around `tile`, whatever they do there; returns
+ *  how many. */
 function killTroops(
   mg: Game,
   victim: Player,
@@ -205,15 +206,11 @@ function killTroops(
   const field = armyField(mg);
   const here =
     field !== null
-      ? field.restNear(victim, tile, 1)
+      ? field.standingNear(victim, field.cellOf(tile), 1)
       : (victim.troops() / Math.max(1, victim.numTilesOwned())) * 400;
-  return takeTroopsNear(
-    mg,
-    victim,
-    tile,
-    Math.min(here * share, victim.troops() * cap),
-    1,
-  );
+  const dead = Math.min(here * share, victim.troops() * cap);
+  if (field === null) return victim.removeTroops(dead);
+  return Math.floor(field.strikeNear(victim, tile, dead));
 }
 
 /** A cruise missile falls on `tile`, aimed at `building` if it had one. */

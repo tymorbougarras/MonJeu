@@ -356,7 +356,7 @@ export class RadialMenu implements Controller {
       const x = event.clientX - parseFloat(this.wheel.style.left);
       const y = event.clientY - parseFloat(this.wheel.style.top);
       const at = ((Math.atan2(x, -y) / (2 * Math.PI)) * 100 + 100) % 100;
-      const now = this.model?.share?.percent ?? 0;
+      const now = this.shownShare()?.percent ?? 0;
       // Past the top, it stops there instead of starting over.
       this.setShare(Math.abs(at - now) > 50 ? (now > 50 ? 100 : 0) : at);
     };
@@ -365,7 +365,7 @@ export class RadialMenu implements Controller {
       held = event.pointerId;
       holder.setPointerCapture(held);
       this.wheel.classList.add("is-turning");
-      const now = this.model?.share?.percent ?? 0;
+      const now = this.shownShare()?.percent ?? 0;
       if (event.target !== this.bead || now === 0) turn(event);
     });
     holder.addEventListener("pointermove", (event) => {
@@ -399,9 +399,13 @@ export class RadialMenu implements Controller {
     this.setShare((up ? Math.floor(notch) + 1 : Math.ceil(notch) - 1) * step);
   };
 
-  /** Turned on the first ring only: nothing in the others takes a share. */
+  /**
+   * What the item under the cursor takes, or what the wheel does. On the first
+   * ring only: nothing in the others takes a share.
+   */
   private shownShare(): WheelShare | undefined {
-    return this.ringOf === null ? this.model?.share : undefined;
+    if (this.ringOf !== null) return undefined;
+    return (this.hovered ?? this.pinned)?.item.share ?? this.model?.share;
   }
 
   private setShare(percent: number) {
@@ -427,17 +431,20 @@ export class RadialMenu implements Controller {
     const turn = (share.percent / 100) * 2 * Math.PI;
     const x = Math.sin(turn);
     const y = -Math.cos(turn);
+    const label = share.label ?? renderPercent(share.percent);
+    const wide = Math.max(BEAD.x, Math.ceil(label.length * 3.4) + 7);
     // Wholly outside the rim, whichever way it lies there.
-    const out = Math.abs(x) * BEAD.x + Math.abs(y) * BEAD.y + BEAD.gap;
+    const out = Math.abs(x) * wide + Math.abs(y) * BEAD.y + BEAD.gap;
     style.setProperty("--share", `${share.percent}`);
     style.setProperty("--bead-x", x.toFixed(4));
     style.setProperty("--bead-y", y.toFixed(4));
     style.setProperty("--bead-out", `${out.toFixed(1)}px`);
+    style.setProperty("--bead-half", `${wide}px`);
     // At the top and at the foot, the name or the caption makes room for it.
     this.wheel.classList.toggle("is-bead-up", y < -BEAD.near);
     this.wheel.classList.toggle("is-bead-down", y > BEAD.near);
     this.rim.parentElement!.dataset.tone = share.tone;
-    setText(this.bead, share.label ?? renderPercent(share.percent));
+    setText(this.bead, label);
     this.bead.title = share.title;
   }
 
@@ -606,8 +613,10 @@ export class RadialMenu implements Controller {
       icon.style.setProperty("--icon", drawing);
     }
     setText(label, item.label);
-    setText(note, item.note ?? "");
-    note.hidden = item.note === undefined;
+    const small = item.snag ?? item.note;
+    button.classList.toggle("is-snag", off && item.snag !== undefined);
+    setText(note, small ?? "");
+    note.hidden = small === undefined;
   }
 
   private drawHead(head: WheelHead) {
@@ -683,6 +692,7 @@ export class RadialMenu implements Controller {
       this.wheel.style.setProperty("--needle", `${this.needle}deg`);
       this.wheel.dataset.aim = slot.button.dataset.tone;
     }
+    this.drawShare();
     this.drawCaption();
   }
 

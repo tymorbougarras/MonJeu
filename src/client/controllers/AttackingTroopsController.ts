@@ -74,7 +74,8 @@ interface Figure {
 export class AttackingTroopsController implements Controller {
   private figures = new Map<string, Figure>();
   private alternateView = false;
-  private shown = false;
+  /** The figures of the map as last drawn. */
+  shown: readonly AttackTroopLabel[] = [];
 
   constructor(
     private readonly game: GameView,
@@ -192,8 +193,8 @@ export class AttackingTroopsController implements Controller {
         labels.push(label);
       }
     }
-    if (labels.length === 0 && !this.shown) return;
-    this.shown = labels.length > 0;
+    if (labels.length === 0 && this.shown.length === 0) return;
+    this.shown = labels;
     this.view.setAttackTroopLabels(labels);
   }
 }

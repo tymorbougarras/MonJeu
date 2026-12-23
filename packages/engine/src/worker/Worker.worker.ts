@@ -26,6 +26,7 @@ import {
   TransportShipSpawnResultMessage,
   ArmyFrontResultMessage,
   ClickForecastResultMessage,
+  FleetForecastsResultMessage,
   GroundForecastResultMessage,
   InfluenceAimsResultMessage,
   WorkerMessage,
@@ -498,16 +499,15 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
         throw new Error("Game runner not initialized");
       }
       try {
-        const { mine, theirs } = (await gameRunner).armyFront(
-          message.playerID,
-          message.targetSmallID,
-          message.tile,
-        );
+        const runner = await gameRunner;
         sendMessage({
           type: "army_front_result",
           id: message.id,
-          mine,
-          theirs,
+          ...runner.armyFront(
+            message.playerID,
+            message.targetSmallID,
+            message.tile,
+          ),
         } as ArmyFrontResultMessage);
       } catch (error) {
         console.error("Failed to read the army front:", error);
@@ -530,6 +530,23 @@ async function onMessage(e: MessageEvent<MainThreadMessage>) {
         } as ClickForecastResultMessage);
       } catch (error) {
         console.error("Failed to forecast a click:", error);
+      }
+      break;
+    case "fleet_forecasts":
+      if (!gameRunner) {
+        throw new Error("Game runner not initialized");
+      }
+      try {
+        sendMessage({
+          type: "fleet_forecasts_result",
+          id: message.id,
+          forecasts: (await gameRunner).fleetForecasts(
+            message.playerID,
+            message.asks,
+          ),
+        } as FleetForecastsResultMessage);
+      } catch (error) {
+        console.error("Failed to forecast an order to the fleet:", error);
       }
       break;
     case "ground_forecast":

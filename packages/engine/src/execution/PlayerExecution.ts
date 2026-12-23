@@ -209,8 +209,9 @@ export class PlayerExecution implements Execution {
       );
     };
     say("building_lost", MessageType.UNIT_DESTROYED, this.player, captor);
-    // A defense post falls with its land: nobody takes it.
+    // A defense post falls with its land, and a launcher too many: nobody takes it.
     if (unit.type() === UnitType.DefensePost) return;
+    if (unit.type() === UnitType.SAMLauncher && captor.samsLeft() === 0) return;
     say("building_taken", MessageType.CAPTURED_ENEMY_UNIT, captor, this.player);
   }
 

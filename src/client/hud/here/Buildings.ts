@@ -6,8 +6,7 @@ import {
   airliftCapacity,
 } from "@sovnation/engine-lib/game/Airlift";
 import {
-  DEFENSE_POST_LOSS_MULT,
-  DEFENSE_POST_SLOW_MULT,
+  POST_WEIGHT,
   TROOPS_PER_LAND,
 } from "@sovnation/engine-lib/game/Balance";
 import {
@@ -299,18 +298,13 @@ function tell(unit: UnitView, look: Look): { now: Line[]; more: Line[] } {
       return {
         now: works
           ? [
-              line("shield", "post.losses", {
-                times: renderDecimal(DEFENSE_POST_LOSS_MULT, 1),
+              line("shield", "post.holds", {
+                times: renderDecimal(POST_WEIGHT, 0),
                 range: config.defensePostRange(),
               }),
             ]
           : [],
-        more: [
-          line("hourglass", "post.slow", {
-            times: renderDecimal(DEFENSE_POST_SLOW_MULT, 1),
-          }),
-          line("warship", "post.no_ships"),
-        ],
+        more: [line("warship", "post.no_ships")],
       };
     case UnitType.SAMLauncher:
       return {
@@ -517,11 +511,14 @@ function blockaderOf(game: GameView, port: UnitView): PlayerView | null {
         (ship.owner().influenceOf?.("embargo")?.progress ?? 0) === 0,
     )
     .sort((a, b) => a.id() - b.id());
+  // Only a country at war with its owner closes it. A nation's wars with
+  // another aren't known here: of those two, nothing is said.
   return blockader<PlayerView>(ships, (p) => {
     if (p === owner || p.isFriendly(owner)) return "defender";
-    return p.peaceUntil(owner) > game.ticks() ||
-      spawnImmunityBlocksAttack(p, owner, game)
-      ? "neutral"
-      : "hostile";
+    const isRival = p.team() !== null && owner.team() !== null;
+    const isAtWar = p.isAtWarWith(owner) || owner.isAtWarWith(p);
+    return (isAtWar || isRival) && !spawnImmunityBlocksAttack(p, owner, game)
+      ? "hostile"
+      : "neutral";
   });
 }

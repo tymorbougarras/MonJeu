@@ -2,6 +2,8 @@ import { GameMap } from "@sovnation/engine-api/game/GameMap";
 import { MapManifest } from "@sovnation/engine-api/game/MapFiles";
 import { genTerrainFromBin } from "@sovnation/engine-lib/game/TerrainMapLoader";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
+import { Helm } from "@sovnation/engine-lib/sea/Helm";
+import { SeaLanes } from "@sovnation/engine-lib/sea/SeaLanes";
 import { EngineConfig } from "@sovnation/engine/configuration/EngineConfig";
 import { FlatBinaryHeap } from "@sovnation/engine/execution/utils/FlatBinaryHeap";
 import { ArmyField } from "@sovnation/engine/game/ArmyField";
@@ -134,15 +136,23 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 const DERIVED_FIELDS = new Set<string>([
   // SovNation: the continents under a player's borders, read again on demand.
   "shoresKept",
+  // SovNation, FleetExecution: what a person's screen shows of their fleet,
+  // told again at its next look.
+  "fleet",
+  "shownStatus",
   // SovNation, SeaChart: the cells between two levels of ice, sorted out again
   // when the ice has moved past them.
   "bands",
   // SovNation: a resumed game tells its clients again who has the wonders.
   "told",
   "spots",
-  "untold", // ArmyFieldExecution: nor of the armies, all of them
   // SovNation, InfluenceBook: what a country's screen shows, made on demand.
   "shownMemo",
+  // SovNation, UnitImpl: where its hull was last told to be; a hundredth of a
+  // tile off its helm at the most.
+  "_hull",
+  // SovNation, SeaTraffic: its crews by ship, looked up only.
+  "byShip",
   // GameImpl
   "updates",
   "tileUpdatePairs",
@@ -216,6 +226,7 @@ const DERIVED_FIELDS = new Set<string>([
   // ArmyFieldExecution: what it has told so far; a restore tells all again
   "gathered",
   "hadMarching",
+  "untold",
   "pulled",
   // Column: the way to its front, and what the last count said of it
   "dist",
@@ -256,6 +267,8 @@ const OPAQUE_CLASSES: readonly (abstract new (...args: never[]) => unknown)[] =
     MinHeap,
     BucketQueue,
     WaterPathMemo,
+    // Who is where on the water in this tick: made again from the helms.
+    SeaLanes,
   ];
 
 /**
@@ -300,6 +313,12 @@ export function diffGraphs(
       return;
     }
     if (OPAQUE_CLASSES.some((C) => x instanceof C)) return;
+    if (x instanceof Helm) {
+      // Its rings may start anywhere, and its wake is only drawn.
+      const nameOf = (helm: Helm) => (helm.isGone ? null : 1);
+      walk(x.state(nameOf), (y as Helm).state(nameOf), `${p}<Helm>`);
+      return;
+    }
     if (x instanceof TileSet) {
       walk([...x], [...(y as TileSet)], `${p}<TileSet>`);
       return;

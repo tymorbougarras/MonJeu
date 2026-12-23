@@ -10,6 +10,7 @@ import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecuti
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { ArmyField, armyField, CELL } from "@sovnation/engine/game/ArmyField";
 import { Game, Player } from "@sovnation/engine/game/Game";
+import { heldAt, ratioAt } from "@sovnation/engine/game/PlaceForecast";
 import { setup } from "./util/Setup";
 import { UseRealAttackLogic } from "./util/TestConfig";
 
@@ -183,6 +184,28 @@ describe("who wins at the front", () => {
     run(100);
     expect(field.field(me).columns[0].stretch.length).toBeLessThanOrEqual(5);
   });
+
+  test.each([
+    [400_000, 50_000],
+    [300_000, 50_000],
+    [200_000, 60_000],
+  ])(
+    "what is foretold before %i attack %i a place is what they are there",
+    (mine, theirs) => {
+      line(enemy, 104, theirs);
+      line(me, 96, mine / 4, 80, 112);
+      const at = game.ref(100, 100);
+      const foretold = ratioAt(game, field, me, enemy, at, mine);
+      const before = JSON.stringify([...field.field(enemy).rest]);
+      expect(heldAt(game, field, enemy, at)).toBeGreaterThan(3 * theirs);
+      expect(JSON.stringify([...field.field(enemy).rest])).toBe(before);
+      click(mine);
+      run(7);
+      const [column] = field.field(me).columns;
+      expect(column.strong / foretold).toBeGreaterThan(0.75);
+      expect(column.strong / foretold).toBeLessThan(1.33);
+    },
+  );
 
   test("as many: it holds, nobody gains a tile", () => {
     meet(200_000, 50_000);

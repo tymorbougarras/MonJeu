@@ -2,15 +2,13 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   Difficulty,
   Gold,
-  PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { coastalBatteryRange } from "@sovnation/engine-lib/game/CoastalBattery";
-import { worldEventArmySpeed } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
-import { armyField, LOCAL_RADIUS, OrderKind } from "../../game/ArmyField";
-import { Attack, Game, Player, Unit } from "../../game/Game";
-import { worldEvents } from "../../game/WorldEventState";
+import { type ArmyField, armyField, OrderKind } from "../../game/ArmyField";
+import { Game, Player, Unit } from "../../game/Game";
+import { placeWeight, WINDOW } from "../../game/PlaceForecast";
 import { ArmyExecution } from "../ArmyExecution";
 import { BorderGarrisonExecution } from "../BorderGarrisonExecution";
 import { ConstructionExecution } from "../ConstructionExecution";
@@ -25,83 +23,62 @@ import { incomePerMinute } from "./NationUtils";
  * NationStrikeBehavior). Stateless (all randomness comes from the nation's
  * own PseudoRandom), so it needs no snapshot of its own.
  *
- *  - Easy: spreads its army on its borders (H) now and then, and sometimes
- *    brings a little of it where it is attacked. A battery or a resource
- *    site now and then.
- *  - Medium: also brings its mass where it is attacked, to the front it
- *    attacks, and masses it before an attack on the weakest stretch of a
- *    weak neighbour's border.
- *  - Hard and Impossible: bigger armies, and once every threatened port has a
- *    battery, they raise one for a landing that comes just beyond its wall.
+ *  - Easy: spreads its army on its borders (H) now and then, and leaves the
+ *    guard to answer attacks by itself. A battery or a resource site now and
+ *    then.
+ *  - Medium: also brings its soldiers by hand (G) where it is attacked, once
+ *    the enemy is there, every 20 s or so.
+ *  - Hard and Impossible: they do it twice and four times as often, as soon as
+ *    the enemy sets off, and once every threatened port has a battery, they
+ *    raise one for a landing that comes just beyond its wall.
  */
 interface Tuning {
-  armyShare: number; // share of the mass moved per order
-  maxArmies: number; // orders on the march at once
-  offensiveArmies: boolean;
   spreadOdds: number; // 1 in N quiet act ticks: spread on the borders (H)
-  massOdds: number; // 1 in N quiet act ticks: mass on a weak neighbour (0 = never)
   batteryOdds: number; // 1 in N attack ticks: a coastal battery where enemy ships roam
   foresees: boolean; // a port gets its battery before the enemy is there
   batteryLevel: number; // highest level it raises a battery to (each adds little)
-  defendOdds: number; // 1 in N attack ticks under attack: bring mass to the front
-  defendShare: number; // share of the mass such an order moves
+  defendOdds: number; // 1 in N attack ticks under attack: soldiers to that front, by hand (0 = never)
+  seesComing: boolean; // at once when the enemy sets off, not once it is there
 }
 
 const TUNING: Record<Difficulty, Tuning> = {
   [Difficulty.Easy]: {
-    armyShare: 0.5,
-    maxArmies: 1,
-    offensiveArmies: false,
     spreadOdds: 10,
-    massOdds: 0,
     batteryOdds: 12,
     foresees: false,
     batteryLevel: 1,
-    defendOdds: 4,
-    defendShare: 0.1,
+    defendOdds: 0,
+    seesComing: false,
   },
   [Difficulty.Medium]: {
-    armyShare: 0.15,
-    maxArmies: 1,
-    offensiveArmies: true,
     spreadOdds: 6,
-    massOdds: 6,
     batteryOdds: 4,
     foresees: false,
     batteryLevel: 1,
-    defendOdds: 1,
-    defendShare: 0.15,
+    defendOdds: 3,
+    seesComing: false,
   },
   [Difficulty.Hard]: {
-    armyShare: 0.25,
-    maxArmies: 2,
-    offensiveArmies: true,
     spreadOdds: 6,
-    massOdds: 4,
     batteryOdds: 4,
     foresees: true,
     batteryLevel: 2,
-    defendOdds: 1,
-    defendShare: 0.25,
+    defendOdds: 2,
+    seesComing: true,
   },
   [Difficulty.Impossible]: {
-    armyShare: 0.35,
-    maxArmies: 3,
-    offensiveArmies: true,
     spreadOdds: 6,
-    massOdds: 3,
     batteryOdds: 4,
     foresees: true,
     batteryLevel: 2,
     defendOdds: 1,
-    defendShare: 0.35,
+    seesComing: true,
   },
 };
 
-/** Border tiles inspected when looking for the front with a given enemy. */
-const FRONT_SEARCH_LIMIT = 4000;
-/** Border tiles sampled (evenly) when choosing where on a front to go. */
-const FRONT_SAMPLES = 400;
+/** What it brings to an attacked front: so many of its own for each enemy there or on the way, this share of its guard at the most. */
+const HOLD_ODDS = 1.5;
+const HOLD_SHARE = 0.4;
 
 /** Fewer troops than this are not worth a march. */
 const LEAST_MARCH = 500;
@@ -116,11 +93,6 @@ const WARSHIP_THREAT_RANGE = 15;
 const WARSHIP_FORESEEN_RANGE = 60;
 /** They keep their gold for a battery that this many minutes of income pay for. */
 const BATTERY_WAIT_MINUTES = 1;
-
-/** Where a land attack fights, as well as can be told. */
-function placeOf(attack: Attack): TileRef | null {
-  return attack.frontTile() ?? attack.clusteredPositions()[0] ?? null;
-}
 
 export class NationModernBehavior {
   constructor(
@@ -143,215 +115,87 @@ export class NationModernBehavior {
   /** Called on the nation's attack ticks. */
   act(): void {
     const t = this.tuning();
-    if (t.maxArmies > 0) this.maybeSendArmy(t);
+    this.moveArmy(t);
     if (this.random.chance(t.batteryOdds)) this.maybeBuildBattery(t);
     this.maybeBuildResource();
   }
 
   /**
-   * The living army, through the same orders as a player's: G toward a
-   * front (to answer an attack, or before pushing one) and "spread on the
-   * borders" now and then.
+   * The living army, through the same orders as a player's: G to an attacked
+   * front, and "spread on the borders" (H) now and then when all is quiet.
    */
-  private maybeSendArmy(t: Tuning): void {
+  private moveArmy(t: Tuning): void {
     const field = armyField(this.game);
     if (field === null) return;
-    const { orders } = field.field(this.player);
-    // Only the marches (G) count: what lines its borders by itself, or
-    // gathers for an attack, holds none of them back.
-    const marching = orders.filter((o) => o.kind === OrderKind.Move);
-    if (marching.length >= t.maxArmies) return;
-
-    // Defend first: bring mass to the biggest incoming attack, whatever the
-    // army is walking to its borders in the meantime.
-    const attack = this.biggestAttack();
-    if (attack !== null && this.random.chance(t.defendOdds)) {
-      // Easy runs to the thinnest stretch of that border, the others to the blow
-      const { difficulty } = this.game.config().gameConfig();
-      const at = difficulty === Difficulty.Easy ? null : placeOf(attack);
-      this.march(attack.attacker(), false, t.defendShare, at);
-      return;
-    }
-
-    const troops = Math.floor(this.player.troops() * t.armyShare);
-    if (troops < LEAST_MARCH) return;
-    // H would call on the troops a column gathering for an attack needs.
-    const gathering = field
-      .field(this.player)
-      .columns.some((c) => c.target !== 0 && c.coming() >= 1);
-
-    // Easy: only the borders, now and then.
-    if (t.massOdds === 0 && !t.offensiveArmies && t.spreadOdds > 0) {
-      if (!gathering && this.random.chance(t.spreadOdds)) {
-        this.game.addExecution(
-          new BorderGarrisonExecution(this.player, troops),
-        );
+    if (this.player.incomingAttacks().some((a) => a.sourceTile() === null)) {
+      if (t.defendOdds > 0 && this.random.chance(t.defendOdds)) {
+        this.defend(field, t);
       }
       return;
     }
-
-    let enemy: Player | null = null;
-    let offense = false;
-    let at: TileRef | null = null;
-    if (enemy === null && t.offensiveArmies) {
-      for (const a of this.player.outgoingAttacks()) {
-        const target = a.target();
-        if (target.isPlayer() && a.sourceTile() === null) {
-          enemy = target;
-          offense = true;
-          at = placeOf(a);
-          break;
-        }
-      }
+    // H would call on the troops of a column that sets off.
+    const { columns } = field.field(this.player);
+    if (columns.some((c) => c.target !== 0 && c.coming() >= 1)) return;
+    if (this.random.chance(t.spreadOdds)) {
+      const troops = this.player.troops();
+      this.game.addExecution(new BorderGarrisonExecution(this.player, troops));
     }
-    if (enemy === null && t.massOdds > 0 && this.random.chance(t.massOdds)) {
-      // Quiet: mass on the weakest neighbouring country, ready to strike.
-      enemy = this.weakNeighbour();
-      offense = enemy !== null;
-    }
-    if (enemy === null) {
-      // Quiet: thicken the borders from time to time.
-      if (!gathering && this.random.chance(t.spreadOdds)) {
-        this.game.addExecution(
-          new BorderGarrisonExecution(this.player, troops),
-        );
-      }
-      return;
-    }
-    this.march(enemy, offense, t.armyShare, at);
-  }
-
-  /** The biggest land attack on us, or null. */
-  private biggestAttack(): Attack | null {
-    let attack: Attack | null = null;
-    for (const a of this.player.incomingAttacks()) {
-      if (a.sourceTile() !== null) continue;
-      if (a.troops() > (attack?.troops() ?? 0)) attack = a;
-    }
-    return attack;
-  }
-
-  /** Marches a share of the army (G) to the front with `enemy`, near `at` if given. */
-  private march(
-    enemy: Player,
-    offense: boolean,
-    share: number,
-    at: TileRef | null = null,
-  ): void {
-    const troops = Math.floor(this.player.troops() * share);
-    if (troops < LEAST_MARCH) return;
-    const front = this.frontTile(enemy, offense, at);
-    if (front === null) return;
-    // To strike, it waits out a flood, a great cold or a sandstorm there.
-    if (
-      offense &&
-      worldEventArmySpeed(
-        this.game,
-        worldEvents(this.game),
-        front,
-        this.game.ticks(),
-      ) < 1
-    ) {
-      return;
-    }
-    this.game.addExecution(new ArmyExecution(this.player, front, troops));
   }
 
   /**
-   * One of our border tiles touching `enemy`'s land that troops of ours can
-   * walk to, or null: the one nearest `at`, else, to strike (`offense`), where the
-   * enemy has the fewest troops; to defend, where we have the fewest.
+   * Soldiers to the front where the most enemies are too many for those who
+   * hold it: HOLD_ODDS for each of them, those already there or walking there
+   * counted.
    */
-  private frontTile(
-    enemy: Player,
-    offense = false,
-    at: TileRef | null = null,
-  ): TileRef | null {
-    let found: TileRef[] = [];
-    // About FRONT_SAMPLES border tiles, spread over the whole border.
-    const border = this.player.borderTiles();
-    const stride = Math.max(1, Math.floor(border.size / FRONT_SAMPLES));
-    let i = 0;
-    for (const tile of border) {
-      if (i++ % stride !== 0) continue;
-      if (this.enemySide(tile, enemy) !== null) found.push(tile);
-    }
-    if (found.length === 0) return null;
-    const field = armyField(this.game);
-    if (field === null) return this.random.randElement(found);
-    // A beach taken overseas borders them too, but no army walks there. A
-    // province overseas sends those it has, fewer than the share or not.
-    const land = field.landmasses(this.player);
-    found = found.filter((tile) => {
-      const k = land.of(tile);
-      return k !== undefined && (land.troops.get(k) ?? 0) >= LEAST_MARCH;
-    });
-    if (found.length === 0) return null;
-    if (at !== null) {
-      const away = (t: TileRef) => this.game.euclideanDistSquared(t, at);
-      return found.reduce((a, b) => (away(b) < away(a) ? b : a));
-    }
-    // A handful of spots along the front, weighed by the troops near each.
-    let best: TileRef | null = null;
-    let bestMass = Infinity;
-    for (let i = 0; i < 8; i++) {
-      const tile = this.random.randElement(found);
-      const mass = field.restNear(
-        offense ? enemy : this.player,
-        tile,
-        LOCAL_RADIUS,
-      );
-      if (mass < bestMass) {
-        bestMass = mass;
-        best = tile;
+  private defend(field: ArmyField, t: Tuning): void {
+    let aim: TileRef | null = null;
+    let missing = 0;
+    for (const attack of this.player.incomingAttacks()) {
+      const attacker = attack.attacker();
+      const col = field.columns.of(attacker.smallID(), attack.id());
+      if (col === null || col.gone) continue;
+      const enemies = t.seesComing ? col.total() : col.atFront();
+      const at = this.ownSide(col.front);
+      if (at === null || !(enemies >= 1)) continue;
+      const wide = Math.floor(col.stretch.length / 2) + WINDOW;
+      const short =
+        (enemies * HOLD_ODDS) / placeWeight(this.game, at, this.player) -
+        field.standingNear(this.player, field.cellOf(at), wide) -
+        this.walkingTo(field, at, wide);
+      if (short > missing) {
+        missing = short;
+        aim = at;
       }
     }
-    return best;
+    const troops = Math.min(missing, this.player.troops() * HOLD_SHARE);
+    if (aim === null || troops < LEAST_MARCH) return;
+    this.game.addExecution(
+      new ArmyExecution(this.player, aim, Math.floor(troops)),
+    );
   }
 
-  /** The hostile neighbouring country with the fewest troops, or null. */
-  private weakNeighbour(): Player | null {
-    const ids = new Set<number>();
+  /** Those it already sent there who aren't there yet. */
+  private walkingTo(field: ArmyField, at: TileRef, wide: number): number {
+    const c0 = field.cellOf(at);
+    let n = 0;
+    for (const o of field.field(this.player).orders) {
+      if (o.kind !== OrderKind.Move || o.boat !== null) continue;
+      if (field.cheb(field.cellOf(o.target), c0) > wide) continue;
+      for (const [c, m] of o.carried) if (field.cheb(c, c0) > wide) n += m;
+    }
+    return n;
+  }
+
+  /** Our tile facing `front`, a border tile of the enemy's: over the water if need be. */
+  private ownSide(front: TileRef): TileRef | null {
     const buf: TileRef[] = [0, 0, 0, 0];
     const me = this.player.smallID();
-    let seen = 0;
-    for (const tile of this.player.borderTiles()) {
-      if (++seen > FRONT_SEARCH_LIMIT) break;
-      const k = this.game.neighbors4(tile, buf);
-      for (let i = 0; i < k; i++) {
-        const o = this.game.ownerID(buf[i]);
-        if (o !== 0 && o !== me) ids.add(o);
-      }
-      for (const far of this.game.frontsAcross(tile)) {
-        const o = this.game.ownerID(far);
-        if (o !== 0 && o !== me) ids.add(o);
-      }
+    const n = this.game.neighbors4(front, buf);
+    for (let i = 0; i < n; i++) {
+      if (this.game.ownerID(buf[i]) === me) return buf[i];
     }
-    let best: Player | null = null;
-    for (const id of [...ids].sort((a, b) => a - b)) {
-      const n = this.game.playerBySmallID(id);
-      if (!n.isPlayer()) continue;
-      const other = n as Player;
-      if (other.type() === PlayerType.Bot) continue;
-      if (
-        this.player.isPeacefulWith(other) ||
-        !this.player.canAttackPlayer(other)
-      )
-        continue;
-      if (best === null || other.troops() < best.troops()) best = other;
-    }
-    // Only a neighbour clearly weaker than us is worth massing for.
-    if (best === null || best.troops() > this.player.troops() * 0.8)
-      return null;
-    return best;
-  }
-
-  private enemySide(tile: TileRef, enemy: Player): TileRef | null {
-    for (const n of this.game.neighbors(tile)) {
-      if (this.game.owner(n) === enemy) return n;
-    }
-    for (const far of this.game.frontsAcross(tile)) {
-      if (this.game.owner(far) === enemy) return far;
+    for (const far of this.game.frontsAcross(front)) {
+      if (this.game.ownerID(far) === me) return far;
     }
     return null;
   }

@@ -22,7 +22,7 @@ const LO = 1 - HI;
 const LN2 = 0.6931471805599453;
 const LOG2E = 1.4426950408889634;
 const SQRT2 = 1.4142135623730951;
-const PI = 3.141592653589793;
+export const PI = 3.141592653589793;
 const PI_2 = 1.5707963267948966;
 const PI_4 = 0.7853981633974483;
 const TAN_PI_8 = 0.41421356237309503;
@@ -151,4 +151,17 @@ export function cosTurn(turns: number): number {
               (1 -
                 (z / 56) * (1 - (z / 90) * (1 - (z / 132) * (1 - z / 182))))));
   return flip ? -c : c;
+}
+
+/** The cosine and the sine of an angle in radians. */
+export function cos(angle: number): number {
+  return cosTurn(angle / (2 * PI));
+}
+export function sin(angle: number): number {
+  return cosTurn(angle / (2 * PI) - 0.25);
+}
+
+/** How long (x, y) is, like Math.hypot. */
+export function hypot(x: number, y: number): number {
+  return Math.sqrt(x * x + y * y);
 }

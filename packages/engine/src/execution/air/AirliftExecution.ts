@@ -140,16 +140,17 @@ export class AirliftExecution implements Execution {
       this.active = false;
       return;
     }
-    // Those nearest the runway board; buildUnit takes them from the army.
-    const boarding = Math.floor(troops);
+    // Those nearest the runway board; buildUnit takes them from the total.
+    this.troops = Math.floor(troops);
     const field = armyField(mg);
-    this.troops =
-      field === null
-        ? boarding
-        : Math.floor(field.take(this.owner_, base.tile(), boarding, Infinity));
-    if (this.troops < 1) {
-      this.active = false;
-      return;
+    if (field !== null) {
+      const taken = field.take(this.owner_, base.tile(), this.troops, Infinity);
+      this.troops = Math.floor(taken);
+      field.deposit(this.owner_, base.tile(), taken - this.troops);
+      if (this.troops < 1) {
+        this.active = false;
+        return;
+      }
     }
     this.plane = this.owner_.buildUnit(UnitType.TransportPlane, base.tile(), {
       troops: this.troops,

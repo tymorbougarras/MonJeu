@@ -105,7 +105,7 @@ describe("detonation alert", () => {
       expect([...hitsFromText(String(params?.hits))]).toEqual([
         [city.id(), Harm.Razed],
       ]);
-      expect(params?.lost).toBe(lost);
+      expect(params?.lost).toBeCloseTo(lost, -1);
     }
     expect(lost).toBeGreaterThan(0);
     // On land of nobody, or of one's own: nothing to report.

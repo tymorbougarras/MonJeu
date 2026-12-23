@@ -648,31 +648,41 @@ export function buildingFalls(k: Kitchen, x: number, y: number): void {
   }
 }
 
-/** A shell that lands: on a ship, in the water round it. */
+/** A shell that lands, `size` times its own: on a ship, in the water round it. */
 export function shellHit(
   k: Kitchen,
   x: number,
   y: number,
   atSea: boolean,
+  size = 1,
 ): void {
-  k.blast({ kind: BlastKind.Burst, x, y, size: 2.8, life: 0.6 });
-  k.flash(x, y, 9, 0.35);
-  sparks(k, x, y, 9, 4.2);
-  smoke(k, x, y, 4, 1.4, 1.8, 0.1);
+  k.blast({ kind: BlastKind.Burst, x, y, size: 3.6 * size, life: 0.7 });
+  k.flash(x, y, 13 * size, 0.4);
+  sparks(k, x, y, 12, 4.8 * size);
+  smoke(k, x, y, 5, 1.6 * size, 2, 0.1);
   if (!atSea) {
-    dustRing(k, x, y, 8, 3);
+    dustRing(k, x, y, 8, 3 * size);
     return;
   }
-  // The rest of the salvo falls round the ship, in tall white plumes.
+  shellPlumes(k, x, y, size);
+}
+
+/** The rest of the salvo falls round the ship, in tall white plumes. */
+export function shellPlumes(
+  k: Kitchen,
+  x: number,
+  y: number,
+  size: number,
+): void {
   const turn = k.random() * TAU;
   for (let i = 0; i < 3; i++) {
     const a = turn + (i / 3) * TAU + between(k, -0.5, 0.5);
-    const r = between(k, 3, 6.5);
+    const r = between(k, 3, 6.5) * size;
     k.blast({
       kind: BlastKind.Splash,
       x: x + Math.cos(a) * r,
       y: y + Math.sin(a) * r * 0.8,
-      size: between(k, 2.4, 3.8),
+      size: between(k, 2.6, 4.2) * size,
       life: between(k, 1, 1.4),
       delay: i * 0.09,
     });

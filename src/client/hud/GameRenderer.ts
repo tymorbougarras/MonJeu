@@ -438,6 +438,12 @@ export function createRenderer(
   onboardingOverlay.uiState = uiState;
 
   const ambience = new AmbienceController(game, ear, view);
+  const armies = new AttackingTroopsController(
+    game,
+    eventBus,
+    userSettings,
+    view,
+  );
   const layers: Controller[] = [
     new WarshipSelectionController(
       game,
@@ -455,7 +461,9 @@ export function createRenderer(
       userSettings,
     ),
     new HoverHighlightController(game, eventBus, transformHandler, view),
-    new FrontHoverController(game, eventBus, transformHandler, view, uiState),
+    new FrontHoverController(
+      ...[game, eventBus, transformHandler, view, uiState, armies],
+    ),
     new StrikeAimController(game, eventBus, transformHandler, view, uiState),
     new BattleNameController(game, eventBus, transformHandler, view),
     new FamousShipController(game, eventBus, transformHandler, view),
@@ -469,7 +477,7 @@ export function createRenderer(
     new PurseController(game, eventBus),
     new StructureHighlightController(eventBus, view),
     new ViewModeController(eventBus, view),
-    new AttackingTroopsController(game, eventBus, userSettings, view),
+    armies,
     new ArmyOrdersController(game, eventBus, view, uiState, ear),
     // Before all that makes a sound of what happens in a tick.
     new PauseSoundController(game, eventBus),

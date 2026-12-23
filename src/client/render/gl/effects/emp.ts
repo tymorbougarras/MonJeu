@@ -7,7 +7,7 @@
 import { BlastKind } from "../passes/BlastPass";
 import { type Particle, Ramp } from "../passes/ParticlePass";
 import { EMP_RELIGHT, EMP_SPARK } from "./empTimes";
-import { rollOut, TICK, type Way } from "./movements";
+import { rollOut, type Way } from "./movements";
 import {
   between,
   count,
@@ -65,7 +65,7 @@ export function empTrail(k: Kitchen, way: Way, length: number): void {
     const at = {
       x: way.x + way.dx * t - cx * length * 0.46,
       y: way.y + way.dy * t - cy * length * 0.46,
-      delay: t * TICK,
+      delay: t * way.takes,
     };
     k.particle({
       ...at,
@@ -80,7 +80,7 @@ export function empTrail(k: Kitchen, way: Way, length: number): void {
       ...at,
       vx: between(k, 0.1, 0.5),
       vy: between(k, -0.15, 0.15),
-      delay: 0.1 + t * TICK,
+      delay: 0.1 + t * way.takes,
       life: between(k, 1.1, 2.4),
       size: between(k, 0.6, 1),
       ramp: Ramp.Smoke,
@@ -88,7 +88,7 @@ export function empTrail(k: Kitchen, way: Way, length: number): void {
   }
   // The charge it carries leaks out.
   if (k.random() < 0.45 * k.density) {
-    crackle(k, way.x + way.dx, way.y + way.dy, 2, 3.2);
+    crackle(k, way.x, way.y, 2, 3.2);
   }
 }
 

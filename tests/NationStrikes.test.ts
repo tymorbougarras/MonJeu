@@ -23,12 +23,13 @@ import {
 } from "@sovnation/engine/execution/nation/NationStrikeBehavior";
 import { NationWarshipBehavior } from "@sovnation/engine/execution/nation/NationWarshipBehavior";
 import { portBlockader } from "@sovnation/engine/execution/PortBlockade";
+import { RetreatExecution } from "@sovnation/engine/execution/RetreatExecution";
 import { SubmarineExecution } from "@sovnation/engine/execution/SubmarineExecution";
 import { WarshipExecution } from "@sovnation/engine/execution/WarshipExecution";
 import { underCoastalGuns } from "@sovnation/engine/game/CoastalToll";
 import { Game, Player, Unit } from "@sovnation/engine/game/Game";
 import { setup } from "./util/Setup";
-import { executeTicks } from "./util/utils";
+import { declareWar, executeTicks } from "./util/utils";
 
 /**
  * SovNation: nations buy and use bombers, submarines, carriers, airlifts and
@@ -221,10 +222,13 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     const sub = ship(UnitType.Submarine, 2210, 670);
     them.buildUnit(UnitType.City, landOf(them, 2086, 614), {});
     executeTicks(game, 2);
-    game.addExecution(new AttackExecution(20_000, them, nation.id()));
-    executeTicks(game, 2);
-    for (const a of them.outgoingAttacks()) a.orderRetreat();
-    executeTicks(game, 60);
+    war();
+    for (const a of them.outgoingAttacks()) {
+      game.addExecution(new RetreatExecution(them, a.id()));
+    }
+    for (let i = 0; i < 300 && nation.incomingAttacks().length > 0; i++) {
+      executeTicks(game, 1);
+    }
     expect(nation.incomingAttacks()).toEqual([]);
     expect(
       game.euclideanDistSquared(sub.tile(), landOf(them, 2086, 614)),
@@ -247,6 +251,9 @@ describe.each(ALL)("nations on %s", (difficulty) => {
     });
     executeTicks(game, 2);
     const keepFighting = war();
+    // They live on elsewhere, whatever lands on them.
+    land(them, 3000, 350, 6);
+    declareWar(game, them, nation);
     const random = new PseudoRandom(11);
     const fleet = new NationWarshipBehavior(
       random,
@@ -451,7 +458,10 @@ test.each([
     const carrier = them.buildUnit(UnitType.AircraftCarrier, at, {
       patrolTile: at,
     });
+    // No concern of theirs, without a war.
     executeTicks(game, 1);
+    expect(weight()).toBe(before);
+    declareWar(game, them, nation);
     if (pressing) expect(weight()).toBeGreaterThan(Math.max(before * 1.9, 0.5));
     else expect(weight()).toBe(before);
     // Two are enough to sink it.

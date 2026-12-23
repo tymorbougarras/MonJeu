@@ -230,6 +230,12 @@ export function doublingThenSteps(
 export const ATOM_BLAST = { inner: 20, outer: 36 };
 export const HYDROGEN_BLAST = { inner: 52, outer: 74 };
 /**
+ * Levels an A-bomb takes off each building under it. A city raised for twenty
+ * minutes went with one bomb at a million: only the H-bomb and the MIRV raze
+ * whatever is there.
+ */
+export const ATOM_LEVELS = 3;
+/**
  * Prices (1.5M and 8M before). One launcher stops either: at 6M the H-bomb did
  * no more than four A-bombs. At 4M the nations razed a third more land.
  */
@@ -302,8 +308,8 @@ export const CARRIER_FIGHTERS = 5;
  * Warships fire up to 130 tiles, so a carrier can hit them first.
  */
 export const CARRIER_AIR_ZONE = 140;
-/** A fighter's bomb on a ship: two sink a warship (its shells do 200 to 300). */
-export const FIGHTER_BOMB_DAMAGE = 500;
+/** A fighter's bomb on a ship: three sink a warship (two before). */
+export const FIGHTER_BOMB_DAMAGE = 340;
 /**
  * On a submarine that just fired and shows itself: one alone is driven off,
  * two together get through.
@@ -331,9 +337,28 @@ export const CARRIER_PORT_REPAIR_PER_TICK = 4;
 /** Out of service and far from any port, its crew mends it slowly. */
 export const CARRIER_SEA_REPAIR_PER_TICK = 1;
 
-/** A submarine fires torpedoes at ships within this many tiles. */
-export const TORPEDO_RANGE = 20;
+/** A submarine's hull (it was 600). */
+export const SUBMARINE_MAX_HEALTH = 800;
+/**
+ * A submarine fires torpedoes at ships within this many tiles: further than
+ * a warship's sonar hears it (20 and 30 before, and it never fired at one).
+ */
+export const TORPEDO_RANGE = 36;
+/** On a carrier; on a warship, which sinks at the fourth. */
 export const TORPEDO_DAMAGE = 450;
+export const TORPEDO_WARSHIP_DAMAGE = 300;
+/** Who hears a submarine under water, and how close it must be (tiles). */
+export const WARSHIP_SONAR_RANGE = 22;
+export const PORT_SONAR_RANGE = 12;
+export const AIRPORT_SONAR_RANGE = 15;
+/**
+ * A warship's shells do this share of their damage (200 to 300) on another
+ * warship or a submarine: a duel lasts half a minute instead of ten seconds,
+ * so that there is time to help, to break off, or to go home for repairs.
+ */
+export const DUEL_DAMAGE_PERCENT = 30;
+/** Depth charges: on a submarine it hears, a warship does twice that. */
+export const DEPTH_CHARGE_FACTOR = 2;
 /** Ticks between two torpedoes (6 s). */
 export const TORPEDO_RELOAD_TICKS = 60;
 /** A torpedo gives the submarine away for this many ticks (3 s). */

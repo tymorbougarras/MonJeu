@@ -210,6 +210,8 @@ const HARDSHIPS: Readonly<Record<Hardship["what"], OfIconName>> = {
   mountain: "terrain",
   post: "defense-post",
   traitor: "traitor",
+  ships: "warship",
+  held_ships: "warship",
 };
 
 /** "Montagnes : défense ×1,5, temps ×2". */

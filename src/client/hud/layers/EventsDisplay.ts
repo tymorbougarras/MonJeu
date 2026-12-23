@@ -1258,6 +1258,7 @@ export class EventsDisplay extends LitElement implements Controller {
 
     if (
       (event.message === "events_display.unit_destroyed" ||
+        event.message === "events_display.unit_destroyed_by" ||
         event.message === "events_display.boat_sunk_with") &&
       event.unitID !== undefined &&
       this.toldLosses.delete(event.unitID)

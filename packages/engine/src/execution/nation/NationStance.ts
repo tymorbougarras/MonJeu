@@ -223,6 +223,9 @@ const LESSON_GAIN_SHARE = 0.4;
 /** Ticks a war may go without troops sent or an attack running before it counts as over. */
 const WAR_IDLE_TICKS = 60;
 
+/** One war at a time; a second for whoever has this many times the soldiers of both enemies together. */
+const SECOND_WAR_ODDS = 2;
+
 /** Ticks a nation keeps eyeing a person after weighing them its best target. */
 const EYEING_TICKS = 300;
 
@@ -384,6 +387,36 @@ export class NationStance {
     return this.wars.has(other.smallID());
   }
 
+  /**
+   * Whether it may send soldiers at `other`: it wages one war at a time, two
+   * when it is clearly the stronger. Attacked meanwhile, it defends its land
+   * (the guard, and by hand: NationModernBehavior), and strikes back once it
+   * is free to.
+   */
+  mayWage(other: Player): boolean {
+    const enemies = this.enemies();
+    if (enemies.length === 0 || enemies.includes(other)) return true;
+    if (enemies.length > 1) return false;
+    const config = this.game.config();
+    const theirs = config.heldTroops(enemies[0]) + config.heldTroops(other);
+    return config.heldTroops(this.player) >= SECOND_WAR_ODDS * theirs;
+  }
+
+  /** The countries it is at war with. */
+  private enemies(): Player[] {
+    const enemies = new Set<Player>();
+    for (const id of this.wars.keys()) {
+      const other = this.game.playerBySmallID(id);
+      if (other.isPlayer() && other.isAlive()) enemies.add(other);
+    }
+    for (const attack of this.player.outgoingAttacks()) {
+      const target = attack.target();
+      if (!target.isPlayer() || attack.retreating()) continue;
+      if (target.type() !== PlayerType.Bot) enemies.add(target);
+    }
+    return [...enemies];
+  }
+
   /** Fatigue over what the nation can bear: 1 or more and it starts no war. */
   tiredness(): number {
     this.decayFatigue(this.game.ticks());
@@ -520,8 +553,10 @@ export class NationStance {
   }
 }
 
-/** Whether a troop boat of `player` is on its way to `target`'s coast. */
+/** Whether a troop boat of `player` is on its way to `target`'s coast, or waits for its soldiers. */
 export function sailsAt(game: Game, player: Player, target: Player): boolean {
+  if (player.boatsWaiting().some((to) => game.owner(to) === target))
+    return true;
   return player.units(UnitType.TransportShip).some((boat) => {
     const landing = boat.targetTile();
     return (

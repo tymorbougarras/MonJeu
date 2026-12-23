@@ -175,7 +175,7 @@ export class AttackExecution implements Execution {
       return;
     }
 
-    // The shared border nearest the press, looked up once.
+    // The shared border nearest the press, looked up once (frontFrom too).
     const sharedStart =
       this.sourceTile === null && this.frontTile !== null
         ? nearestSharedBorderTile(
@@ -185,13 +185,11 @@ export class AttackExecution implements Execution {
             this.frontTile,
           )
         : null;
+    const from = this.frontFrom(sharedStart);
     // Nor is one that a flood, a fire or the sand stops before its first
     // step: the troops stay at their posts, and no war begins.
     if (this.sourceTile === null && this.removeTroops) {
-      const shut = mg.shutFront(
-        this.frontFrom(sharedStart),
-        this.targetSmallID,
-      );
+      const shut = mg.shutFront(from, this.targetSmallID);
       if (shut !== null) {
         this.tellClosedGround(shut);
         this.active = false;
@@ -295,11 +293,7 @@ export class AttackExecution implements Execution {
         foe.stirLand();
       } else {
         if (this.sourceTile !== null) this.addNeighbors(this.sourceTile);
-        else {
-          this.frontFrom(sharedStart).forEach((tile) =>
-            this.addNeighbors(tile),
-          );
-        }
+        else from.forEach((tile) => this.addNeighbors(tile));
         this.mergeOnFreeLand(column);
         // Nothing next to the owner to conquer: the attack doesn't happen.
         // Held until the next tick, the troops would sit out the regen step
@@ -794,15 +788,7 @@ export class AttackExecution implements Execution {
       if (troopCount < 1) break;
       if (this.toConquer.size() === 0) {
         column.lose(sent - troopCount);
-        // Those who came by sea or by air had nothing barred to them.
-        if (this.sourceTile === null) {
-          const shut = this.mg.shutFront(
-            this._owner.borderTiles(),
-            this.targetSmallID,
-            this.frontTile === null ? null : this.lastTile,
-          );
-          if (shut !== null) this.tellClosedGround(shut);
-        }
+        this.tellClosedGround();
         this.retreat();
         return;
       }
@@ -899,9 +885,22 @@ export class AttackExecution implements Execution {
     return this.sourceTile === null && this.mg.closedGround(tile) !== null;
   }
 
-  /** Closed ground at `shut` ends this attack: tells whose it is. */
-  private tellClosedGround(shut: TileRef): void {
-    if (this._owner.type() !== PlayerType.Human) return;
+  private closedFront(): TileRef | null {
+    if (this.sourceTile !== null) return null;
+    return this.mg.shutFront(
+      this._owner.borderTiles(),
+      this.targetSmallID,
+      this.frontTile === null ? null : this.lastTile,
+    );
+  }
+
+  /**
+   * Tells whose attack it is that closed ground ends it, at `shut`: by
+   * default what bars the whole of its front, if anything does. Those who
+   * came by sea or by air had nothing barred to them.
+   */
+  private tellClosedGround(shut: TileRef | null = this.closedFront()): void {
+    if (shut === null || this._owner.type() !== PlayerType.Human) return;
     this.mg.displayMessage(
       `events_display.attack_closed_${CLOSED_NAMES[this.mg.closedGround(shut)!]}`,
       MessageType.ATTACK_CANCELLED,
