@@ -10,6 +10,7 @@ import type { SoundEffect } from "../../sound/Sounds";
 import { uiIconUrl } from "../../sovnation/DaIcons";
 import { clickAt, ClickAt, isSecondClick } from "../../utilities/DoubleClick";
 import { prefersReducedMotion } from "../../utilities/ReducedMotion";
+import { setText } from "../../utilities/SetText";
 import { renderPercent, translateText } from "../../Utils";
 import type {
   WheelHead,
@@ -140,11 +141,6 @@ function el<K extends keyof HTMLElementTagNameMap>(
   node.className = className;
   parent?.appendChild(node);
   return node;
-}
-
-/** Writes only what changed, so a refresh costs nothing to the layout. */
-function setText(node: HTMLElement, value: string) {
-  if (node.textContent !== value) node.textContent = value;
 }
 
 /** One round of the wheel, the centre included: its nodes and what they show.
