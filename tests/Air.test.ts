@@ -140,9 +140,9 @@ describe("air power", () => {
     );
     executeTicks(game, 2);
     const [plane] = me.units(UnitType.TransportPlane);
-    // Capped by the airport's level.
+    // Capped by the airport's level, and taken from the army once.
     expect(plane.troops()).toBe(AIRLIFT_TROOPS_PER_LEVEL);
-    expect(me.troops()).toBeLessThan(pool);
+    expect(me.troops()).toBe(pool - AIRLIFT_TROOPS_PER_LEVEL);
     executeTicks(game, 60);
     expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
     expect(game.owner(drop)).toBe(me);
@@ -178,6 +178,46 @@ describe("air power", () => {
     );
     const attack = me.outgoingAttacks().find((a) => a.target() === them);
     expect(attack).toBeDefined();
+  });
+
+  test("a plane starts no war with whoever took the spot in the meantime", () => {
+    const third = game.addPlayer(
+      new PlayerInfo("third", PlayerType.Human, null, "third_id"),
+    );
+    airport(me, 30, 30);
+    executeTicks(game, 2);
+    me.addTroops(AIRLIFT_TROOPS_PER_LEVEL * 4);
+    /** The spot changes hands while the plane is in the air. */
+    const fly = (before: Player | null, after: Player) => {
+      const said = vi.spyOn(game, "displayMessage");
+      const drop = game.ref(100, 30);
+      const others = [drop, ...game.neighbors(drop)];
+      for (const t of others) {
+        if (before !== null) before.conquer(t);
+        else if (game.owner(t).isPlayer()) {
+          (game.owner(t) as Player).relinquish(t);
+        }
+      }
+      game.addExecution(new AirliftExecution(me, drop, 20_000));
+      executeTicks(game, 10);
+      expect(me.units(UnitType.TransportPlane)).toHaveLength(1);
+      for (const t of others) after.conquer(t);
+      executeTicks(game, 80);
+      expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+      const keys = said.mock.calls.map(([message]) => message);
+      said.mockRestore();
+      return {
+        taken: keys.includes("events_display.airlift_taken"),
+        mine: game.owner(drop) === me,
+      };
+    };
+    const troops = me.troops();
+    expect(fly(them, third)).toEqual({ taken: true, mine: false });
+    expect(fly(null, third)).toEqual({ taken: true, mine: false });
+    expect(game.wars().atWar(me, third)).toBe(false);
+    expect(me.troops()).toBeGreaterThanOrEqual(troops - 1);
+    // My own land, lost meanwhile: they came to fight for it.
+    expect(fly(me, third)).toEqual({ taken: false, mine: true });
   });
 
   /** Flies `troops` to (x, y) and waits for the landing. */

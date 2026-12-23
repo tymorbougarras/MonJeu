@@ -31,7 +31,7 @@ import type {
   SnapshotWriter,
 } from "../../snapshot/SnapshotContext";
 import { AirliftExecution } from "../air/AirliftExecution";
-import { AIRLIFT_SPEED } from "../air/AirRules";
+import { AIRLIFT_SPEED, isAirBase, nearestAirBase } from "../air/AirRules";
 import { strikeTarget } from "./Strike";
 import {
   NO_SUPPORT,
@@ -62,6 +62,10 @@ export class AirAssaultExecution implements Execution {
   private drops: PlannedDrop[] = [];
   private supportFire = new SupportFire();
   private arrival = 0;
+  /** Whose land it is for (small id). */
+  private victim?: number;
+  /** Planes that never left: no base stands to take them. */
+  private stayed = 0;
 
   constructor(
     private attacker: Player,
@@ -136,6 +140,7 @@ export class AirAssaultExecution implements Execution {
       ...bases.map((b, i) => flight(b, spots[i % spots.length])),
     );
     this.arrival = ticks + slowest;
+    this.victim = victim.smallID();
     bases.forEach((base, i) => {
       const tile = spots[i % spots.length];
       if (loads[i] < 1) return;
@@ -224,12 +229,39 @@ export class AirAssaultExecution implements Execution {
     this.supportFire.tick(this.mg, this.attacker, this.dst, ticks);
     this.drops = this.drops.filter((drop) => {
       if (ticks < drop.takeOffAt) return true;
-      this.mg.addExecution(
-        new AirliftExecution(this.attacker, drop.tile, drop.troops, drop.base),
-      );
+      if (this.canLeave(drop)) {
+        this.mg.addExecution(
+          new AirliftExecution(
+            this.attacker,
+            drop.tile,
+            drop.troops,
+            drop.base,
+            this.victim,
+          ),
+        );
+      } else if (strikeTarget(this.mg, this.attacker, drop.tile) !== null) {
+        this.stayed++;
+      }
       return false;
     });
-    if (ticks >= this.arrival) this.active = false;
+    if (ticks < this.arrival) return;
+    this.active = false;
+    if (this.stayed === 0) return;
+    this.mg.displayMessage(
+      "events_display.assault_grounded",
+      MessageType.ATTACK_CANCELLED,
+      this.attacker.id(),
+      undefined,
+      { count: this.stayed },
+    );
+  }
+
+  /** Its base still stands and is ours, or another takes over. */
+  private canLeave({ base, tile }: PlannedDrop): boolean {
+    return (
+      (isAirBase(base) && base.owner() === this.attacker) ||
+      nearestAirBase(this.mg, this.attacker, tile) !== null
+    );
   }
 
   isActive(): boolean {
@@ -252,6 +284,8 @@ export class AirAssaultExecution implements Execution {
       drops: this.drops.map((d) => ({ ...d, base: w.unit(d.base) })),
       supportFire: this.supportFire.state(),
       arrival: this.arrival,
+      victim: this.victim,
+      stayed: this.stayed,
     });
   }
 
@@ -266,6 +300,8 @@ export class AirAssaultExecution implements Execution {
     this.drops = s.drops.map((d) => ({ ...d, base: r.unit(d.base) }));
     this.supportFire = SupportFire.restore(s.supportFire);
     this.arrival = s.arrival;
+    this.victim = s.victim;
+    this.stayed = s.stayed;
   }
 }
 
@@ -289,6 +325,9 @@ const AirAssaultStateSchema = z.object({
   troops: zFinite(),
   support: z.object({ salvo: z.boolean(), bombers: z.boolean() }),
   most: zInt().default(ASSAULT_PLANES),
+  // Absent in older snapshots.
+  victim: zInt().optional(),
+  stayed: zInt().default(0),
   drops: z.array(
     z.object({
       base: zRef(),
