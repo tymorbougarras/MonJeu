@@ -1,0 +1,131 @@
+/* The FPS counter beside the clock and what opens under it
+   (hud/layers/StatsCounter.ts). Written like the clock: the figure over its
+   name. It takes no room while the setting is off. */
+
+sov-stats:empty {
+  display: none;
+}
+sov-stats {
+  display: block;
+  flex: none;
+}
+.sov-stats-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 52px;
+  height: 44px;
+  padding: 0 7px;
+  color: var(--da-ctl-ink);
+  background: var(--da-ctl-bg);
+  box-shadow:
+    var(--da-ctl-shadow),
+    inset 0 0 0 1px var(--da-ctl-line);
+  border: 0;
+  border-radius: var(--da-radius-ctl);
+  cursor: var(--da-cursor-pointer);
+  transition:
+    transform var(--da-t-fast) var(--da-spring),
+    background var(--da-t-fast) var(--da-ease),
+    filter var(--da-t-fast) var(--da-ease);
+}
+.sov-stats-btn:hover {
+  background: var(--da-ctl-hover-bg);
+  transform: var(--da-hover);
+  filter: var(--da-hover-filter);
+}
+.sov-stats-btn:active {
+  transform: var(--da-press);
+}
+.sov-stats-btn b {
+  /* Three figures wide: the row doesn't move from 99 to 100. */
+  min-width: 1.9em;
+  font-family: var(--da-font-num);
+  font-weight: var(--da-num-weight);
+  font-size: 16px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.sov-stats-btn span {
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 600;
+}
+.sov-stats-btn[data-low] b {
+  color: var(--da-warn);
+}
+
+.sov-stats-card {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 1;
+  width: 290px;
+  padding: 14px 18px;
+  border-radius: var(--da-radius);
+  color: var(--da-ink);
+  transform-origin: 32px 0;
+  animation: var(--da-anim-pop);
+  background: var(--da-surface-solid) !important;
+}
+.sov-stats-card dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 14px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.sov-stats-card dt {
+  color: var(--da-sub);
+}
+.sov-stats-card dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+.sov-stats-card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--da-sub);
+}
+.sov-stats-card .da-btn {
+  width: 100%;
+  margin-top: 14px;
+}
+/* Salle de crise unfolds the bar behind a mask that stays on: it would hide
+   the card, which hangs under the bar. */
+body.in-game game-right-sidebar aside:has(.sov-stats-btn) {
+  clip-path: none !important;
+}
+/* The bar is against the right edge there: the card opens from it. */
+@media (max-width: 63.99rem) {
+  .sov-stats-card {
+    left: auto;
+    right: 8px;
+    transform-origin: 100% 0;
+  }
+}
+
+/* One more thing in the row: the names of the buttons go a little sooner
+   than without it (hud.css has the same for a game that has ended). */
+:root.hud-lt1420
+  body.in-game
+  game-right-sidebar
+  aside:has(.sov-stats-btn)
+  .sov-top-lab {
+  display: none;
+}
+:root.hud-lt1420
+  body.in-game
+  game-right-sidebar
+  aside:has(.sov-stats-btn)
+  > button.sov-top-btn {
+  min-width: 38px;
+  padding: 0 4px;
+}

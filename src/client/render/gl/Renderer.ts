@@ -155,6 +155,7 @@ import {
   toTarget,
   type RenderTarget,
 } from "./utils/GlUtils";
+import { GpuClock } from "./utils/GpuClock";
 import { type GpuMemory, trackGpuMemory } from "./utils/GpuMemory";
 import {
   createGPUResources,
@@ -203,6 +204,8 @@ export interface GpuInfo {
   readonly renderer: string;
   readonly maxTextureSize: number;
   readonly memory: GpuMemory;
+  /** How long it takes to draw a frame. */
+  readonly clock: GpuClock;
 }
 
 export class GPURenderer {
@@ -417,6 +420,7 @@ export class GPURenderer {
       renderer: res.renderer,
       maxTextureSize: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)),
       memory: trackGpuMemory(gl),
+      clock: new GpuClock(gl),
     };
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
@@ -2001,10 +2005,12 @@ export class GPURenderer {
 
   draw(): void {
     if (this.isResting) return;
+    this.gpu.clock.begin();
     this.uploadTextures();
     // The globe shows all of the map, whatever the camera under it does.
     this.computeTextures(this.globePose === null ? this.inView() : null);
     this.renderFrame();
+    this.gpu.clock.end();
     // The browser clears the canvas once this frame is on screen: a picture
     // of it can only be taken now.
     if (this.onNextDrawn !== null) {
@@ -2771,6 +2777,7 @@ export class GPURenderer {
       this.gl.deleteTexture(this.terrainBytesTex);
       this.terrainBytesTex = null;
     }
+    this.gpu.clock.dispose();
     this.terrainPass.dispose();
     this.territoryPass.dispose();
     this.trailPass.dispose();

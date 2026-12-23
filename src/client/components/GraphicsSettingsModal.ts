@@ -8,6 +8,7 @@ import { BaseModal } from "./BaseModal";
 import "./GraphicsAdvancedSettings";
 import "./GraphicsPresetSelector";
 import "./GraphicsPresetTools";
+import { showStatsSetting, unlockedFpsSetting } from "./ui/FpsSettings";
 import { hudOpacitySetting } from "./ui/HudOpacitySetting";
 import {
   hudScaleSetting,
@@ -53,6 +54,8 @@ export class GraphicsSettingsModal extends BaseModal {
     return html`
       <div class="graphics-settings-panel flex flex-col px-4 pb-4">
         ${reduceMotionSetting(this.userSettings)} ${mapQualitySetting()}
+        ${unlockedFpsSetting(this.userSettings)}
+        ${showStatsSetting(this.userSettings)}
         ${hudOpacitySetting(this.userSettings)}
         ${hudScaleSetting(this.userSettings)}
         ${notificationScaleSetting(this.userSettings)}

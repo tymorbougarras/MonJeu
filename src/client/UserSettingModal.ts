@@ -24,6 +24,10 @@ import "./components/GraphicsPresetSelector";
 import "./components/GraphicsPresetTools";
 import "./components/GraphicsSettingsModal";
 import type { GraphicsSettingsModal } from "./components/GraphicsSettingsModal";
+import {
+  showStatsSetting,
+  unlockedFpsSetting,
+} from "./components/ui/FpsSettings";
 import { hudOpacitySetting } from "./components/ui/HudOpacitySetting";
 import {
   hudScaleSetting,
@@ -62,7 +66,7 @@ import {
   GRAPHICS_KEY,
   keysMayBeShared,
   MAP_LAYERS_KEY,
-  PERFORMANCE_OVERLAY_KEY,
+  SHOW_STATS_KEY,
   USER_SETTINGS_CHANGED_EVENT,
   UserSettings,
 } from "./UserSettings";
@@ -111,7 +115,6 @@ const SOLO_HIDDEN_ACTIONS: ReadonlySet<string> = new Set([
   "emojiMenuModifier",
   "emojiMenu",
   "quickChat",
-  "performanceOverlay",
   "requestAlliance",
   "breakAlliance",
   "targetPlayer",
@@ -232,8 +235,8 @@ export class UserSettingModal extends BaseModal {
       this.onGraphicsChanged,
     );
     globalThis.addEventListener(
-      `${USER_SETTINGS_CHANGED_EVENT}:${PERFORMANCE_OVERLAY_KEY}`,
-      this.onPerformanceOverlayChanged,
+      `${USER_SETTINGS_CHANGED_EVENT}:${SHOW_STATS_KEY}`,
+      this.onShowStatsChanged,
     );
   }
 
@@ -251,8 +254,8 @@ export class UserSettingModal extends BaseModal {
       this.onGraphicsChanged,
     );
     globalThis.removeEventListener(
-      `${USER_SETTINGS_CHANGED_EVENT}:${PERFORMANCE_OVERLAY_KEY}`,
-      this.onPerformanceOverlayChanged,
+      `${USER_SETTINGS_CHANGED_EVENT}:${SHOW_STATS_KEY}`,
+      this.onShowStatsChanged,
     );
     // An element torn down without close() being called (the in-game instance
     // when the match ends) would otherwise leave the bridge holding a
@@ -278,7 +281,7 @@ export class UserSettingModal extends BaseModal {
     );
   };
 
-  private readonly onPerformanceOverlayChanged = () => {
+  private readonly onShowStatsChanged = () => {
     this.requestUpdate();
   };
 
@@ -405,20 +408,6 @@ export class UserSettingModal extends BaseModal {
     const entry = this.userKeybinds[action];
     const defaultCode = this.defaultKeybinds[action] || "";
     return resolveKeybindLabel(entry, defaultCode, this.keyboardLayout.map);
-  }
-
-  private performanceOverlayDescription(): string {
-    const key = this.getKeyChar("performanceOverlay");
-    const description = translateText(
-      "user_setting.performance_overlay_keybind_desc",
-    );
-
-    return key
-      ? translateText("user_setting.performance_overlay_desc", {
-          description,
-          key,
-        })
-      : description;
   }
 
   private toggleEmojis() {
@@ -599,10 +588,6 @@ export class UserSettingModal extends BaseModal {
       "halloween-theme",
       isHalloweenSeason() && this.userSettings.halloweenTheme(),
     );
-  }
-
-  private togglePerformanceOverlay() {
-    this.userSettings.togglePerformanceOverlay();
   }
 
   private toggleMapLayers() {
@@ -1537,21 +1522,15 @@ export class UserSettingModal extends BaseModal {
         @change=${this.handleKeybindChange}
       ></setting-keybind>
 
-      ${
-        isSoloOnlyBuild()
-          ? nothing
-          : html`<setting-keybind
-              action="performanceOverlay"
-              label=${translateText("user_setting.performance_overlay_label")}
-              description=${translateText(
-                "user_setting.performance_overlay_keybind_desc",
-              )}
-              defaultKey=${this.defaultKeybinds.performanceOverlay}
-              .value=${this.getKeyValue("performanceOverlay")}
-              .display=${this.getKeyChar("performanceOverlay")}
-              @change=${this.handleKeybindChange}
-            ></setting-keybind> `
-      }
+      <setting-keybind
+        action="showStats"
+        label=${translateText("user_setting.show_stats_label")}
+        description=${translateText("user_setting.show_stats_desc")}
+        defaultKey=${this.defaultKeybinds.showStats}
+        .value=${this.getKeyValue("showStats")}
+        .display=${this.getKeyChar("showStats")}
+        @change=${this.handleKeybindChange}
+      ></setting-keybind>
 
       <h2
         class="text-blue-200 text-xl font-bold mt-8 mb-3 border-b border-white/10 pb-2"
@@ -1926,6 +1905,8 @@ export class UserSettingModal extends BaseModal {
   private renderGraphicsSettings() {
     return html`
       ${reduceMotionSetting(this.userSettings)} ${mapQualitySetting()}
+      ${unlockedFpsSetting(this.userSettings)}
+      ${showStatsSetting(this.userSettings, this.getKeyChar("showStats"))}
       ${hudOpacitySetting(this.userSettings)}
       ${hudScaleSetting(this.userSettings)}
       ${notificationScaleSetting(this.userSettings)}
@@ -1960,15 +1941,6 @@ export class UserSettingModal extends BaseModal {
               @change=${this.toggleEmojis}
             ></setting-toggle> `
       }
-
-      <!-- 📱 Performance Overlay -->
-      <setting-toggle
-        label="${translateText("user_setting.performance_overlay_label")}"
-        description="${this.performanceOverlayDescription()}"
-        id="performance-overlay-toggle"
-        .checked=${this.userSettings.performanceOverlay()}
-        @change=${this.togglePerformanceOverlay}
-      ></setting-toggle>
 
       <!-- 🗺️ Map Layers -->
       <setting-toggle

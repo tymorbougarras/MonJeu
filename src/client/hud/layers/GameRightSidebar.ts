@@ -30,6 +30,7 @@ import { ImmunityBarVisibleEvent } from "./ImmunityTimer";
 import { ShowReplayPanelEvent } from "./ReplayPanel";
 import { ShowSettingsModalEvent } from "./SettingsModal";
 import { SpawnBarVisibleEvent } from "./SpawnTimer";
+import "./StatsCounter";
 
 const LAST_MINUTE_SECONDS = 60;
 const FLASH_TIMER_SECONDS = 30;
@@ -471,6 +472,7 @@ export class GameRightSidebar extends LitElement implements Controller {
           ?data-ended=${this.hasEnded}
           @contextmenu=${(e: Event) => e.preventDefault()}
         >
+          <sov-stats .eventBus=${this.eventBus}></sov-stats>
           <!-- In-game time -->
           <div data-game-timer class=${timerClass}>
             ${this.secondsToHms(this.timer)} ${this.month()}
