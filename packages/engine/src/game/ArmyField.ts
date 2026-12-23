@@ -306,6 +306,18 @@ export function armyField(mg: Game): ArmyField | null {
   return store.get(mg) ?? null;
 }
 
+/** The cells within DEFENSE_RADIUS of one, the nearest first, then in order. */
+const WINDOW: [dx: number, dy: number][] = [];
+for (let dy = -DEFENSE_RADIUS; dy <= DEFENSE_RADIUS; dy++) {
+  for (let dx = -DEFENSE_RADIUS; dx <= DEFENSE_RADIUS; dx++) {
+    WINDOW.push([dx, dy]);
+  }
+}
+WINDOW.sort(
+  ([ax, ay], [bx, by]) =>
+    ax * ax + ay * ay - (bx * bx + by * by) || ay - by || ax - bx,
+);
+
 /** The 8 neighbour offsets, in a fixed order. */
 const NX = [1, -1, 0, 0, 1, 1, -1, -1];
 const NY = [0, 0, 1, -1, 1, -1, 1, -1];
@@ -323,6 +335,8 @@ export class ArmyField {
   /** Used by deltaOf alone, kept from one player to the next. */
   private readonly moving: CellMap;
   private defenseCache = new Map<number, number>();
+  /** Scratch of measureDensity(). */
+  private readonly passing: Map<number, number>[] = [];
   private defenseTick = -1;
   /** By cell: the country first asked about this tick, and its density. */
   private readonly densityTick: Int32Array;
@@ -604,29 +618,48 @@ export class ArmyField {
 
   private measureDensity(p: Player, c0: number): number {
     const f = this.field(p);
-    const marching = f.orders.filter((o) => this.passesBy(o, c0));
-    let mass = 0;
-    let land = 0;
-    this.forCellsAround(c0, DEFENSE_RADIUS, (c) => {
-      const l = f.land.get(c);
-      if (l === undefined) return;
-      land += l;
-      mass += f.rest.get(c) ?? 0;
-      for (const o of marching) mass += o.carried.get(c) ?? 0;
-    });
-    const average = p.troops() / Math.max(1, p.numTilesOwned());
-    const local = land > 0 ? mass / land : 0;
-    return Math.max(local, average * MILITIA_SHARE);
-  }
-
-  /** Whether `o` may have troops within DEFENSE_RADIUS cells of `c0`. */
-  private passesBy(o: FieldOrder, c0: number): boolean {
-    // A long column is not worth going through: its cells are looked up.
-    if (o.carried.size > DEFENSE_CELLS) return true;
-    for (const c of o.carried.keys()) {
-      if (this.cheb(c, c0) <= DEFENSE_RADIUS) return true;
+    const { land, rest } = f;
+    const { cw } = this;
+    const cx = c0 % cw;
+    const cy = (c0 - cx) / cw;
+    const x0 = Math.max(0, cx - DEFENSE_RADIUS);
+    const x1 = Math.min(cw - 1, cx + DEFENSE_RADIUS);
+    const y0 = Math.max(0, cy - DEFENSE_RADIUS);
+    const y1 = Math.min(this.ch - 1, cy + DEFENSE_RADIUS);
+    // The columns that may have troops among these cells. A long one is not
+    // worth going through: its cells are looked up.
+    const marching = this.passing;
+    marching.length = 0;
+    const first = y0 * cw + x0;
+    const last = y1 * cw + x1;
+    for (const { carried } of f.orders) {
+      let passes = carried.size > DEFENSE_CELLS;
+      if (!passes) {
+        for (const c of carried.keys()) {
+          if (c < first || c > last) continue;
+          const x = c % cw;
+          passes = x >= x0 && x <= x1;
+          if (passes) break;
+        }
+      }
+      if (passes) marching.push(carried);
     }
-    return false;
+    let mass = 0;
+    let tiles = 0;
+    for (let y = y0; y <= y1; y++) {
+      for (let c = y * cw + x0; c <= y * cw + x1; c++) {
+        const l = land.get(c);
+        if (l === undefined) continue;
+        tiles += l;
+        mass += rest.get(c) ?? 0;
+        for (let i = 0; i < marching.length; i++) {
+          mass += marching[i].get(c) ?? 0;
+        }
+      }
+    }
+    const average = p.troops() / Math.max(1, p.numTilesOwned());
+    const local = tiles > 0 ? mass / tiles : 0;
+    return Math.max(local, average * MILITIA_SHARE);
   }
 
   // ---- taking and giving mass ----------------------------------------
@@ -642,8 +675,22 @@ export class ArmyField {
   ): number[] {
     const c0 = this.cellOf(tile);
     const cells: number[] = [];
+    if (r <= DEFENSE_RADIUS) {
+      // A small window: look at its cells, already in order.
+      const cx = c0 % this.cw;
+      const cy = (c0 - cx) / this.cw;
+      for (const [dx, dy] of WINDOW) {
+        const x = cx + dx;
+        const y = cy + dy;
+        if (Math.abs(dx) > r || Math.abs(dy) > r) continue;
+        if (x < 0 || y < 0 || x >= this.cw || y >= this.ch) continue;
+        const c = y * this.cw + x;
+        if ((f.rest.get(c) ?? 0) > 0) cells.push(c);
+      }
+      return cells;
+    }
     if (r !== Infinity && (2 * r + 1) * (2 * r + 1) < f.rest.size) {
-      // A small window: look at its cells rather than at every one held.
+      // A window: look at its cells rather than at every one held.
       this.forCellsAround(c0, r, (c) => {
         if ((f.rest.get(c) ?? 0) > 0) cells.push(c);
       });
@@ -671,6 +718,14 @@ export class ArmyField {
   take(p: Player, tile: TileRef, amount: number, r: number): number {
     this.ensureLand();
     const f = this.field(p);
+    // Nearly always the nearest cell has enough.
+    const here = this.cellOf(tile);
+    const near = f.rest.get(here) ?? 0;
+    if (near >= amount && near > 0) {
+      if (!(amount > 0)) return 0;
+      this.setRest(f, here, near - amount);
+      return amount;
+    }
     let taken = 0;
     for (const c of this.cellsByDistance(f, tile, r)) {
       if (taken >= amount) break;

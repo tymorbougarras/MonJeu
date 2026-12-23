@@ -1222,7 +1222,7 @@ export class GameImpl implements Game {
     owner._lastTileChange = this._ticks;
     owner._tileChangeVersion++;
     this._influences.lostLand.regained(owner.smallID(), tile);
-    this.updateBorders(tile);
+    this.updateBorders(tile, prevID);
     this._map.setFallout(tile, false);
     this.recordTileUpdate(tile);
   }
@@ -1247,32 +1247,38 @@ export class GameImpl implements Game {
     this._map.setOwnerID(tile, 0);
     if (this._map.isShore(tile)) this.turnedShore.push(tile);
     this.tileOwnerListener?.(tile, prevID, 0);
-    this.updateBorders(tile);
+    this.updateBorders(tile, prevID);
     this.recordTileUpdate(tile);
   }
 
   // Reusable neighbor buffer to avoid closures/allocation in updateBorders.
   private borderNbuf: TileRef[] = [0, 0, 0, 0];
 
-  private updateBorders(tile: TileRef) {
-    this.updateBorderStatus(tile);
-    const numNeighbors = this._map.neighbors4(tile, this.borderNbuf);
+  /** `tile` was the land of `prevID`, and has a new owner, or none. */
+  private updateBorders(tile: TileRef, prevID: number) {
+    const map = this._map;
+    const now = map.ownerID(tile);
+    if (now !== 0 && map.isBorder(tile)) this.toBorder(tile);
+    const numNeighbors = map.neighbors4(tile, this.borderNbuf);
     for (let i = 0; i < numNeighbors; i++) {
-      this.updateBorderStatus(this.borderNbuf[i]);
+      const t = this.borderNbuf[i];
+      const id = map.ownerID(t);
+      if (id === 0) continue;
+      if (id === now) {
+        // It was on the border, `tile` was someone else's: it may not be now.
+        if (!map.isBorder(t))
+          (this.owner(t) as PlayerImpl)._borderTiles.delete(t);
+      } else if (id === prevID) {
+        this.toBorder(t);
+      }
+      // Anyone else's was on the border before, and still is.
     }
   }
 
-  private updateBorderStatus(t: TileRef): void {
-    if (!this._map.hasOwner(t)) {
-      return;
-    }
+  private toBorder(t: TileRef): void {
     const owner = this.owner(t) as PlayerImpl;
-    if (this._map.isBorder(t)) {
-      owner._borderTiles.add(t);
-      owner.shoresKept?.gained(t);
-    } else {
-      owner._borderTiles.delete(t);
-    }
+    owner._borderTiles.add(t);
+    owner.shoresKept?.gained(t);
   }
 
   target(targeter: Player, target: Player) {
