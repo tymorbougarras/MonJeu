@@ -245,7 +245,7 @@ function decodeRoot(bytes: Uint8Array): Root {
   return root.data;
 }
 
-/** A snapshot read once, for whoever needs its config before restoring it. */
+/** A snapshot read once, for whoever needs its header before restoring it. */
 export class OpenedSnapshot {
   readonly gameConfig: GameConfig;
   private root: Root | null;
@@ -255,12 +255,20 @@ export class OpenedSnapshot {
     this.gameConfig = GameConfigSchema.parse(this.root.gameConfig);
   }
 
+  header(): SnapshotHeader {
+    return headerOf(this.held(), this.gameConfig);
+  }
+
   /** What it holds, once: the game takes over its lists. */
   take(): Root {
-    const { root } = this;
-    if (root === null) throw new Error("snapshot was already restored");
+    const root = this.held();
     this.root = null;
     return root;
+  }
+
+  private held(): Root {
+    if (this.root === null) throw new Error("snapshot was already restored");
+    return this.root;
   }
 }
 
@@ -271,7 +279,10 @@ export class OpenedSnapshot {
  * executions can add, so a host can check a scenario's names before play.
  */
 export function readSnapshotHeader(bytes: Uint8Array): SnapshotHeader {
-  const root = decodeRoot(bytes);
+  return new OpenedSnapshot(bytes).header();
+}
+
+function headerOf(root: Root, gameConfig: GameConfig): SnapshotHeader {
   const state = readVersioned(GameSnapshot, root.game);
   const humans = state.humans.flatMap((h) =>
     h.clientID === null ? [] : [{ clientID: h.clientID, name: h.name }],
@@ -310,7 +321,7 @@ export function readSnapshotHeader(bytes: Uint8Array): SnapshotHeader {
     gitCommit: root.gitCommit,
     gameID: root.gameID,
     tick: root.tick,
-    gameConfig: GameConfigSchema.parse(root.gameConfig),
+    gameConfig,
     humans,
     players,
     nations: state.nations.map((n) => headerPlayer(n.playerInfo)),

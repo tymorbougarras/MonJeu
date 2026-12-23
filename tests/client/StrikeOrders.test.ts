@@ -6,10 +6,12 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import type { BuildableUnit } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import {
   STRIKE_KNOCKOUT_TICKS,
   STRIKE_SHELTER_TICKS,
 } from "@sovnation/engine-lib/game/StrikeRules";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { BomberExecution } from "@sovnation/engine/execution/air/BomberExecution";
 import { BombRunExecution } from "@sovnation/engine/execution/air/BombRunExecution";
@@ -27,6 +29,7 @@ import type {
 } from "@sovnation/engine/game/Game";
 import type { PlayerImpl } from "@sovnation/engine/game/PlayerImpl";
 import type { UnitImpl } from "@sovnation/engine/game/UnitImpl";
+import { worldEvents } from "@sovnation/engine/game/WorldEventState";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
@@ -40,6 +43,7 @@ import {
   BoardOrder,
   orderStatus,
   salvoPrice,
+  watchAssault,
 } from "../../src/client/hud/Strikes";
 import {
   MoveWarshipIntentEvent,
@@ -52,6 +56,7 @@ import {
   UIState,
 } from "../../src/client/UIState";
 import type { GameView, PlayerView } from "../../src/client/view";
+import { rageAt } from "../util/Events";
 import { setup } from "../util/Setup";
 import { executeTicks } from "../util/utils";
 
@@ -118,6 +123,7 @@ const gameView = (): GameView =>
       types.flatMap((type) => game.units(type)).map(unitView),
     myPlayer: () => playerView(me),
     elapsedGameSeconds: () => 3600,
+    worldEvents: { all: () => worldEvents(game) },
   }) as unknown as GameView;
 
 const BOMB = {
@@ -261,6 +267,59 @@ describe("the tag and the engine agree", () => {
       );
     });
   }
+});
+
+describe("the tag knows what keeps planes on the ground", () => {
+  const PLANES = ["bombers", "assault"] as const;
+  const read = (kind: ClickOrder, x = 2078, y = 616) =>
+    readOrder(context(), kind, game.ref(x, y)).refusal;
+
+  test.each(PLANES)("bad weather over the target or the base: %s", (kind) => {
+    arm();
+    expect(read(kind)).toBeNull();
+    const events = worldEvents(game);
+    rageAt(game, WorldEventKind.Volcano, game.ref(2078, 616), 6, 300);
+    expect(read(kind)).toEqual({
+      key: "sky_shut_there",
+      params: { seconds: 30 },
+    });
+    expect(starts(kind, game.ref(2078, 616))).toBe(false);
+    events.pop();
+    // Over the airport and the carrier alike.
+    rageAt(game, WorldEventKind.Volcano, game.ref(2050, 640), 40, 300);
+    expect(read(kind, 2092, 612)?.key).toBe("sky_shut_base");
+    expect(starts(kind, game.ref(2092, 612))).toBe(false);
+  });
+
+  test("an embargo without an oil well, for all but submarines", () => {
+    arm();
+    const view = context();
+    const embargo = { progress: 1000, until: game.ticks() + 420 };
+    Object.assign(me, { influenceOf: () => embargo });
+    const status = (order: BoardOrder) =>
+      orderStatus(view.game, view.me, order, BOMB);
+    for (const order of [...PLANES, "airlift", "landing"] as const) {
+      expect(status(order), order).toMatchObject({
+        state: "wait",
+        note: { key: "no_fuel", params: { seconds: 42 } },
+      });
+    }
+    expect(status("salvo").state).toBe("ready");
+    // Ships take the order, and sail when there is oil: said beside it.
+    const sail = (kind: "carriers" | "submarines") => {
+      const read = readOrder(
+        context({ fleetOrder: { kind, percent: 100 } }),
+        "fleet",
+        near(2068, 622, (t) => game.isOcean(t)),
+      );
+      return read.refusal === null ? (read.warning?.key ?? null) : "refused";
+    };
+    expect(sail("carriers")).toBe("fleet_no_fuel");
+    expect(sail("submarines")).toBeNull();
+    embargo.progress = 0;
+    expect(status("bombers").state).toBe("ready");
+    expect(sail("carriers")).toBeNull();
+  });
 });
 
 describe("the tag warns of a strike that hits no building", () => {
@@ -408,6 +467,36 @@ describe("a saturation and the launchers over the spot", () => {
     placeOrder(ctx, "saturation", spot());
     expect(sent).toEqual([3]);
   });
+});
+
+test("an airborne assault under way: no second one until it has dropped", () => {
+  arm();
+  const screen = gameView();
+  const mine = playerView(me) as unknown as PlayerView;
+  const view = (updates: object[]) =>
+    Object.assign(Object.create(screen), {
+      updatesSinceLastTick: () => ({ [GameUpdateType.DisplayEvent]: updates }),
+    }) as GameView;
+  const away = (playerID: number) => [
+    {
+      message: "events_display.assault_away",
+      playerID,
+      params: { name: "Italy", seconds: 6 },
+    },
+  ];
+  const theirs = view(away(them.smallID()));
+  watchAssault(theirs, mine);
+  expect(orderStatus(theirs, mine, "assault").state).toBe("ready");
+  const ours = view(away(me.smallID()));
+  watchAssault(ours, mine);
+  expect(orderStatus(ours, mine, "assault")).toMatchObject({
+    state: "wait",
+    note: { key: "under_way" },
+  });
+  // A plane for my own soldiers can still go.
+  expect(orderStatus(ours, mine, "airlift").state).toBe("ready");
+  executeTicks(game, 61);
+  expect(orderStatus(ours, mine, "assault").state).toBe("ready");
 });
 
 describe("a click", () => {

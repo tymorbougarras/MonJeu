@@ -1729,6 +1729,88 @@ describe("UnitDisplay open list on a low screen", () => {
   });
 });
 
+describe("UnitDisplay item card beside the open list", () => {
+  const wide = (query: string) => query.includes("min-width: 64rem");
+  const card = (display: Element) =>
+    display.querySelector<HTMLElement>(".unit-display-tooltip");
+  const row = (display: Element, key: string) =>
+    display.querySelector<HTMLElement>(`[data-unit="${key}"]`)!;
+  const enter = (el: Element) => el.dispatchEvent(new MouseEvent("mouseenter"));
+  const leave = (el: Element) => el.dispatchEvent(new MouseEvent("mouseleave"));
+
+  async function openList(
+    inHand: UnitType | null,
+    run: (display: any) => Promise<void>,
+  ) {
+    await withMediaQueries(wide, async () => {
+      const { display } = makeDisplay(inHand);
+      try {
+        await display.updateComplete;
+        await run(display);
+      } finally {
+        vi.useRealTimers();
+        display.remove();
+      }
+    });
+  }
+
+  test("stays under the top of the list, and lower than its item if it must", async () => {
+    await openList(null, async (display) => {
+      const at = (selector: string, bounds: object) => {
+        display.querySelector(selector).getBoundingClientRect = () =>
+          bounds as DOMRect;
+      };
+      at(".unit-display-root", { left: 0, top: 60, height: 600 });
+      at(".sov-fly", { top: 100 });
+      at('[data-unit="city"]', { left: 0, top: 110, width: 200, height: 40 });
+      enter(row(display, "city"));
+      await display.updateComplete;
+      const tall = card(display)!;
+      tall.getBoundingClientRect = () => ({ height: 300 }) as DOMRect;
+      display.requestUpdate();
+      await display.updateComplete;
+      // Centred on the item (y 130) it would start at y -20.
+      expect(parseFloat(tall.style.top)).toBe(100 - 60);
+      expect(tall.style.transition).toBe("");
+    });
+  });
+
+  test("with something in hand, the items it only crosses stay quiet", async () => {
+    await openList(UnitType.City, async (display) => {
+      vi.useFakeTimers();
+      enter(row(display, "port"));
+      vi.advanceTimersByTime(80);
+      leave(row(display, "port"));
+      vi.advanceTimersByTime(1000);
+      await display.updateComplete;
+      expect(card(display)).toBeNull();
+
+      enter(row(display, "farm"));
+      vi.advanceTimersByTime(200);
+      await display.updateComplete;
+      expect(card(display)?.textContent).toContain("unit_type.farm");
+    });
+  });
+
+  test("with something in hand, the card goes as soon as the pointer leaves it", async () => {
+    await openList(UnitType.City, async (display) => {
+      vi.useFakeTimers();
+      enter(row(display, "city"));
+      vi.advanceTimersByTime(200);
+      await display.updateComplete;
+      leave(row(display, "city"));
+      enter(card(display)!);
+      vi.advanceTimersByTime(1000);
+      await display.updateComplete;
+      expect(card(display)).not.toBeNull();
+
+      leave(card(display)!);
+      await display.updateComplete;
+      expect(card(display)).toBeNull();
+    });
+  });
+});
+
 describe("UnitDisplay tiles", () => {
   test("each tile is named after its unit, with its count, and says whether it is armed", async () => {
     const { display } = makeDisplay(UnitType.Port);
@@ -2170,8 +2252,8 @@ describe("what a build tile holds", () => {
       await display.updateComplete;
 
       expect(
-        display.querySelector(".unit-display-tooltip")?.textContent,
-      ).toContain("[3]");
+        display.querySelector(".unit-display-tooltip kbd")?.textContent,
+      ).toBe("3");
     } finally {
       display.remove();
     }

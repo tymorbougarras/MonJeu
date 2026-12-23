@@ -17,6 +17,7 @@ import {
 } from "@sovnation/engine-lib/game/BridgeRules";
 import { EMP_OFF_TICKS } from "@sovnation/engine-lib/game/EmpRules";
 import { STRIKE_KNOCKOUT_TICKS } from "@sovnation/engine-lib/game/StrikeRules";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { ArmyExecution } from "@sovnation/engine/execution/ArmyExecution";
 import { ArmyFieldExecution } from "@sovnation/engine/execution/ArmyFieldExecution";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
@@ -36,6 +37,7 @@ import {
   restoreGame,
   snapshotGame,
 } from "@sovnation/engine/snapshot/GameSnapshot";
+import { rageAt } from "./util/Events";
 import { riverGame, riverMaps } from "./util/RiverMap";
 import { diffSnapshots } from "./util/Snapshot";
 import { UseRealAttackLogic } from "./util/TestConfig";
@@ -506,6 +508,70 @@ describe("the army on a bridge", () => {
     executeTicks(game, 10);
     const cells = field.borderCells(me);
     expect(cells.enemy).toContain(field.cellOf(at(AT - 1)));
+  });
+});
+
+describe("in a flood", () => {
+  const flood = () => rageAt(game, WorldEventKind.Flood, at(AT), 80);
+  const heard = (ticks: number) => {
+    const said: string[] = [];
+    for (let i = 0; i < ticks; i++) {
+      for (const m of game.executeNextTick()[GameUpdateType.DisplayEvent]) {
+        said.push(m.message);
+      }
+    }
+    return said;
+  };
+
+  test("keeps a way dry on both banks, as far as the water goes", async () => {
+    await start(6);
+    flood();
+    const wet = (x: number, y = ROW) => game.closedGround(at(x, y)) !== null;
+    expect(wet(AT - 1)).toBe(true);
+    expect(wet(east())).toBe(true);
+    const bridge = build();
+    // Out of the water on either side, without a break.
+    for (let x = AT - 1; x > AT - 40; x--) expect(wet(x)).toBe(false);
+    for (let x = east(); x < east() + 40; x++) expect(wet(x)).toBe(false);
+    // The banks beside it are still under water.
+    for (const y of [ROW - 12, ROW + 12]) {
+      expect(wet(AT - 1, y)).toBe(true);
+      expect(wet(east(), y)).toBe(true);
+    }
+    expect(game.isCauseway(at(east()))).toBe(true);
+    bridge.disable(EMP_OFF_TICKS);
+    executeTicks(game, 2);
+    expect(wet(east())).toBe(true);
+    expect(game.isCauseway(at(east()))).toBe(false);
+  });
+
+  test("an attack crosses by the bridge, and wins the land behind", async () => {
+    await start(6);
+    build();
+    flood();
+    me.setTroops(400_000);
+    them.setTroops(40_000);
+    attack(me, them, at(east()));
+    expect(heard(200)).not.toContain("events_display.attack_closed_flood");
+    expect(landEast(me)).toBeGreaterThan(60);
+    // Never over the drowned bank beside the dry way.
+    me.tiles().forEach((t) => {
+      if (game.x(t) >= east()) expect(game.closedGround(t)).toBe(null);
+    });
+  });
+
+  test("a fire on the far bank still stops it, before any war", async () => {
+    await start(6);
+    build();
+    rageAt(game, WorldEventKind.ForestFire, at(east() + 20), 60);
+    const troops = me.troops();
+    const trade = me.canTrade(them);
+    attack(me, them, at(east()), 60_000);
+    expect(heard(3)).toContain("events_display.attack_closed_fire");
+    expect(me.outgoingAttacks()).toHaveLength(0);
+    expect(me.troops()).toBeGreaterThanOrEqual(troops);
+    expect(me.canTrade(them)).toBe(trade);
+    expect(game.wars().atWar(me, them)).toBe(false);
   });
 });
 

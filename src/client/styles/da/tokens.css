@@ -104,7 +104,8 @@
 
   --da-ink: #0b1120;
   --da-ink-rgb: 11 17 32;
-  --da-sub: rgb(16 24 40 / 0.62);
+  /* Small text reads at 4.5 to 1 on the glass and on the paper alike. */
+  --da-sub: rgb(16 24 40 / 0.7);
   --da-faint: rgb(16 24 40 / 0.36);
   --da-line: rgb(16 24 40 / 0.1);
   --da-acc: #0a84ff;
@@ -116,6 +117,12 @@
   --da-bad: #f2352a;
   --da-bad-soft: rgb(255 59 48 / 0.14);
   --da-warn: #e8870a;
+  /* The same four, a shade deeper, for words and small signs on the light
+     glass: they read at 4.5 to 1 there, the bright ones at 3. */
+  --da-acc-text: #0060cc;
+  --da-good-text: #137535;
+  --da-bad-text: #c71f17;
+  --da-warn-text: #975200;
   --da-gold: #9a6700;
   --da-gold-soft: rgb(255 204 0 / 0.28);
   --da-gold-ink: #7a5000;
@@ -161,12 +168,19 @@
     );
   --da-brackets: none;
   --da-radius: 28px;
+  /* Inside a panel, a little tighter than the panel. */
+  --da-inner-radius: 24px;
   --da-radius-lg: 36px;
   --da-radius-md: 20px;
   --da-radius-sm: 14px;
   --da-radius-ctl: 999px;
   --da-radius-key: 7px;
   --da-round-radius: 50%;
+  --da-dock-radius: 44px;
+  --da-cat-radius: 28px;
+  --da-icon-radius: 15px;
+  --da-avatar-radius: 14px;
+  --da-bar-radius: 9px;
 
   /* Secondary controls: a lighter lens of glass. */
   --da-ctl-bg: linear-gradient(
@@ -180,19 +194,23 @@
   --da-ctl-ink: var(--da-ink);
   --da-ctl-hover-bg: linear-gradient(180deg, #fff, rgb(255 255 255 / 0.8));
   --da-ctl-line: transparent;
-  --da-pri-bg: linear-gradient(180deg, #3aa0ff, #0a7cf0);
+  /* White words on it read at 4.5 to 1. */
+  --da-pri-bg: linear-gradient(180deg, #1c7deb, #0a62ce);
   --da-pri-ink: #ffffff;
   --da-pri-shadow:
     inset 0 1.5px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.08),
     0 10px 24px rgb(10 132 255 / 0.36);
-  --da-danger-bg: linear-gradient(180deg, #ff6a5e, #f2352a);
+  --da-danger-bg: linear-gradient(180deg, #e63a2f, #cc2018);
   --da-danger-ink: #ffffff;
   --da-danger-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 16px rgb(255 59 48 / 0.35);
-  --da-good-bg: linear-gradient(180deg, #4cd97b, #22b552);
+  --da-good-bg: linear-gradient(180deg, #198a42, #0f6e30);
+  --da-good-ink: #ffffff;
+  --da-good-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5), 0 6px 16px rgb(24 150 70 / 0.32);
   --da-sel-bg: var(--da-ctl-bg);
   --da-sel-shadow: var(--da-ctl-shadow), inset 0 0 0 2px var(--da-acc);
-  --da-sel-ink: var(--da-acc);
+  --da-sel-ink: #0060cc;
   --da-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath fill='none' stroke='%23667085' stroke-width='24' stroke-linecap='round' stroke-linejoin='round' d='M208 96l-80 80-80-80'/%3E%3C/svg%3E");
   --da-field-bg: rgb(255 255 255 / 0.66);
   --da-field-shadow: inset 0 1px 0 #fff, 0 1px 3px rgb(0 0 0 / 0.06);
@@ -205,8 +223,10 @@
   --da-thumb-size: 26px;
   --da-thumb-radius: 50%;
   --da-key-bg: rgb(10 132 255 / 0.14);
-  --da-key-ink: var(--da-acc);
+  --da-key-ink: var(--da-acc-text);
   --da-key-line: transparent;
+  /* Behind a question: it only darkens, over a map or over the menus. */
+  --da-ask-veil: rgb(10 24 46 / 0.4);
   --da-veil: rgb(214 226 242 / 0.5);
   --da-veil-fx: blur(10px) saturate(1.4);
 
@@ -236,15 +256,19 @@
   --da-t-fast: 180ms;
   --da-t-med: 460ms;
   --da-t-slow: 620ms;
-  --da-anim-panel: da-atlas-in var(--da-t-med) var(--da-spring) both;
-  --da-anim-pop: da-atlas-pop 380ms var(--da-spring) both;
-  --da-anim-page: da-atlas-page 520ms var(--da-ease) both;
-  --da-anim-item: da-atlas-item 520ms var(--da-spring) both;
-  --da-anim-toast: da-atlas-toast 560ms var(--da-spring) both;
-  --da-anim-stamp: da-atlas-pop 380ms var(--da-spring) both;
+  /* Filled backwards only: held at its end, an entrance would keep its own
+     transform for ever, and the hover and the press could no longer move the
+     button. A spring is in place halfway through its time. */
+  --da-anim-panel: da-atlas-in 400ms var(--da-spring) backwards;
+  --da-anim-pop: da-atlas-pop 340ms var(--da-spring) backwards;
+  --da-anim-page: da-atlas-page 300ms var(--da-ease) backwards;
+  --da-anim-item: da-atlas-item 400ms var(--da-spring) backwards;
+  --da-anim-toast: da-atlas-toast 440ms var(--da-spring) backwards;
+  --da-anim-stamp: da-atlas-pop 340ms var(--da-spring) backwards;
+  --da-anim-swap: da-atlas-swap 200ms var(--da-ease) backwards;
   --da-hover: scale(1.025);
   --da-press: scale(0.96);
-  --da-hover-filter: none;
+  --da-hover-filter: brightness(1);
 
   --da-cursor:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' transform='translate%280.6 1.2%29' fill='rgba%280%2C20%2C60%2C.28%29' /%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' fill='%23ffffff' stroke='%230b1120' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E")
@@ -281,25 +305,29 @@
 
   --da-ink: #2a1c0e;
   --da-ink-rgb: 42 28 14;
-  --da-sub: #6a5232;
+  --da-sub: #574122;
   --da-faint: rgb(90 60 20 / 0.45);
   --da-line: rgb(90 60 20 / 0.28);
   --da-acc: #7a1c2c;
   --da-acc-rgb: 122 28 44;
   --da-acc-ink: #f6e2d4;
   --da-acc-soft: rgb(122 28 44 / 0.13);
-  --da-good: #3f5f22;
+  --da-good: #365219;
   --da-good-soft: rgb(63 95 34 / 0.16);
-  --da-bad: #9b1c24;
+  --da-bad: #8e1720;
   --da-bad-soft: rgb(155 28 36 / 0.12);
-  --da-warn: #8a4b0c;
+  --da-warn: #6b3a06;
+  --da-acc-text: var(--da-acc);
+  --da-good-text: var(--da-good);
+  --da-bad-text: var(--da-bad);
+  --da-warn-text: var(--da-warn);
   --da-gold: #7a5512;
   --da-gold-soft: rgb(122 85 18 / 0.12);
-  --da-gold-ink: #6a4a0e;
+  --da-gold-ink: #5e4209;
 
   --da-page-bg: #c9ab6e;
   --da-noise: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .32  0 0 0 0 .22  0 0 0 0 .08  0 0 0 .55 0'/></filter><rect width='260' height='260' filter='url(%23n)' opacity='.38'/></svg>");
-  --da-blotch: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><filter id='b'><feTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='4' seed='7'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .3  0 0 0 0 .1  0 0 0 1.4 -.55'/></filter><rect width='600' height='600' filter='url(%23b)' opacity='.55'/></svg>");
+  --da-blotch: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><filter id='b' x='0' y='0' width='1' height='1'><feTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='4' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .3  0 0 0 0 .1  0 0 0 1.4 -.55'/></filter><rect width='600' height='600' filter='url(%23b)' opacity='.55'/></svg>");
   --da-fox:
     radial-gradient(
       circle at 14% 22%,
@@ -342,12 +370,19 @@
   --da-sheen: none;
   --da-brackets: none;
   --da-radius: 8px;
+  --da-inner-radius: 4px;
   --da-radius-lg: 9px;
   --da-radius-md: 7px;
   --da-radius-sm: 5px;
   --da-radius-ctl: 7px;
   --da-radius-key: 4px;
   --da-round-radius: 50%;
+  /* Cut by scissors, not moulded. */
+  --da-dock-radius: 9px;
+  --da-cat-radius: 6px;
+  --da-icon-radius: 6px;
+  --da-avatar-radius: 4px;
+  --da-bar-radius: 2px;
 
   --da-ctl-bg: rgb(226 203 149 / 0.35);
   --da-ctl-shadow: inset 0 0 0 1.6px var(--da-ink);
@@ -359,10 +394,13 @@
   --da-pri-shadow:
     inset 0 0 0 2px rgb(255 235 220 / 0.2), 0 3px 0 #4a0c18,
     0 10px 20px rgb(80 15 30 / 0.28);
-  --da-danger-bg: linear-gradient(180deg, #86243a, #6d1426);
+  /* A redder wax than the main button's: this one hurts. */
+  --da-danger-bg: linear-gradient(180deg, #b3262f, #8e1720);
   --da-danger-ink: #f6e2d4;
   --da-danger-shadow: inset 0 0 0 2px rgb(255 235 220 / 0.2), 0 2px 0 #4a0c18;
   --da-good-bg: linear-gradient(180deg, #52742e, #3f5f22);
+  --da-good-ink: #f4edd2;
+  --da-good-shadow: inset 0 0 0 2px rgb(244 240 214 / 0.2), 0 2px 0 #26390f;
   --da-sel-bg: linear-gradient(180deg, #86243a, #6d1426);
   --da-sel-shadow: inset 0 0 0 2px rgb(255 235 220 / 0.25), 0 2px 0 #4a0c18;
   --da-sel-ink: #f5dfcf;
@@ -380,6 +418,8 @@
   --da-key-bg: transparent;
   --da-key-ink: currentColor;
   --da-key-line: currentColor;
+  /* Behind a question: it only darkens, over a map or over the menus. */
+  --da-ask-veil: rgb(38 21 5 / 0.5);
   --da-veil: rgb(60 38 12 / 0.45);
   --da-veil-fx: sepia(0.5) blur(2px);
 
@@ -392,15 +432,17 @@
   --da-t-fast: 200ms;
   --da-t-med: 480ms;
   --da-t-slow: 640ms;
-  --da-anim-panel: da-dossier-in var(--da-t-med) var(--da-ease) both;
-  --da-anim-pop: da-dossier-pop 320ms var(--da-ease) both;
-  --da-anim-page: da-dossier-page 560ms var(--da-ease) both;
-  --da-anim-item: da-dossier-item 420ms var(--da-ease) both;
-  --da-anim-toast: da-dossier-toast 620ms var(--da-ease) both;
-  --da-anim-stamp: da-dossier-stamp 420ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  --da-anim-panel: da-dossier-in 300ms var(--da-ease) backwards;
+  --da-anim-pop: da-dossier-pop 260ms var(--da-ease) backwards;
+  --da-anim-page: da-dossier-page 300ms var(--da-ease) backwards;
+  --da-anim-item: da-dossier-item 280ms var(--da-ease) backwards;
+  --da-anim-toast: da-dossier-toast 300ms var(--da-ease) backwards;
+  --da-anim-stamp: da-dossier-stamp 340ms cubic-bezier(0.3, 1.4, 0.5, 1)
+    backwards;
+  --da-anim-swap: da-dossier-swap 220ms var(--da-ease) backwards;
   --da-hover: translateY(-1px) rotate(-0.3deg);
   --da-press: translateY(1px);
-  --da-hover-filter: none;
+  --da-hover-filter: brightness(1);
 
   --da-cursor:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' transform='translate%280.6 1.2%29' fill='rgba%2840%2C20%2C0%2C.25%29' /%3E%3Cpath d='M4.5 2.8v15.9c0 .5.6.8 1 .4l3.6-3.3 2.6 5.8c.2.4.6.6 1 .4l1.9-.8c.4-.2.6-.6.4-1l-2.6-5.8h4.9c.5 0 .8-.6.4-1L5.5 2.4c-.4-.3-1-.1-1 .4z' fill='%232a1c0e' stroke='%23f3e6c4' stroke-width='1.3' stroke-linejoin='round'/%3E%3C/svg%3E")
@@ -449,6 +491,10 @@
   --da-bad: #ff5a6e;
   --da-bad-soft: rgb(255 90 110 / 0.15);
   --da-warn: #ffb547;
+  --da-acc-text: var(--da-acc);
+  --da-good-text: var(--da-good);
+  --da-bad-text: var(--da-bad);
+  --da-warn-text: var(--da-warn);
   --da-gold: #f2c64e;
   --da-gold-soft: rgb(242 198 78 / 0.1);
   --da-gold-ink: #f2c64e;
@@ -480,13 +526,21 @@
     linear-gradient(var(--da-acc), var(--da-acc)) 0 0 / 2px 12px no-repeat,
     linear-gradient(var(--da-acc), var(--da-acc)) 100% 100% / 12px 2px no-repeat,
     linear-gradient(var(--da-acc), var(--da-acc)) 100% 100% / 2px 12px no-repeat;
-  --da-radius: 10px;
-  --da-radius-lg: 12px;
+  /* The two corners the brackets hold are square, the two others round:
+     on a rounded corner a bracket floated beside the panel. */
+  --da-radius: 2px 10px;
+  --da-inner-radius: 6px;
+  --da-radius-lg: 2px 12px;
   --da-radius-md: 8px;
   --da-radius-sm: 6px;
   --da-radius-ctl: 8px;
   --da-radius-key: 5px;
   --da-round-radius: 8px;
+  --da-dock-radius: 2px 12px;
+  --da-cat-radius: 7px;
+  --da-icon-radius: 7px;
+  --da-avatar-radius: 5px;
+  --da-bar-radius: 1px;
 
   --da-ctl-bg: rgb(255 255 255 / 0.05);
   --da-ctl-shadow: inset 0 0 0 1px var(--da-line);
@@ -504,7 +558,9 @@
   --da-danger-bg: rgb(255 90 110 / 0.16);
   --da-danger-ink: #ffd4da;
   --da-danger-shadow: inset 0 0 0 1px var(--da-bad);
-  --da-good-bg: rgb(67 223 174 / 0.14);
+  --da-good-bg: rgb(67 223 174 / 0.16);
+  --da-good-ink: #c9ffee;
+  --da-good-shadow: inset 0 0 0 1px var(--da-good);
   --da-sel-bg: rgb(255 181 71 / 0.14);
   --da-sel-shadow:
     inset 0 0 0 1px var(--da-acc), 0 0 14px rgb(255 181 71 / 0.12);
@@ -524,6 +580,8 @@
   --da-key-bg: rgb(255 255 255 / 0.06);
   --da-key-ink: var(--da-ink);
   --da-key-line: rgb(255 255 255 / 0.28);
+  /* Behind a question: it only darkens, over a map or over the menus. */
+  --da-ask-veil: rgb(3 5 9 / 0.66);
   --da-veil: rgb(4 6 10 / 0.62);
   --da-veil-fx: blur(3px);
 
@@ -536,12 +594,13 @@
   --da-t-fast: 120ms;
   --da-t-med: 340ms;
   --da-t-slow: 460ms;
-  --da-anim-panel: da-crise-in var(--da-t-med) var(--da-ease) both;
-  --da-anim-pop: da-crise-pop 240ms var(--da-ease) both;
-  --da-anim-page: da-crise-page 460ms var(--da-ease) both;
-  --da-anim-item: da-crise-item 300ms var(--da-spring) both;
-  --da-anim-toast: da-crise-toast 360ms var(--da-ease) both;
-  --da-anim-stamp: da-crise-pop 240ms var(--da-ease) both;
+  --da-anim-panel: da-crise-in 280ms var(--da-ease) backwards;
+  --da-anim-pop: da-crise-pop 240ms var(--da-ease) backwards;
+  --da-anim-page: da-crise-page 300ms var(--da-ease) backwards;
+  --da-anim-item: da-crise-item 240ms var(--da-spring) backwards;
+  --da-anim-toast: da-crise-toast 280ms var(--da-ease) backwards;
+  --da-anim-stamp: da-crise-pop 240ms var(--da-ease) backwards;
+  --da-anim-swap: da-crise-swap 200ms steps(5) backwards;
   --da-hover: none;
   --da-press: scale(0.985);
   --da-hover-filter: brightness(1.15);
@@ -605,8 +664,8 @@
   --radius-md: var(--da-radius-sm);
   --radius-lg: var(--da-radius-md);
   --radius-xl: var(--da-radius-md);
-  --radius-2xl: var(--da-radius);
-  --radius-3xl: var(--da-radius-lg);
+  --radius-2xl: var(--da-inner-radius);
+  --radius-3xl: var(--da-inner-radius);
   --radius-hud-modal: var(--da-radius);
 
   --default-ring-color: var(--da-acc);

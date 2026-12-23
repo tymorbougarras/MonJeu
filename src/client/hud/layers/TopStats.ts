@@ -11,6 +11,7 @@ import "../../components/OfIcon";
 import { Controller } from "../../Controller";
 import { renderDecimal, translateText } from "../../Utils";
 import { GameView } from "../../view";
+import { FleetWatch } from "../FleetWatch";
 import { TICKS_PER_SECOND } from "../GameTicks";
 import {
   badgesKey,
@@ -56,6 +57,7 @@ export class TopStats extends LitElement implements Controller {
   @state() private highlight: TutorialHighlight | null = null;
   @state() private lowTroops = false;
 
+  private fleet = new FleetWatch();
   private unsubscribe: (() => void)[] = [];
   private earned: { tick: number; gold: number }[] = [];
 
@@ -105,6 +107,8 @@ export class TopStats extends LitElement implements Controller {
     this.gold = me.gold();
 
     const under = influenceBadges(game, me);
+    const fleet = this.fleet.badge(game, me);
+    if (fleet !== null) under.push(fleet);
     if (badgesKey(under) !== badgesKey(this.under)) this.under = under;
 
     const mine = me.numTilesOwned();
@@ -152,8 +156,10 @@ export class TopStats extends LitElement implements Controller {
   render() {
     if (!this.visible) return nothing;
     const cap = Math.max(this.maxTroops, 1);
-    const home = Math.min(100, (this.troops / cap) * 100);
-    const out = Math.min(100 - home, (this.attacking / cap) * 100);
+    // Whole percents: a bar aimed again at every tick never stops gliding, and
+    // the page is drawn again on every frame of it.
+    const home = Math.round(Math.min(100, (this.troops / cap) * 100));
+    const out = Math.round(Math.min(100 - home, (this.attacking / cap) * 100));
     const sign = this.rate < 0 ? "−" : "+";
     const initial = [...this.name.trim()][0]?.toUpperCase() ?? "?";
     return html`
@@ -192,8 +198,11 @@ export class TopStats extends LitElement implements Controller {
             >
           </span>
           <span class="sov-nation-bar">
-            <i style="width:${home}%"></i>
-            <i class="is-out" style="left:${home}%;width:${out}%"></i>
+            <i style="transform:scaleX(${home / 100})"></i>
+            <i
+              class="is-out"
+              style="transform:translateX(${home}%) scaleX(${out / 100})"
+            ></i>
           </span>
         </span>
         <span class="sov-nation-sep"></span>

@@ -13,7 +13,7 @@
  *   enemy → red    (1, 0, 0)
  */
 
-import { unitsOfType } from "../../frame/UnitStates";
+import { unitsOfType, worksAt } from "../../frame/UnitStates";
 import type { UnitState } from "../../types";
 import { UT_SAM_LAUNCHER } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
@@ -373,6 +373,9 @@ export class SAMRadiusPass {
       if (!u.isActive) continue;
       const isFriendly =
         u.ownerID === this.localPlayerID || this.allies.has(u.ownerID);
+      // Another's that is off stops nothing: the sky is open there. One's own
+      // still counts, for what is built beside it.
+      if (!isFriendly && !worksAt(u, this.currentTick)) continue;
       const bg = this.getSAMBaseGroup(u, isFriendly);
       const color = this.getSAMColor(u.ownerID, isFriendly);
       const x = u.pos % w;

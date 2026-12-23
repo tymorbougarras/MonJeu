@@ -211,28 +211,16 @@ body.in-game.sov-army-hold player-info-overlay :is(.sov-hover-card, .sov-hc) {
   opacity: 1;
 }
 .sov-front-odds .sfo-you {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .sov-front-odds .sfo-you.sfo-weak {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 .sov-front-odds .sfo-sep {
   opacity: 0.6;
 }
 .sov-front-odds .sfo-them {
   color: var(--da-sub);
-}
-
-/* A HUD card leaving the screen (e.g. the tutorial after its X). */
-.sov-leaving {
-  animation: sov-leave 0.22s var(--da-ease) forwards;
-  pointer-events: none;
-}
-@keyframes sov-leave {
-  to {
-    opacity: 0;
-    transform: translateY(10px) scale(0.97);
-  }
 }
 
 /* While an order waits for its spot (move the army, or one picked on the

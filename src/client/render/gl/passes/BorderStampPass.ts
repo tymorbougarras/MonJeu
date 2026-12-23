@@ -7,12 +7,14 @@
  */
 
 import type { RenderSettings } from "../RenderSettings";
+import type { BorderSquares } from "../utils/BorderSquares";
+import { ChunkQuads } from "../utils/ChunkQuads";
 import { getPaletteSize } from "../utils/ColorUtils";
-import { createMapQuad, createProgram, shaderSrc } from "../utils/GlUtils";
+import { createProgram, shaderSrc } from "../utils/GlUtils";
 import { TILE_DEFINES } from "../utils/TileCodec";
 
 import borderStampFragSrc from "../shaders/day-night/border-stamp.frag.glsl?raw";
-import borderStampVertSrc from "../shaders/day-night/border-stamp.vert.glsl?raw";
+import overlayVertSrc from "../shaders/map-overlay/overlay-chunks.vert.glsl?raw";
 
 export class BorderStampPass {
   private gl: WebGL2RenderingContext;
@@ -32,7 +34,7 @@ export class BorderStampPass {
   private uAltView: WebGLUniformLocation;
   private uHighlightOwner: WebGLUniformLocation;
 
-  private vao: WebGLVertexArrayObject;
+  private readonly quads: ChunkQuads;
   private tileTex: WebGLTexture;
   private paletteTex: WebGLTexture;
   private borderTex: WebGLTexture;
@@ -48,6 +50,8 @@ export class BorderStampPass {
     tileTex: WebGLTexture,
     paletteTex: WebGLTexture,
     borderTex: WebGLTexture,
+    /** Where there is a border at all. */
+    private readonly squares: BorderSquares,
     settings: RenderSettings,
   ) {
     this.gl = gl;
@@ -60,7 +64,7 @@ export class BorderStampPass {
 
     this.program = createProgram(
       gl,
-      borderStampVertSrc,
+      overlayVertSrc,
       shaderSrc(borderStampFragSrc, {
         PALETTE_SIZE: getPaletteSize(),
         ...TILE_DEFINES,
@@ -100,7 +104,7 @@ export class BorderStampPass {
     gl.uniform1i(gl.getUniformLocation(this.program, "uAffiliation"), 3);
     gl.uniform1i(gl.getUniformLocation(this.program, "uDefenseCoverageTex"), 4);
 
-    this.vao = createMapQuad(gl, mapW, mapH);
+    this.quads = new ChunkQuads(gl, squares.chunks);
   }
 
   setAltView(active: boolean): void {
@@ -122,6 +126,9 @@ export class BorderStampPass {
   draw(cameraMatrix: Float32Array): void {
     const gl = this.gl;
     const mo = this.settings.mapOverlay;
+    this.squares.setDepth(Math.floor(mo.highlightThicken));
+    this.squares.tidy();
+    if (!this.quads.prepare()) return;
 
     gl.useProgram(this.program);
     gl.uniformMatrix3fv(this.uCam, false, cameraMatrix);
@@ -160,13 +167,12 @@ export class BorderStampPass {
       gl.bindTexture(gl.TEXTURE_2D, this.defenseCoverageTex);
     }
 
-    gl.bindVertexArray(this.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    this.quads.draw();
   }
 
   dispose(): void {
     const gl = this.gl;
     gl.deleteProgram(this.program);
-    gl.deleteVertexArray(this.vao);
+    this.quads.dispose();
   }
 }

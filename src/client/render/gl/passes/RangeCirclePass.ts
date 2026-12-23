@@ -30,6 +30,8 @@ export class RangeCirclePass {
   private radius = 0;
   private warning: RangeWarning = "none";
   private warningSince = 0;
+  /** Whether a click would send the thing now. */
+  private fires = true;
   private settings: RenderSettings;
 
   constructor(gl: WebGL2RenderingContext, settings: RenderSettings) {
@@ -69,6 +71,7 @@ export class RangeCirclePass {
       this.radius = 0;
     }
     this.warning = nextWarning;
+    this.fires = !data || data.canBuild || data.canUpgrade;
     if (
       prevWarning !== nextWarning &&
       (nextWarning === "traitor" || nextWarning === "ownLand")
@@ -110,6 +113,9 @@ export class RangeCirclePass {
         1.0 + (s.traitorColorG - 1.0) * mix,
         1.0 + (s.traitorColorB - 1.0) * mix,
       );
+    } else if (!this.fires) {
+      // Shown to plan with, but nothing would leave now.
+      gl.uniform3f(this.uColor, 0.92, 0.42, 0.38);
     } else {
       gl.uniform3f(this.uColor, 1.0, 1.0, 1.0);
     }

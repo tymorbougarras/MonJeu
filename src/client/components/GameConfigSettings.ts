@@ -16,6 +16,7 @@ import {
 } from "@sovnation/engine-lib/game/DoomsdayClock";
 import { LitElement, TemplateResult, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { DaFold } from "../sovnation/DaFold";
 import { SOV_SIMPLE_MAP_PICKER } from "../sovnation/SovFeatures";
 import "./Difficulties";
 import "./DifficultyInfo";
@@ -165,6 +166,7 @@ export interface GameConfigSettingsData {
   };
   difficulty: {
     selected: Difficulty;
+    /** No nation in the game: there is nothing to make harder. */
     disabled: boolean;
   };
   gameMode: {
@@ -212,7 +214,9 @@ export class GameConfigSettings extends LitElement {
   // usable so the settings can still be viewed.
   @property({ type: Boolean }) locked = false;
   @state() private mapSearchQuery = "";
-  @state() private advancedExpanded = false;
+  private readonly advanced = new DaFold(this, () =>
+    this.querySelector("[data-advanced-settings]"),
+  );
 
   createRenderRoot() {
     return this;
@@ -228,12 +232,10 @@ export class GameConfigSettings extends LitElement {
     );
   }
 
-  private toggleAdvanced = () => {
-    this.advancedExpanded = !this.advancedExpanded;
-  };
+  private toggleAdvanced = () => this.advanced.toggle();
 
   private renderAdvancedToggle(): TemplateResult {
-    const expanded = this.advancedExpanded;
+    const expanded = this.advanced.open;
     return html`<button
       type="button"
       aria-expanded=${expanded}
@@ -466,12 +468,27 @@ export class GameConfigSettings extends LitElement {
             "bg-green-500/20",
             "difficulty.difficulty",
             html`
+              ${
+                settings.difficulty.disabled
+                  ? html`<p class="sn-why mb-3" role="status">
+                      <of-icon name="info" size="14"></of-icon>
+                      ${translateText("difficulty.no_nations")}
+                    </p>`
+                  : nothing
+              }
               <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
                 ${DIFFICULTY_OPTIONS.map(([key, value]) => {
                   const isSelected = settings.difficulty.selected === value;
                   const isDisabled = settings.difficulty.disabled;
                   return html`
-                    <div class="group/difficulty-card relative">
+                    <div
+                      class="group/difficulty-card relative"
+                      title=${
+                        isDisabled
+                          ? translateText("difficulty.no_nations")
+                          : nothing
+                      }
+                    >
                       <button
                         ?disabled=${isDisabled}
                         @click=${() =>
@@ -488,9 +505,7 @@ export class GameConfigSettings extends LitElement {
                       >
                         <difficulty-display
                           .difficultyKey=${key}
-                          class="transform scale-125 origin-center ${
-                            isDisabled ? "pointer-events-none" : ""
-                          }"
+                          class="transform scale-125 origin-center"
                         ></difficulty-display>
                         <span
                           class="${CARD_LABEL_CLASS} text-center mt-1 text-white"
@@ -582,8 +597,12 @@ export class GameConfigSettings extends LitElement {
         </div>
         ${this.renderAdvancedToggle()}
         ${
-          this.advancedExpanded
-            ? html`<div class=${lockedClass} ?inert=${this.locked}>
+          this.advanced.shown
+            ? html`<div
+                data-advanced-settings
+                class="da-fold ${lockedClass}"
+                ?inert=${this.locked || !this.advanced.open}
+              >
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
                   <div
                     class="col-span-2 rounded-xl p-4 flex flex-col justify-center border transition-all duration-200 ${

@@ -1,3 +1,4 @@
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   MessageType,
   PlayerInfo,
@@ -8,7 +9,9 @@ import {
   DisplayMessageUpdate,
   GameUpdateType,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { Harm, hitsFromText } from "@sovnation/engine-lib/game/StrikeRules";
 import { ConstructionExecution } from "@sovnation/engine/execution/ConstructionExecution";
+import { NukeExecution } from "@sovnation/engine/execution/NukeExecution";
 import { Game, Player } from "@sovnation/engine/game/Game";
 import { setup } from "../util/Setup";
 import { TestConfig } from "../util/TestConfig";
@@ -66,5 +69,47 @@ describe("detonation alert", () => {
     expect(alerts[0].focusPlayerID).toBe(attacker.smallID());
     expect(alerts[0].focusTile).toBe(target);
     expect(alerts[0].params?.name).toBe(attacker.displayName());
+  });
+
+  test("tells both sides what the bomb did, and nobody of one's own loss", () => {
+    for (let y = 1; y < 3; y++) {
+      attacker.conquer(game.ref(1, y));
+      attacker.buildUnit(UnitType.MissileSilo, game.ref(1, y), {});
+    }
+    victim.addTroops(50_000);
+    const city = victim.buildUnit(UnitType.City, game.ref(15, 15), {});
+    const drop = (tile: TileRef) => {
+      const before = victim.troops();
+      game.addExecution(
+        new NukeExecution(UnitType.AtomBomb, attacker, tile, game.ref(1, 1)),
+      );
+      const said: DisplayMessageUpdate[] = [];
+      for (let i = 0; i < 100; i++) {
+        said.push(
+          ...game
+            .executeNextTick()
+            [GameUpdateType.DisplayEvent].filter((u) =>
+              u.message.startsWith("events_display.bomb_"),
+            ),
+        );
+      }
+      return { said, lost: before - victim.troops() };
+    };
+    const { said, lost } = drop(game.ref(15, 15));
+    expect(city.isActive()).toBe(false);
+    expect(said.map((u) => [u.message, u.playerID, u.focusPlayerID])).toEqual([
+      ["events_display.bomb_report", attacker.smallID(), victim.smallID()],
+      ["events_display.bomb_suffered", victim.smallID(), attacker.smallID()],
+    ]);
+    for (const { params } of said) {
+      expect([...hitsFromText(String(params?.hits))]).toEqual([
+        [city.id(), Harm.Razed],
+      ]);
+      expect(params?.lost).toBeCloseTo(lost, -1);
+    }
+    expect(lost).toBeGreaterThan(0);
+    // On land of nobody, or of one's own: nothing to report.
+    attacker.conquer(game.ref(60, 60));
+    expect(drop(game.ref(60, 60)).said).toEqual([]);
   });
 });

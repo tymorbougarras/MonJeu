@@ -57,6 +57,7 @@ const IDLE_TICKS = 50;
 export const mercenariesKind: InfluenceRules<"mercenaries"> = {
   aim({ mg, target, tile, factor }) {
     const spot = tile === null ? null : landingSpot(mg, target, tile);
+    const closed = spot !== null && mg.closedGround(spot) !== null;
     const companies = mg
       .influences()
       .on(target.smallID())
@@ -67,7 +68,9 @@ export const mercenariesKind: InfluenceRules<"mercenaries"> = {
           ? "too_many"
           : spot === null
             ? "not_a_border"
-            : null,
+            : closed
+              ? "closed_ground"
+              : null,
       price: influencePrice("mercenaries", target, factor),
       tile: spot,
       size: mercenariesAgainst(target),
@@ -120,15 +123,22 @@ export const mercenariesKind: InfluenceRules<"mercenaries"> = {
       if (attack.isActive()) fighting = true;
     }
     company.left = Math.min(company.soldiers, Math.floor(left));
-    company.idle = fighting ? 0 : company.idle + PAY_TICKS;
-    if (!fighting) strike(mg, army, company);
+    // A storm of sand or a fire stops them like anybody: they wait for it to
+    // pass, and nobody pays them for that.
+    const waits =
+      !fighting && mg.shutFront(army.borderTiles(), company.target) !== null;
+    if (fighting) company.idle = 0;
+    else if (!waits) {
+      company.idle += PAY_TICKS;
+      strike(mg, army, company);
+    }
     mg.influences().changed(company);
     if (company.left < company.soldiers * BEATEN_SHARE || !army.isAlive()) {
       endInfluence(mg, company, true);
     } else if (company.idle >= IDLE_TICKS) {
       const routed = company.left < company.soldiers * ROUTED_SHARE;
       endInfluence(mg, company, routed);
-    } else {
+    } else if (!waits) {
       pay(mg, company);
     }
   },
@@ -141,6 +151,11 @@ export const mercenariesKind: InfluenceRules<"mercenaries"> = {
       for (const attack of [...army.outgoingAttacks()]) attack.delete();
       army.setTroops(0);
       army.setGold(0n);
+    }
+    if (company.army === 0) {
+      // Sent away before they came, or with nowhere left to land.
+      say(mg, target, "mercenaries_never_came");
+      return;
     }
     const { tile } = company;
     say(mg, target, broken ? "mercenaries_beaten" : "mercenaries_left");
@@ -173,13 +188,18 @@ function pay(mg: Game, company: InfluenceOf<"mercenaries">): void {
   endInfluence(mg, company);
 }
 
-/** The nearest spot of `target`'s border or coast to `tile`, or null. */
+/**
+ * The nearest spot of `target`'s border or coast to `tile`, or null: one that
+ * a flood, a fire or a sandstorm closes only when they all are.
+ */
 function landingSpot(mg: Game, target: Player, tile: TileRef): TileRef | null {
   const x0 = mg.x(tile);
   const y0 = mg.y(tile);
   const r = MERCENARY_AIM_RADIUS;
   let best: TileRef | null = null;
   let bestD = Infinity;
+  let closed: TileRef | null = null;
+  let closedD = Infinity;
   for (let dy = -r; dy <= r; dy++) {
     for (let dx = -r; dx <= r; dx++) {
       const d = dx * dx + dy * dy;
@@ -187,11 +207,16 @@ function landingSpot(mg: Game, target: Player, tile: TileRef): TileRef | null {
       if (!mg.isValidCoord(x0 + dx, y0 + dy)) continue;
       const t = mg.ref(x0 + dx, y0 + dy);
       if (mg.owner(t) !== target || !mg.isBorder(t)) continue;
-      best = t;
-      bestD = d;
+      if (mg.closedGround(t) === null) {
+        best = t;
+        bestD = d;
+      } else if (d < closedD) {
+        closed = t;
+        closedD = d;
+      }
     }
   }
-  return best;
+  return best ?? closed;
 }
 
 /** One of the grey armies nobody has hired, or null: they all fight. */
@@ -237,6 +262,7 @@ function land(mg: Game, company: InfluenceOf<"mercenaries">): void {
     // The land was lost in the meantime: nobody fights, nobody is paid.
     const author = mg.playerBySmallID(company.author) as Player;
     refund(mg, author, company.paid);
+    say(mg, author, "mercenaries_refunded", {}, target, company.tile);
     endInfluence(mg, company);
     return;
   }

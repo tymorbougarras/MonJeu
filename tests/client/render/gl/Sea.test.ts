@@ -250,7 +250,10 @@ describe("the war at sea", () => {
     });
     const look = (now: number, px = x, py = y) =>
       seaAt([reef, turtle], (t) => harm(war, t, now), px, py, now);
-    expect(look(10)).toEqual({ kind: "reef", name: "sea.reef", state: null });
+    expect(look(10)).toEqual({
+      ...{ kind: "reef", name: "sea.reef", state: null },
+      onIce: false,
+    });
     expect(look(10, ...whereIs(turtle, 10)!)!.name).toBe("sea.turtle");
     expect(look(10, x + 30)).toBeNull();
     war.bomb(x, y, 30, 100);

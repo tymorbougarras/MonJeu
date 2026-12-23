@@ -90,6 +90,7 @@ import {
   DoTargetPlayerEvent,
   MouseMoveEvent,
   MouseUpEvent,
+  SeaClickEvent,
 } from "../../src/client/InputHandler";
 import {
   SendAllianceRequestIntentEvent,
@@ -432,6 +433,72 @@ describe("auto boat", () => {
       "events_display.no_boats_available",
       "events_display.no_boats_available",
     ]);
+  });
+});
+
+describe("an island of a country that borders us elsewhere", () => {
+  /** An island of two tiles, 77 and 78, in the sea; my land is elsewhere. */
+  const island = (over: Parameters<typeof makeRunner>[0]) => {
+    const made = makeRunner({ hasOwner: true, ...over });
+    const land = [77, 78];
+    Object.assign(made.gameView, {
+      ownerID: (t: number) => (land.includes(t) ? 2 : 0),
+      isLand: (t: number) => land.includes(t),
+      crossings: () => [],
+      neighbors4: (t: number, out: number[]) => {
+        out[0] = t - 1;
+        out[1] = t + 1;
+        return 2;
+      },
+    });
+    const attacks: SendAttackIntentEvent[] = [];
+    const boats: SendBoatAttackIntentEvent[] = [];
+    made.eventBus.on(SendAttackIntentEvent, (e) => attacks.push(e));
+    made.eventBus.on(SendBoatAttackIntentEvent, (e) => boats.push(e));
+    return { ...made, attacks, boats };
+  };
+  const boat = (canBuild: TileRef | false) => ({
+    canAttack: true,
+    buildableUnits: [{ type: UnitType.TransportShip, canBuild }],
+  });
+
+  it("gets a boat, not an attack on its other border", async () => {
+    const { eventBus, attacks, boats } = island({ actions: boat(5) });
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    await flushPromises();
+    expect(attacks).toHaveLength(0);
+    expect(boats.map((b) => b.dst)).toEqual([TILE]);
+  });
+
+  it("says why no boat can go there", async () => {
+    const { eventBus, attacks, boats } = island({
+      actions: boat(false),
+      boatsAtSea: MAX_BOATS + ISLET_BOATS,
+    });
+    eventBus.emit(new MouseUpEvent(CLICK.x, CLICK.y));
+    await flushPromises();
+    expect(attacks).toHaveLength(0);
+    expect(boats).toHaveLength(0);
+    expect(toasts).toEqual(["events_display.no_boats_available"]);
+  });
+
+  it("is what a click on the water right beside it means", async () => {
+    const { eventBus, gameView, transformHandler, boats } = island({
+      actions: boat(5),
+    });
+    Object.assign(gameView, {
+      ref: (x: number) => x,
+      x: (t: number) => t,
+      y: () => 0,
+      isValidCoord: (_x: number, y: number) => y === 0,
+    });
+    Object.assign(transformHandler, { scale: 5 });
+    eventBus.emit(new SeaClickEvent(90 as TileRef));
+    await flushPromises();
+    expect(boats).toHaveLength(0);
+    eventBus.emit(new SeaClickEvent(80 as TileRef));
+    await flushPromises();
+    expect(boats.map((b) => b.dst)).toEqual([78]);
   });
 });
 

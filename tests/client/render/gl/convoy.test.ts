@@ -61,6 +61,22 @@ describe("how hired soldiers come", () => {
     expect(new Set(ways.map((w) => w.lands)).size).toBe(ways.length);
   });
 
+  it("in planes over a frozen sea, near the coast or further out", () => {
+    const ice = (y0: number) => ({
+      ...coast,
+      iceNow: () => (_: number, y: number) => y > y0,
+    });
+    expect(convoyTo(ice(0), 300, 100, 7).by).toBe("air");
+    // Open off the shore, frozen before it is out at sea.
+    const offshore = {
+      ...coast,
+      iceNow: () => (_: number, y: number) => y < 85 && y > 70,
+    };
+    expect(convoyTo(offshore, 300, 100, 7).by).toBe("air");
+    // The ice is elsewhere.
+    expect(convoyTo(ice(110), 300, 100, 7).by).toBe("sea");
+  });
+
   it("in planes where no sea is near, and not over their target's land", () => {
     const { by, ways } = convoyTo(inland, 200, 101, 7);
     expect(by).toBe("air");

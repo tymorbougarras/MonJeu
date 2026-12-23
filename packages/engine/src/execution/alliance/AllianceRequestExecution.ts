@@ -68,7 +68,7 @@ export class AllianceRequestExecution implements Execution {
       this.mg.ticks() - (this.req?.createdAt() ?? 0) >
       this.mg.config().allianceRequestDuration()
     ) {
-      this.req?.reject();
+      this.req?.reject(true);
       this.active = false;
     }
   }

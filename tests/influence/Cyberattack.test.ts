@@ -4,6 +4,7 @@ import {
   INFLUENCE_SAFE_TICKS,
   INFLUENCE_TICKS,
 } from "@sovnation/engine-lib/game/InfluenceRules";
+import { planEmpShot } from "@sovnation/engine/execution/strike/EmpShot";
 import type { Player, Unit } from "@sovnation/engine/game/Game";
 import { expectSnapshotRoundTrip } from "../util/Snapshot";
 import { linesOf, world, World } from "./InfluenceSetup";
@@ -60,6 +61,21 @@ test("its soldiers still fight, posts and people stay as they were", () => {
   expect(off(post)).toBe(false);
   expect(prey.troops()).toBe(before);
   expect(w.game.wars().atWar(author, prey)).toBe(false);
+});
+
+test("a missile still puts out what the dark spares", () => {
+  const post = prey.buildUnit(UnitType.DefensePost, at(45, 100), {});
+  author.buildUnit(UnitType.City, at(30, 100), {});
+  author.addGold(100_000_000n);
+  w.order(author, "cyberattack", { on: prey });
+  w.run(CYBER_WAVE_TICKS + 2);
+  expect(planEmpShot(w.game, author, post.tile())).toHaveProperty("launcher");
+  // The limit still holds for what missiles put out themselves.
+  const next = prey.buildUnit(UnitType.DefensePost, at(45, 60), {});
+  post.disable(300);
+  expect(planEmpShot(w.game, author, next.tile())).toMatchObject({
+    block: "too_many",
+  });
 });
 
 test("what is built meanwhile waits for the light too", () => {

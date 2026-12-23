@@ -6,6 +6,7 @@
  */
 
 import { CELL, type Stretch } from "../effects/FrontLines";
+import { COMES } from "../seasons/Soil";
 import {
   type Ground,
   type Scar,
@@ -23,7 +24,9 @@ import {
 } from "../utils/GlUtils";
 import { type Daylight, lightAt } from "../utils/SunPosition";
 import type { EffectLevel } from "./EffectsPass";
+import type { LaidPicture } from "./SeasonsPass";
 
+import laidSrc from "../shaders/seasons/laid.glsl?raw";
 import fragSrc from "../shaders/traces/traces.frag.glsl?raw";
 import vertSrc from "../shaders/traces/traces.vert.glsl?raw";
 
@@ -63,11 +66,11 @@ export class TracesPass {
     builtIn?: (x: number, y: number, side: number) => Iterable<Ground>,
   ) {
     this.scars = new WarScars(ownerAt, builtIn);
-    const defines = { CELL, ATLAS };
+    const defines = { CELL, ATLAS, COMES };
     this.program = createProgram(
       gl,
       shaderSrc(vertSrc, defines),
-      shaderSrc(fragSrc, defines),
+      shaderSrc(fragSrc.replace("#include_laid", laidSrc), defines),
       "TracesPass",
     );
     this.at = uniformsOf(gl, this.program);
@@ -127,7 +130,13 @@ export class TracesPass {
   }
 
   /** `zoom`: screen pixels a tile. `now`: the game's tick. */
-  draw(camera: Float32Array, zoom: number, now: number, light: Daylight): void {
+  draw(
+    camera: Float32Array,
+    zoom: number,
+    now: number,
+    light: Daylight,
+    laid: LaidPicture | null = null,
+  ): void {
     this.shown = this.level !== "least" && zoom >= FROM_ZOOM;
     if (!this.shown) return;
     if (this.sent === -Infinity) {
@@ -147,6 +156,13 @@ export class TracesPass {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.border);
     gl.uniform1i(at("uBorder"), 1);
+    // Never read without one, but a picture of whole numbers left there by
+    // another pass would have the whole drawing refused.
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, laid?.picture ?? this.border);
+    gl.uniform1i(at("uLaid"), 2);
+    gl.uniform1i(at("uCovered"), laid === null ? 0 : 1);
+    gl.uniform1f(at("uSecond"), laid?.second ?? 0);
     gl.bindVertexArray(this.vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
     gl.bindVertexArray(null);

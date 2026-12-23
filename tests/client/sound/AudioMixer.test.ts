@@ -15,7 +15,8 @@ vi.mock("howler", () => {
     src: string;
     html5: boolean;
     volumes: number[] = [];
-    play = vi.fn(() => nextPlayId++);
+    play = vi.fn((id?: number) => id ?? nextPlayId++);
+    pause = vi.fn();
     stop = vi.fn((id?: number) => this._fire("stop", id ?? -1));
     // Howler's volume() reports the live value during a fade and the target
     // once it lands; model the landed state so a crossfade reads a real level.
@@ -321,6 +322,63 @@ describe("per-channel budgets", () => {
     expect(build_.fade).toHaveBeenCalled(); // oldest effect ducked out
     expect(alert.fade).not.toHaveBeenCalled();
     expect(alert.stop).not.toHaveBeenCalled();
+  });
+
+  describe("what happens between others", () => {
+    const theirs = (name: SoundEffect, gain = 0.2) =>
+      play(name, { gain, others: true });
+    const howl = (name: string) =>
+      howlInstances.find((h) => h.src.includes(name));
+    const plays = () => howlInstances.flatMap((h) => h.play.mock.calls).length;
+
+    it("is heard now and then, two at a time at most", () => {
+      build({ effects: 1 });
+      theirs("war/landing");
+      theirs("war/airdrop");
+      expect(plays()).toBe(1);
+      clock += 2_000;
+      theirs("war/airdrop");
+      clock += 2_000;
+      theirs("build/destroyed");
+      expect(plays()).toBe(2);
+      // But for a bomb: the smaller of the two goes.
+      theirs("war/atom-hit");
+      expect(plays()).toBe(3);
+      clock += 2_000;
+      theirs("build/destroyed");
+      expect(plays()).toBe(3);
+    });
+
+    it("takes nothing from what is the player's", () => {
+      build({ effects: 1 });
+      play("build/city");
+      theirs("war/atom-hit", 0.9);
+      clock += 100;
+      // Neither hushed, nor lowered, nor skipped for having just been heard.
+      expect(howl("build/city").fade).not.toHaveBeenCalled();
+      clock += 2_000;
+      theirs("build/farm");
+      play("build/farm");
+      expect(volumeOf("build/farm")).toBeCloseTo(1 / Math.sqrt(1 + 1 / 4));
+    });
+
+    it("gives way first, and never takes the place of the rest", () => {
+      build({ effects: 1 });
+      theirs("war/atom-hit");
+      for (let i = 0; i < 9; i++) {
+        clock += 100;
+        play("build/rubble");
+      }
+      expect(howl("war/atom-hit").fade).not.toHaveBeenCalled();
+      clock += 100;
+      play("build/rubble");
+      expect(howl("war/atom-hit").fade).toHaveBeenCalled();
+      expect(howl("build/rubble").fade).not.toHaveBeenCalled();
+      const before = plays();
+      clock += 2_000;
+      theirs("war/hydrogen-hit");
+      expect(plays()).toBe(before);
+    });
   });
 
   it("doesn't play at a level that isn't a number", () => {
@@ -956,6 +1014,84 @@ describe("focus duck", () => {
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     globalThis.dispatchEvent(new Event("focus"));
     expect(mixer.volumeFor("effects")).toBeCloseTo(1);
+  });
+});
+
+describe("a paused game", () => {
+  const howlOf = (name: SoundEffect) =>
+    howlInstances.find((h) => cueFiles(name).some((f) => h.src.includes(f)));
+
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout"] }));
+  afterEach(() => vi.useRealTimers());
+
+  it("stops its sounds where they are, not those of the menus", () => {
+    build({ effects: 1, interface: 1 });
+    play("build/city", { gain: 0.5 });
+    play("ui/tap");
+    play("order/attack");
+    mixer.holdGame(true);
+    const city = howlOf("build/city");
+    expect(city.fade).toHaveBeenLastCalledWith(
+      expect.closeTo(0.5),
+      0,
+      expect.any(Number),
+      1,
+    );
+    vi.advanceTimersByTime(1_000);
+    expect(city.pause).toHaveBeenCalledWith(1);
+    expect(howlOf("ui/tap").pause).not.toHaveBeenCalled();
+    expect(howlOf("order/attack").pause).not.toHaveBeenCalled();
+
+    mixer.holdGame(false);
+    expect(city.play).toHaveBeenLastCalledWith(1);
+    expect(city.fade).toHaveBeenLastCalledWith(
+      0,
+      expect.closeTo(0.5),
+      expect.any(Number),
+      1,
+    );
+  });
+
+  it("has the volume set meanwhile when it goes on", () => {
+    build({ effects: 1 });
+    play("build/city");
+    mixer.holdGame(true);
+    settings.setAudioVolume("effects", 0.5);
+    expect(volumeOf("build/city")).toBe(0);
+    mixer.holdGame(false);
+    expect(volumeOf("build/city")).toBeCloseTo(0.25);
+  });
+
+  it("still answers an order given meanwhile", () => {
+    build({ effects: 1 });
+    mixer.holdGame(true);
+    play("order/attack");
+    expect(howlOf("order/attack").play).toHaveBeenCalled();
+    mixer.holdGame(false);
+    expect(howlOf("order/attack").play).toHaveBeenCalledTimes(1);
+  });
+
+  it("forgets a cue whose file comes once the game is paused", () => {
+    build({ effects: 1 });
+    mixer.preload("build/city");
+    const city = howlOf("build/city");
+    city._state = "loading";
+    play("build/city");
+    clock += 10;
+    mixer.holdGame(true);
+    city._fire("load", -1);
+    expect(city.play).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing again when the game is left", () => {
+    build({ effects: 1 });
+    play("build/city");
+    mixer.holdGame(true);
+    vi.advanceTimersByTime(1_000);
+    mixer.leaveGame();
+    expect(howlOf("build/city").play).toHaveBeenCalledTimes(1);
+    play("build/city");
+    expect(howlOf("build/city").play).toHaveBeenCalledTimes(2);
   });
 });
 

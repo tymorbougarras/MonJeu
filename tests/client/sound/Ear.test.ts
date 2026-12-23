@@ -1,4 +1,4 @@
-import { Ear, span } from "../../../src/client/sound/Ear";
+import { Ear, OTHERS_LEVEL, span } from "../../../src/client/sound/Ear";
 import type { TransformHandler } from "../../../src/client/TransformHandler";
 import type { GameView } from "../../../src/client/view";
 
@@ -28,6 +28,20 @@ describe("Ear", () => {
   it("hears the middle of the screen in full, straight ahead", () => {
     expect(near.atPoint(200, 150, big)).toEqual({ gain: 1, pan: 0 });
     expect(near.at(150 * 1000 + 200, big)).toEqual({ gain: 1, pan: 0 });
+  });
+
+  it("makes a murmur of what others do, only right above it", () => {
+    const theirs = { ...big, others: true, least: 0.9, always: 0.9 };
+    const middle = (scale: number) => earAt(scale).atPoint(200, 150, theirs);
+    expect(middle(12)).toMatchObject({ gain: OTHERS_LEVEL, others: true });
+    // Muffled too.
+    expect(middle(12)!.far).toBeGreaterThan(0.3);
+    expect(middle(8)!.gain).toBeLessThan(OTHERS_LEVEL * 0.6);
+    // A country and its neighbours on screen: nothing of theirs is left.
+    for (const scale of [5, 2.5, 1, NaN]) expect(middle(scale)).toBeNull();
+    expect(earAt(12).atPoint(400, 150, { ...theirs, carries: 900 })).toBeNull();
+    expect(earAt(12).others()).toBe(OTHERS_LEVEL);
+    expect(earAt(4).others()).toBe(0);
   });
 
   it("hears nothing through a camera that has no size yet", () => {

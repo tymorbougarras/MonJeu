@@ -13,9 +13,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ClientEnv } from "../../src/client/ClientEnv";
 import type { DesktopSessionState } from "../../src/client/DesktopShell";
 import { GameModeSelector } from "../../src/client/GameModeSelector";
+import type { GameStartingModal } from "../../src/client/GameStartingModal";
 import { loadModal } from "../../src/client/LazyModals";
 import { SendKickPlayerIntentEvent } from "../../src/client/LobbyEvents";
 import { capturePagePin } from "../../src/client/PagePin";
+import type { SinglePlayerModal } from "../../src/client/SinglePlayerModal";
 import { translateText } from "../../src/client/Utils";
 
 const mocks = vi.hoisted(() => ({
@@ -428,6 +430,40 @@ describe("Client.initialize() booted from Main.ts module scope", () => {
       expect.stringContaining("joining lobby"),
     );
     expect(mocks.joinLobby).not.toHaveBeenCalled();
+  });
+
+  it("starts one lesson game when its button is pressed twice", async () => {
+    await loadModal("single-player-modal");
+    const input = document.querySelector("username-input") as unknown as {
+      canPlay: () => boolean;
+    };
+    const prevCanPlay = input.canPlay;
+    const waiting = document.querySelector(
+      "game-starting-modal",
+    ) as GameStartingModal;
+    const solo = document.querySelector(
+      "single-player-modal",
+    ) as SinglePlayerModal;
+    let fail!: () => void;
+    const start = vi.spyOn(solo, "startSoloWithGuide").mockReturnValue(
+      new Promise((_, reject) => {
+        fail = () => reject(new Error("no map"));
+      }),
+    );
+    try {
+      input.canPlay = () => true;
+      document.dispatchEvent(new CustomEvent("start-tutorial"));
+      document.dispatchEvent(new CustomEvent("start-tutorial"));
+      await vi.waitFor(() => expect(start).toHaveBeenCalled(), 5000);
+      expect(waiting.isVisible).toBe(true);
+      // A start that fails takes its waiting screen away.
+      fail();
+      await vi.waitFor(() => expect(waiting.isVisible).toBe(false), 5000);
+      expect(start).toHaveBeenCalledTimes(1);
+    } finally {
+      input.canPlay = prevCanPlay;
+      start.mockRestore();
+    }
   });
 
   it("forwards a kick-player DOM event to the game event bus", () => {

@@ -3,6 +3,7 @@ drawn scenes second by second (render/gl/effects/recipes.ts): the hush, the
 flash, the waves, the long fall. Rare and grand, never a jump scare."""
 
 from dsp import *
+from field import hearth, place as spot
 from orch import *
 from parts import *
 from cues_orders import crowd_breath
@@ -356,16 +357,19 @@ def plane_falls(rng, i):
     return reverb(wide(y, rng, 0.45), "field", 0.16)
 
 
+def canopy(rng, size=1.0):
+    """Silk that runs out, then takes the air: soft, no crack."""
+    k = 0.42 * size
+    run = bp(pink(0.2, rng), 1300, 4200) * env([(0, 0), (0.15, 1), (0.2, 0)], 0.2, 1.5)
+    fill = sweep(pink(k, rng), ramp([(0, 900 / size), (k, 240)], k, True), 1.0) * env([(0, 0), (0.05, 1), (k, 0)], k, 2.4)
+    return mix(k + 0.2, (norm(run), 0, 0.16), (norm(fill), 0.15, 0.9), (flag(rng, 0.24, 2), 0.24, 0.16))
+
+
 @cue("paradrop", -22, F)
 def paradrop(rng, i):
-    pops = np.zeros((n_of(1.4), 2))
-    for k in range(7):
-        c = lp(white(0.16, rng), 900) * perc(0.16, 0.012, 0.14)
-        c = st(norm(c) * rng.uniform(0.4, 1), rng.uniform(-0.8, 0.8))
-        j = int((0.12 + 0.13 * k + rng.uniform(0, 0.05)) * SR)
-        m = min(len(c), len(pops) - j)
-        pops[j : j + m] += c[:m]
-    y = bal(2.6, (far(jet(rng, 2.0, 0.25, 520), 0.4), 0, 0.5), (pops, 0.1, 0.7), (st(rustle(rng, 1.1, 500, 2600, 7)), 0.5, 0.18), (step(rng, 10), 1.5, 0.4), (step(rng, 8), 1.72, 0.3))
+    """The plane goes over, seven canopies fill one after the other, boots."""
+    fills = [(canopy(rng, rng.uniform(0.9, 1.2)), 0.16 + 0.16 * k + rng.uniform(0, 0.05), rng.uniform(0.3, 0.5), rng.uniform(-0.8, 0.8)) for k in range(7)]
+    y = bal(3.0, (far(jet(rng, 2.0, 0.25, 520), 0.4), 0, 0.5), *fills, (lp(spot("wind", 2.6, 33), 1600) * np.hanning(n_of(2.6))[:, None], 0.3, 0.2), (step(rng, 10), 1.8, 0.36), (step(rng, 8), 2.04, 0.28))
     return reverb(y, "field", 0.12)
 
 
@@ -567,7 +571,7 @@ def airdrop(rng, i):
     down = np.zeros((n_of(5.0), 2))
     for k in range(30):
         t = 0.2 + 2.2 * (k + rng.random()) / 30
-        s = st(pop(rng, rng.uniform(0.8, 1.35)), np.clip(-0.6 + 1.2 * k / 30 + rng.uniform(-0.25, 0.25), -0.9, 0.9)) * rng.uniform(0.35, 1)
+        s = st(canopy(rng, rng.uniform(0.8, 1.2)), np.clip(-0.6 + 1.2 * k / 30 + rng.uniform(-0.25, 0.25), -0.9, 0.9)) * rng.uniform(0.35, 1)
         j = int(t * SR)
         x[j : j + len(s)] += s
         # Boots down three quarters of the way through its fall, 3 to 4 s.
@@ -575,7 +579,7 @@ def airdrop(rng, i):
         j = int((t + rng.uniform(2.9, 3.9) - 2.8) * SR)
         m = min(len(b), len(down) - j)
         down[j : j + m] += b[:m]
-    fire = [(shot(rng, 0.06), rng.uniform(4.4, 8.0), rng.uniform(0.1, 0.3), rng.uniform(-0.8, 0.8)) for _ in range(20)]
+    fire = [(far(shot(rng, 0.06), 0.4), rng.uniform(5.0, 8.0), rng.uniform(0.08, 0.22), rng.uniform(-0.8, 0.8)) for _ in range(12)]
     smoke = bp(white(4.2, rng), 900, 3200) * env([(0, 0), (0.3, 1), (4.2, 0)], 4.2, 1.5)
     y = bal(d, (plane, 0, 0.62), (far_(st(jet(rng, 4.4, 0.35, 460))), 0, 0.3), (x, 0, 0.85), (st(rustle(rng, 4.0, 420, 2200, 6)), 0.6, 0.12), (down, 2.8, 0.5), (wide(smoke, rng, 0.8), 0.2, 0.05), *fire)
     return reverb(y, "field", 0.13)
@@ -636,7 +640,7 @@ def burning(rng, i):
 
     def make(d):
         low = sweep(pink(d, rng), 260 + 420 * wander(d, 1.6, rng), 0.7)
-        return front(rng, d, (wide(norm(low), rng, 0.8), 0.7), (wide(crackle(d, rng, 24, 500, 3400, None, (0.004, 0.03)), rng, 0.9), 0.55), (wide(crackle(d, rng, 2.2, 260, 1200, None, (0.02, 0.07)), rng, 0.7), 0.35), (wide(rumble(rng, d, 130, None, 1.2), rng, 0.6), 0.2))
+        return front(rng, d, (hearth(d, 3), 0.6), (wide(norm(low), rng, 0.8), 0.7), (lp(spot("wind", d, 25), 900), 0.25))
 
     return bed(rng, 12.0, 1.5, make)
 

@@ -1,5 +1,5 @@
 import { type BedHost, Beds } from "../../../src/client/sound/Beds";
-import type { SynthBus } from "../../../src/client/sound/CuePlayer";
+import { setSoloBed, type SynthBus } from "../../../src/client/sound/CuePlayer";
 
 /** Enough of Web Audio to see what a bed does with it. */
 function fakeAudio() {
@@ -85,7 +85,7 @@ describe("Beds", () => {
     await settle();
     const [source] = audio.sources;
     expect(source.loop).toBe(true);
-    expect(source.loopEnd - source.loopStart).toBeCloseTo(16);
+    expect(source.loopEnd - source.loopStart).toBeCloseTo(24);
     const [, from] = source.start.mock.calls[0];
     expect(from).toBeGreaterThanOrEqual(source.loopStart);
     expect(from).toBeLessThan(source.loopEnd);
@@ -162,6 +162,71 @@ describe("Beds", () => {
     beds.comeBack();
     expect(level(0)).toBeCloseTo(0.8 * 0.5);
     expect(level(1)).toBeCloseTo(0.8 * 0.5);
+  });
+
+  it("is silent while the game stands still, then as it was", async () => {
+    beds.set("war/front-battle", 0.8);
+    beds.set("amb/sea", 0.8);
+    await settle();
+    beds.drawBack("effects", 0.4, 2_000);
+    vi.advanceTimersByTime(500);
+    beds.hold(true);
+    expect(level(0)).toBe(0);
+    expect(level(1)).toBe(0);
+    beds.set("amb/sea", 0.5);
+    changed("ambience");
+    vi.advanceTimersByTime(60_000);
+    expect(level(1)).toBe(0);
+
+    beds.hold(false);
+    await settle();
+    // Under the great moment for as long as was left of it.
+    const front = audio.gains.length - 2;
+    expect(level(front)).toBeCloseTo(0.8 * 0.4 * 0.5);
+    expect(level(front + 1)).toBeCloseTo(0.5 * 0.5);
+    vi.advanceTimersByTime(1_500);
+    expect(level(front)).toBeCloseTo(0.8 * 0.5);
+  });
+
+  it("leaves the test panel the one it listens to", async () => {
+    beds.hold(true);
+    setSoloBed("amb/sea");
+    beds.set("amb/sea", 1);
+    beds.set("amb/land", 1);
+    await settle();
+    expect(level()).toBeCloseTo(0.5);
+    expect(audio.sources).toHaveLength(1);
+    setSoloBed(null);
+    beds.set("amb/sea", 0.9);
+    expect(level()).toBe(0);
+  });
+
+  it("lets the ambience be heard while its volume is set", async () => {
+    beds.set("war/front-battle", 0.8);
+    beds.set("amb/desert", 0.8);
+    await settle();
+    beds.hold(true);
+    beds.taste(2_000);
+    await settle();
+    expect(level(0)).toBe(0);
+    expect(level(1)).toBeCloseTo(0.8 * 0.5);
+    vi.advanceTimersByTime(1_500);
+    beds.taste(2_000);
+    vi.advanceTimersByTime(1_500);
+    expect(level(1)).toBeCloseTo(0.8 * 0.5);
+    vi.advanceTimersByTime(500);
+    expect(level(1)).toBe(0);
+    beds.hold(false);
+    expect(level(1)).toBeCloseTo(0.8 * 0.5);
+  });
+
+  it("lends the sea to a page that has no ambience", async () => {
+    beds.taste(2_000);
+    await settle();
+    expect(fetched.mock.calls[0][0]).toContain("amb/sea");
+    expect(level()).toBeGreaterThan(0);
+    vi.advanceTimersByTime(2_000);
+    expect(level()).toBe(0);
   });
 
   it("waits a minute before asking again for a file that failed", async () => {

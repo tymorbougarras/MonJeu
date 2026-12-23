@@ -253,17 +253,21 @@ export class FrontBattle {
     );
   }
 
-  /** Our tile `tile` touches, over a crossing if need be (-1: none). */
+  /** Our tile `tile` touches, over a crossing if need be. Nobody walks out
+   *  of closed ground either. */
   private touching(tile: TileRef): { mine: TileRef; over: boolean } | null {
     const map = this.mg.map();
     const n = map.neighbors4(tile, this.nbuf);
     for (let i = 0; i < n; i++) {
-      if (map.ownerID(this.nbuf[i]) === this.me) {
-        return { mine: this.nbuf[i], over: false };
-      }
+      const mine = this.nbuf[i];
+      if (map.ownerID(mine) !== this.me) continue;
+      if (!this.host.isShut(mine)) return { mine, over: false };
+      this.closed = true;
     }
     for (const near of map.frontsAcross(tile)) {
-      if (map.ownerID(near) === this.me) return { mine: near, over: true };
+      if (map.ownerID(near) !== this.me) continue;
+      if (!this.host.isShut(near)) return { mine: near, over: true };
+      this.closed = true;
     }
     return null;
   }

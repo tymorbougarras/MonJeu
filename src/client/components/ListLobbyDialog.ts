@@ -8,8 +8,11 @@ import {
 } from "@sovnation/shared/WireSchemas";
 import { html, LitElement, render as litRender, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { translateText } from "../Utils";
+import { drawerCue } from "../sound/DeskSounds";
+import { daLeave, playDaLeave } from "../sovnation/Da";
 import "./FluentSlider";
+import "./OfIcon";
+import { translateText } from "../Utils";
 
 export interface ListLobbyOptions {
   autoStartMs: number;
@@ -66,16 +69,48 @@ export class ListLobbyDialog extends LitElement {
     super.connectedCallback();
     this.portal = document.createElement("div");
     document.body.appendChild(this.portal);
+    drawerCue("open");
+    window.addEventListener("keydown", this.onKeyDown, { capture: true });
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    if (this.portal) {
-      litRender(html``, this.portal);
-      this.portal.remove();
-      this.portal = null;
-    }
+    window.removeEventListener("keydown", this.onKeyDown, { capture: true });
+    if (this.portal) this.clear(this.portal);
+    this.portal = null;
+    drawerCue("close");
   }
+
+  /** The answer is given at once; what is seen leaves the theme's way. */
+  private clear(portal: HTMLElement): void {
+    const veil = portal.querySelector<HTMLElement>(".da-ask");
+    const card = portal.querySelector<HTMLElement>(".da-ask-card");
+    const remove = () => {
+      litRender(html``, portal);
+      portal.remove();
+    };
+    if (!veil || !card || daLeave() === null || !card.animate) {
+      remove();
+      return;
+    }
+    portal.inert = true;
+    veil.dataset.leaving = "";
+    veil.style.pointerEvents = "none";
+    veil.animate([{ backgroundColor: "transparent" }], {
+      duration: 200,
+      easing: "ease-out",
+      fill: "forwards",
+    });
+    void playDaLeave(card).finally(remove);
+  }
+
+  /** Escape answers "cancel" here, instead of closing the lobby behind. */
+  private onKeyDown = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    this.handleCancel();
+  };
 
   render() {
     if (this.portal) {
@@ -103,21 +138,29 @@ export class ListLobbyDialog extends LitElement {
     const maxPlayers = Math.max(this.maxPlayers, minPlayers);
     return html`
       <div
-        class="fixed inset-0 z-[10020] flex items-center justify-center bg-black/80"
+        class="da-ask"
         @click=${(e: Event) => {
           if (e.target === e.currentTarget) this.handleCancel();
         }}
       >
         <div
-          class="relative mx-4 w-full max-w-md p-6 rounded-2xl border border-malibu-blue/50 bg-surface shadow-2xl"
+          class="da-panel da-ask-card is-wide"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="list-lobby-title"
         >
-          <h2 class="text-lg font-bold text-white mb-2">
-            ${translateText("host_modal.list_lobby_title")}
-          </h2>
-          <p class="text-sm font-medium text-white/70 mb-5">
-            ${translateText("host_modal.list_lobby_body")}
-          </p>
-          <div class="flex flex-col gap-5 mb-6">
+          <span class="da-ask-mark" aria-hidden="true">
+            <of-icon name="globe" size="20"></of-icon>
+          </span>
+          <div class="da-ask-words">
+            <h2 id="list-lobby-title" class="da-title da-ask-title">
+              ${translateText("host_modal.list_lobby_title")}
+            </h2>
+            <p class="da-ask-text">
+              ${translateText("host_modal.list_lobby_body")}
+            </p>
+          </div>
+          <div class="col-span-full flex flex-col gap-5">
             <fluent-slider
               .min=${MIN_START_MINUTES}
               .max=${MAX_START_MINUTES}
@@ -129,7 +172,7 @@ export class ListLobbyDialog extends LitElement {
             ></fluent-slider>
             ${
               this.scenarioPlayers !== undefined
-                ? html`<p class="text-sm font-medium text-white/70">
+                ? html`<p class="da-ask-text">
                     ${translateText("host_modal.list_lobby_scenario_players", {
                       count: this.scenarioPlayers,
                     })}
@@ -145,19 +188,22 @@ export class ListLobbyDialog extends LitElement {
                   ></fluent-slider>`
             }
           </div>
-          <div class="flex gap-3">
+          <div class="da-ask-btns">
             <button
+              type="button"
+              class="da-btn"
               @click=${() => this.handleCancel()}
-              class="flex-1 px-4 py-2.5 text-xs font-bold uppercase tracking-wider rounded-xl bg-white/5 text-white/60 border border-white/10 hover:bg-white/10 hover:text-white/80 transition-all"
             >
               ${translateText("common.cancel")}
             </button>
             <button
+              type="button"
+              class="da-btn is-pri"
+              data-sound="confirm"
               @click=${() =>
                 this.handleConfirm(
                   this.scenarioPlayers !== undefined ? undefined : maxPlayers,
                 )}
-              class="flex-1 px-4 py-2.5 text-xs font-bold uppercase tracking-wider rounded-xl bg-malibu-blue text-white hover:brightness-110 transition-all border-0"
             >
               ${translateText("host_modal.list_lobby_confirm")}
             </button>

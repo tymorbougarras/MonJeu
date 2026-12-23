@@ -65,6 +65,27 @@ describe("HoverHighlightController", () => {
     expect(view.setHighlightOwner).toHaveBeenCalledWith(player1.smallID());
   });
 
+  it("sees a land change hands under a still cursor", () => {
+    const player1 = game.player("player1_id");
+    const tile = game.ref(200, 200);
+    const ui = new HoverHighlightController(
+      game,
+      eventBus,
+      transformHandler,
+      view,
+    );
+    ui.init();
+    // No cursor over the map yet.
+    ui.tick();
+    expect(view.setMouseWorldPos).not.toHaveBeenCalled();
+
+    eventBus.on.mock.calls[0][1](new MouseMoveEvent(200, 200));
+    expect(view.setHighlightOwner).not.toHaveBeenCalled();
+    player1.conquer(tile);
+    ui.tick();
+    expect(view.setHighlightOwner).toHaveBeenCalledWith(player1.smallID());
+  });
+
   it("uses naval hover highlighting when tile is not land", () => {
     const waterTile = game.ref(50, 100);
     expect(game.isWater(waterTile)).toBe(true); // Make sure we are testing on water

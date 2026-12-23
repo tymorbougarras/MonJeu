@@ -19,6 +19,7 @@ import type { Area } from "../influence/InfluenceBoard";
 import { getPaletteSize } from "../utils/ColorUtils";
 import { effectPixel } from "../utils/EffectPixel";
 import { createProgram, shaderSrc, uniformsOf } from "../utils/GlUtils";
+import { type Daylight, lightAt } from "../utils/SunPosition";
 import { TILE_DEFINES } from "../utils/TileCodec";
 
 import marchFragSrc from "../shaders/ice-march/march.frag.glsl?raw";
@@ -42,7 +43,8 @@ export class IceMarchPass {
     private readonly paletteTex: WebGLTexture,
     /** Where the ice is broken, null before any is (BrokenIce). */
     private readonly brokenIce: () => WebGLTexture | null,
-    mapW: number,
+    private readonly mapW: number,
+    private readonly mapH: number,
   ) {
     this.program = createProgram(
       gl,
@@ -65,7 +67,13 @@ export class IceMarchPass {
   }
 
   /** `now`: seconds of the game. `view`: what is on screen, tiles. */
-  draw(camera: Float32Array, zoom: number, view: Area, now: number): void {
+  draw(
+    camera: Float32Array,
+    zoom: number,
+    view: Area,
+    now: number,
+    light: Daylight,
+  ): void {
     if (this.marches.empty) return;
     const crossings = this.marches.shown(now);
     if (zoom < SHOWS) return;
@@ -93,6 +101,9 @@ export class IceMarchPass {
       gl.uniform1f(u("uCrowd"), c.crowd);
       gl.uniform1f(u("uLeft"), 1 - since / TRACKS_LAST);
       gl.uniform1i(u("uSeed"), c.seed);
+      const x = (c.x + (c.wayX * c.long) / 2) / this.mapW;
+      const y = (c.y + (c.wayY * c.long) / 2) / this.mapH;
+      gl.uniform1f(u("uDay"), lightAt(light, x, y));
       this.quad.draw(u, area);
     }
   }

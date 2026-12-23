@@ -14,6 +14,7 @@ import {
   computeNukeBlastCounts,
   listNukeBreakAlliance,
 } from "@sovnation/engine-lib/execution/NukeAlliance";
+import { addHit, Harm } from "@sovnation/engine-lib/game/StrikeRules";
 import { TileSet } from "@sovnation/engine-lib/game/TileSet";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import {
@@ -42,6 +43,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { noToll, reportBombs, type StrikeToll } from "./strike/Strike";
 
 const SPRITE_RADIUS = 16;
 
@@ -192,6 +194,11 @@ export class NukeExecution implements Execution {
       if (!attackedPlayer.isPlayer()) {
         continue;
       }
+      // SovNation: whoever the blast really hits is at war with us, not only
+      // the country aimed at (PlayerImpl.noteActOfWar).
+      if (!this.player.isFriendly(attackedPlayer)) {
+        this.mg.wars().hostile(this.player, attackedPlayer, this.mg.ticks());
+      }
 
       // Resolves exploit of alliance breaking in which a pending alliance request
       // was accepted in the middle of a missile attack.
@@ -206,6 +213,7 @@ export class NukeExecution implements Execution {
       const alliance = this.player.allianceWith(attackedPlayer);
       if (alliance !== null) {
         this.player.breakAlliance(alliance);
+        this.mg.wars().hostile(this.player, attackedPlayer, this.mg.ticks());
       }
       if (attackedPlayer !== this.player) {
         attackedPlayer.updateRelation(this.player, -100);
@@ -510,6 +518,8 @@ export class NukeExecution implements Execution {
     // Retrieve all impacted players and the number of tiles
     const tilesPerPlayers = new Map<Player, number>();
     const hitPerPlayers = new Map<Player, TileRef[]>();
+    // What it did to each, for the report.
+    const tolls = new Map<Player, StrikeToll>();
     for (const tile of toDestroy) {
       const owner = mg.owner(tile);
       // The test panel's invincibility: this land shrugs it off.
@@ -542,7 +552,7 @@ export class NukeExecution implements Execution {
       const maxTroops = config.maxTroops(player);
       // Those the blow costs, wherever they are. nukeDeathFactor could compute
       // the complete fallout in a single call instead.
-      const toll = (alive: number) => {
+      const deaths = (alive: number) => {
         let left = alive;
         for (let i = 0; i < numImpactedTiles && left > 0; i++) {
           // Diminishing effect as each affected tile has been nuked
@@ -555,18 +565,23 @@ export class NukeExecution implements Execution {
         }
         return alive - Math.max(0, left);
       };
-      let due = toll(player.troops());
+      let due = deaths(player.troops());
       for (const attack of player.outgoingAttacks()) {
-        due += toll(attack.troops());
+        due += deaths(attack.troops());
       }
+      const toll = noToll();
+      tolls.set(player, toll);
       // SovNation: the soldiers who stand under it first, all of them, be
       // they more than that: a crowd is a target. Then the same share of the
       // others.
-      due -= armyField(mg)?.blast(player, hitPerPlayers.get(player)!) ?? 0;
+      toll.troops =
+        armyField(mg)?.blast(player, hitPerPlayers.get(player)!) ?? 0;
+      due -= toll.troops;
       let others = player.troops();
       for (const attack of player.outgoingAttacks()) others += attack.troops();
       if (!(due > 0) || !(others > 0)) continue;
       const share = Math.min(1, due / others);
+      toll.troops += others * share;
       player.removeTroops(player.troops() * share);
       for (const attack of player.outgoingAttacks()) attack.lose(share);
     }
@@ -590,6 +605,10 @@ export class NukeExecution implements Execution {
         // treatAFKFriendly matches warship targeting: a disconnected
         // teammate's or ally's units are still not kills.
         const friendly = this.player.isFriendly(unit.owner(), true);
+        const toll = tolls.get(unit.owner());
+        if (toll && Structures.has(type)) {
+          addHit(toll.hits, unit.id(), Harm.Razed);
+        }
         unit.delete(true, friendly ? undefined : this.player);
       }
     }
@@ -618,6 +637,9 @@ export class NukeExecution implements Execution {
           this.player.id(),
           this.dst,
         );
+      }
+      for (const [victim, toll] of tolls) {
+        reportBombs(mg, this.player, victim, toll, this.dst);
       }
     }
 

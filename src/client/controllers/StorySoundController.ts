@@ -29,8 +29,8 @@ const BATTLE = 40;
 const SHIP = 10;
 /** The player's own is news wherever they look, on its side of the map. */
 const MINE: Source = { least: 0.9, always: 0.8 };
-/** A battle of others is a line in the papers. */
-const OTHERS = 0.5;
+/** A battle of others is a line in the papers, a murmur close by. */
+const OTHERS: Source = { others: true };
 
 /** Seconds of the front page's sound before the sheet lies on the desk: all
  *  that is left to hear when it comes without its press. */
@@ -116,12 +116,12 @@ export class StorySoundController implements Controller {
     this.emit(cue, at);
   }
 
-  /** Mine wherever I look, the others' only in view. */
+  /** Mine wherever I look, the others' only close by. */
   private greet({ wonder, tile, owner }: WonderPaysEvent): void {
     const mine = owner === this.game.myPlayer()?.smallID();
     const at = this.ear.at(tile, {
       size: WONDER,
-      ...(mine ? MY_WONDER : {}),
+      ...(mine ? MY_WONDER : OTHERS),
     });
     if (at !== null) this.greetings.push({ cue: GREETINGS[wonder], at });
   }
@@ -142,10 +142,10 @@ export class StorySoundController implements Controller {
   private battle(cue: SoundEffect, x: number, y: number, mine: boolean): void {
     const at = this.ear.atPoint(x, y, {
       size: BATTLE,
-      ...(mine ? MINE : {}),
+      ...(mine ? MINE : OTHERS),
     });
     if (at === null || this.game.isCatchingUp()) return;
-    this.emit(cue, mine ? at : { ...at, gain: at.gain * OTHERS });
+    this.emit(cue, at);
   }
 
   private show(cue: SoundEffect, tile: TileRef, source: Source): void {

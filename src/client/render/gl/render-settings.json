@@ -129,6 +129,7 @@
     "pinScale": 0.38,
     "pinFromZoom": 1.4,
     "pinAtZoom": 2.8,
+    "pinMine": 0.7,
     "quiet": 22,
     "shapes": {
       "City": {

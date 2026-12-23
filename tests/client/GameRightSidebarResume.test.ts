@@ -62,6 +62,19 @@ describe("GameRightSidebar on a resumed save", () => {
   });
 });
 
+describe("the pause button", () => {
+  it("answers at once and is not undone by a late echo of the game", async () => {
+    const el = await mount(false);
+    pauseButton(el).parentElement!.click();
+    await el.updateComplete;
+    expect(pauseButton(el).name).toBe("play");
+    expect(pauseButton(el).parentElement!.classList).toContain("is-on");
+    pauseButton(el).parentElement!.click();
+    await el.updateComplete;
+    expect(pauseButton(el).name).toBe("pause");
+  });
+});
+
 describe("the speed panel", () => {
   it("closes on Escape, and one click opens it again", async () => {
     const el = await mount(false);

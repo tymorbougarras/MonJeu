@@ -51,7 +51,13 @@ export interface GameMap {
   /** The same, but none when all of it is the owner's of `ref`: what to ask
    *  for along a border. Those that are the owner's may still be among them. */
   frontsAcross(ref: TileRef): readonly TileRef[];
-  setCrossings(links: ReadonlyMap<TileRef, readonly TileRef[]>): void;
+  /** `causeways`: the land each open bridge keeps out of the floods. */
+  setCrossings(
+    links: ReadonlyMap<TileRef, readonly TileRef[]>,
+    causeways?: readonly ReadonlySet<TileRef>[],
+  ): void;
+  /** Whether an open bridge keeps the land at `ref` out of the floods. */
+  isCauseway(ref: TileRef): boolean;
   /** Where armies walk over the water: call it again when that changes. */
   setFootWays(ways: FootCrossings, changed: Iterable<TileRef>): void;
   /** Bumped every time a bridge or such a way opens or closes. */

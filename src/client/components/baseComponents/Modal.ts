@@ -1,12 +1,14 @@
 import { LitElement, PropertyValues, html } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { drawerCue } from "../../sound/DeskSounds";
+import { daLeave, playDaLeave } from "../../sovnation/Da";
 import {
   onReducedMotionChange,
   prefersReducedMotion,
 } from "../../utilities/ReducedMotion";
 import { translateText } from "../../Utils";
 import { documentStylesSheet } from "./SharedStyles";
+import { giveKeysBack, keepKeysIn } from "./WindowKeys";
 import "../OfIcon";
 
 export type OModalTab = { key: string; label: string };
@@ -16,6 +18,14 @@ export class OModal extends LitElement {
   static styles = [documentStylesSheet()];
 
   @state() public isModalOpen = false;
+
+  // Closed, and still drawn while it plays its exit (leave()).
+  @state() private leaving = false;
+  // Which closing the exit belongs to: opening again makes it stale.
+  private closing = 0;
+
+  /** What the keyboard was on before the window opened. */
+  private focusBefore: Element | null = null;
 
   // The page's motion-reduce variants look for reduce-motion on an ancestor,
   // and <html> isn't one inside this shadow root: the <aside> carries it too.
@@ -70,6 +80,14 @@ export class OModal extends LitElement {
 
   public onClose?: () => void;
 
+  /** Called when a closed window has left the screen, after its exit. */
+  public onLeft?: () => void;
+
+  /** Whether the window is closed but still seen on its way out. */
+  public get isLeaving(): boolean {
+    return this.leaving;
+  }
+
   public resetScrollToTop(): void {
     this.scrollingToTop = false;
     this.showScrollTopButton = false;
@@ -113,10 +131,76 @@ export class OModal extends LitElement {
       if (!this.inline) {
         OModal.openCount = OModal.openCount + 1;
         if (OModal.openCount === 1) document.body.style.overflow = "hidden";
+        // The map stays in play beside a side panel, and its keys with it.
+        if (!this.sidePanel) keepKeysIn(this);
       }
+      this.comeBack();
       this.isModalOpen = true;
+      if (!this.inline && !this.sidePanel) void this.takeFocus();
       drawerCue("open");
     }
+  }
+
+  /**
+   * The keyboard goes with the window: the arrows scroll it, Tab walks its own
+   * controls, and Space no longer presses the button that opened it.
+   */
+  private async takeFocus(): Promise<void> {
+    const before = document.activeElement;
+    // Not a button the mouse pressed: Space must stay the game's.
+    this.focusBefore = before?.matches(":focus-visible") ? before : null;
+    await this.updateComplete;
+    // Closed meanwhile, or something in it asked for the focus already.
+    if (!this.isModalOpen || this.contains(document.activeElement)) return;
+    this.scrollContainer?.focus({ preventScroll: true });
+  }
+
+  /** The keyboard goes back where it was, unless it went elsewhere meanwhile. */
+  private giveFocusBack(): void {
+    const before = this.focusBefore;
+    this.focusBefore = null;
+    const now = document.activeElement;
+    const free = now === null || now === document.body || this.contains(now);
+    if (free && before instanceof HTMLElement && before.isConnected) {
+      before.focus({ preventScroll: true });
+    }
+  }
+
+  /** Opened again before its exit was over: the window stays. */
+  private comeBack(): void {
+    this.closing++;
+    if (!this.leaving) return;
+    this.leaving = false;
+    const shell = this.renderRoot.querySelector("aside");
+    for (const el of [shell, shell?.firstElementChild]) {
+      for (const motion of el?.getAnimations() ?? []) motion.cancel();
+    }
+  }
+
+  /**
+   * The window leaves the art direction's own way. For everyone else it is
+   * closed already: only its drawing stays until the exit is over, out of
+   * reach of the mouse and the keyboard.
+   */
+  private async leave(): Promise<void> {
+    const shell = this.renderRoot.querySelector("aside");
+    const panel = shell?.firstElementChild;
+    const motion = daLeave();
+    if (!shell || !panel || motion === null) return;
+    if (typeof shell.animate !== "function") return;
+    const closing = ++this.closing;
+    this.leaving = true;
+    shell.animate(
+      [{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }],
+      {
+        duration: motion.options.duration,
+        fill: "forwards",
+      },
+    );
+    await playDaLeave(panel);
+    if (closing !== this.closing) return;
+    this.leaving = false;
+    this.onLeft?.();
   }
 
   public close() {
@@ -124,10 +208,13 @@ export class OModal extends LitElement {
       this.isModalOpen = false;
       drawerCue("close");
       this.resetScrollToTop();
+      giveKeysBack(this);
+      this.giveFocusBack();
       this.onClose?.();
       if (!this.inline) {
         OModal.openCount = Math.max(0, OModal.openCount - 1);
         if (OModal.openCount === 0) document.body.style.overflow = "";
+        void this.leave();
       }
     }
   }
@@ -208,6 +295,7 @@ export class OModal extends LitElement {
   disconnectedCallback() {
     this.stopFollowingMotion?.();
     this.stopFollowingMotion = undefined;
+    giveKeysBack(this);
     // Ensure global counter is decremented if this modal is removed while open.
     if (this.isModalOpen && !this.inline) {
       OModal.openCount = Math.max(0, OModal.openCount - 1);
@@ -263,7 +351,7 @@ export class OModal extends LitElement {
 
   /** Share scrolling and dismissal across pages, centered dialogs, and HUD panels. */
   render() {
-    const shouldRender = this.isModalOpen || this.inline;
+    const shouldRender = this.isModalOpen || this.leaving || this.inline;
     if (!shouldRender) {
       return html``;
     }
@@ -308,6 +396,7 @@ export class OModal extends LitElement {
     return html`
       <aside
         class="${backdropClass} ${this.reduceMotion ? "reduce-motion" : ""}"
+        ?inert=${this.leaving}
         @mousedown=${dismissOnBackdrop ? this.handleBackdropMouseDown : null}
         @mouseup=${dismissOnBackdrop ? this.handleBackdropMouseUp : null}
         @click=${dismissOnBackdrop ? this.handleBackdropClick : null}
@@ -320,12 +409,14 @@ export class OModal extends LitElement {
           ${
             this.inline || this.hideCloseButton
               ? html``
-              : html`<div
-                  class="absolute top-5 right-5 z-10 grid place-items-center text-white cursor-pointer"
+              : html`<button
+                  type="button"
+                  aria-label=${translateText("common.close")}
+                  class="sn-modal-x absolute top-3 right-3 z-10"
                   @click=${() => this.close()}
                 >
-                  <of-icon name="close" size="16"></of-icon>
-                </div>`
+                  <of-icon name="close" size="14"></of-icon>
+                </button>`
           }
           ${
             !this.hideHeader && this.title
@@ -355,11 +446,11 @@ export class OModal extends LitElement {
                 ? html`<button
                     type="button"
                     aria-label=${translateText("common.scroll_to_top")}
-                    class="absolute bottom-4 ${
+                    class="sn-modal-up absolute bottom-4 ${
                       this.inline
                         ? "compact:bottom-[calc(1rem+env(safe-area-inset-bottom))]"
                         : ""
-                    } right-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-black/80 border border-white/20 text-white shadow-lg backdrop-blur-md transition-all hover:bg-white/20 active:scale-95 cursor-pointer"
+                    } right-4 z-20"
                     @click=${this.scrollToTop}
                   >
                     <of-icon name="chevron-up" class="h-5 w-5"></of-icon>

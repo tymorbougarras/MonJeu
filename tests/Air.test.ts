@@ -1,8 +1,10 @@
+import type { TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   PlayerInfo,
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { AirliftExecution } from "@sovnation/engine/execution/air/AirliftExecution";
 import { AirportExecution } from "@sovnation/engine/execution/air/AirportExecution";
@@ -104,6 +106,29 @@ describe("air power", () => {
     expect(them.gold()).toBeGreaterThan(goldThem);
   });
 
+  test("whose land a plane full of soldiers flies to hears of it, once", () => {
+    airport(me, 30, 30);
+    executeTicks(game, 2);
+    me.addTroops(AIRLIFT_TROOPS_PER_LEVEL * 4);
+    const warned = (to: TileRef, from: Unit | null = null) => {
+      game.addExecution(new AirliftExecution(me, to, 1000, from));
+      const said = [game.executeNextTick(), game.executeNextTick()].flatMap(
+        (u) => u[GameUpdateType.UnitIncoming],
+      );
+      expect(me.units(UnitType.TransportPlane).length).toBeGreaterThan(0);
+      return said.map((u) => [u.message, u.playerID]);
+    };
+    expect(warned(game.ref(145, 145))).toEqual([
+      ["events_display.airlift_incoming", them.smallID()],
+    ]);
+    // Nobody's land, or mine: nobody to warn.
+    expect(warned(game.ref(100, 30))).toEqual([]);
+    expect(warned(game.ref(50, 50))).toEqual([]);
+    // The planes of an assault, each from its own base, are told together.
+    const [base] = me.units(UnitType.Airport);
+    expect(warned(game.ref(145, 145), base)).toEqual([]);
+  });
+
   test("an airlift into the wilderness lands and attacks from there", () => {
     airport(me, 30, 30);
     executeTicks(game, 2);
@@ -115,9 +140,9 @@ describe("air power", () => {
     );
     executeTicks(game, 2);
     const [plane] = me.units(UnitType.TransportPlane);
-    // Capped by the airport's level.
+    // Capped by the airport's level, and taken from the army once.
     expect(plane.troops()).toBe(AIRLIFT_TROOPS_PER_LEVEL);
-    expect(me.troops()).toBeLessThan(pool);
+    expect(me.troops()).toBe(pool - AIRLIFT_TROOPS_PER_LEVEL);
     executeTicks(game, 60);
     expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
     expect(game.owner(drop)).toBe(me);
@@ -153,6 +178,46 @@ describe("air power", () => {
     );
     const attack = me.outgoingAttacks().find((a) => a.target() === them);
     expect(attack).toBeDefined();
+  });
+
+  test("a plane starts no war with whoever took the spot in the meantime", () => {
+    const third = game.addPlayer(
+      new PlayerInfo("third", PlayerType.Human, null, "third_id"),
+    );
+    airport(me, 30, 30);
+    executeTicks(game, 2);
+    me.addTroops(AIRLIFT_TROOPS_PER_LEVEL * 4);
+    /** The spot changes hands while the plane is in the air. */
+    const fly = (before: Player | null, after: Player) => {
+      const said = vi.spyOn(game, "displayMessage");
+      const drop = game.ref(100, 30);
+      const others = [drop, ...game.neighbors(drop)];
+      for (const t of others) {
+        if (before !== null) before.conquer(t);
+        else if (game.owner(t).isPlayer()) {
+          (game.owner(t) as Player).relinquish(t);
+        }
+      }
+      game.addExecution(new AirliftExecution(me, drop, 20_000));
+      executeTicks(game, 10);
+      expect(me.units(UnitType.TransportPlane)).toHaveLength(1);
+      for (const t of others) after.conquer(t);
+      executeTicks(game, 80);
+      expect(me.units(UnitType.TransportPlane)).toHaveLength(0);
+      const keys = said.mock.calls.map(([message]) => message);
+      said.mockRestore();
+      return {
+        taken: keys.includes("events_display.airlift_taken"),
+        mine: game.owner(drop) === me,
+      };
+    };
+    const troops = me.troops();
+    expect(fly(them, third)).toEqual({ taken: true, mine: false });
+    expect(fly(null, third)).toEqual({ taken: true, mine: false });
+    expect(game.wars().atWar(me, third)).toBe(false);
+    expect(me.troops()).toBeGreaterThanOrEqual(troops - 1);
+    // My own land, lost meanwhile: they came to fight for it.
+    expect(fly(me, third)).toEqual({ taken: false, mine: true });
   });
 
   /** Flies `troops` to (x, y) and waits for the landing. */
@@ -202,6 +267,24 @@ describe("air power", () => {
     for (const attack of me.outgoingAttacks()) attack.delete();
     executeTicks(game, BRIDGEHEAD_TICKS + 200);
     expect(game.ownerID(drop)).toBe(me.smallID());
+  });
+
+  test("a drop zone outlives a peace, then holds as it did before", () => {
+    game.addExecution(new ArmyFieldExecution());
+    facingCountry(0);
+    airlift(110, 35, AIRLIFT_TROOPS_PER_LEVEL);
+    executeTicks(game, 20);
+    for (const attack of me.outgoingAttacks()) attack.delete();
+    const peace = BRIDGEHEAD_TICKS * 2;
+    game.wars().sign(me, them, game.ticks(), game.ticks() + peace);
+    executeTicks(game, peace);
+    expect(me.bridgeheads).toHaveLength(1);
+    // Still fewer than its garrison can face.
+    them.setTroops(10_000);
+    game.wars().tearUp(me, them);
+    executeTicks(game, 200);
+    expect(me.bridgeheads).toHaveLength(1);
+    expect(game.ownerID(game.ref(110, 35))).toBe(me.smallID());
   });
 
   test("a defense post holds a drop zone past its minute", () => {

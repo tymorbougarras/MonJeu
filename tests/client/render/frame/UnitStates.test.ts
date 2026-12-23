@@ -4,6 +4,7 @@ import {
   moversOf,
   UnitStates,
   unitsOfType,
+  worksAt,
 } from "../../../../src/client/render/frame/UnitStates";
 import type { UnitState } from "../../../../src/client/render/types";
 
@@ -56,5 +57,23 @@ describe("UnitStates", () => {
     expect(ids(buildingsOf(units))).toEqual([9, 7]);
     expect(ids(moversOf(units))).toEqual([2, 1, 4]);
     expect(units.size).toBe(5);
+  });
+});
+
+describe("a building at work", () => {
+  const city = {
+    ...unit(1, "City"),
+    isActive: true,
+    underConstruction: false,
+  } as UnitState;
+
+  it("is neither gone, nor being built, nor stopped", () => {
+    expect(worksAt(city, 100)).toBe(true);
+    expect(worksAt({ ...city, isActive: false }, 100)).toBe(false);
+    expect(worksAt({ ...city, underConstruction: true }, 100)).toBe(false);
+    for (const stop of ["conversionEnd", "disabledEnd"]) {
+      expect(worksAt({ ...city, [stop]: 101 }, 100)).toBe(false);
+      expect(worksAt({ ...city, [stop]: 100 }, 100)).toBe(true);
+    }
   });
 });

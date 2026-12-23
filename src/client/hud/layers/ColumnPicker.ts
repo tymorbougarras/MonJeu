@@ -690,10 +690,14 @@ export class ColumnPicker extends LitElement {
 
   // From its measured size, once drawn: under its anchor, or above it when it
   // fits there and not below, then held 8px inside every edge. Under a button
-  // the start edges line up: both hosts keep theirs near the window's left
-  // edge. A right-click opens it at the pointer.
+  // the start edges line up. A right-click opens it at the pointer.
   private place(box: HTMLElement, anchor: Anchor) {
-    const { width, height } = box.getBoundingClientRect();
+    // Worked out on screen, placed in the zoomed pixels of the menu's HUD.
+    const zoom = box.currentCSSZoom ?? 1;
+    // Its size at rest: it grows as it comes in, and starts out smaller.
+    const drawn = box.getBoundingClientRect();
+    const width = Math.max(drawn.width, box.offsetWidth * zoom);
+    const height = Math.max(drawn.height, box.offsetHeight * zoom);
     let x: number;
     let below: number;
     let above: number;
@@ -710,8 +714,6 @@ export class ColumnPicker extends LitElement {
     const maxX = window.innerWidth - EDGE - width;
     const maxY = window.innerHeight - EDGE - height;
     const y = below > maxY && above >= EDGE ? above : below;
-    // Worked out on screen, placed in the zoomed pixels of the menu's HUD.
-    const zoom = box.currentCSSZoom ?? 1;
     const left = Math.max(EDGE, Math.min(x, maxX)) / zoom;
     const top = Math.max(EDGE, Math.min(y, maxY)) / zoom;
     box.style.setProperty("--menu-x", `${left}px`);

@@ -1,5 +1,8 @@
+import { EventBus } from "@sovnation/shared/EventBus";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HeadsUpMessage } from "../../src/client/hud/layers/HeadsUpMessage";
+import { AlternateViewEvent } from "../../src/client/InputHandler";
+import type { GameView } from "../../src/client/view";
 
 function dispatchPointer(
   target: EventTarget,
@@ -223,5 +226,34 @@ describe("HeadsUpMessage truce", () => {
     await element.updateComplete;
     expect(element.textContent).not.toContain("heads_up_message.truce_over");
     element.remove();
+  });
+});
+
+describe("the banner of the study view", () => {
+  it("says how to leave it for as long as it is open", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    const element = document.createElement(
+      "heads-up-message",
+    ) as HeadsUpMessage;
+    element.eventBus = new EventBus();
+    const no = () => false;
+    element.game = {
+      inSpawnPhase: no,
+      config: () => ({
+        ...{ isReplay: no, isIntentionalSpectator: no, isRandomSpawn: no },
+      }),
+    } as unknown as GameView;
+    document.body.appendChild(element);
+    element.init();
+    const banner = () =>
+      element.querySelector<HTMLElement>('.sov-banner[data-kind="study"]');
+    element.eventBus.emit(new AlternateViewEvent(true));
+    await element.updateComplete;
+    expect(banner()?.textContent).toContain("heads_up_message.study_view");
+    element.eventBus.emit(new AlternateViewEvent(false));
+    await element.updateComplete;
+    expect(banner()).toBeNull();
+    element.remove();
+    vi.unstubAllGlobals();
   });
 });

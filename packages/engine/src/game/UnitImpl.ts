@@ -15,11 +15,17 @@ import {
   GameUpdateType,
   UnitUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { isMercenary } from "@sovnation/engine-api/game/Influences";
+import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   CARRIER_BURST_DAMAGE,
   CARRIER_SINK_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
-import { shelterLeft } from "@sovnation/engine-lib/game/StrikeRules";
+import {
+  captureConversionTicks,
+  shelterLeft,
+  struckEnd,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import {
   snapshotType,
@@ -42,18 +48,9 @@ import { AllUnitParams, EngineUnitInfo, Player, Unit } from "./Game";
 import { GameImpl } from "./GameImpl";
 import { PlayerImpl } from "./PlayerImpl";
 
-/** Ticks a captured structure takes to serve its new owner (30 s + 10 s
- * per level, at most 2.5 min). */
-export const CAPTURE_CONVERSION_BASE_TICKS = 300;
-export const CAPTURE_CONVERSION_TICKS_PER_LEVEL = 100;
-export const CAPTURE_CONVERSION_MAX_TICKS = 1500;
-
-export function captureConversionTicks(level: number): number {
-  return Math.min(
-    CAPTURE_CONVERSION_MAX_TICKS,
-    CAPTURE_CONVERSION_BASE_TICKS + CAPTURE_CONVERSION_TICKS_PER_LEVEL * level,
-  );
-}
+/** What mercenaries took serves nobody until a country has it again: longer
+ *  than any game. */
+const UNMANNED_TICKS = 100_000_000;
 
 /** The ships whose loss is told to their owner. */
 const SUNK_SHIP_NAMES: Partial<Record<UnitType, string>> = {
@@ -257,7 +254,7 @@ export class UnitImpl implements Unit {
     }
     // Told as long as it still shelters the building from strikes.
     return this.isConverting() ||
-      shelterLeft(this._conversionEnd, this.mg.ticks()) > 0
+      shelterLeft(this.struckEnd(), this.mg.ticks()) > 0
       ? { start: this._conversionStart, end: this._conversionEnd }
       : undefined;
   }
@@ -340,9 +337,13 @@ export class UnitImpl implements Unit {
         this._conversionStart = 0;
         this._conversionEnd = 0;
       } else {
+        // Hired soldiers sit on it, and nobody runs it once they are gone.
         this._conversionStart = this.mg.ticks();
         this._conversionEnd =
-          this.mg.ticks() + captureConversionTicks(this._level);
+          this.mg.ticks() +
+          (isMercenary(newOwner.id())
+            ? UNMANNED_TICKS
+            : captureConversionTicks(this._level));
       }
     }
     this._lastOwner = this._owner;
@@ -515,13 +516,17 @@ export class UnitImpl implements Unit {
     // too low-stakes to surface.
     const unit = SUNK_SHIP_NAMES[this._type];
     if (unit === undefined) return;
+    // Those aboard go down with it: how many matters more than the boat.
+    const drowned = this._type === UnitType.TransportShip && this._troops > 0;
 
     this.mg.displayMessage(
-      "events_display.unit_destroyed",
+      drowned
+        ? "events_display.boat_sunk_with"
+        : "events_display.unit_destroyed",
       MessageType.UNIT_DESTROYED,
       this.owner().id(),
       undefined,
-      { unit },
+      drowned ? { troops: renderTroops(this._troops) } : { unit },
       this.id(),
     );
   }
@@ -717,6 +722,15 @@ export class UnitImpl implements Unit {
 
   conversionEnd(): number {
     return this._conversionEnd;
+  }
+
+  struckEnd(): number {
+    return struckEnd({
+      captured: this._lastOwner !== null,
+      start: this._conversionStart,
+      end: this._conversionEnd,
+      level: this._level,
+    });
   }
 
   /**

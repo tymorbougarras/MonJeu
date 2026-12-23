@@ -78,6 +78,7 @@ import {
   startPurchase,
 } from "./Payments";
 import { currentPrice } from "./SalePrice";
+import { isSoloOnlyBuild } from "./sovnation/SoloOnly";
 import { storePlatform } from "./StoreTracking";
 import { STEAM_TIER_CHANGE_IN_APP } from "./SubscriptionPolicy";
 import {
@@ -1703,6 +1704,8 @@ function cosmeticsJsonUrl(cohort: string | null): string {
 }
 
 export async function fetchCosmetics(): Promise<Cosmetics | null> {
+  // No server to ask: every game would wait for the name not to resolve.
+  if (isSoloOnlyBuild()) return null;
   if (__cosmetics !== null) {
     return __cosmetics;
   }

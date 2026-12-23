@@ -3,9 +3,13 @@ import {
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
+import {
+  captureConversionTicks,
+  STRIKE_KNOCKOUT_TICKS,
+} from "@sovnation/engine-lib/game/StrikeRules";
 import { PlayerExecution } from "@sovnation/engine/execution/PlayerExecution";
+import { isSheltered } from "@sovnation/engine/execution/strike/Strike";
 import { Game, Player } from "@sovnation/engine/game/Game";
-import { captureConversionTicks } from "@sovnation/engine/game/UnitImpl";
 import { setup } from "./util/Setup";
 import { executeTicks } from "./util/utils";
 
@@ -88,4 +92,24 @@ test("a hit during the conversion doesn't hide the capture", () => {
   executeTicks(game, 2);
   city.knockOut(10_000);
   expect(city.toUpdate().lastOwnerID).toBe(a.smallID());
+});
+
+test("only a strike shelters a building from the next one", () => {
+  const taken = a.buildUnit(UnitType.City, game.ref(15, 15), {});
+  const struck = a.buildUnit(UnitType.City, game.ref(12, 12), {});
+  const both = a.buildUnit(UnitType.City, game.ref(16, 15), {});
+  b.conquer(taken.tile());
+  b.conquer(both.tile());
+  struck.knockOut(STRIKE_KNOCKOUT_TICKS);
+  executeTicks(game, 20);
+  both.knockOut(STRIKE_KNOCKOUT_TICKS);
+  executeTicks(game, STRIKE_KNOCKOUT_TICKS + 5);
+  expect([taken, struck, both].map((u) => u.isConverting())).toEqual([
+    false,
+    false,
+    false,
+  ]);
+  expect(isSheltered(game, taken)).toBe(false);
+  expect(isSheltered(game, struck)).toBe(true);
+  expect(isSheltered(game, both)).toBe(true);
 });

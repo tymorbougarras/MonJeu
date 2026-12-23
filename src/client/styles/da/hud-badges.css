@@ -115,72 +115,148 @@ effect-badge[size="small"] of-icon {
 /* ------------------------------------------------- what I am under myself */
 
 /* Under one's own card, one square each; pointed at, it says what it does. */
-body.in-game .sov-fx-row {
+body.in-game .sov-under-row {
   display: flex;
   gap: 6px;
   margin: 0;
   pointer-events: auto;
 }
-body.in-game .sov-fx-row effect-badge {
+body.in-game .sov-under-row effect-badge {
   width: 48px;
   height: 48px;
 }
-body.in-game .sov-fx-row effect-badge of-icon {
+body.in-game .sov-under-row effect-badge of-icon {
   width: 24px;
   height: 24px;
 }
-body.in-game .sov-fx {
+/* From three on they tighten, or they would run over the gold beside them. */
+body.in-game .sov-under-row:has(> :nth-child(3)) {
+  gap: 4px;
+}
+body.in-game .sov-under-row:has(> :nth-child(3)) effect-badge {
+  width: 40px;
+  height: 44px;
+}
+body.in-game .sov-under-row:has(> :nth-child(3)) effect-badge of-icon {
+  width: 20px;
+  height: 20px;
+}
+body.in-game .sov-under-row:has(> :nth-child(3)) effect-badge b {
+  font-size: 10.5px;
+}
+body.in-game .sov-under {
   position: relative;
   border-radius: 15px;
   outline-offset: 2px;
 }
-body.in-game .sov-fx-tip {
+/* What to do, hung under the badge: the bubble takes its place. */
+body.in-game .sov-under-todo {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 1;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--da-ink);
+  white-space: nowrap;
+  background: var(--da-surface-solid);
+  box-shadow: var(--da-surface-shadow);
+  border-radius: var(--da-radius-sm, 8px);
+  pointer-events: none;
+}
+body.in-game .sov-under:is(:hover, :focus-visible) .sov-under-todo {
+  display: none;
+}
+body.in-game .sov-under-tip {
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
   z-index: 60;
   display: none;
   flex-direction: column;
-  gap: 3px;
-  width: 250px;
-  padding: 10px 12px;
+  gap: 6px;
+  width: 290px;
+  padding: 12px 14px;
   font-size: 12.5px;
   line-height: 1.35;
   color: var(--da-ink);
-  background: var(--da-surface-color);
+  white-space: normal;
+  background: var(--da-surface-solid);
+  background-size: var(--da-surface-size);
   box-shadow: var(--da-surface-shadow);
-  border-radius: var(--da-radius);
+  border-radius: var(--da-radius-md);
   pointer-events: none;
 }
-body.in-game .sov-fx:is(:hover, :focus-visible) .sov-fx-tip {
+body.in-game .sov-under:is(:hover, :focus-visible) .sov-under-tip {
   display: flex;
   animation: da-fade 120ms var(--da-ease) both;
 }
-body.in-game .sov-fx-tip b {
-  font-size: 13.5px;
+body.in-game .sov-under-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
 }
-body.in-game .sov-fx-tip small {
+body.in-game .sov-under-head b {
+  font-size: 14px;
+}
+body.in-game .sov-under-head > span {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--da-bad);
+}
+body.in-game .sov-under[data-tone="good"] .sov-under-head > span {
+  color: var(--da-good);
+}
+body.in-game .sov-under-tip small {
+  padding-top: 6px;
   font-size: 12px;
   color: var(--da-sub);
-  font-variant-numeric: tabular-nums;
+  border-top: 1px solid rgb(var(--da-ink-rgb) / 0.12);
 }
 
 /* ------------------------------------------- what another country is under */
 
-body.in-game .sov-fx-list {
+body.in-game .sov-under-list {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
   margin: 8px 0 0;
 }
-body.in-game .sov-fx-chip {
+body.in-game .sov-under-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
   color: var(--da-sub);
 }
-body.in-game .sov-fx-chip b {
+body.in-game .sov-under-chip b {
   font-weight: 700;
   color: var(--da-ink);
+}
+/* What it does, under its name and beside its badge. */
+body.in-game .sov-under-list:has(small) {
+  gap: 12px;
+}
+body.in-game .sov-under-chip:has(small) {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 1px 8px;
+  align-items: baseline;
+}
+body.in-game .sov-under-chip:has(small) effect-badge {
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+body.in-game .sov-under-chip:has(small) > span {
+  font-weight: 600;
+  color: var(--da-ink);
+}
+body.in-game .sov-under-chip small {
+  grid-column: 2 / -1;
+  font-size: 12px;
+  line-height: 1.35;
 }

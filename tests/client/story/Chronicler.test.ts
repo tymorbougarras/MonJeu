@@ -1,4 +1,8 @@
-import { UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  MessageType,
+  PlayerType,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import {
   type GameUpdate,
   GameUpdateType,
@@ -133,6 +137,39 @@ const sunk = (id: number, by: number, hunter: number | null): GameUpdate => ({
   by,
   with: hunter,
 });
+
+/** What the game tells a country. */
+const told = (
+  message: string,
+  playerID: number,
+  of: { by?: number; count?: number; at?: [number, number] } = {},
+): GameUpdate => ({
+  type: GameUpdateType.DisplayEvent,
+  message: `events_display.${message}`,
+  messageType: MessageType.WORLD_EVENT,
+  playerID,
+  params: of.count === undefined ? {} : { count: of.count },
+  focusPlayerID: of.by,
+  ...(of.at === undefined ? {} : { focusTile: of.at[1] * W + of.at[0] }),
+});
+
+/** Enough tiles for the land log to see them. */
+const shore = (x: number, id: number) =>
+  Array.from({ length: 64 }, (_, i): [number, number, number] => [
+    x + (i % 8),
+    500 + (i >> 3),
+    id,
+  ]);
+
+/** A country played by the computer. */
+const nation = (id: number) =>
+  makePlayerUpdate({
+    id: `n${id}`,
+    clientID: null,
+    smallID: id,
+    name: "Italy",
+    playerType: PlayerType.Nation,
+  });
 
 describe("Chronicler", () => {
   it("names a great battle after its city, and leaves a stone", () => {
@@ -383,6 +420,107 @@ describe("Chronicler", () => {
     t.next([wonder(1, 1, true)]);
     expect(t.heard).toHaveLength(2);
     expect(t.chronicler.wonder(4)?.held).toBe(true);
+  });
+
+  it("tells a landing once a beach is taken, never one that fails", () => {
+    const t = new Told();
+    t.next([nation(4), nation(5)], shore(2310, 1));
+    t.next([], shore(2290, 4));
+    t.next([told("landing_incoming", 1, { by: 4, at: [2305, 500] })]);
+    // Somebody else takes land there, then the same far from there.
+    t.next([], shore(2310, 2));
+    t.next([], shore(2310, 1));
+    expect(t.moments("landing")).toEqual([]);
+    t.next([], shore(2310, 4));
+    expect(t.moments("landing")).toMatchObject([
+      { x: 2305, y: 500, by: 4, on: 1 },
+    ]);
+    // It is told once; and none of those between two nations.
+    t.next([told("landing_incoming", 5, { by: 4, at: [2305, 500] })]);
+    t.next([], shore(2310, 5));
+    t.next([], shore(2310, 4));
+    expect(t.moments("landing")).toHaveLength(1);
+    // Repelled: a beach taken long after is another story.
+    t.next([told("landing_incoming", 1, { by: 5, at: [2305, 500] })]);
+    t.next([], shore(2310, 1));
+    for (let i = 0; i < 1800; i++) t.next();
+    t.next([], shore(2310, 5));
+    expect(t.moments("landing")).toHaveLength(1);
+  });
+
+  it("keeps the disasters and the plots people are told of", () => {
+    const t = new Told();
+    t.next([nation(4)]);
+    t.next([
+      told("harvest_ruined_flood", 1, { count: 3 }),
+      told("buildings_shaken", 4, { count: 9 }),
+      told("cyberattack_on_you", 1, { count: 12 }),
+      told("cyberattack_on_you", 4, { count: 5 }),
+      told("bounty_on_you", 1),
+    ]);
+    expect(t.moments("disaster")).toEqual([
+      { k: "disaster", t: t.tick, what: "flood", on: 1, lost: 3 },
+    ]);
+    expect(t.moments("secret")).toEqual([
+      { k: "secret", t: t.tick, what: "cyberattack", on: 1, n: 12 },
+      { k: "secret", t: t.tick, what: "bounty", on: 1 },
+    ]);
+    // Both sides of a rising are told of it: it is one moment.
+    t.next([
+      told("guerrilla_won", 1, { by: 2, count: 40 }),
+      told("guerrilla_lost", 2, { by: 1, count: 40 }),
+    ]);
+    t.next([
+      told("guerrilla_won", 1, { by: 4, count: 40 }),
+      told("guerrilla_lost", 4, { by: 1, count: 40 }),
+    ]);
+    const risings = t.moments("secret").filter((m) => m.what === "guerrilla");
+    expect(risings).toMatchObject([
+      { on: 2, by: 1 },
+      { on: 4, by: 1 },
+    ]);
+    // The save keeps them all.
+    t.resume();
+    expect(t.moments("secret")).toHaveLength(4);
+    expect(t.moments("disaster")).toHaveLength(1);
+  });
+
+  it("knows a battle fought on the ice, or around a bridge", () => {
+    const crossing = (y: number): GameUpdate => ({
+      type: GameUpdateType.IceCrossing,
+      attack: "a",
+      owner: 1,
+      from: y * W + 2320,
+      to: y * W + 2340,
+      troops: 100,
+      open: true,
+      broke: false,
+    });
+    // Warsaw.
+    const [x, y] = [2300, 440];
+    const ice = new Told();
+    ice.fight(20, x, y, 60_000);
+    // The one of another front, too far.
+    ice.next([crossing(y + 300)]);
+    ice.fight(300, x, y, 60_000);
+    expect(ice.moments("battle")[0].named).not.toBeNull();
+    expect(ice.moments("battle")[0].way).toBeUndefined();
+    ice.next([crossing(y)]);
+    for (let i = 0; i < 200; i++) ice.next();
+    expect(ice.moments("battle")[0]).toMatchObject({ way: "ice" });
+
+    const bridge = new Told();
+    bridge.next([
+      makeUnitUpdate({
+        id: 77,
+        ownerID: 2,
+        unitType: UnitType.MilitaryBridge,
+        pos: y * W + x + 10,
+        targetTile: y * W + x + 22,
+      }),
+    ]);
+    bridge.fight(320, x, y, 60_000);
+    expect(bridge.moments("battle")[0]).toMatchObject({ way: "bridge" });
   });
 
   it("never stops the game", () => {

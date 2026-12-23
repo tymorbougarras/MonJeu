@@ -69,10 +69,14 @@ export function nearestAirBase(
   mg: Game,
   owner: Player,
   tile: TileRef,
+  /** Leaves out the bases that nothing takes off from in this weather. */
+  shut: (tile: TileRef) => boolean = () => false,
 ): Unit | null {
   return nearestAirBaseOf(
     mg,
-    owner.units(UnitType.Airport, UnitType.AircraftCarrier),
+    owner
+      .units(UnitType.Airport, UnitType.AircraftCarrier)
+      .filter((b) => !shut(b.tile())),
     tile,
   );
 }

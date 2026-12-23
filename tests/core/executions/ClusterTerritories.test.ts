@@ -9,8 +9,12 @@ import { setup } from "../../util/Setup";
 // pin that grouping on shapes held together only by diagonal steps.
 interface TerritoryProbe {
   clusterTerritoryIds: Int32Array | null;
-  initClusterTerritories(clusters: number[][]): void;
-  checkAndAssignTerritory(clusters: number[][], a: number, b: number): void;
+  checkAndAssignTerritory(
+    clusters: number[][],
+    boxes: Int32Array,
+    a: number,
+    b: number,
+  ): void;
 }
 
 let game: Game;
@@ -37,10 +41,20 @@ describe("cluster territories", () => {
     const exec = new PlayerExecution(player);
     exec.init(game, 0);
     const probe = exec as unknown as TerritoryProbe;
-    probe.initClusterTerritories(clusters);
-    probe.clusterTerritoryIds![to] = 99;
-    probe.checkAndAssignTerritory(clusters, to, from);
-    return Array.from(probe.clusterTerritoryIds!);
+    probe.clusterTerritoryIds = new Int32Array(clusters.length).fill(-1);
+    probe.clusterTerritoryIds[to] = 99;
+    const boxes = clusters.flatMap((tiles) => {
+      const xs = tiles.map((t) => game.x(t));
+      const ys = tiles.map((t) => game.y(t));
+      return [
+        Math.min(...xs),
+        Math.min(...ys),
+        Math.max(...xs),
+        Math.max(...ys),
+      ];
+    });
+    probe.checkAndAssignTerritory(clusters, new Int32Array(boxes), to, from);
+    return Array.from(probe.clusterTerritoryIds);
   }
 
   // A staircase that steps one tile sideways per row, with a run at each end
@@ -77,6 +91,17 @@ describe("cluster territories", () => {
       }
     },
   );
+
+  // Its box reaches the other one's land; only its tiles tell them apart.
+  test("a cluster within the box of the land walked over keeps its own", () => {
+    const hook = own([
+      ...Array.from({ length: 9 }, (_, i) => [60 + i, 40] as [number, number]),
+      ...Array.from({ length: 9 }, (_, i) => [60, 41 + i] as [number, number]),
+    ]);
+    const inside = own([[66, 46]]);
+    expect(territories([hook, inside], 0, 1)).toEqual([1, 99]);
+    expect(territories([hook, inside], 1, 0)).toEqual([99, 1]);
+  });
 
   // Row-major refs put the end of one row next to the start of the next:
   // (w-1, y) and (0, y+2) are diagonal neighbors there, but not on the map.

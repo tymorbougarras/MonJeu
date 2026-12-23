@@ -5,10 +5,12 @@ import {
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { BRIDGE_SPAN } from "@sovnation/engine-lib/game/BridgeRules";
+import { ClosedBy } from "@sovnation/engine-lib/game/WorldEvents";
 import { PseudoRandom } from "@sovnation/engine-lib/PseudoRandom";
 import { armyField, LOCAL_RADIUS } from "../../game/ArmyField";
 import { bridgeAim, bridges } from "../../game/Bridges";
 import type { Game, Player, Unit } from "../../game/Game";
+import { ArmyExecution } from "../ArmyExecution";
 import { isWalledCoast } from "../CoastalBatteryExecution";
 import { ConstructionExecution } from "../ConstructionExecution";
 import { DeleteUnitExecution } from "../DeleteUnitExecution";
@@ -20,7 +22,8 @@ import type { NationSavings } from "./NationSavings";
  * is across a narrow water, some of them throw a bridge instead of sending a
  * boat, always (from Medium) where a coastal battery would halve the landing.
  * Once it is open the two countries touch, and they attack as over any
- * border. To defend: an EMP missile closes the bridge an enemy attacks over,
+ * border. To defend: soldiers wait on the bank a bridge is being thrown to, an
+ * EMP missile closes the bridge an enemy attacks over,
  * and they pull down one of their own that a stronger enemy could come by.
  *
  * Stateless, all randomness from the nation's own PseudoRandom: it needs no
@@ -35,13 +38,39 @@ interface BridgeTuning {
   looks: number;
   /** 1 in N attack ticks a bridge is a danger: does something about it. */
   answerOdds: number;
+  /** Share of its army that waits where a bridge comes down. */
+  guards: number;
 }
 
 export const BRIDGE_TUNING: Record<Difficulty, BridgeTuning> = {
-  [Difficulty.Easy]: { odds: 4, careful: false, looks: 1, answerOdds: 6 },
-  [Difficulty.Medium]: { odds: 3, careful: true, looks: 2, answerOdds: 3 },
-  [Difficulty.Hard]: { odds: 2, careful: true, looks: 4, answerOdds: 2 },
-  [Difficulty.Impossible]: { odds: 2, careful: true, looks: 6, answerOdds: 1 },
+  [Difficulty.Easy]: {
+    odds: 4,
+    careful: false,
+    looks: 1,
+    answerOdds: 6,
+    guards: 0,
+  },
+  [Difficulty.Medium]: {
+    odds: 3,
+    careful: true,
+    looks: 2,
+    answerOdds: 3,
+    guards: 0.15,
+  },
+  [Difficulty.Hard]: {
+    odds: 2,
+    careful: true,
+    looks: 4,
+    answerOdds: 2,
+    guards: 0.22,
+  },
+  [Difficulty.Impossible]: {
+    odds: 2,
+    careful: true,
+    looks: 6,
+    answerOdds: 1,
+    guards: 0.3,
+  },
 };
 
 /** A bridge open for less than this (20 s) still waits for the attack it is for. */
@@ -139,6 +168,10 @@ export class NationBridges {
     for (const spot of this.narrows(ours, theirs)) {
       const { far } = bridgeAim(game, this.player, spot);
       if (far === null || game.owner(far) !== target) continue;
+      // Out of the water a bridge finds its way, not through fire or sand.
+      if ((game.closedGround(far) ?? ClosedBy.Flood) !== ClosedBy.Flood) {
+        continue;
+      }
       if (!wanted && !isWalledCoast(game, target, far)) continue;
       const troops =
         tuning.careful && field !== null
@@ -203,7 +236,11 @@ export class NationBridges {
     );
     for (const bridge of all) {
       const far = bridge.targetTile();
-      if (far === undefined || bridge.isUnderConstruction()) continue;
+      if (far === undefined) continue;
+      if (bridge.isUnderConstruction()) {
+        if (this.guard(bridge, far)) return;
+        continue;
+      }
       const shut =
         bridge.owner() === this.player
           ? () => this.pullDown(bridge, far)
@@ -214,6 +251,30 @@ export class NationBridges {
               this.emp?.closeBridge(bridge) === true;
       if (shut()) return;
     }
+  }
+
+  /** Sends soldiers to its bank a bridge is being thrown to, if too few are
+   *  there: whether it does. */
+  private guard(bridge: Unit, far: TileRef): boolean {
+    const { game, player } = this;
+    const by = bridge.owner();
+    if (
+      this.tuning.guards === 0 ||
+      bridge.isConverting() ||
+      by === player ||
+      game.owner(far) !== player ||
+      player.isFriendly(by) ||
+      game.wars().atPeace(player, by) ||
+      !this.random.chance(this.tuning.answerOdds)
+    ) {
+      return false;
+    }
+    const wanted = Math.floor(player.troops() * this.tuning.guards);
+    const there =
+      armyField(game)?.restNear(player, far, LOCAL_RADIUS) ?? wanted;
+    if (there >= wanted) return false;
+    game.addExecution(new ArmyExecution(player, far, wanted - there));
+    return true;
   }
 
   /**

@@ -1,4 +1,4 @@
-import type { GameMap } from "@sovnation/engine-api/game/GameMap";
+import type { GameMap, TileRef } from "@sovnation/engine-api/game/GameMap";
 import {
   FLOOD_RANKS,
   Monsoon,
@@ -7,13 +7,14 @@ import {
 import type { Season } from "@sovnation/engine-lib/game/Seasons";
 import {
   type ActiveWorldEvent,
-  inWorldEvent,
+  inFlood,
   WorldEventKind,
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { smooth } from "./render/gl/places/Dice";
 import type { LaidArea, SeasonPicture } from "./render/gl/seasons/Picture";
 import { Laid } from "./render/gl/seasons/Soil";
 import type { Fire } from "./render/gl/seasons/Wildfire";
+import { type DrySpell, RETURNS } from "./render/gl/sky/DrySpells";
 import { type Storm, stormOf, turnOf } from "./render/gl/storms/Storms";
 
 /** Ticks a storm is still known for once it is over, while it goes. */
@@ -40,6 +41,9 @@ export interface SeasonGame {
    *  them (SeaIce). */
   dry: ReadonlySet<number>;
   dryVersion: number;
+  /** The land that military bridges keep out of the floods, another array
+   *  each time it changes. */
+  kept: readonly TileRef[];
   /** The tiles of all farms, asked for when a drought comes. */
   farms: () => readonly number[];
 }
@@ -58,6 +62,10 @@ export class SeasonPictures {
   private areas = new Map<string, LaidArea>();
   private storms: Storm[] = [];
   private fires: Fire[] = [];
+  /** By the id of their event, for as long as the clouds take to come back. */
+  private spells = new Map<number, DrySpell>();
+  private keptTiles: readonly TileRef[] = [];
+  private kept: ReadonlySet<number> = new Set();
   /** The banks of each monsoon by rank, its rivers with the first. */
   private readonly banks = Array.from({ length: 3 }, () =>
     Array.from({ length: FLOOD_RANKS + 1 }, (): number[] => []),
@@ -85,12 +93,24 @@ export class SeasonPictures {
       );
       changed = true;
     }
+    for (const [id, { until }] of this.spells) {
+      if (now > until + RETURNS) this.spells.delete(id);
+    }
     if (this.syncEvents(game)) changed = true;
+    if (game.kept !== this.keptTiles) {
+      const rivers = riversOf(this.map);
+      this.keptTiles = game.kept;
+      const before = this.kept.size;
+      this.kept = new Set(game.kept.map((t) => rivers.cellOf(t)));
+      if (before + this.kept.size > 0) changed = true;
+    }
     if (!changed) return null;
     return {
       storms: this.storms,
       areas: [...this.areas.values()],
       fires: this.fires,
+      dry: [...this.spells.values()],
+      kept: this.kept,
     };
   }
 
@@ -170,6 +190,11 @@ export class SeasonPictures {
       if (e.kind === WorldEventKind.ForestFire) {
         this.fires = this.fires.filter((f) => f.id !== e.id);
       }
+      const spell = this.spells.get(e.id);
+      if (spell !== undefined) {
+        const until = Math.min(spell.until, game.ticks / 10);
+        this.spells.set(e.id, { ...spell, until });
+      }
       this.put(`event-${e.id}`, Laid.None, [], 0);
       changed = true;
     }
@@ -212,6 +237,9 @@ export class SeasonPictures {
       // Under its smoke, the fire itself.
       if (!fire) return true;
     }
+    if (fire || e.kind === WorldEventKind.Drought) {
+      this.spells.set(e.id, { x, y, radius: e.radius, from, until });
+    }
     switch (e.kind) {
       case WorldEventKind.Flood:
         this.put(`event-${e.id}`, Laid.Flood, this.floodOf(e), from);
@@ -253,7 +281,8 @@ export class SeasonPictures {
     }
   }
 
-  /** What a flood covers: the banks the engine closes, and the river. */
+  /** What a flood covers: the banks the engine closes, and the river. The
+   *  ways that bridges keep dry are apart, for those come and go. */
   private floodOf(e: ActiveWorldEvent): number[] {
     const { map } = this;
     const rivers = riversOf(map);
@@ -262,7 +291,7 @@ export class SeasonPictures {
       if (rivers.rank(cell) === 0) return false;
       const first = this.tileOf(cell);
       return [0, 1, map.width(), map.width() + 1].some((step) =>
-        inWorldEvent(map, e, first + step, e.startAt),
+        inFlood(map, e, first + step, e.startAt),
       );
     });
   }

@@ -27,6 +27,7 @@ import {
 } from "@sovnation/engine-lib/Util";
 import type { Column } from "../../game/ArmyColumns";
 import { armyField, type Landmasses } from "../../game/ArmyField";
+import { bridges } from "../../game/Bridges";
 import { contactsOf } from "../../game/Contacts";
 import { Attack, Game, Player, Unit } from "../../game/Game";
 import {
@@ -581,9 +582,22 @@ export class NationAttackBehavior extends AiAttackBehavior {
         !freeLand &&
         !this.game.hasFallout(t) &&
         // Under water or on fire, it is for later.
-        this.game.closedGround(t) === null
+        this.canStep(ours[i], t)
       ) {
         freeLand = true;
+      }
+    }
+    // A bridge is few tiles of a long border, and may be all of it that a
+    // flood leaves open.
+    for (const { lanes } of bridges(this.game).open()) {
+      const [near, far] = lanes[0];
+      for (const [here, there] of [lanes[0], [far, near]]) {
+        if (this.game.owner(here) !== this.player) continue;
+        const across = this.game.owner(there);
+        const contact = across.isPlayer() ? borders.get(across) : undefined;
+        if (contact === undefined || contact.every === 1) continue;
+        contact.samples.push(there);
+        contact.ours.push(here);
       }
     }
     return { borders, freeLand };

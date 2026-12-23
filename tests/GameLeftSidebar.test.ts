@@ -6,7 +6,11 @@ import type { ColumnPicker } from "../src/client/hud/layers/ColumnPicker";
 import { GameLeftSidebar } from "../src/client/hud/layers/GameLeftSidebar";
 import type { PlayerStats } from "../src/client/hud/layers/PlayerStats";
 import type { TeamStats } from "../src/client/hud/layers/TeamStats";
-import { AlternateViewEvent, InputHandler } from "../src/client/InputHandler";
+import {
+  AlternateViewEvent,
+  InputHandler,
+  SHORT_PRESS_MS,
+} from "../src/client/InputHandler";
 import { UserSettings } from "../src/client/UserSettings";
 import {
   getTranslatedPlayerTeamLabel,
@@ -509,7 +513,10 @@ describe("GameLeftSidebar", () => {
     space("keydown");
     await sidebar.updateComplete;
     expect(button().getAttribute("aria-pressed")).toBe("true");
+    const later = performance.now() + SHORT_PRESS_MS;
+    const now = vi.spyOn(performance, "now").mockReturnValue(later);
     space("keyup");
+    now.mockRestore();
     await sidebar.updateComplete;
     expect(button().getAttribute("aria-pressed")).toBe("false");
 

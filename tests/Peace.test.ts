@@ -107,8 +107,63 @@ describe("War ledger", () => {
     for (const x of a.outgoingAttacks()) x.delete();
     run(WAR_IDLE_TICKS - 20);
     expect(game.wars().atWar(a, b)).toBe(true);
+    expect(events()).toEqual([]);
     run(40);
     expect(game.wars().atWar(a, b)).toBe(false);
+    // Both are told, once.
+    expect(events()).toEqual(["faded"]);
+    expect([seen[0].from, seen[0].to].sort()).toEqual(
+      [a.smallID(), b.smallID()].sort(),
+    );
+  });
+
+  it("says nothing of a war that never was one, nor of the nations'", async () => {
+    const [a, b, n, m] = await stripes([
+      ["a", HUMAN, 40],
+      ["b", HUMAN, 40],
+      ["n", NATION, 40],
+      ["m", NATION, 40],
+    ]);
+    // One shot that took nothing.
+    game.wars().hostile(a, b, game.ticks());
+    attack(n, m, 20_000);
+    run(30);
+    expect(game.wars().between(n, m)!.takenByA).toBeGreaterThan(0);
+    for (const x of n.outgoingAttacks()) x.delete();
+    run(WAR_IDLE_TICKS + 40);
+    expect(game.wars().atWar(a, b)).toBe(false);
+    expect(game.wars().atWar(n, m)).toBe(false);
+    expect(events()).toEqual([]);
+  });
+
+  it("counts whoever a bomb really hits, not only whose land it was aimed at", async () => {
+    const [a, , c, tribe] = await stripes([
+      ["a", HUMAN, 40],
+      ["b", HUMAN, 40],
+      ["c", HUMAN, 40],
+      ["t", PlayerType.Bot, 40],
+    ]);
+    a.buildUnit(UnitType.MissileSilo, game.ref(5, 50), {});
+    vi.spyOn(game.config(), "nukeMagnitudes").mockReturnValue({
+      inner: 12,
+      outer: 30,
+    });
+    // Nobody's land, between the last two.
+    for (let x = 118; x < 122; x++) {
+      for (let y = 48; y < 53; y++) {
+        const t = game.ref(x, y);
+        (game.owner(t) as Player).relinquish(t);
+      }
+    }
+    game.addExecution(
+      new NukeExecution(UnitType.AtomBomb, a, game.ref(119, 50)),
+    );
+    run(3);
+    expect(game.wars().atWar(a, c)).toBe(true);
+    expect(peaceBlock(game, c, a)).toBeNull();
+    expect(game.wars().atWar(a, tribe)).toBe(false);
+    // Too far to be hit.
+    expect(game.wars().atWar(a, game.player("b"))).toBe(false);
   });
 
   it("knows no war with a tribe", async () => {

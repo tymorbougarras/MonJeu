@@ -346,7 +346,9 @@ vec3 water(vec3 c, vec2 pos, ivec2 t, float tag, bool river, float north, float 
 void main() {
   vec2 size = vec2(textureSize(uTerrain, 0));
   vec2 pos = vUV * size;
-  ivec2 t = ivec2(floor(pos));
+  // A pixel whose middle is right on the map's edge is of the last tile: there
+  // is none beyond, and what is read there passes for a frozen sea.
+  ivec2 t = min(ivec2(floor(pos)), ivec2(size) - 1);
   float tag = floor(texelFetch(uTerrain, t, 0).a * 255.0 + 0.5);
   float data = floor(texelFetch(uPaint, t, 0).a * 255.0 + 0.5);
   // Softened from afar, tile by tile up close.

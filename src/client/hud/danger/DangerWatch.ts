@@ -44,10 +44,20 @@ const NOTICES: Readonly<Record<string, DangerKind>> = {
   "events_display.salvo_incoming": "strike",
   "events_display.bombers_incoming": "strike",
   "events_display.assault_incoming": "airborne",
+  "events_display.airlift_incoming": "airborne",
   "events_display.port_blockaded": "fleet",
   "events_display.enemy_carrier_near": "fleet",
   "events_display.mercenaries_on_you": "attack",
+  "events_display.guerrilla_on_you": "attack",
+  "events_display.bridge_toward_you": "attack",
 };
+
+/** Announced once and for all: they neither hush an army's attack, drawn the
+ *  same, nor are hushed by one. */
+const ON_THEIR_OWN: ReadonlySet<string> = new Set([
+  "events_display.guerrilla_on_you",
+  "events_display.bridge_toward_you",
+]);
 
 /** An attack back within this time was asked for: no alarm. */
 const RETALIATION_TICKS = 150;
@@ -69,7 +79,7 @@ export class DangerWatch {
   private readonly seen = new Set<string>();
   /** smallID -> tick of our last attack on them. */
   private readonly struck = new Map<number, number>();
-  private readonly last = new Map<DangerKind, number>();
+  private readonly last = new Map<string, number>();
 
   /** Once a tick: what has just begun, the gravest first. */
   tick(game: GameView): Threat[] {
@@ -87,11 +97,12 @@ export class DangerWatch {
       ...this.attacked(game, me),
     ];
     const now = game.ticks();
-    return threats.filter(({ kind }) => {
-      const before = this.last.get(kind);
+    return threats.filter(({ kind, said }) => {
+      const what = said !== undefined && ON_THEIR_OWN.has(said) ? said : kind;
+      const before = this.last.get(what);
       if (before !== undefined && now - before < QUIET_TICKS[kind])
         return false;
-      this.last.set(kind, now);
+      this.last.set(what, now);
       return true;
     });
   }
