@@ -241,6 +241,15 @@ export class TerritoryPass {
     return this.cpuTileState[y * this.mapW + x] & OWNER_MASK;
   }
 
+  /** ... of one tile in `stride` along the row `y`, from its first. */
+  ownersAlong(y: number, stride: number, into: Uint16Array): void {
+    const { cpuTileState: tiles, mapW } = this;
+    const end = (y + 1) * mapW;
+    for (let at = y * mapW, i = 0; at < end; at += stride, i++) {
+      into[i] = tiles[at] & OWNER_MASK;
+    }
+  }
+
   /**
    * Wire a consumer that will be called once per tile coordinate change while
    * scatter mode is active (i.e., not during a full upload). The renderer

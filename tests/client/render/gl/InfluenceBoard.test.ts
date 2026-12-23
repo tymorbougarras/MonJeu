@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  type Lands,
   InfluenceBoard,
   isClose,
   isConcern,
@@ -33,6 +34,16 @@ function visual(over: Partial<InfluenceVisual> = {}): InfluenceVisual {
   };
 }
 
+/** A map as the board is told it, a tile or a row at a time. */
+function owned(at: Lands["ownerAt"]): Pick<Lands, "ownerAt" | "ownersAlong"> {
+  return {
+    ownerAt: at,
+    ownersAlong: (y, stride, into) => {
+      for (let i = 0; i * stride < W; i++) into[i] = at(i * stride, y);
+    },
+  };
+}
+
 function board(list: InfluenceVisual[], me = 0) {
   const texSubImage2D = vi.fn();
   const gl = new Proxy({ texSubImage2D } as Record<string, unknown>, {
@@ -41,7 +52,7 @@ function board(list: InfluenceVisual[], me = 0) {
   const b = new InfluenceBoard(gl, {
     mapW: W,
     mapH: H,
-    ownerAt,
+    ...owned(ownerAt),
     me: () => me,
   });
   b.set(list);
@@ -63,7 +74,7 @@ describe("InfluenceBoard", () => {
     const b = new InfluenceBoard(gl, {
       mapW: W,
       mapH: H,
-      ownerAt,
+      ...owned(ownerAt),
       me: () => 0,
     });
     units.length = 0;
@@ -140,7 +151,7 @@ describe("InfluenceBoard", () => {
     const b = new InfluenceBoard(gl, {
       mapW: W,
       mapH: H,
-      ownerAt: (x, y) => (loaded ? ownerAt(x, y) : 0),
+      ...owned((x, y) => (loaded ? ownerAt(x, y) : 0)),
       me: () => 3,
     });
     b.set([visual()]);
