@@ -13,6 +13,7 @@ import {
   FIGHT_FIELDS,
   WALKER_FIELDS,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { shadeOf, soldiersOf } from "@sovnation/engine-lib/game/ArmyShade";
 
 /** Soldiers a dot is worth for each half tile of its side, squared. */
 export const SOLDIERS_A_DOT = 500;
@@ -49,7 +50,8 @@ export class ArmyPlaces {
    * Two texels a cell, as the graphics card reads them (RGBA16UI): who, and
    * the shade of those who stand, [owner A, before << 8 | now, owner B, ...];
    * and how many walk, [before << 8 | now, way, ...]: 255 for a dot on every
-   * pixel, way = angle << 8 | pace.
+   * pixel, way = angle << 8 | pace. Those who walk and find no pixel left
+   * darken the land, as if they stood there: a dense crowd hides nobody.
    */
   readonly standing: Uint16Array;
   readonly walking: Uint16Array;
@@ -60,7 +62,12 @@ export class ArmyPlaces {
 
   /** The cells whose texels say two different things. */
   private changed = new Set<number>();
+  /** How dark those who stand are, as last told, by army and cell (keyOf). */
+  private readonly shades = new Map<number, number>();
+  /** Those who walk, by army and cell too. */
   private readonly walks = new Map<number, Walk>();
+  /** Those of `shades` with no room in their cell, for two larger armies. */
+  private readonly left = new Set<number>();
   private stepTick = -1;
   private stepTicks = 1;
   private lastTick = -1;
@@ -90,39 +97,96 @@ export class ArmyPlaces {
     walkers: readonly number[] = [],
   ): void {
     const { standing: st, walking: wk } = this;
-    for (const c of this.changed) {
+    const before = this.changed;
+    this.changed = new Set();
+    for (const c of before) {
       for (const k of [c * 4, c * 4 + 2]) {
+        if (st[k] === 0) continue;
         st[k + 1] = again(st[k + 1] & 255);
-        // Those who walk are told whole each time.
-        wk[k] = (wk[k] & 255) << 8;
+        wk[k] = again(wk[k] & 255);
         if (st[k + 1] === 0 && wk[k] === 0) st[k] = 0;
       }
     }
-    const walked = this.changed;
-    this.changed = new Set();
-    for (const c of walked) if (wk[c * 4] || wk[c * 4 + 2]) this.changed.add(c);
-
     const { owners, cells, values } = shades;
+    const told = new Set<number>(this.left);
+    for (const key of this.walks.keys()) told.add(key);
     for (let i = 0; i < cells.length; i++) {
-      const v = byte(values[i]);
-      const k = this.slot(cells[i], owners[i], v);
-      if (k < 0) continue;
-      st[k + 1] = (st[k + 1] & 0xff00) | v;
-      this.changed.add(cells[i]);
+      told.add(this.hear(owners[i], cells[i], values[i]));
     }
-
+    // Those who walk are told whole each time.
+    this.walks.clear();
     this.gather(walkers);
-    for (const w of this.walks.values()) {
-      const much = byte((w.soldiers / this.fullOfWalkers()) * MOST);
-      const k = this.slot(w.cell, w.owner, much);
-      if (k < 0 || much === 0) continue;
-      wk[k] |= much;
-      wk[k + 1] = wayOf(w.x / w.soldiers, w.y / w.soldiers);
-      this.changed.add(w.cell);
-    }
+    for (const key of this.walks.keys()) told.add(key);
+    for (const key of told) this.put(key, 0);
     this.stepTick = tick;
     this.stepTicks = Math.max(1, stepTicks);
     this.version++;
+  }
+
+  /**
+   * What changed of one army since then, before the next step (key G): from
+   * how it is drawn now it goes on to there, and gets there as the others
+   * finish theirs.
+   */
+  between(
+    tick: number,
+    owner: number,
+    shades: Omit<Shades, "owners">,
+    walkers: readonly number[],
+  ): void {
+    const { cells, values } = shades;
+    const told = new Set<number>();
+    for (const [key, w] of this.walks) {
+      if (w.owner !== owner) continue;
+      told.add(key);
+      this.walks.delete(key);
+    }
+    for (let i = 0; i < cells.length; i++) {
+      told.add(this.hear(owner, cells[i], values[i]));
+    }
+    this.gather(walkers);
+    for (const [key, w] of this.walks) if (w.owner === owner) told.add(key);
+    const now = Math.max(tick, this.lastTick + 1);
+    const way = Math.min(1, (now - this.stepTick) / this.stepTicks);
+    for (const key of told) this.put(key, this.stepTick < 0 ? 0 : way);
+    this.version++;
+  }
+
+  /** That army's shade in that cell, as told. */
+  private hear(owner: number, cell: number, shade: number): number {
+    const key = keyOf(cell, owner);
+    const v = byte(shade);
+    if (v > 0) this.shades.set(key, v);
+    else this.shades.delete(key);
+    return key;
+  }
+
+  /**
+   * Has the texels of an army's cell go, from `way` (0..1) of this step on,
+   * from what they show there to what was told.
+   */
+  private put(key: number, way: number): void {
+    const { standing: st, walking: wk } = this;
+    const cell = Math.floor(key / OWNERS);
+    const w = this.walks.get(key);
+    const full = this.fullOfWalkers();
+    const soldiers = w?.soldiers ?? 0;
+    const walk = byte((Math.min(soldiers, full) / full) * MOST);
+    let shade = this.shades.get(key) ?? 0;
+    const more = (soldiers - full) / this.cell ** 2;
+    if (more > 0) shade = Math.max(shade, shadeOf(soldiersOf(shade) + more));
+    this.left.delete(key);
+    const k = this.slot(cell, key % OWNERS, shade + walk);
+    if (k < 0) {
+      if (shade > 0) this.left.add(key);
+      return;
+    }
+    st[k + 1] = onward(st[k + 1], shade, way);
+    wk[k] = onward(wk[k], walk, way);
+    if (w !== undefined && walk > 0) {
+      wk[k + 1] = wayOf(w.x / w.soldiers, w.y / w.soldiers);
+    }
+    this.changed.add(cell);
   }
 
   /** Soldiers on the move that put a dot on every pixel of a cell. */
@@ -134,7 +198,6 @@ export class ArmyPlaces {
    *  cell, a little in the next. */
   private gather(walkers: readonly number[]): void {
     const { cw, walks } = this;
-    walks.clear();
     for (let i = 0; i + WALKER_FIELDS <= walkers.length; i += WALKER_FIELDS) {
       const [owner, , cell, next, into, soldiers, pace] = walkers.slice(
         i,
@@ -148,7 +211,7 @@ export class ArmyPlaces {
         [next, soldiers * into],
       ]) {
         if (n <= 0) continue;
-        const key = at * 4096 + owner;
+        const key = keyOf(at, owner);
         let w = walks.get(key);
         if (w === undefined) {
           walks.set(key, (w = { cell: at, owner, soldiers: 0, x: 0, y: 0 }));
@@ -227,6 +290,8 @@ export class ArmyPlaces {
       }
     }
     if (much === 0 || leastMen >= much) return -1;
+    const other = keyOf(cell, st[least]);
+    if (st[least] !== 0 && this.shades.has(other)) this.left.add(other);
     st[least] = owner;
     st[least + 1] = wk[least] = wk[least + 1] = 0;
     return least;
@@ -312,6 +377,21 @@ function byte(v: number): number {
 /** The same before and now. */
 function again(v: number): number {
   return (v << 8) | v;
+}
+
+/** From what [before << 8 | now] shows at `way` (0..1), on to `to`; those who
+ *  come where nobody was are ahead of that, as far as `way` is. */
+function onward(pair: number, to: number, way: number): number {
+  if (way >= 1) return again(to);
+  const now = pair & 255;
+  const shown = (pair >> 8) * (1 - way) + now * way;
+  return (byte((shown - to * way) / (1 - way)) << 8) | to;
+}
+
+/** A place in the lists for each army of each cell. */
+const OWNERS = 4096;
+function keyOf(cell: number, owner: number): number {
+  return cell * OWNERS + owner;
 }
 
 function wayOf(x: number, y: number): number {

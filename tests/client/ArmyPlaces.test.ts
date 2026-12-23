@@ -1,3 +1,4 @@
+import { soldiersOf } from "@sovnation/engine-lib/game/ArmyShade";
 import {
   ArmyPlaces,
   SOLDIERS_A_DOT,
@@ -38,6 +39,67 @@ describe("what the drawing of the armies is told", () => {
     expect(told(p, 4, 1)!.shade[1]).toBe(50);
     expect(told(p, 4, 2)!.shade[1]).toBe(120);
     expect(told(p, 4, 3)).toBeNull();
+  });
+
+  test("the smallest of three is seen again as soon as there is room", () => {
+    const p = new ArmyPlaces(64, 64, 8);
+    p.step(5, 5, { owners: [1, 2], cells: [4, 4], values: [50, 120] });
+    // A larger army passes: nothing more is told of the one it hides.
+    p.step(10, 5, none, [3, 1, 4, 5, 0, 60_000, 3]);
+    expect(told(p, 4, 1)).toBeNull();
+    expect(told(p, 4, 3)!.walk[1]).toBeGreaterThan(100);
+    for (const tick of [15, 20, 25]) p.step(tick, 5, none);
+    expect(told(p, 4, 1)!.shade[1]).toBe(50);
+    expect(told(p, 4, 3)).toBeNull();
+  });
+
+  test("a crowd too dense for dots hides nobody: it darkens the land", () => {
+    const p = new ArmyPlaces(64, 64, 8);
+    const full = p.fullOfWalkers();
+    for (const [stand, walk] of [
+      [0, full * 0.7],
+      [0, full * 1.5],
+      [120, full * 2],
+    ]) {
+      p.step(5, 5, { owners: [7], cells: [9], values: [stand] }, [
+        7,
+        1,
+        9,
+        10,
+        0,
+        walk,
+        3,
+      ]);
+      const { shade, walk: dots } = told(p, 9, 7)!;
+      const seen = (dots[1] / 255) * full + soldiersOf(shade[1]) * 64;
+      const there = walk + soldiersOf(stand) * 64;
+      expect(Math.abs(seen / there - 1)).toBeLessThan(0.05);
+    }
+    // They have gone: the land is as dark as before.
+    p.step(10, 5, none);
+    expect(told(p, 9, 7)!.shade[1]).toBe(120);
+  });
+
+  test("one army told between two steps goes on from what is drawn of it", () => {
+    const p = new ArmyPlaces(64, 64, 8);
+    const at = (pair: number[], way: number) =>
+      pair[0] + (pair[1] - pair[0]) * way;
+    p.onTick(5, 0);
+    p.step(5, 5, { owners: [3, 4], cells: [9, 9], values: [200, 80] });
+    p.step(10, 5, { owners: [3], cells: [9], values: [100] });
+    // Two ticks later, 40 % of the way: 160. Now half of them set off.
+    p.between(12, 3, { cells: [9], values: [68] }, [3, 0, 9, 10, 0, 6_000, 3]);
+    const { shade, walk } = told(p, 9, 3)!;
+    expect(at(shade, 0.4)).toBeCloseTo(160, -0.5);
+    expect(shade[1]).toBe(68);
+    expect(walk[0]).toBe(0);
+    expect(walk[1]).toBeGreaterThan(10);
+    // The other army goes on as it was.
+    expect(told(p, 9, 4)!.shade).toEqual([80, 80]);
+    // The next step starts where this one ends.
+    p.step(15, 5, none);
+    expect(told(p, 9, 3)!.shade).toEqual([68, 68]);
+    expect(told(p, 9, 3)!.walk[1]).toBe(0);
   });
 
   test("a group counts in the cell it leaves and the one it enters, whole", () => {
