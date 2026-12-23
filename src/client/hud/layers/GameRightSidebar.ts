@@ -209,6 +209,13 @@ export class GameRightSidebar extends LitElement implements Controller {
     const elapsedSeconds = Math.floor(this.game.elapsedGameSeconds());
 
     if (this.hasWinner) {
+      // Playing on: the war goes on, and so do its clock and its months.
+      if (
+        !this.game.config().isReplay() &&
+        this.game.myPlayer()?.isAlive() === true
+      ) {
+        this.timer = elapsedSeconds;
+      }
       return;
     }
 
