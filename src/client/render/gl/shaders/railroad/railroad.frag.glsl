@@ -61,13 +61,56 @@ const vec3 STEEL = vec3(0.78, 0.80, 0.84);
 const vec3 INK = vec3(0.16, 0.12, 0.16);
 const vec3 GIRDER = vec3(0.70, 0.27, 0.25);
 const vec3 PIER = vec3(0.56, 0.55, 0.58);
+const vec3 DEEP = vec3(0.05, 0.12, 0.2);
+
+// Whether tracks this far along cross water: all of their width does, or none,
+// so that a bridge ends straight across them, however the shore runs.
+bool isBridge(vec2 p, vec2 at) {
+  vec2 way = normalize(vEnds.zw - vEnds.xy);
+  vec2 side = vec2(-way.y, way.x);
+  if (dot(side, vec2(0.6, 0.8)) < 0.0) side = -side;
+  vec2 middle = p - side * at.x;
+  return isWater(ivec2(floor(middle))) ||
+    isWater(ivec2(floor(middle + side * 0.8))) ||
+    isWater(ivec2(floor(middle - side * 0.8)));
+}
 
 // Up close, two tracks side by side, one each way, in pixels of a sixth or of
 // a twelfth of a tile (n). Each is five and a half twelfths off the middle
 // (units/Rails.ts), its rails six twelfths apart.
 
-// What they lie on: stones and sleepers; over water, a deck between two red
-// girders, on piers.
+// A bridge, seen a little from below right like all that stands on the map:
+// open sleepers over the water, a girder on either side, and the lattice that
+// holds the nearer one up, on piers.
+vec4 bridge(vec2 at, float n, vec4 wood) {
+  float d = abs(at.x) * 12.0;
+  if (wood.a > 0.0) return wood;
+  if (d <= 10.0) return vec4(DEEP, 0.72);
+  if (d <= 11.5) return vec4(INK * 1.3, 1.0);
+  bool near = at.x > 0.0;
+  if (d <= 13.5) {
+    bool rivet = mod(floor(at.y * n), n / 3.0) < 1.0;
+    return vec4(GIRDER * (near ? 0.95 : 1.12) * (rivet ? 1.2 : 1.0), 1.0);
+  }
+  if (!near) return vec4(0.0);
+  float pier = mod(at.y, 5.0);
+  if (pier < 1.0 && d < 19.5) {
+    // The foam at its foot.
+    if (d >= 18.5) return vec4(0.88, 0.95, 0.98, 0.75);
+    return vec4(PIER * (d < 14.6 ? 0.55 : pier < 0.5 ? 1.08 : 0.86), 1.0);
+  }
+  if (d < 17.0) {
+    // Crosses, half a tile each, and the bar under them.
+    float x = fract(at.y * 2.0) * 6.0;
+    float y = (d - 13.5) * 1.72;
+    bool bar = d >= 16.0 || abs(x - y) < 0.95 || abs(6.0 - x - y) < 0.95;
+    if (n > 6.0 && !bar) return vec4(DEEP, 0.6);
+    return vec4(GIRDER * (n > 6.0 ? 0.68 : 0.6), 1.0);
+  }
+  return vec4(DEEP, d < 20.0 ? 0.32 : 0.0);
+}
+
+// What they lie on: stones and sleepers, or a bridge.
 vec4 bed(vec2 at, float n, bool wet) {
   float d = abs(at.x) * 12.0;
   float k = floor(at.y * n);
@@ -78,17 +121,7 @@ vec4 bed(vec2 at, float n, bool wet) {
   // The first of its pixels has the light.
   float lit = !fine || mod(k, 4.0) < 1.0 ? 1.12 : 0.88;
   vec3 wood = SLEEPER * lit * (0.94 + 0.12 * dice(floor(k / 4.0), across));
-  if (wet) {
-    if (d <= 11.5) return vec4(sleeper ? wood : INK * 1.4, 1.0);
-    if (d <= 14.0) {
-      bool post = mod(floor(at.y * n), n * 0.5) < n / 6.0;
-      return vec4(GIRDER * (post ? 1.25 : at.x < 0.0 ? 1.05 : 0.8), 1.0);
-    }
-    if (at.x < 0.0) return vec4(0.0);
-    bool pier = mod(at.y, 5.0) < 1.0;
-    if (pier && d < 18.0) return vec4(PIER * (d < 15.0 ? 0.6 : 0.95), 1.0);
-    return vec4(0.05, 0.12, 0.2, d < 19.0 ? 0.3 : 0.0);
-  }
+  if (wet) return bridge(at, n, vec4(wood, sleeper ? 1.0 : 0.0));
   // Its edge is not straight: stones roll down.
   float edge = 11.4 + 1.6 * dice(floor(at.y * 4.0), at.x < 0.0 ? 7.0 : 3.0);
   if (d > edge) {
@@ -210,8 +243,7 @@ void main() {
   shown = min(shown, 1.0);
 
   if (uPart == 0) {
-    // One doesn't see the river through a bridge.
-    bool wet = isWater(tc);
+    bool wet = isBridge(p, at);
     vec4 c = bed(at, n, wet);
     if (c.a <= 0.0) discard;
     float solid = joins ? 1.0 : wet ? min(1.0, shown * 1.5) : shown;
