@@ -238,6 +238,35 @@ export class Courses {
     return t;
   }
 
+  /** The same, for what is placed by something else (Rails.ts, Flights.ts). */
+  place(
+    id: number,
+    x: number,
+    y: number,
+    heading: number,
+    tick: number,
+  ): Course {
+    let t = this.tracks.get(id);
+    const isNew = t === undefined || tick - t.tick > LOST;
+    if (t === undefined) {
+      t = new Track(undefined);
+      this.tracks.set(id, t);
+    } else if (t.tick === tick) return t;
+    const leaps = isNew || far(x - t.x, y - t.y);
+    const atX = leaps ? x : t.lastX + (t.x - t.lastX) * this.shown;
+    const atY = leaps ? y : t.lastY + (t.y - t.lastY) * this.shown;
+    const way = leaps
+      ? heading
+      : t.lastHeading + (t.heading - t.lastHeading) * this.shown;
+    t.tick = tick;
+    this.tick = tick;
+    t.x = x;
+    t.y = y;
+    t.heading = way + shortWay(heading - way);
+    this.goOn(t, atX, atY, way);
+    return t;
+  }
+
   /** The tick is drawn from `from` on: that is where it is at (x, y). */
   private goOn(t: Track, x: number, y: number, heading: number): void {
     const k = 1 / (1 - this.from);

@@ -17,7 +17,9 @@ import {
 } from "@sovnation/engine-api/game/GameUpdates";
 import type { MapLayer } from "@sovnation/engine-api/game/MapFiles";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
+import type { TrainRun } from "../../view/MotionPlanResolver";
 import type { GunSquare } from "../frame/derive/GunWaters";
+import type { LaidRail } from "../frame/RailroadCache";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type {
   AttackRingInput,
@@ -356,6 +358,11 @@ export class MapRenderer {
     return this.renderer?.seaAt(x, y) ?? null;
   }
 
+  /** Where a unit that moves is drawn now, in tiles; null if it is not. */
+  drawnAt(unitID: number): { x: number; y: number } | null {
+    return this.renderer?.drawnAt(unitID) ?? null;
+  }
+
   get contextLossCount(): number {
     return this.lossCount;
   }
@@ -460,13 +467,18 @@ export class MapRenderer {
   }
   uploadRailroadState(
     data: Uint8Array,
+    rails: ReadonlyMap<number, LaidRail>,
     dirtyRowMin?: number,
     dirtyRowMax?: number,
   ): void {
-    this.renderer?.uploadRailroadState(data, dirtyRowMin, dirtyRowMax);
+    this.renderer?.uploadRailroadState(data, rails, dirtyRowMin, dirtyRowMax);
   }
-  updateUnits(units: Map<number, UnitState>, gameTick: number): void {
-    this.renderer?.updateUnits(units, gameTick);
+  updateUnits(
+    units: Map<number, UnitState>,
+    gameTick: number,
+    trains?: ReadonlyMap<number, TrainRun>,
+  ): void {
+    this.renderer?.updateUnits(units, gameTick, trains);
   }
   playEffects(units: Map<number, UnitState>, gameTick: number): void {
     this.renderer?.playEffects(units, gameTick);

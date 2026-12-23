@@ -17,6 +17,7 @@ import {
 } from "../../../../src/client/render/gl/passes/WakePass";
 import { createRenderSettings } from "../../../../src/client/render/gl/RenderSettings";
 import { Courses } from "../../../../src/client/render/gl/units/Courses";
+import { Rails } from "../../../../src/client/render/gl/units/Rails";
 import { UNIT_LOOKS } from "../../../../src/client/render/gl/units/UnitLooks";
 import { displayDpr } from "../../../../src/client/render/gl/utils/Dpr";
 import type { UnitState } from "../../../../src/client/render/types";
@@ -88,6 +89,8 @@ function play(
   const inner = {
     gl: { ARRAY_BUFFER: 0, bindBuffer: vi.fn(), bufferSubData: vi.fn() },
     courses: new Courses(W),
+    rails: new Rails(),
+    vehicles: [],
     typeToAtlasCol: new Map(COLUMNS.map((t, i) => [t, i])),
     groundBuf: ground,
     missileBuf: missile,

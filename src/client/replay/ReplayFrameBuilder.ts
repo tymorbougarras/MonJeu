@@ -107,7 +107,13 @@ export class ReplayFrameBuilder {
     const h = header.mapHeight;
     this.trails = new TrailManager(w, h);
     this.spirals = new SpiralTrails(w);
-    this.railroads = new RailroadCache(w, h);
+    this.railroads = new RailroadCache(
+      w,
+      h,
+      false,
+      // Bit 7 is land.
+      (tile) => (this.baseTerrain?.[tile] ?? 0x80) < 0x80,
+    );
 
     this.index(header, header.players);
 
@@ -119,6 +125,8 @@ export class ReplayFrameBuilder {
       trailState: this.trails.getTrailState(),
       spiralRibbons: this.spirals.getRibbons(),
       railroadState: this.railroads.railroadState,
+      rails: this.railroads.rails,
+      trainRuns: new Map(),
       units: new Map(),
       players: new Map(),
       names: this.names,

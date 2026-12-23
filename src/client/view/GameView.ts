@@ -158,7 +158,9 @@ export class GameView implements GameLike {
   private _clustersDirty = true;
 
   private unitGrid: UnitGrid<UnitView>;
-  private readonly motion = new MotionPlanResolver();
+  private readonly motion = new MotionPlanResolver((path, stops) =>
+    this.railroadCache.lineOf(path, stops),
+  );
   /** How the resolver moves this view's units. */
   private readonly plannedUnits: PlannedUnits = {
     tileOf: (id) => {
@@ -220,7 +222,9 @@ export class GameView implements GameLike {
     const mapH = this._map.height();
     this.trailManager = new TrailManager(mapW, mapH);
     this.spiralTrails = new SpiralTrails(mapW);
-    this.railroadCache = new RailroadCache(mapW, mapH, true);
+    this.railroadCache = new RailroadCache(mapW, mapH, true, (tile) =>
+      this._map.isWater(tile as TileRef),
+    );
 
     // Long-lived FrameData. Most fields are mutable references to long-lived
     // buffers (tileState, trailState, etc.); changedTiles points at this
@@ -235,6 +239,8 @@ export class GameView implements GameLike {
       trailState: this.trailManager.getTrailState(),
       spiralRibbons: this.spiralTrails.getRibbons(),
       railroadState: this.railroadCache.railroadState,
+      rails: this.railroadCache.rails,
+      trainRuns: this.motion.trainRuns(),
       units: this._unitStates,
       players: this._playerStates,
       names: this._names,

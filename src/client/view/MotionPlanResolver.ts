@@ -9,6 +9,7 @@
  */
 
 import type { MotionPlanRecord } from "@sovnation/engine-lib/game/MotionPlans";
+import type { RailLine } from "../render/frame/RailLine";
 
 export interface GridMotionPlan {
   planId: number;
@@ -17,12 +18,25 @@ export interface GridMotionPlan {
   path: Uint32Array;
 }
 
-interface TrainMotionPlan {
+/** A train's way, as what draws it needs it (units/Rails.ts). */
+export interface TrainRun {
+  readonly startTick: number;
+  /** Tiles of the path a tick. */
+  readonly speed: number;
+  /** Back to front, behind the engine. */
+  readonly carUnitIds: ArrayLike<number>;
+  /** Where in the path each railroad but the first begins, then its length. */
+  readonly stops: ArrayLike<number>;
+  /** A point for each tile of the path. */
+  readonly line: RailLine;
+}
+
+interface TrainMotionPlan extends TrainRun {
   planId: number;
-  speed: number;
   spacing: number;
   carUnitIds: Uint32Array;
   path: Uint32Array;
+  stops: Uint32Array;
   cursor: number;
   usedTilesBuf: Uint32Array;
   usedHead: number;
@@ -40,6 +54,12 @@ export interface PlannedUnits {
   rest(id: number): void;
 }
 
+const NO_LINE: RailLine = {
+  xs: new Float32Array(0),
+  ys: new Float32Array(0),
+  at: new Float32Array(0),
+};
+
 const asUint32 = (a: ArrayLike<number>): Uint32Array =>
   a instanceof Uint32Array ? a : Uint32Array.from(a);
 
@@ -49,6 +69,19 @@ export class MotionPlanResolver {
   private readonly trainUnitToEngine = new Map<number, number>();
   private readonly idsCache: number[] = [];
   private idsDirty = true;
+
+  /** `lineOf`: the line a train takes along its path (RailroadCache). */
+  constructor(
+    private readonly lineOf: (
+      path: Uint32Array,
+      stops: Uint32Array,
+    ) => RailLine = () => NO_LINE,
+  ) {}
+
+  /** Trains under way, by their engine's id. */
+  trainRuns(): ReadonlyMap<number, TrainRun> {
+    return this.trains;
+  }
 
   /** Grid plans by unit id (nuke telegraphs and the attack panel read them). */
   gridPlans(): ReadonlyMap<number, GridMotionPlan> {
@@ -96,12 +129,17 @@ export class MotionPlanResolver {
         if (existing && record.planId <= existing.planId) continue;
         if (existing) this.clearTrainPlan(record.engineUnitId);
         const carUnitIds = asUint32(record.carUnitIds);
+        const path = asUint32(record.path);
+        const stops = asUint32(record.stops);
         this.trains.set(record.engineUnitId, {
           planId: record.planId,
+          startTick: record.startTick,
+          stops,
+          line: this.lineOf(path, stops),
           speed: record.speed,
           spacing: record.spacing,
           carUnitIds,
-          path: asUint32(record.path),
+          path,
           cursor: 0,
           usedTilesBuf: new Uint32Array(
             Math.max(0, carUnitIds.length * record.spacing + 3),

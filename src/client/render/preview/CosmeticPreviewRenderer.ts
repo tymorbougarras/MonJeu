@@ -573,7 +573,8 @@ export class CosmeticPreviewRenderer {
     );
     pass.setLocalPlayer(PREVIEW_OWNER_ID);
     pass.setLocalRailColor(...LOCAL_RAIL_COLOR);
-    pass.uploadRailroadState(getPreviewRailLoop().railroadState);
+    const { railroadState, rails } = getPreviewRailLoop();
+    pass.uploadRailroadState(railroadState, rails);
     return pass;
   }
 

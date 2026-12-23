@@ -1,3 +1,5 @@
+import type { TrainRun } from "../../view/MotionPlanResolver";
+import type { LaidRail } from "../frame/RailroadCache";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import type { FrameEvents } from "./FrameEvents";
 import type {
@@ -26,7 +28,12 @@ export interface FrameData {
   readonly namesSnap?: boolean;
   readonly tileState: Uint16Array;
   readonly trailState: Uint16Array;
+  /** By tile: whether tracks run over it. */
   readonly railroadState: Uint8Array;
+  /** Every railroad, as it is drawn, by its id. */
+  readonly rails: ReadonlyMap<number, LaidRail>;
+  /** The trains whose way is known, by their engine's id. */
+  readonly trainRuns: ReadonlyMap<number, TrainRun>;
   readonly units: ReadonlyMap<number, UnitState>;
   readonly players: ReadonlyMap<number, PlayerState>;
   readonly names: ReadonlyMap<string, NameEntry>;

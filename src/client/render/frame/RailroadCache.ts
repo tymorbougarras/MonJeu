@@ -5,12 +5,8 @@
  * construction/destruction/snap delta events. This cache accumulates them
  * every tick so consumers that start later can reconstruct the full set.
  *
- * Includes orientation computation, construction animation, and a per-tile
- * Uint8Array ready for GPU upload.
- *
- * Ported verbatim from openfront-workspace/packages/shim/src/railroad-cache.ts;
- * only imports changed (types come from engine-api game/GameUpdates instead of
- * the shim's local types module).
+ * It works out the line each railroad takes (RailLine.ts), lays it from both
+ * ends when it is new, and keeps which tiles there are tracks over.
  */
 
 import {
@@ -20,101 +16,49 @@ import {
   RailroadDestructionUpdate,
   RailroadSnapUpdate,
 } from "@sovnation/engine-api/game/GameUpdates";
+import { measure, type RailLine, railLine } from "./RailLine";
 
-// Regular enum (not const enum) for cross-package use.
-enum RailType {
-  VERTICAL,
-  HORIZONTAL,
-  TOP_LEFT,
-  TOP_RIGHT,
-  BOTTOM_LEFT,
-  BOTTOM_RIGHT,
-}
-
-export interface RailTile {
-  ref: number;
-  type: RailType;
-}
-
-interface RailroadAnim {
-  tiles: RailTile[];
-  headIndex: number;
-  tailIndex: number;
-  complete: boolean;
+/** A railroad as it is drawn. */
+export interface LaidRail {
+  /** The game's tiles; the line has a point for each. */
+  readonly tiles: readonly number[];
+  readonly line: RailLine;
+  /** 1 where it runs over water, or next to it. */
+  readonly bridge: Uint8Array;
+  /** The points not laid yet: from `head` on, up to `tail`. */
+  head: number;
+  tail: number;
 }
 
 const RAIL_INCREMENT = 3;
 
-// ---------------------------------------------------------------------------
-// Orientation helpers
-// ---------------------------------------------------------------------------
-
-function railExtremity(tile: number, next: number, w: number): RailType {
-  const dx = (next % w) - (tile % w);
-  const dy = (next - (next % w)) / w - (tile - (tile % w)) / w;
-  if (dx === 0) return RailType.VERTICAL;
-  if (dy === 0) return RailType.HORIZONTAL;
-  return RailType.VERTICAL;
+/** A railroad all laid along these tiles. */
+export function laidRail(
+  tiles: readonly number[],
+  mapW: number,
+  isWater?: (tile: number) => boolean,
+): LaidRail {
+  const line = railLine(tiles, mapW, isWater);
+  const bridge = new Uint8Array(tiles.length);
+  if (isWater !== undefined) {
+    for (let i = 0; i < tiles.length; i++) {
+      if (!isWater(tileAt(line, i, mapW))) continue;
+      bridge[i] = 1;
+      if (i > 0) bridge[i - 1] = 1;
+      if (i + 1 < tiles.length) bridge[i + 1] = 1;
+    }
+  }
+  return { tiles, line, bridge, head: tiles.length, tail: tiles.length };
 }
 
-function railDirection(
-  prev: number,
-  cur: number,
-  next: number,
-  w: number,
-): RailType {
-  const x1 = prev % w,
-    y1 = (prev - x1) / w;
-  const x2 = cur % w,
-    y2 = (cur - x2) / w;
-  const x3 = next % w,
-    y3 = (next - x3) / w;
-  const dx1 = x2 - x1,
-    dy1 = y2 - y1;
-  const dx2 = x3 - x2,
-    dy2 = y3 - y2;
-  if (dx1 === dx2 && dy1 === dy2) {
-    return dx1 !== 0 ? RailType.HORIZONTAL : RailType.VERTICAL;
-  }
-  if ((dx1 === 0 && dx2 !== 0) || (dx1 !== 0 && dx2 === 0)) {
-    if (dx1 === 0 && dx2 === 1 && dy1 === -1) return RailType.BOTTOM_RIGHT;
-    if (dx1 === 0 && dx2 === -1 && dy1 === -1) return RailType.BOTTOM_LEFT;
-    if (dx1 === 0 && dx2 === 1 && dy1 === 1) return RailType.TOP_RIGHT;
-    if (dx1 === 0 && dx2 === -1 && dy1 === 1) return RailType.TOP_LEFT;
-    if (dx1 === 1 && dx2 === 0 && dy2 === -1) return RailType.TOP_LEFT;
-    if (dx1 === -1 && dx2 === 0 && dy2 === -1) return RailType.TOP_RIGHT;
-    if (dx1 === 1 && dx2 === 0 && dy2 === 1) return RailType.BOTTOM_LEFT;
-    if (dx1 === -1 && dx2 === 0 && dy2 === 1) return RailType.BOTTOM_RIGHT;
-  }
-  return RailType.VERTICAL;
-}
-
-export function computeRailTiles(tileRefs: number[], w: number): RailTile[] {
-  if (tileRefs.length === 0) return [];
-  if (tileRefs.length === 1)
-    return [{ ref: tileRefs[0]!, type: RailType.VERTICAL }];
-  const result: RailTile[] = [];
-  result.push({
-    ref: tileRefs[0]!,
-    type: railExtremity(tileRefs[0]!, tileRefs[1]!, w),
-  });
-  for (let i = 1; i < tileRefs.length - 1; i++) {
-    result.push({
-      ref: tileRefs[i]!,
-      type: railDirection(tileRefs[i - 1]!, tileRefs[i]!, tileRefs[i + 1]!, w),
-    });
-  }
-  const last = tileRefs.length - 1;
-  result.push({
-    ref: tileRefs[last]!,
-    type: railExtremity(tileRefs[last]!, tileRefs[last - 1]!, w),
-  });
-  return result;
-}
+/** The tile that a point of the line is on. */
+const tileAt = ({ xs, ys }: RailLine, i: number, mapW: number) =>
+  Math.round(ys[i]) * mapW + Math.round(xs[i]);
 
 export class RailroadCache {
-  private mapW: number;
-  private anims = new Map<number, RailroadAnim>();
+  private readonly laid = new Map<number, LaidRail>();
+  /** Those still being laid. */
+  private readonly laying = new Set<LaidRail>();
 
   /**
    * Per-tile reference count. Multiple railroads can share tiles at junctions
@@ -123,13 +67,13 @@ export class RailroadCache {
    */
   private tileRefCount = new Map<number, number>();
 
-  /** Per-tile railroad state (0=none, 1-6 = RailType+1). Ready for GPU upload. */
+  /** By tile: whether tracks run over it (0 or 1), where their lines go. */
   readonly railroadState: Uint8Array;
 
   /** True if railroadState changed this tick. */
   railroadDirty = false;
 
-  /** The rows it changed in: only those need uploading. */
+  /** The rows it changed in. */
   dirtyRowMin = Infinity;
   dirtyRowMax = -1;
 
@@ -138,12 +82,43 @@ export class RailroadCache {
 
   /** `resumes`: the rails its very first tick tells of were there before. */
   constructor(
-    mapW: number,
+    private readonly mapW: number,
     mapH: number,
     private resumes = false,
+    private readonly isWater?: (tile: number) => boolean,
   ) {
-    this.mapW = mapW;
     this.railroadState = new Uint8Array(mapW * mapH);
+  }
+
+  /** Every railroad by its id. */
+  get rails(): ReadonlyMap<number, LaidRail> {
+    return this.laid;
+  }
+
+  /**
+   * The line of a train: that of each railroad it takes, one after the other.
+   * `path`: all their tiles; `stops`: where in it each but the first begins,
+   * then its length.
+   */
+  lineOf(path: ArrayLike<number>, stops: ArrayLike<number>): RailLine {
+    const n = path.length;
+    const line: RailLine = {
+      xs: new Float32Array(n),
+      ys: new Float32Array(n),
+      at: new Float32Array(n),
+    };
+    const tiles = Uint32Array.from(path);
+    let from = 0;
+    for (let k = 0; k <= stops.length && from < n; k++) {
+      const to = k < stops.length ? Math.min(n, stops[k]) : n;
+      if (to <= from) continue;
+      const leg = railLine(tiles.subarray(from, to), this.mapW, this.isWater);
+      line.xs.set(leg.xs, from);
+      line.ys.set(leg.ys, from);
+      from = to;
+    }
+    measure(line);
+    return line;
   }
 
   /**
@@ -174,12 +149,11 @@ export class RailroadCache {
   }
 
   /**
-   * Whether a railroad is still being drawn in. While none is, a tick
-   * without railroad events changes nothing.
+   * Whether a railroad is still being laid. While none is, a tick without
+   * railroad events changes nothing.
    */
   get animating(): boolean {
-    for (const anim of this.anims.values()) if (!anim.complete) return true;
-    return false;
+    return this.laying.size > 0;
   }
 
   /** Clear the dirty flag after the consumer has uploaded the state. */
@@ -190,36 +164,16 @@ export class RailroadCache {
   }
 
   private write(ref: number, value: number): void {
+    if (this.railroadState[ref] === value) return;
     this.railroadState[ref] = value;
     const row = Math.floor(ref / this.mapW);
     if (row < this.dirtyRowMin) this.dirtyRowMin = row;
     if (row > this.dirtyRowMax) this.dirtyRowMax = row;
   }
 
-  /** Get raw tile refs for the given railroad IDs (for ghost manager overlap resolution). */
-  getRailroadTileRefs(ids: number[]): number[] {
-    const tiles: number[] = [];
-    for (const id of ids) {
-      const anim = this.anims.get(id);
-      if (anim) for (const t of anim.tiles) tiles.push(t.ref);
-    }
-    return tiles;
-  }
-
-  /** Read-only view of current railroads: id → raw tile refs. */
-  getRailroads(): ReadonlyMap<number, number[]> {
-    const result = new Map<number, number[]>();
-    for (const [id, anim] of this.anims) {
-      result.set(
-        id,
-        anim.tiles.map((t) => t.ref),
-      );
-    }
-    return result;
-  }
-
   reset(): void {
-    this.anims.clear();
+    this.laid.clear();
+    this.laying.clear();
     this.tileRefCount.clear();
     this.railroadState.fill(0);
     this.clearDirty();
@@ -229,75 +183,65 @@ export class RailroadCache {
   // Private
   // -------------------------------------------------------------------------
 
-  private addRailroad(id: number, tileRefs: number[], complete: boolean): void {
-    const tiles = computeRailTiles(tileRefs, this.mapW);
-    const anim: RailroadAnim = {
-      tiles,
-      headIndex: complete ? tiles.length : 0,
-      tailIndex: complete ? 0 : tiles.length,
-      complete,
-    };
-    this.anims.set(id, anim);
-
-    // Increment ref counts for all tiles in this railroad
-    for (const rt of tiles) {
-      this.tileRefCount.set(rt.ref, (this.tileRefCount.get(rt.ref) ?? 0) + 1);
+  private addRailroad(id: number, tiles: number[], complete: boolean): void {
+    const rail = laidRail(tiles, this.mapW, this.isWater);
+    this.laid.set(id, rail);
+    for (let i = 0; i < tiles.length; i++) {
+      const ref = tileAt(rail.line, i, this.mapW);
+      this.tileRefCount.set(ref, (this.tileRefCount.get(ref) ?? 0) + 1);
     }
-
     if (complete) {
-      for (const rt of tiles) this.write(rt.ref, rt.type + 1);
-      this.railroadDirty = true;
+      for (let i = 0; i < tiles.length; i++) this.lay(rail, i);
+      return;
     }
+    rail.head = 0;
+    this.laying.add(rail);
+  }
+
+  /** Point `i` of a railroad is there from now on; its tile. */
+  private lay({ line }: LaidRail, i: number): number {
+    const ref = tileAt(line, i, this.mapW);
+    this.write(ref, 1);
+    this.railroadDirty = true;
+    return ref;
   }
 
   private removeRailroad(id: number): void {
-    const anim = this.anims.get(id);
-    if (!anim) return;
+    const rail = this.laid.get(id);
+    if (!rail) return;
 
     // Decrement ref counts; only clear tiles whose count drops to zero
-    for (const rt of anim.tiles) {
-      const count = (this.tileRefCount.get(rt.ref) ?? 1) - 1;
+    for (let i = 0; i < rail.tiles.length; i++) {
+      const ref = tileAt(rail.line, i, this.mapW);
+      const count = (this.tileRefCount.get(ref) ?? 1) - 1;
       if (count <= 0) {
-        this.tileRefCount.delete(rt.ref);
-        this.write(rt.ref, 0);
+        this.tileRefCount.delete(ref);
+        this.write(ref, 0);
       } else {
-        this.tileRefCount.set(rt.ref, count);
+        this.tileRefCount.set(ref, count);
       }
     }
 
-    this.anims.delete(id);
+    this.laid.delete(id);
+    this.laying.delete(rail);
     this.railroadDirty = true;
   }
 
   private tickAnimations(): void {
     this.revealedRailTiles.length = 0;
-    for (const anim of this.anims.values()) {
-      if (anim.complete) continue;
-      if (anim.tailIndex - anim.headIndex <= 2 * RAIL_INCREMENT) {
-        for (let i = anim.headIndex; i < anim.tailIndex; i++) {
-          const t = anim.tiles[i]!;
-          this.write(t.ref, t.type + 1);
-          this.revealedRailTiles.push(t.ref);
-        }
-        anim.headIndex = anim.tailIndex;
-        anim.complete = true;
-        this.railroadDirty = true;
-      } else {
-        for (let i = anim.headIndex; i < anim.headIndex + RAIL_INCREMENT; i++) {
-          const t = anim.tiles[i]!;
-          this.write(t.ref, t.type + 1);
-          this.revealedRailTiles.push(t.ref);
-        }
-        for (let i = anim.tailIndex - RAIL_INCREMENT; i < anim.tailIndex; i++) {
-          const t = anim.tiles[i]!;
-          this.write(t.ref, t.type + 1);
-          this.revealedRailTiles.push(t.ref);
-        }
-        anim.headIndex += RAIL_INCREMENT;
-        anim.tailIndex -= RAIL_INCREMENT;
-        if (anim.headIndex >= anim.tailIndex) anim.complete = true;
-        this.railroadDirty = true;
+    for (const rail of this.laying) {
+      const last = rail.tail - rail.head <= 2 * RAIL_INCREMENT;
+      const from = last ? rail.tail : rail.head + RAIL_INCREMENT;
+      const to = last ? rail.tail : rail.tail - RAIL_INCREMENT;
+      for (let i = rail.head; i < from; i++) {
+        this.revealedRailTiles.push(this.lay(rail, i));
       }
+      for (let i = to; i < rail.tail; i++) {
+        this.revealedRailTiles.push(this.lay(rail, i));
+      }
+      rail.head = from;
+      rail.tail = to;
+      if (last) this.laying.delete(rail);
     }
   }
 }

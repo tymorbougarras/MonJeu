@@ -24,6 +24,7 @@ import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { Config } from "@sovnation/engine-lib/configuration/Config";
 import { CARRIER_SERVICE_HEALTH } from "@sovnation/engine-lib/game/Balance";
 import { assetUrl } from "@sovnation/shared/AssetUrls";
+import type { TrainRun } from "../../../view/MotionPlanResolver";
 import { moversOf } from "../../frame/UnitStates";
 import type { RendererConfig, UnitState } from "../../types";
 import {
@@ -50,6 +51,7 @@ import type { RenderSettings } from "../RenderSettings";
 import unitFragSrc from "../shaders/unit/unit.frag.glsl?raw";
 import unitVertSrc from "../shaders/unit/unit.vert.glsl?raw";
 import { type Course, Courses, shortWay } from "../units/Courses";
+import { Rails, type Vehicle } from "../units/Rails";
 import { TickClock } from "../units/TickClock";
 import { drawnSize, headingByte, UNIT_LOOKS } from "../units/UnitLooks";
 import { healthLeft, wearOf } from "../units/Wear";
@@ -159,6 +161,14 @@ export function outOfService(u: UnitState, hull: number, now: number): boolean {
 const TRAIN_ENGINE_COL = UNIT_ORDER.indexOf("TrainEngine");
 const TRAIN_CARRIAGE_COL = UNIT_ORDER.indexOf("TrainCarriage");
 const TRAIN_CARRIAGE_LOADED_COL = UNIT_ORDER.indexOf("TrainCarriageLoaded");
+
+const NO_TRAINS: ReadonlyMap<number, TrainRun> = new Map();
+
+/** Two trains out of three carry goods, the others people. */
+function vehicleColumn({ rank, train }: Vehicle): number {
+  if (rank === 0) return TRAIN_ENGINE_COL;
+  return train % 3 === 0 ? TRAIN_CARRIAGE_COL : TRAIN_CARRIAGE_LOADED_COL;
+}
 
 /** Missile/projectile types — rendered on top of structures in the layer order.
  *  Ground/sea units (boats, trains) render below structures. */
@@ -492,10 +502,20 @@ export class UnitPass {
     this.guests = guests;
   }
 
-  updateUnits(units: Map<number, UnitState>, gameTick: number): void {
+  /** The trains that are drawn on their rails, for the current tick. */
+  private readonly rails = new Rails();
+  private vehicles: readonly Vehicle[] = [];
+
+  /** `trains`: those whose way is known, by their engine's id. */
+  updateUnits(
+    units: Map<number, UnitState>,
+    gameTick: number,
+    trains: ReadonlyMap<number, TrainRun> = NO_TRAINS,
+  ): void {
     if (gameTick !== this.lastGameTick) {
       this.lastGameTick = gameTick;
       this.courses.begin(this.clock.tick(performance.now()));
+      this.vehicles = this.rails.step(trains, units, gameTick);
     }
     this.groundCount = 0;
     this.missileCount = 0;
@@ -504,6 +524,7 @@ export class UnitPass {
 
     for (const unit of moversOf(units)) {
       if (!unit.isActive || unit.waitTicks > 0) continue;
+      if (this.rails.drives(unit.id)) continue;
 
       let atlasIdx = this.typeToAtlasCol.get(unit.unitType);
 
@@ -532,6 +553,11 @@ export class UnitPass {
         const back = { ...course, x: course.lastX, y: course.lastY };
         this.emit(missile, unit.ownerID, atlasIdx, flags, back);
       }
+    }
+    for (const v of this.vehicles) {
+      const course = this.courses.place(v.id, v.x, v.y, v.heading, gameTick);
+      const column = vehicleColumn(v);
+      this.emit(false, v.owner, column, FLAGS.FLAG_NORMAL, course, v.there);
     }
     for (const { unit, there } of this.guests) {
       const course = this.courses.step(unit, gameTick);

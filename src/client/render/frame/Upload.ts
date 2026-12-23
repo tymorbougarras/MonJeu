@@ -1,4 +1,5 @@
 import type { TickStep } from "../../TickSteps";
+import type { TrainRun } from "../../view/MotionPlanResolver";
 import type {
   AttackRingInput,
   BonusEvent,
@@ -13,6 +14,7 @@ import type {
   UnitState,
   VictoryFx,
 } from "../types";
+import type { LaidRail } from "./RailroadCache";
 import type { SpiralRibbon } from "./SpiralTrails";
 
 /**
@@ -37,11 +39,16 @@ export interface FrameUploadTarget {
   updateSpiralRibbons(ribbons: readonly SpiralRibbon[]): void;
   uploadRailroadState(
     data: Uint8Array,
+    rails: ReadonlyMap<number, LaidRail>,
     dirtyRowMin?: number,
     dirtyRowMax?: number,
   ): void;
   applyRailroadDust(tileRefs: number[]): void;
-  updateUnits(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
+  updateUnits(
+    units: ReadonlyMap<number, UnitState>,
+    gameTick: number,
+    trains?: ReadonlyMap<number, TrainRun>,
+  ): void;
   /** What goes by where the units are: effects, lights, traces. */
   playEffects(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
   followUnits(units: ReadonlyMap<number, UnitState>, gameTick: number): void;
@@ -93,7 +100,7 @@ export function uploadSteps(
   ];
   return [
     ["land", () => uploadLand(view, frame)],
-    ["units", () => view.updateUnits(units, tick)],
+    ["units", () => view.updateUnits(units, tick, frame.trainRuns)],
     ["effects", () => view.playEffects(units, tick)],
     ["followers", () => view.followUnits(units, tick)],
     ...(frame.structuresDirty ? built : []),
@@ -129,6 +136,7 @@ function uploadLand(view: FrameUploadTarget, frame: FrameData): void {
   if (frame.railroadDirty) {
     view.uploadRailroadState(
       frame.railroadState,
+      frame.rails,
       frame.railroadDirtyRowMin,
       frame.railroadDirtyRowMax,
     );

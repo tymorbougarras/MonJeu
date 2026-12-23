@@ -18,7 +18,9 @@ import {
   prefersReducedMotion,
 } from "../../utilities/ReducedMotion";
 import { translateText } from "../../Utils";
+import type { TrainRun } from "../../view/MotionPlanResolver";
 import type { GunSquare } from "../frame/derive/GunWaters";
+import type { LaidRail } from "../frame/RailroadCache";
 import type { SpiralRibbon } from "../frame/SpiralTrails";
 import { unitsOfType } from "../frame/UnitStates";
 import type {
@@ -1271,17 +1273,22 @@ export class GPURenderer {
 
   uploadRailroadState(
     data: Uint8Array,
+    rails: ReadonlyMap<number, LaidRail>,
     dirtyRowMin?: number,
     dirtyRowMax?: number,
   ): void {
-    this.railroadPass.uploadRailroadState(data, dirtyRowMin, dirtyRowMax);
+    this.railroadPass.uploadRailroadState(data, rails);
     this.placesPass.railsLaid(dirtyRowMin, dirtyRowMax);
   }
 
   /** Convoys that reached their port with the last units placed. */
   private landed: DeadUnitFx[] = [];
 
-  updateUnits(units: Map<number, UnitState>, gameTick: number): void {
+  updateUnits(
+    units: Map<number, UnitState>,
+    gameTick: number,
+    trains?: ReadonlyMap<number, TrainRun>,
+  ): void {
     if (gameTick !== this.sunTick) {
       this.sunTick = gameTick;
       this.sunTickAt = performance.now();
@@ -1292,7 +1299,7 @@ export class GPURenderer {
     const { guests, landed } = this.convoys.at(gameTick);
     this.landed = landed;
     this.unitPass.setGuests(guests);
-    this.unitPass.updateUnits(units, gameTick);
+    this.unitPass.updateUnits(units, gameTick, trains);
     this.barPass.updateBars(units);
   }
 
@@ -1417,6 +1424,18 @@ export class GPURenderer {
   /** What lives or lies at that point of the water. */
   seaAt(x: number, y: number): SeaSeen | null {
     return this.seaPass.at(x, y, this.screenZoom());
+  }
+
+  /** The middle of a unit that moves, as it is drawn now (tiles). */
+  drawnAt(unitID: number): { x: number; y: number } | null {
+    const course = this.unitPass.courseNow(unitID);
+    if (course === undefined) return null;
+    const { x, y, lastX, lastY } = course;
+    const k = this.unitPass.along();
+    return {
+      x: lastX + (x - lastX) * k + 0.5,
+      y: lastY + (y - lastY) * k + 0.5,
+    };
   }
 
   /** The houses around feel a bomb, and a missile a little. */

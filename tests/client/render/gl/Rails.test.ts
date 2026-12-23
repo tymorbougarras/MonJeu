@@ -1,0 +1,183 @@
+/**
+ * Trains as they are drawn: on their line, in one piece, on time.
+ */
+
+import { describe, expect, it } from "vitest";
+import { RailroadCache } from "../../../../src/client/render/frame/RailroadCache";
+import {
+  placeAlong,
+  Rails,
+  type Vehicle,
+} from "../../../../src/client/render/gl/units/Rails";
+import type { UnitState } from "../../../../src/client/render/types";
+import type { TrainRun } from "../../../../src/client/view/MotionPlanResolver";
+
+const W = 400;
+const tile = (x: number, y: number) => y * W + x;
+/** From (100, 100) east, then south, to a station; then on to the south. */
+const FIRST = [
+  ...Array.from({ length: 41 }, (_, i) => tile(100 + i, 100)),
+  ...Array.from({ length: 30 }, (_, i) => tile(140, 101 + i)),
+];
+const SECOND = Array.from({ length: 60 }, (_, i) => tile(140, 130 + i));
+const START = 1000;
+const ENGINE = 1;
+/** As the game has them: the tail, then the cars from back to front. */
+const CARS = [2, 3, 4, 5, 6, 7];
+/** From the engine to the tail. */
+const ORDER = [1, 7, 6, 5, 4, 3, 2];
+
+function run(...legs: number[][]): TrainRun {
+  const path = legs.flat();
+  let at = 0;
+  const stops = legs.map((leg) => (at += leg.length));
+  const line = new RailroadCache(W, 300).lineOf(path, stops);
+  return { startTick: START, speed: 2, carUnitIds: CARS, stops, line };
+}
+
+const alive = (id: number) =>
+  ({ id, ownerID: 5, isActive: true, reachedTarget: false }) as UnitState;
+
+/**
+ * What is drawn of a train each tick until nothing is. `unit`: what the game
+ * says of a unit at a tick; by default, all of it is there until it arrives.
+ */
+function play(
+  way: TrainRun,
+  unit: (id: number, tick: number) => UnitState | undefined = (id, tick) => {
+    const left = way.stops[way.stops.length - 1] / 2 - (tick - START);
+    if (left < -1) return undefined;
+    const isActive = left > 0;
+    return { ...alive(id), isActive, reachedTarget: !isActive };
+  },
+): Map<number, Vehicle>[] {
+  const rails = new Rails();
+  const ticks: Map<number, Vehicle>[] = [];
+  for (let tick = START; tick < START + 400; tick++) {
+    const units = new Map<number, UnitState>();
+    for (const id of ORDER) {
+      const u = unit(id, tick);
+      if (u) units.set(id, u);
+    }
+    const runs = units.get(ENGINE)?.isActive ? new Map([[ENGINE, way]]) : [];
+    const drawn = rails.step(new Map(runs), units, tick);
+    if (drawn.length === 0) break;
+    ticks.push(new Map(drawn.map((v) => [v.id, v])));
+  }
+  return ticks;
+}
+
+const apart = (a: Vehicle, b: Vehicle) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Tiles the engine makes in each tick. */
+const paces = (ticks: readonly Map<number, Vehicle>[]) =>
+  ticks.flatMap((t, i) => {
+    const now = t.get(ENGINE);
+    const was = i > 0 ? ticks[i - 1].get(ENGINE) : undefined;
+    return now && was ? [apart(now, was)] : [];
+  });
+
+describe("a train on its rails", () => {
+  it("pulls away, runs, brakes, and is there on time", () => {
+    const ticks = play(run(FIRST));
+    const v = paces(ticks);
+    const arrives = Math.ceil(FIRST.length / 2);
+    expect(v[0]).toBeLessThan(0.5);
+    const top = Math.max(...v);
+    expect(top).toBeGreaterThan(2);
+    expect(top).toBeLessThan(4);
+    expect(v[arrives - 2]).toBeLessThan(top * 0.6);
+    // Never a jolt.
+    for (let i = 1; i < arrives; i++) {
+      expect(Math.abs(v[i] - v[i - 1])).toBeLessThan(0.45);
+    }
+    const there = ticks[arrives].get(ENGINE)!;
+    expect(Math.hypot(there.x - 140, there.y - 130)).toBeLessThan(1.2);
+  });
+
+  it("slows down past the stations on its way, on time there too", () => {
+    const ticks = play(run(FIRST, SECOND));
+    const v = paces(ticks);
+    const passes = Math.round(FIRST.length / 2);
+    const there = ticks[passes].get(ENGINE)!;
+    expect(Math.hypot(there.x - 140, there.y - 130)).toBeLessThan(1.5);
+    expect(v[passes]).toBeLessThan(1.4);
+    expect(Math.max(...v.slice(0, passes))).toBeGreaterThan(2);
+    expect(Math.max(...v.slice(passes))).toBeGreaterThan(2);
+  });
+
+  it("is always in one piece, every car on the line and along it", () => {
+    const way = run(FIRST, SECOND);
+    for (const t of play(way)) {
+      for (let i = 1; i < ORDER.length; i++) {
+        const a = t.get(ORDER[i - 1]);
+        const b = t.get(ORDER[i]);
+        if (!a || !b || b.there < 1 || a.there < 1) continue;
+        expect(apart(a, b)).toBeGreaterThan(2);
+        expect(apart(a, b)).toBeLessThan(2.9);
+        // It points at the one ahead, but for the bend between them.
+        const way = Math.atan2(a.y - b.y, a.x - b.x);
+        expect(Math.cos(way - b.heading)).toBeGreaterThan(0.93);
+      }
+    }
+  });
+
+  it("comes out of the station car by car, and goes in the same way", () => {
+    const ticks = play(run(FIRST));
+    const whole = (t: Map<number, Vehicle>) =>
+      ORDER.map((id) => (t.get(id)?.there ?? 0) >= 1);
+    expect(whole(ticks[0]).filter(Boolean)).toHaveLength(0);
+    const left = whole(ticks[12]);
+    expect(left[0]).toBe(true);
+    expect(left[6]).toBe(false);
+    // The game is done with it, and it still rolls in.
+    const arrives = Math.ceil(FIRST.length / 2);
+    const enters = whole(ticks[arrives + 6]);
+    expect(enters[0]).toBe(false);
+    expect(enters[6]).toBe(true);
+    expect(ticks.length - arrives).toBeGreaterThan(12);
+    expect(ticks.length - arrives).toBeLessThan(26);
+  });
+
+  it("slows down and fades when it is called off", () => {
+    const ticks = play(run(FIRST), (id, tick) => {
+      if (tick > START + 21) return undefined;
+      const isActive = tick < START + 20;
+      return { ...alive(id), isActive, reachedTarget: !isActive };
+    });
+    expect(ticks.length).toBeGreaterThan(22);
+    expect(ticks.length).toBeLessThan(32);
+    expect(ticks[ticks.length - 1].get(ENGINE)!.there).toBeLessThan(0.3);
+    const v = paces(ticks);
+    expect(v[v.length - 1]).toBeLessThan(v[18] / 2);
+  });
+
+  it("leaves what is blown up to the effects", () => {
+    // One car first, then all of it.
+    const ticks = play(run(FIRST), (id, tick) => {
+      const hit = START + (id === 5 ? 18 : 24);
+      if (tick > hit) return undefined;
+      return { ...alive(id), isActive: tick < hit };
+    });
+    expect(ticks[17].has(5)).toBe(true);
+    expect(ticks[18].has(5)).toBe(false);
+    expect(ticks[18].size).toBe(6);
+    expect(ticks).toHaveLength(24);
+  });
+
+  it("is where it should be when a game is resumed", () => {
+    const way = run(FIRST, SECOND);
+    const units = new Map(ORDER.map((id) => [id, alive(id)]));
+    const late = new Rails().step(new Map([[ENGINE, way]]), units, START + 25);
+    const from = play(way)[25];
+    for (const v of late) expect(v).toEqual(from.get(v.id));
+  });
+
+  it("goes straight on beyond the ends of its line", () => {
+    const { line } = run(FIRST);
+    expect(placeAlong(line, -2)).toEqual([98, 100]);
+    const [x, y] = placeAlong(line, line.at[line.at.length - 1] + 2);
+    expect(x).toBeCloseTo(140);
+    expect(y).toBeCloseTo(132);
+  });
+});
