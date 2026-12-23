@@ -121,6 +121,17 @@ const SIDLES = 0.6;
 const HAILS = 6;
 /** Tiles a tick a greater ship can shove it aside. */
 const SHOVED = 3;
+/** It has waited that long for others (ticks): they are in its way. */
+const HELD_UP = 15;
+/** It goes astern then, that long, and again after so many more (ticks). */
+const BACKS = 16;
+/** At rest, it swings by that much a tick (radians). */
+const SWINGS = 0.03;
+const BACKS_AGAIN = 45;
+const CRAWLS = 0.4;
+/** With that far to go by itself, it lies as it comes (tiles). */
+const FAR_OFF = 60;
+
 /** What it tries when another hull is in its way: the share of its speed, how
  *  much it moves aside, and the share of its turn. */
 const WAYS_ROUND: ReadonlyArray<readonly [number, number, number]> = [
@@ -171,6 +182,10 @@ export class Helm {
   isGone = false;
   /** Ticks another hull has been in its way. */
   private waited = 0;
+  /** The way those it came with head: at rest, it comes to lie like them. */
+  private face: number | null = null;
+  /** Ticks it still goes astern. */
+  private astern = 0;
   /** A ship that can't move for this one, and must go first. */
   private hailer: Helm | null = null;
   /** Of its last turn to move. */
@@ -233,7 +248,7 @@ export class Helm {
   rest(x: number, y: number): void {
     this.x = x;
     this.y = y;
-    this.speed = this.yaw = this.aside = this.waited = 0;
+    this.speed = this.yaw = this.aside = this.waited = this.astern = 0;
     this.wish = this.made = 0;
     this.comesAbout = false;
     this.rawX = this.meanX = x;
@@ -273,6 +288,7 @@ export class Helm {
       hypot(x - this.x, y - this.y) < BESIDE
     ) {
       this.makeRoom();
+      this.swing();
       this.lanes.add(this, tick);
       return;
     }
@@ -300,6 +316,15 @@ export class Helm {
     this.trailY[at] = y;
     this.trailS[at] = length;
     this.aim = this.last;
+  }
+
+  /** At rest, it swings to the heading of those it came with. */
+  private swing(): void {
+    if (this.face === null) return;
+    const off = wrapped(this.face - this.heading);
+    const to = this.heading + Math.max(-SWINGS, Math.min(SWINGS, off));
+    if (Math.abs(off) < 0.01) this.face = null;
+    else if (this.lanes.isFree(this, this.x, this.y, to)) this.heading = to;
   }
 
   /** At rest, two on the same spot draw apart. */
@@ -386,6 +411,7 @@ export class Helm {
     const gain = hull.top / hull.heavy;
     this.speed += Math.max(-gain * 1.8, Math.min(gain, speed - this.speed));
     this.wish = this.speed;
+    this.face = leader.heading;
     const course = leader.heading + atan2(across, Math.max(KEEPS_LOOKS, ahead));
     const most = this.mostYaw();
     const off = wrapped(course - this.heading - this.yaw * EASES);
@@ -439,6 +465,7 @@ export class Helm {
 
   private sail(tick: number): void {
     const { leader } = this;
+    if (this.astern > 0 && this.back()) return;
     if (leader !== null) {
       if (leader.comesAbout) this.wheel(leader);
       else this.keep(leader, tick);
@@ -474,6 +501,7 @@ export class Helm {
     let toY = trailY[aim];
     const left = hypot(toX - this.x, toY - this.y) + trailS[end] - trailS[aim];
     const stops = pace < 0.12;
+    if (left > FAR_OFF) this.face = null;
 
     // Its place is close by and not ahead: not worth sailing round to it.
     const bearing = wrapped(atan2(restY, restX) - this.heading);
@@ -578,7 +606,9 @@ export class Helm {
     }
     const { cosine, sine } = this;
     // Away from the other's side, and on, the more the smaller it is.
-    this.waited++;
+    if (++this.waited % BACKS_AGAIN === HELD_UP && other.speed < CRAWLS) {
+      this.astern = BACKS;
+    }
     if (this.goesBefore(other)) other.hailer = this;
     const across = (other.y - this.y) * cosine - (other.x - this.x) * sine;
     const side = across > 0 ? -1 : 1;
@@ -604,6 +634,26 @@ export class Helm {
     this.yaw = 0;
     this.speed *= 0.6;
     return false;
+  }
+
+  /** Bow to bow with another that waits as well, it goes astern, then round. */
+  private back(): boolean {
+    this.astern--;
+    const x = this.x - this.cosine * ASTERN;
+    const y = this.y - this.sine * ASTERN;
+    if (!this.isOpen(x, y) || !this.lanes.isFree(this, x, y, this.heading)) {
+      this.astern = 0;
+      return false;
+    }
+    this.x = x;
+    this.y = y;
+    this.speed = this.yaw = this.made = 0;
+    return true;
+  }
+
+  /** Whether others have kept it from its place for a while. */
+  get isHeldUp(): boolean {
+    return this.waited >= HELD_UP;
   }
 
   /** The greater first, then the one that has waited longer. */
@@ -821,6 +871,8 @@ export class Helm {
       aim: this.aim,
       still: this.still,
       waited: this.waited,
+      astern: this.astern,
+      face: this.face,
       aimed: this.aimed,
       comesAbout: this.comesAbout,
       hailer: this.hailer === null ? null : idOf(this.hailer),
@@ -846,6 +898,8 @@ export class Helm {
     this.aim = s.aim;
     this.still = s.still;
     this.waited = s.waited;
+    this.astern = s.astern;
+    this.face = s.face;
     this.aimed = s.aimed;
     this.comesAbout = s.comesAbout;
     this.hailer = s.hailer === null ? null : shipOf(s.hailer);
@@ -899,6 +953,8 @@ export const HelmStateSchema = z.object({
   aim: zRef(),
   still: zRef(),
   waited: zRef(),
+  astern: zRef(),
+  face: zFinite().nullable(),
   aimed: z.boolean(),
   comesAbout: z.boolean(),
   hailer: zRef().nullable(),

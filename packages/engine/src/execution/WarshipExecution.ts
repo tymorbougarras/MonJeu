@@ -142,6 +142,8 @@ const CHASE_REPLAN_TICKS = 10;
 /** ...or this often once it is this close: a short, straight leg. */
 const CLOSE_CHASE_REPLAN_TICKS = 3;
 const CLOSE_CHASE_DIST = 30;
+/** On a river, it lies still rather than go up and down its own length. */
+const SHORTEST_BEAT = 14;
 /** Alongside a merchant: its own hull is 14 tiles long. */
 const BOARDING_DIST = 9;
 /** How far off its port a ship driven back keeps watch. */
@@ -2817,7 +2819,7 @@ export class WarshipExecution implements Execution {
             ? 2
             : 1,
     });
-    if (ends.length === 0) {
+    if (ends.length === 0 || length < SHORTEST_BEAT) {
       const isThere = mg.manhattanDist(here, station) <= ARRIVED_DIST;
       if (!isThere || !mg.isWater(here)) return station;
       this.lieUntil = mg.ticks() + RIVER_WATCH;

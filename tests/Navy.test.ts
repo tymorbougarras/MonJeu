@@ -185,7 +185,7 @@ describe("ships spread out", () => {
     // Neither ever chases the other's prey nor sails onto its tile, and
     // both merchants are taken.
     let clashes = 0;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 60; i++) {
       game.executeNextTick();
       const t = a.targetUnit();
       if (t !== undefined && t === b.targetUnit()) clashes++;
@@ -205,8 +205,9 @@ describe("carriers", () => {
     expect(me.units(UnitType.FighterJet).length).toBeGreaterThanOrEqual(2);
     // 135 tiles away: beyond a warship's 130, within the carrier's 140.
     const [w, ex] = warship(them, at(65));
-    const t = runUntil(200, () => w.health() < w.maxHealth());
-    expect(t).toBeLessThan(200);
+    // On its round, it is within their reach part of the time.
+    const t = runUntil(600, () => w.health() < w.maxHealth());
+    expect(t).toBeLessThan(600);
     expect(c.health()).toBe(CARRIER_MAX_HEALTH);
     // Bombed from afar, it goes after the carrier.
     executeTicks(game, 20);
@@ -488,7 +489,8 @@ describe("warship tactics", () => {
     runUntil(20, () => ex.tactic() === "regroup");
     expect(ex.tactic()).toBe("regroup");
     const d0 = game.euclideanDistSquared(lone.tile(), at(-100));
-    executeTicks(game, 10);
+    // Time to turn round first.
+    executeTicks(game, 45);
     expect(game.euclideanDistSquared(lone.tile(), at(-100))).toBeLessThan(d0);
   });
 

@@ -34,7 +34,7 @@ export const COMPANY_RANGE = 45;
 
 /** Tiles a tick its place in company goes over to that of its station, and
  *  the tiles the ship it goes by still has to make when it is there. */
-const SHIFT = 0.8;
+const SHIFT = 1.3;
 const SHIFTED = 35;
 /** Further than this from its place (tiles), it comes back to it by itself. */
 const ASTRAY = 60;
