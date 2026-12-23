@@ -46,6 +46,7 @@ import type {
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
 import { ShellExecution } from "./ShellExecution";
+import { shoreTarget } from "./strike/ShoreFire";
 import { Cruise, CruiseStateSchema, cruiseState } from "./utils/Cruise";
 import {
   CONVOY_ESCORT_RADIUS,
@@ -258,6 +259,8 @@ export class WarshipExecution implements Execution {
   private holds = false;
   /** Sent away in the middle of a fight, it starts none until then. */
   private breakOffUntil = 0;
+  /** The building it shells, for want of a ship to fight. */
+  private ashore: Unit | null = null;
   /** Id of the last merchant it fired a warning shot at. */
   private warned: number | null = null;
   /** Ports left out of this trip for repairs: guns bar the way there. */
@@ -411,7 +414,38 @@ export class WarshipExecution implements Execution {
       return;
     }
 
+    this.shellTheLand(ticks);
     this.idleMove(ticks);
+  }
+
+  /** With no ship to fight, it fires at the coast of a country at war. */
+  private shellTheLand(ticks: number): void {
+    const { mg, warship } = this;
+    if (this.underWay || ticks < this.breakOffUntil) {
+      this.ashore = null;
+      return;
+    }
+    if ((ticks + warship.id()) % THINK_INTERVAL === 0) {
+      this.ashore = shoreTarget(mg, warship, this.holds);
+    }
+    const building = this.ashore;
+    if (building === null) return;
+    if (ticks - this.lastShellAttack < mg.config().warshipShellAttackRate()) {
+      return;
+    }
+    if (
+      !building.isActive() ||
+      !areFoesAtSea(mg, warship.owner(), building.owner())
+    ) {
+      this.ashore = null;
+      return;
+    }
+    this.lastShellAttack = ticks;
+    warship.updateWarshipState({ isInCombat: true });
+    warship.noteFiredAshore();
+    mg.addExecution(
+      new ShellExecution(warship.tile(), warship.owner(), warship, building),
+    );
   }
 
   /**
@@ -2884,6 +2918,9 @@ export class WarshipExecution implements Execution {
           ? {}
           : { breakOffUntil: this.breakOffUntil }),
         ...(this.warned === null ? {} : { warned: this.warned }),
+        ...(this.ashore?.isActive() === true
+          ? { ashore: w.unit(this.ashore) }
+          : {}),
         ...(Number.isFinite(this.seenOrder)
           ? { seenOrder: this.seenOrder }
           : {}),
@@ -2936,6 +2973,7 @@ export class WarshipExecution implements Execution {
     this.holds = t?.holds ?? false;
     this.breakOffUntil = t?.breakOffUntil ?? 0;
     this.warned = t?.warned ?? null;
+    this.ashore = t?.ashore === undefined ? null : r.unit(t.ashore);
     this.seenOrder = t?.seenOrder ?? -Infinity;
     if (s.warship !== null) {
       this.cruise = new Cruise(r.game, this.warship).restore(t?.cruise);
@@ -2991,6 +3029,7 @@ const WarshipExecutionStateSchema = z.object({
       holds: z.boolean().optional(),
       breakOffUntil: zInt().optional(),
       warned: zInt().optional(),
+      ashore: zRef().optional(),
       seenOrder: zInt().optional(),
       cruise: CruiseStateSchema.optional(),
       wake: z.tuple([zTile(), zTile()]).optional(),

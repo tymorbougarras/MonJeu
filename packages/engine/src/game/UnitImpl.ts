@@ -19,6 +19,7 @@ import {
   CARRIER_BURST_DAMAGE,
   CARRIER_SINK_SECONDS,
 } from "@sovnation/engine-lib/game/Balance";
+import { SHORE_SHELL_MEMORY_TICKS } from "@sovnation/engine-lib/game/SeaRules";
 import { shelterLeft } from "@sovnation/engine-lib/game/StrikeRules";
 import { maxHealthWithVeterancy } from "@sovnation/engine-lib/game/Veterancy";
 import {
@@ -91,6 +92,9 @@ export class UnitImpl implements Unit {
   private _empGuardReadyAt = 0;
   /** Ships only: when a coastal battery last fired at it. */
   private _coastalShellAt: number | null = null;
+  private _firedAshoreAt: number | null = null;
+  /** Ships' shells it took lately, and the tick of the last one. */
+  private _shoreShells: { count: number; at: number } | null = null;
   /** Ships only: whose guarded waters it sailed in (small ids), and when last. */
   private _tolls: { owner: number; tick: number }[] = [];
   private _lastOwner: PlayerImpl | null = null;
@@ -719,6 +723,26 @@ export class UnitImpl implements Unit {
     this._coastalShellAt = this.mg.ticks();
   }
 
+  firedAshoreAt(): number {
+    return this._firedAshoreAt ?? -Infinity;
+  }
+
+  noteFiredAshore(): void {
+    this._firedAshoreAt = this.mg.ticks();
+  }
+
+  noteShoreShell(): number {
+    const now = this.mg.ticks();
+    const known = this._shoreShells;
+    const isFresh = known === null || now - known.at > SHORE_SHELL_MEMORY_TICKS;
+    this._shoreShells = { count: isFresh ? 1 : known.count + 1, at: now };
+    return this._shoreShells.count;
+  }
+
+  forgetShoreShells(): void {
+    this._shoreShells = null;
+  }
+
   lastInWatersOf(owner: Player): number {
     const id = owner.smallID();
     return this._tolls.find((t) => t.owner === id)?.tick ?? -Infinity;
@@ -1111,6 +1135,17 @@ export class UnitImpl implements Unit {
       ...(this._orderedAt === null ? {} : { orderedAt: this._orderedAt }),
       empGuardReadyAt: this._empGuardReadyAt,
       coastalShellAt: this._coastalShellAt,
+      ...(this._firedAshoreAt === null
+        ? {}
+        : { firedAshoreAt: this._firedAshoreAt }),
+      ...(this._shoreShells === null
+        ? {}
+        : {
+            shoreShells: {
+              count: this._shoreShells.count,
+              at: this._shoreShells.at,
+            },
+          }),
       tolls: this._tolls.map(({ owner, tick }) => ({ owner, tick })),
       hullTaken: this._hullTaken,
       chasedBySam: this._chasedBySam,
@@ -1175,6 +1210,8 @@ export class UnitImpl implements Unit {
     this._orderedAt = s.orderedAt ?? null;
     this._empGuardReadyAt = s.empGuardReadyAt ?? 0;
     this._coastalShellAt = s.coastalShellAt ?? null;
+    this._firedAshoreAt = s.firedAshoreAt ?? null;
+    this._shoreShells = s.shoreShells ? { ...s.shoreShells } : null;
     this._tolls = (s.tolls ?? []).map((t) => ({ ...t }));
     this._hullTaken = s.hullTaken ?? 0;
     this._chasedBySam = s.chasedBySam ?? false;
@@ -1246,6 +1283,9 @@ export const UnitSnapshot = snapshotType({
     empGuardReadyAt: zInt().optional(),
     // Absent in snapshots from before the batteries' thin strips.
     coastalShellAt: zInt().nullable().optional(),
+    // Absent for ships that never shelled the land, and what none ever shelled.
+    firedAshoreAt: zInt().optional(),
+    shoreShells: z.object({ count: zInt(), at: zInt() }).optional(),
     tolls: z.array(z.object({ owner: zInt(), tick: zInt() })).optional(),
     hullTaken: zInt().optional(),
     chasedBySam: z.boolean().optional(),

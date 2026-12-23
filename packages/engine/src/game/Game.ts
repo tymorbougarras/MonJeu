@@ -381,6 +381,12 @@ export interface Unit extends UnitLike {
   /** Tick a battery last fired at this ship, -Infinity if none ever did. */
   coastalShellAt(): number;
   noteCoastalShell(): void;
+  /** Tick this ship last shelled the land, -Infinity if it never did. */
+  firedAshoreAt(): number;
+  noteFiredAshore(): void;
+  /** One more ship's shell on this building; how many it took lately. */
+  noteShoreShell(): number;
+  forgetShoreShells(): void;
   /** Tick this ship last sailed in waters `owner`'s batteries watch. */
   lastInWatersOf(owner: Player): number;
   noteInWatersOf(owner: Player): void;

@@ -1,5 +1,6 @@
 import { UnitType } from "@sovnation/engine-api/game/GameTypes";
 import type { UnitLike } from "@sovnation/engine-api/game/ReadViews";
+import { RESOURCE_TYPES } from "./Resources";
 
 /**
  * SovNation: what ships are worth on land and on the trade routes, the same
@@ -43,4 +44,47 @@ export function seaFirePercent(attackers: number, defenders: number): number {
     Math.min(attackers, SEA_FIRE_MAX_SHIPS) -
     Math.min(defenders, SEA_FIRE_MAX_SHIPS);
   return SEA_FIRE_PERCENT[more + SEA_FIRE_MAX_SHIPS];
+}
+
+/** The guns of a coast: they fall silent for as long as they are shelled. */
+export const COAST_GUNS: ReadonlySet<UnitType> = new Set([
+  UnitType.CoastalBattery,
+  UnitType.DefensePost,
+  UnitType.SAMLauncher,
+]);
+/**
+ * What warships shell on land, the first ones first. Never a city nor a
+ * capital.
+ */
+export const SHORE_TARGETS: readonly UnitType[] = [
+  UnitType.CoastalBattery,
+  UnitType.DefensePost,
+  UnitType.SAMLauncher,
+  UnitType.Port,
+  UnitType.Airport,
+  ...RESOURCE_TYPES,
+  UnitType.Factory,
+  UnitType.MissileSilo,
+  UnitType.Farm,
+];
+/** Shells it takes to put a level 1 battery out of service, and what each more
+ *  level adds: one ship loses against it, two win. */
+const SHELLS_BATTERY = 12;
+const SHELLS_BATTERY_LEVEL = 6;
+/** ...and any other building. */
+const SHELLS_BUILDING = 6;
+/** They are forgotten this long after the last one (ticks). */
+export const SHORE_SHELL_MEMORY_TICKS = 300;
+/** A gun is silent this long after the last shell (ticks). */
+export const GUN_HOLD_TICKS = 100;
+/** Most of a country's buildings ships hold out of service, one at least. */
+export const SHIP_OUTAGE_MAX_SHARE = 0.25;
+/** Whoever shells the coast is in the sights of its guns this long after. */
+export const RETURN_FIRE_TICKS = 100;
+
+/** Shells it takes to put that building out of service. */
+export function shellsNeeded(type: UnitType, level: number): number {
+  return type === UnitType.CoastalBattery
+    ? SHELLS_BATTERY + SHELLS_BATTERY_LEVEL * Math.max(0, level - 1)
+    : SHELLS_BUILDING;
 }

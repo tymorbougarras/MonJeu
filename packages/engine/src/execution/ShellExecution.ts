@@ -1,5 +1,9 @@
 import { TileRef } from "@sovnation/engine-api/game/GameMap";
-import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
+import {
+  MessageType,
+  Structures,
+  UnitType,
+} from "@sovnation/engine-api/game/GameTypes";
 import { renderTroops } from "@sovnation/engine-lib/Format";
 import {
   DEPTH_CHARGE_FACTOR,
@@ -30,6 +34,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { shellBuilding } from "./strike/ShoreFire";
 import { shipSeed } from "./utils/NavalFormation";
 
 /** How far short of the merchant a warning shot falls (tiles). */
@@ -117,7 +122,9 @@ export class ShellExecution implements Execution {
         }
         const targetType = this.target.type();
         const targetWasActive = this.target.isActive();
-        if (
+        if (Structures.has(targetType)) {
+          shellBuilding(this.mg, this.target);
+        } else if (
           targetType === UnitType.TransportShip &&
           this.ownerUnit.type() === UnitType.CoastalBattery
         ) {
