@@ -165,7 +165,8 @@ export class Estate implements Place {
     const p = picture(name);
     const south = site.rising ? 0 : (work.onRails?.(site.level) ?? 0);
     const y = spot.y + south;
-    b.things.push(this.thing(p, spot.x, y, seed, LEAST.main));
+    const main = this.thing(p, spot.x, y, seed, LEAST.main);
+    b.things.push(south > 0 ? { ...main, station: true } : main);
     const foot = this.widen(b, p, y, work.onRails !== undefined);
     b.patches.push(
       this.patch(grown(foot, 1), Ground.Plaza, work.floor, LEAST.main),

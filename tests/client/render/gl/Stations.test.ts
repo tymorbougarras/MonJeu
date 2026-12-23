@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { roofsOf } from "../../../../src/client/render/gl/passes/PlacesPass";
 import {
   picture,
   PX,
@@ -91,6 +92,26 @@ describe("a railway station", () => {
         t.y <= hall.y - d ||
         t.y - t.picture.plot[1] >= hall.y;
       expect(apart, t.picture.name).toBe(true);
+    }
+  });
+
+  it("has a roof over its trains, but not over what stands before it", () => {
+    const things = plain();
+    expect(roofsOf(things(1))).toEqual([]);
+    for (const level of [3, 6]) {
+      const all = things(level).sort((a, b) => a.y - b.y);
+      const [roof, ...before] = roofsOf(all);
+      expect(roof.picture.name).toBe(nameAt(level));
+      for (const t of before) expect(t.y).toBeGreaterThanOrEqual(roof.y);
+    }
+  });
+
+  it("is where its tile is, as the shader finds it", () => {
+    const things = plain();
+    for (const level of [1, 3, 6]) {
+      const [hall] = things(level).filter((t) => t.station);
+      const row = hall.y - (hall.picture.plot[1] - 12);
+      expect(Math.floor(row / PX)).toBe(60);
     }
   });
 });

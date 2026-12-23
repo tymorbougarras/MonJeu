@@ -37,6 +37,7 @@ import {
   Ground,
   Held,
   type Land,
+  overlap,
   type Patch,
   ROAM,
   type Rect,
@@ -147,8 +148,10 @@ export class PlacesPass {
   ) => WebGLUniformLocation | null;
   private readonly groundVao: WebGLVertexArrayObject;
   private readonly standingVao: WebGLVertexArrayObject;
+  private readonly roofVao: WebGLVertexArrayObject;
   private readonly groundBuf: WebGLBuffer;
   private readonly standingBuf: WebGLBuffer;
+  private readonly roofBuf: WebGLBuffer;
   private readonly quad: WebGLBuffer;
   private readonly atlas: WebGLTexture;
   private readonly table: WebGLTexture;
@@ -166,6 +169,7 @@ export class PlacesPass {
   private atlasReady = false;
   private groundCount = 0;
   private standingCount = 0;
+  private roofCount = 0;
   /** The building that follows the cursor. */
   private ghost: Thing | null = null;
   /** What the buffers hold: the squares in view and their versions. */
@@ -229,6 +233,7 @@ export class PlacesPass {
     );
     [this.groundVao, this.groundBuf] = this.instances();
     [this.standingVao, this.standingBuf] = this.instances();
+    [this.roofVao, this.roofBuf] = this.instances();
 
     const table = new Float32Array(PICTURES.length * 8);
     for (const p of PICTURES) {
@@ -502,7 +507,7 @@ export class PlacesPass {
 
   /** Draws nothing until the next prepare(). */
   hide(): void {
-    this.groundCount = this.standingCount = 0;
+    this.groundCount = this.standingCount = this.roofCount = 0;
     this.roads.send([]);
     this.seen = "";
   }
@@ -557,9 +562,12 @@ export class PlacesPass {
     const things = inDepth(squares.map((s) => s.things));
     // Over all the rest: it is what the player looks at.
     if (ghost !== null) things.push(ghost);
+    const roofs = roofsOf(things);
     this.groundCount = patches.length;
     this.standingCount = things.length;
-    const need = Math.max(patches.length, things.length) * FLOATS;
+    this.roofCount = roofs.length;
+    const longest = Math.max(patches.length, things.length, roofs.length);
+    const need = longest * FLOATS;
     if (this.data.length < need) this.data = new Float32Array(need * 1.5);
     const { data, gl } = this;
     patches.forEach((p, i) => {
@@ -582,6 +590,12 @@ export class PlacesPass {
       data.subarray(0, patches.length * FLOATS),
       gl.DYNAMIC_DRAW,
     );
+    this.sendThings(this.standingBuf, things);
+    this.sendThings(this.roofBuf, roofs);
+  }
+
+  private sendThings(buf: WebGLBuffer, things: readonly Thing[]): void {
+    const { data, gl } = this;
     things.forEach((t, i) => {
       const [fx, fy] = t.picture.foot;
       const at = i * FLOATS;
@@ -594,7 +608,7 @@ export class PlacesPass {
       data[at + 6] = t.born;
       data[at + 7] = t.gone;
     });
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.standingBuf);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(
       gl.ARRAY_BUFFER,
       data.subarray(0, things.length * FLOATS),
@@ -668,7 +682,11 @@ export class PlacesPass {
     if (zoom > scenery.cars) {
       roads.drawCars(camera, this.now(), zoom, game, light);
     }
-    this.drawThings(camera, light, game, influences);
+    this.drawThings(
+      this.standingVao,
+      this.standingCount,
+      ...([camera, light, game, influences] as const),
+    );
     if (zoom > scenery.cables) {
       roads.drawCables(camera, this.now(), zoom, light);
     }
@@ -680,13 +698,29 @@ export class PlacesPass {
     this.lamps = lamps;
   }
 
+  /** The stations again, over the trains that go in under their roofs. */
+  drawRoofs(
+    camera: Float32Array,
+    light: Daylight,
+    game: number,
+    influences: InfluenceBoard,
+  ): void {
+    this.drawThings(
+      this.roofVao,
+      this.roofCount,
+      ...([camera, light, game, influences] as const),
+    );
+  }
+
   private drawThings(
+    vao: WebGLVertexArrayObject,
+    count: number,
     camera: Float32Array,
     { sun, ambient, night }: Daylight,
     game: number,
     influences: InfluenceBoard,
   ): void {
-    if (this.standingCount === 0 || !this.atlasReady) return;
+    if (count === 0 || !this.atlasReady) return;
     const { gl, standingUniforms: u } = this;
     gl.useProgram(this.standing);
     gl.uniformMatrix3fv(u("uCamera"), false, camera);
@@ -719,8 +753,8 @@ export class PlacesPass {
     });
     // 5 is the frost, 6 the lamps.
     influences.use(u, 7, game);
-    gl.bindVertexArray(this.standingVao);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.standingCount);
+    gl.bindVertexArray(vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
     gl.bindVertexArray(null);
   }
 
@@ -731,11 +765,36 @@ export class PlacesPass {
     gl.deleteProgram(this.standing);
     gl.deleteVertexArray(this.groundVao);
     gl.deleteVertexArray(this.standingVao);
-    for (const b of [this.quad, this.groundBuf, this.standingBuf]) {
-      gl.deleteBuffer(b);
-    }
+    gl.deleteVertexArray(this.roofVao);
+    const { quad, groundBuf, standingBuf, roofBuf } = this;
+    for (const b of [quad, groundBuf, standingBuf, roofBuf]) gl.deleteBuffer(b);
     for (const t of [this.atlas, this.table, this.paints]) gl.deleteTexture(t);
   }
+}
+
+/** The stations trains go in under, and what stands before them; `things`: the
+ *  northernmost first. */
+export function roofsOf(things: readonly Thing[]): Thing[] {
+  const roofs: Thing[] = [];
+  things.forEach((roof, i) => {
+    // A halt is open: it has tracks beside it, not under it.
+    if (!roof.station || roof.picture.name.endsWith("_halt")) return;
+    roofs.push(roof);
+    const r = areaOf(roof);
+    for (let k = i + 1; k < things.length; k++) {
+      const t = things[k];
+      // Nothing so far south reaches up to it.
+      if (t.y > roof.y + TALLEST) break;
+      if (!t.station && overlap(r, areaOf(t))) roofs.push(t);
+    }
+  });
+  return roofs;
+}
+/** No picture is taller, rows. */
+const TALLEST = Math.max(...PICTURES.map((p) => p.foot[1]));
+
+function areaOf({ picture: { at, foot }, x, y }: Thing): Rect {
+  return { x: x - foot[0], y: y - foot[1], w: at[2], h: at[3] };
 }
 
 /** What ground.vert.glsl unpacks. */
@@ -758,6 +817,7 @@ function dressOf(t: Thing): number {
     (t.wild ? 256 : 0) +
     ((t.roam ?? 0) << 9) +
     (t.rare ? 8192 : 0) +
-    (t.boat ? 16384 : 0)
+    (t.boat ? 16384 : 0) +
+    (t.station ? 32768 : 0)
   );
 }
