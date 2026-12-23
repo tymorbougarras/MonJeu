@@ -59,8 +59,9 @@ const CHALK = [
 const BRACKETS = [
   "M8 34 V24 H18",
   "M82 24 H92 V34",
-  "M92 66 V76 H82",
-  "M18 76 H8 V66",
+  // A little higher than the top ones: the price is written right under.
+  "M92 63 V73 H82",
+  "M18 73 H8 V63",
 ];
 const CROSS = ["M34 34 L66 66", "M66 34 L34 66"];
 const CHALK_CROSS = ["M31 35 C42 43 55 55 69 66", "M68 32 C58 45 45 55 32 68"];

@@ -175,6 +175,7 @@ function createTransformHandler(coords: { x: number; y: number }) {
       y: Math.floor(coords.y),
     }),
     screenToWorldCoordinatesFloat: () => ({ x: coords.x, y: coords.y }),
+    worldToScreenCoordinates: () => ({ x: coords.x, y: coords.y }),
   };
 }
 
