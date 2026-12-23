@@ -161,6 +161,8 @@ export function effectsOf(
   if (info.shipDamage !== undefined) does.push(say("does.ships"));
   if (info.tradeShipLossOdds !== undefined) does.push(say("does.merchants"));
   if (info.transportLoss !== undefined) does.push(say("does.boats"));
+  // From the carriers too.
+  if (info.groundsAir === true) does.push(say("does.planes"));
   return does;
 }
 

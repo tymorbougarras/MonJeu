@@ -182,6 +182,9 @@ describe("the events told at a spot", () => {
     const info = WORLD_EVENTS[WorldEventKind.Drought];
     expect(effectsOf(info, true, true)).toContain("here.does.harvest");
     expect(effectsOf(info, true, false)).not.toContain("here.does.harvest");
+    // Ash, and storms, ground the planes of a carrier as well.
+    const ash = WORLD_EVENTS[WorldEventKind.Volcano];
+    expect(effectsOf(ash, false, false)).toContain("here.does.planes");
   });
 });
 
