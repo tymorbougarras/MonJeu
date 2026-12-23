@@ -21,4 +21,6 @@ export interface SeasonPicture {
   readonly storms: readonly Storm[];
   readonly areas: readonly LaidArea[];
   readonly fires: readonly Fire[];
+  /** Cells the floods spare: the ways military bridges keep dry. */
+  readonly kept: ReadonlySet<number>;
 }

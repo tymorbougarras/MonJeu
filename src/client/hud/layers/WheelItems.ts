@@ -71,6 +71,7 @@ import {
   beingBuilt,
   boatsOutRefusal,
   buildRefusal,
+  closedRefusal,
   continentRefusal,
   iceRefusal,
   type Refusal,
@@ -267,7 +268,7 @@ export function attackItem(
   title: string,
 ): WheelItem {
   const refusal = p.playerActions.canAttack
-    ? null
+    ? closedRefusal(p.game, p.myPlayer, p.tile)
     : (attackRefusal(p.game, p.myPlayer, p.tile) ?? { key: "out_of_reach" });
   return {
     id: "attack",

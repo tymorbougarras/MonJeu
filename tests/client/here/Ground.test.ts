@@ -70,6 +70,10 @@ describe("the ground under the cursor", () => {
     expect(polar.left ?? null).toBeNull();
   });
 
+  test("tells the way a bridge keeps dry in a flood", () => {
+    expect(texts({ keptDry: true })).toEqual(["here.land.kept_dry"]);
+  });
+
   test("tells ice, broken ice and open water apart", () => {
     expect(texts({ ...sea, ground: Ground.Snow, ice: true })).toEqual([
       "here.sea.ice",

@@ -302,7 +302,7 @@
       "grain_fields": "Pays gold every second. Only in Ukraine, France, the US Midwest and Argentina.",
       "hydrogen_bomb": "Cripples a big country. The blast is huge: keep it away from your own land.",
       "lumber_camp": "Pays gold every second. Only in Canada, Scandinavia and the Congo Basin.",
-      "military_bridge": "Joins your coast to the land across: your attacks and your army walk over it as over a border. Neither ships nor coastal batteries stop it. The enemy can cross it too: keep troops at its end. It takes 10 seconds to build, and the country across is warned. An EMP missile closes it for a while, a bomb breaks it.",
+      "military_bridge": "Joins your coast to the land across: your attacks and your army walk over it as over a border. Neither ships nor coastal batteries stop it, and it keeps a way dry through a flood. The enemy can cross it too: keep troops at its end. It takes 10 seconds to build, and the country across is warned. An EMP missile closes it for a while, a bomb breaks it.",
       "mirv": "Splits into dozens of bombs over the whole territory of one country.",
       "missile_silo": "Launches your bombs. Keep it far from the borders.",
       "oil_well": "Pays gold every second. Only in the Persian Gulf, Texas, Venezuela and Nigeria.",
@@ -2091,6 +2091,7 @@
     "army_massing": "{name} is massing troops on your border. Bring your army there ({g}) or strike first.",
     "army_no_border": "You have no border to spread your army on.",
     "army_unreachable": "Your army can't reach that spot.",
+    "assault_away": "Airborne assault on {name}: the soldiers jump in {seconds} s.",
     "assault_incoming": "Airborne assault by {name}: {count} planes full of troops in {seconds} s. Missile launchers and fighters can shoot them down.",
     "assault_no_base": "No airport or carrier close enough for this assault.",
     "assault_under_way": "An airborne assault is already under way.",
@@ -2099,9 +2100,9 @@
     "atom_bomb_inbound_count": "{name} - {count, plural, other {# atom bombs}} inbound",
     "atom_bomb_shot_down": "Your atom bomb was shot down by {name}.",
     "attack_cancelled_retreat": "Attack cancelled, {troops} soldiers killed during retreat",
-    "attack_closed_fire": "The fire closes that border: your troops go home until it is out.",
-    "attack_closed_flood": "The river has drowned that border: only a landing gets through. Your troops go home until the water falls.",
-    "attack_closed_sandstorm": "The sandstorm closes that border: your troops go home until it has died down.",
+    "attack_closed_fire": "The fire closes that border: your troops wait until it is out.",
+    "attack_closed_flood": "The river has drowned that border: only a landing or a military bridge gets through. Your troops wait for the water to fall.",
+    "attack_closed_sandstorm": "The sandstorm closes that border: your troops wait until it has died down.",
     "attack_incoming": "Incoming",
     "attack_no_troops_here": "No troops on this front. Hold {g} to bring your army here first.",
     "attack_outgoing": "Outgoing",
@@ -2141,6 +2142,12 @@
     "bridge_toward_you": "{name} is building a military bridge toward you.",
     "bridgehead_lost": "Your drop zone fell: surrounded, with too few troops to hold it.",
     "bridgehead_opened": "Beachhead taken: it holds for {seconds} seconds. Then keep it with a defense post, an attack or many troops.",
+    "building_lost": "Lost to {name}: {unit}",
+    "building_taken": "Taken from {name}: {unit}",
+    "buildings_flooded": "Tsunami: {count, plural, one {# of your buildings is} other {# of your buildings are}} out of service for {seconds} s{broken, plural, =0 {} one {, # lost a level} other {, # lost a level}}.",
+    "buildings_lost": "{count, plural, one {# building lost} other {# buildings lost}} to {name}",
+    "buildings_shaken": "Earthquake: {count, plural, one {# of your buildings is} other {# of your buildings are}} out of service for {seconds} s{broken, plural, =0 {} one {, # lost a level} other {, # lost a level}}.",
+    "buildings_taken": "{count, plural, one {# building taken} other {# buildings taken}} from {name}",
     "cargo_plane_captured": "{name}'s fighters captured one of your cargo planes",
     "carrier_back_in_service": "Your carrier is repaired: its air zone is open again.",
     "carrier_driven_back": "Your carrier was driven back by a coastal battery: once repaired, it waits for your orders off its port.",
@@ -2160,7 +2167,10 @@
     "emp_missile_landed": "EMP missile on {name}. {unit} out of service for {seconds} s.",
     "emp_missile_shot_down": "Your EMP missile was shot down by {name}.",
     "enemy_carrier_near": "{name} has a carrier off your coast: it can land troops here.",
+    "enemy_fleet_scuttled": "{name} has no port left: {count, plural, one {its last ship was scuttled} other {its {count} ships were scuttled}}.",
     "feared_conqueror": "You took so much land that the nations fear you now: those you threaten may join forces against you.",
+    "fleet_scuttled": "No port left: {count, plural, one {your last ship was scuttled} other {your {count} ships were scuttled}}.",
+    "fleet_without_port": "Your fleet has no port left: build one within {seconds} s, or its crews scuttle it.",
     "focus": "Focus",
     "grounded_bombers": "Embargo: without an oil well your bombers stay on the ground.",
     "grounded_fleet": "Embargo: without an oil well your warships stay in port.",
@@ -2182,6 +2192,7 @@
     "ice_gave_way": "The ice broke under your troops: {troops} lost.",
     "idle_prey": "You have stopped taking land: the nations now see you as prey. Attack, or hold your borders.",
     "ignore": "Ignore",
+    "influence_refused_closed_ground": "A flood, a fire or a sandstorm closes the ground there: nobody was sent.",
     "influence_refused_gold": "Not enough gold left for that.",
     "influence_refused_no_city": "You have no city left to call people from.",
     "influence_refused_no_target": "That country can no longer be aimed at.",
@@ -2216,7 +2227,7 @@
     "mirv_warhead_shot_down": "{count, plural, one {# bomb of your MIRV was shot down by {name}.} other {# bombs of your MIRV were shot down by {name}.}}",
     "missile_intercepted": "Your SAM intercepted {unit}",
     "mobilization_over": "Mobilization over: your people go home, your land earns again.",
-    "monsoon": "The monsoon is here: the great rivers flood their banks. Nobody attacks across them, except by landing, and marches slow down.",
+    "monsoon": "The monsoon is here: the great rivers drown their banks. Nobody attacks across them on foot, except by a military bridge: land there, or throw one. Marches are slow.",
     "monsoon_ends": "The rains are over: the river banks are dry again, attacks go through.",
     "naval_invasion_inbound": "Naval invasion incoming from {name} ({troops})",
     "needs_carrier": "Another continent, across an ocean: send an aircraft carrier near that coast first.",
@@ -2826,7 +2837,7 @@
       "ground": "Snow makes attacks cost more soldiers, mud slows everybody down.",
       "harvest": "Once a year, at the end of the summer, each farm brings in {gold} gold per level. A drought, a flood or a fire can ruin its harvest.",
       "ice": "In winter the northern seas and rivers freeze: ships are caught and ports shut, but armies walk over the ice wherever it is less than {tiles} squares wide. You are told 30 seconds before the thaw, which turns them back.",
-      "monsoon": "The monsoon drowns the banks of the great rivers, in Asia from June to September, in the Amazon from March to June, never in the first year. Nobody attacks across them on foot: you have to land.",
+      "monsoon": "The monsoon drowns the banks of the great rivers, in Asia from June to September, in the Amazon from March to June, never in the first year. Nobody attacks across them on foot, except by a military bridge, which keeps a way dry: otherwise you have to land.",
       "open": "To open the ice, bomb it, or send an aircraft carrier (a wide channel, at full speed) or a warship (a narrow one, slowly). It stays open until the next winter.",
       "title": "The seasons",
       "weather": "Droughts empty rivers, and armies walk across. Freak cold closes straits. Sandstorms and fires stop attacks, storms damage ships. A message warns those they touch.",
@@ -2869,6 +2880,9 @@
       "free_easy": "Free land: almost no losses",
       "no_defence": "Attack: nobody left to defend",
       "pace": "With {troops} soldiers: {n} tiles a second",
+      "shut_fire": "Border closed by the fire",
+      "shut_flood": "Border under water: land, or bridge it",
+      "shut_sandstorm": "Border closed by the sandstorm",
       "swap": "Attack: {mine} of yours for {theirs} of theirs",
       "wait": "Attack: …"
     },
@@ -2945,9 +2959,13 @@
       "to": "Target:"
     },
     "bridge": {
+      "barred": "Barred by the peace",
       "both": "Open to all, the enemy too",
+      "dry": "A dry way through the flood, attacks too",
+      "friends": "Between friends: no attack crosses",
       "joins": "Cross on foot, attack over it too",
-      "ships_pass": "Ships pass under it"
+      "ships_pass": "Ships pass under it",
+      "shut": "One bank is closed by fire or sand"
     },
     "building": {
       "cut": "Switched off: no power",
@@ -3000,14 +3018,14 @@
       "dry_river": "Emptied by the drought",
       "earthquake": "Earthquake",
       "epidemic": "Epidemic",
-      "flood": "Flood: only a landing gets through",
+      "flood": "Flood: only by landing or by a bridge",
       "forest_fire": "Forest fire: no attack on foot",
       "great_cold": "Great cold",
       "heatwave": "Heatwave",
       "hurricane": "Hurricane",
       "locusts": "Locust swarm",
       "market_crash": "Market crash",
-      "monsoon": "Monsoon: only a landing gets through",
+      "monsoon": "Monsoon: only by landing or by a bridge",
       "new_deposit": "New deposit",
       "pirates": "Pirates",
       "port_strike": "Port strike",
@@ -3058,6 +3076,7 @@
       "farm": "Good land for a farm",
       "highland": "Highlands",
       "impassable": "Impassable land",
+      "kept_dry": "The bridge keeps this way dry",
       "march": "Your armies march {times}× slower here",
       "mountain": "Mountains",
       "mud": "Mud: attacks {slow}× slower",
@@ -3274,6 +3293,14 @@
     "contract": "Mercenaries against {name}",
     "contract_pay": "{gold} gold per second, {time} at most",
     "contract_stop": "Send away",
+    "cope": {
+      "bounty": "Guard your borders. The sum goes down as it is earned.",
+      "cyberattack": "Your soldiers still defend. Everything comes back on at the end.",
+      "embargo": "A single oil well is enough to send them out again. Submarines still sail.",
+      "guerrilla": "Send soldiers there before the end, or that land goes back to the country it was taken from.",
+      "mercenaries": "Beat it, or hold: it leaves as soon as nobody pays it.",
+      "mobilization": "At the end, the survivors go home and the gold comes back."
+    },
     "desc": {
       "bounty": "Put gold on a country's head. Everybody sees it, and whoever takes its land gets their share. The more you put, the more countries go for it. What nobody has claimed after 5 minutes comes back to you.",
       "cyberattack": "Everything that runs on electricity stops: silos, missile launchers, ports, airports, factories, farms and cities. Its soldiers still defend. Get your bombs or your attack ready first: it only lasts {seconds} seconds.",
@@ -3309,11 +3336,20 @@
     },
     "on_head": "{gold} gold on its head",
     "on_now": "{name}: {time} left",
+    "on_them": {
+      "bounty": "Take its land: you earn a share of the {gold} gold.",
+      "cyberattack": "Its buildings are off, missile defences included. Its soldiers still defend.",
+      "embargo": "Nobody trades with this country. Without an oil well, its warships and bombers stay at their base.",
+      "guerrilla": "Fighters are trying to take back land it has just won.",
+      "mercenaries": "An army without a flag attacks it.",
+      "mobilization": "Its cities lend it soldiers, but its land and its trains earn no gold."
+    },
     "price_on_head": "bounty",
     "put_bounty": "Bounty",
     "put_bounty_on": "Put a bounty on {name}",
     "seen_own": "Everybody sees it on you.",
     "short": {
+      "closed_ground": "Ground closed",
       "no_city": "Needs a city",
       "nothing_lost": "No land lost",
       "peace": "At peace",
@@ -3322,12 +3358,12 @@
       "truce": "After the truce"
     },
     "under": {
-      "bounty": "Whoever takes your land is paid. The bounty shrinks as they do.",
-      "cyberattack": "Your buildings are off. Your soldiers still defend.",
-      "embargo": "Nobody trades with you. Without an oil well, your warships and bombers stay home.",
-      "guerrilla": "Fighters rose on land you just took. Keep soldiers there or it goes back.",
-      "mercenaries": "An army without a flag attacks you. Beat it, or hold until nobody pays it.",
-      "mobilization": "More soldiers for a while, but your land and trains earn nothing."
+      "bounty": "There is {gold} gold on your head: any country that takes your land earns a share of it.",
+      "cyberattack": "Your buildings are off: cities, farms, factories, ports, airports, silos and missile defences.",
+      "embargo": "Nobody trades with you any more. Without an oil well, your warships and bombers stay at their base.",
+      "guerrilla": "Fighters rose on land you have just taken.",
+      "mercenaries": "An army without a flag attacks you. The land it takes belongs to nobody.",
+      "mobilization": "Your cities lend you soldiers, but your land and your trains earn no gold."
     },
     "unseen": "Nobody will know it was you."
   },
@@ -4516,6 +4552,7 @@
     "stop_trade": "Stop Trading",
     "stop_trade_enemies": "Stop Trading with Enemies",
     "stopped": "Stopped",
+    "stopped_by_world": "Stopped by the embargo",
     "stopped_by_you": "Stopped by you",
     "target": "Target",
     "trading": "Trading",
@@ -4996,6 +5033,9 @@
     "building_off": "{unit} out of service for {seconds} s.",
     "click_far": "Too far for a simple click: the {key} key sends a boat there.",
     "click_far_wheel": "Too far for a simple click: right-click there, then pick Land.",
+    "closed_fire": "A fire closes this border: wait until it is out, or land there.",
+    "closed_flood": "The river has drowned this border: land from the sea, or throw a military bridge.",
+    "closed_sandstorm": "A sandstorm closes this border: wait until it has died down, or land there.",
     "coast_frozen": "The sea is frozen off that coast. A bomb or a carrier opens a way for your boats.",
     "defend_where": "Click one of your coasts.",
     "emp_no_launcher": "Build something first: any building launches it.",
@@ -5010,6 +5050,7 @@
     "gift_wait": "You just gave to this country: again in {seconds} s.",
     "gold": "Not enough gold: {missing} short.",
     "impassable": "Nobody can cross this land.",
+    "inf_closed_ground": "A flood, a fire or a sandstorm closes the ground there: wait until it is over.",
     "inf_no_city": "You need a city to call people up.",
     "inf_no_target": "Aim at a country: not a tribe, nor one of your own.",
     "inf_not_a_border": "Click next to one of its borders or coasts.",
@@ -5570,11 +5611,15 @@
       "build_more": "{n} more below",
       "goal_leader": "{name} {pct}% (leading)",
       "gold_per_min": "+{n}/min",
+      "map_redrawn": "Map redrawn",
       "rank": "#{rank} / {total} · {pct}% of the land",
       "ranking": "Ranking",
+      "ranking_columns": "Columns",
       "ranking_land": "land",
       "ranking_page_bounty": "Bounties",
       "ranking_page_land": "Land",
+      "ranking_page_table": "Table",
+      "ranking_relief": "Terrain",
       "send_attack": "Send to attack",
       "traitor_for": "Traitor · {time}"
     },
@@ -6727,11 +6772,11 @@
     "everywhere": "the whole world",
     "flood": {
       "ended": "The water falls in {region}: the banks are open again.",
-      "warning": "The rivers overflow in {region}: nobody attacks across their banks, except from the sea."
+      "warning": "The rivers overflow in {region}: nobody attacks across their banks, except from the sea or by a military bridge."
     },
     "forest_fire": {
       "ended": "The fires in {region} are out.",
-      "warning": "Forest fires in {region}: no attack goes through the flames."
+      "warning": "Forest fires in {region}: no attack on foot goes through the flames."
     },
     "great_cold": {
       "ended": "The cold in {region} is easing.",
@@ -6771,7 +6816,7 @@
     },
     "sandstorm": {
       "ended": "The sandstorm over {region} has died down.",
-      "warning": "A sandstorm sweeps over {region}: no attack goes through, and planes stay on the ground."
+      "warning": "A sandstorm sweeps over {region}: no attack on foot goes through, and planes stay on the ground."
     },
     "sea_ice": {
       "ended": "The ice breaks up in {region}: ships sail again.",

@@ -12,6 +12,7 @@ import {
   RESOURCES,
   resourceRegionTiles,
 } from "@sovnation/engine-lib/game/Resources";
+import { STRIKE_KNOCKOUT_TICKS } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   ActiveWorldEvent,
   COUP_MAX_SHARE,
@@ -43,7 +44,7 @@ import {
   zTile,
 } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
-import { Execution, Game, Player } from "../game/Game";
+import { Execution, Game, Player, Unit } from "../game/Game";
 import {
   ruinedHarvests,
   worldEvents,
@@ -69,6 +70,11 @@ const RUINED_KEYS: Readonly<Partial<Record<WorldEventKind, string>>> = {
   [WorldEventKind.Drought]: "events_display.harvest_ruined_drought",
   [WorldEventKind.Flood]: "events_display.harvest_ruined_flood",
   [WorldEventKind.ForestFire]: "events_display.harvest_ruined_forest_fire",
+};
+/** What is said to whom an event damages buildings. */
+const DAMAGE_KEYS: Readonly<Partial<Record<WorldEventKind, string>>> = {
+  [WorldEventKind.Earthquake]: "events_display.buildings_shaken",
+  [WorldEventKind.Tsunami]: "events_display.buildings_flooded",
 };
 /** A coup needs a victim at least this big. */
 const COUP_MIN_TILES = 200;
@@ -392,19 +398,48 @@ export class WorldEventsExecution implements Execution {
         .nearbyUnits(e.tile, e.radius, Structures.types)
         .map(({ unit }) => unit)
         .filter(
-          (u) =>
-            u.isActive() &&
-            u.level() > 1 &&
-            (!info.shoreOnly || mg.isShore(u.tile())),
+          (u) => u.isActive() && (!info.shoreOnly || mg.isShore(u.tile())),
         )
         .sort((a, b) => a.id() - b.id());
-      for (let i = 0; i < info.structureHits && hit.length > 0; i++) {
-        const idx = this.random.nextInt(0, hit.length);
-        hit[idx].decreaseLevel();
-        hit.splice(idx, 1);
+      const struck: Unit[] = [];
+      while (struck.length < info.structureHits && hit.length > 0) {
+        struck.push(...hit.splice(this.random.nextInt(0, hit.length), 1));
       }
+      this.damage(e.kind, struck);
     }
     if (info.revolt) this.revolt(e);
+  }
+
+  /** Each loses a level and stops a while: nothing falls in one shock. */
+  private damage(kind: WorldEventKind, struck: Unit[]): void {
+    const told = new Map<Player, { count: number; broken: number }>();
+    for (const unit of struck) {
+      const owner = unit.owner();
+      const toll = told.get(owner) ?? { count: 0, broken: 0 };
+      told.set(owner, toll);
+      toll.count++;
+      if (unit.level() > 1) {
+        unit.decreaseLevel();
+        toll.broken++;
+      }
+      unit.knockOut(STRIKE_KNOCKOUT_TICKS);
+    }
+    const key = DAMAGE_KEYS[kind];
+    if (key === undefined) return;
+    for (const [player, toll] of told) {
+      if (player.type() !== PlayerType.Human) continue;
+      const tile = struck.find((u) => u.owner() === player)!.tile();
+      this.mg!.displayMessage(
+        key,
+        MessageType.WORLD_EVENT,
+        player.id(),
+        undefined,
+        { ...toll, seconds: STRIKE_KNOCKOUT_TICKS / 10 },
+        undefined,
+        undefined,
+        tile,
+      );
+    }
   }
 
   /** A coup: the land around the centre breaks away from its owner. */

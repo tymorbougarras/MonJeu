@@ -114,7 +114,7 @@ export interface WorldEventInfo {
   transportLoss?: number;
   /** Odds (1 in n per second) that a trade ship in the zone is lost. */
   tradeShipLossOdds?: number;
-  /** Structures in the zone that lose a level when it strikes. */
+  /** Structures in the zone it damages: a level lost, or out of service. */
   structureHits?: number;
   /** Only structures on the shore are hit. */
   shoreOnly?: boolean;
@@ -592,8 +592,32 @@ export function eventCentre(
 }
 
 /** Whether `tile` lies in the zone of `event` while it rages at `tick`. Of a
- *  flood, only the banks it covers. */
+ *  flood, only the banks it covers, less what a bridge keeps dry. */
 export function inWorldEvent(
+  map: GameMap,
+  event: ActiveWorldEvent,
+  tile: TileRef,
+  tick: number,
+): boolean {
+  return event.kind === WorldEventKind.Flood && event.radius !== 0
+    ? inFlood(map, event, tile, tick) && !map.isCauseway(tile)
+    : inZone(map, event, tile, tick);
+}
+
+/** Whether the flood `event` covers `tile` at `tick`, bridge or not. */
+export function inFlood(
+  map: GameMap,
+  event: ActiveWorldEvent,
+  tile: TileRef,
+  tick: number,
+): boolean {
+  if (!map.isLand(tile) || !inZone(map, event, tile, tick)) return false;
+  const rivers = riversOf(map);
+  const rank = rivers.rank(rivers.cellOf(tile));
+  return rank !== 0 && rank <= FLOOD_RANK;
+}
+
+function inZone(
   map: GameMap,
   event: ActiveWorldEvent,
   tile: TileRef,
@@ -602,18 +626,27 @@ export function inWorldEvent(
   if (tick < event.startAt || tick >= event.endAt) return false;
   if (event.radius === 0) return true;
   const centre = eventCentre(map, event, tick);
-  if (map.euclideanDistSquared(centre, tile) > event.radius * event.radius) {
-    return false;
-  }
-  if (event.kind !== WorldEventKind.Flood) return true;
-  if (!map.isLand(tile)) return false;
-  const rivers = riversOf(map);
-  const rank = rivers.rank(rivers.cellOf(tile));
-  return rank !== 0 && rank <= FLOOD_RANK;
+  return map.euclideanDistSquared(centre, tile) <= event.radius * event.radius;
 }
 
 /** Banks up to that rank (Rivers.ts) are under water in a flood. */
 const FLOOD_RANK = 3;
+
+/** Whether only a bridge keeps the land at `tile` out of a flood that rages
+ *  there. */
+export function sparedByBridge(
+  map: GameMap,
+  events: readonly ActiveWorldEvent[],
+  tile: TileRef,
+  tick: number,
+): boolean {
+  return (
+    map.isCauseway(tile) &&
+    events.some(
+      (e) => e.kind === WorldEventKind.Flood && inFlood(map, e, tile, tick),
+    )
+  );
+}
 
 /** The event that closes the land at `tile` to attacks on foot, if any. */
 export function closingEventAt(

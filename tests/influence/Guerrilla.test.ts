@@ -4,8 +4,10 @@ import {
   INFLUENCE_TICKS,
   LOST_LAND_TICKS,
 } from "@sovnation/engine-lib/game/InfluenceRules";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { returnTroopsAt } from "@sovnation/engine/game/ArmyField";
 import type { Player } from "@sovnation/engine/game/Game";
+import { rageAt } from "../util/Events";
 import { expectSameAfterSave, linesOf, world, World } from "./InfluenceSetup";
 
 /** SovNation: "Guérilla", land just lost that rises behind the front. */
@@ -114,6 +116,21 @@ test("an army with nobody left in it chases nobody", () => {
     invader.removeTroops(invader.troops());
   }
   expect(w.news.map((n) => n.event)).toEqual(["began"]);
+});
+
+test("nobody rises in the flames, only on the land around them", () => {
+  invade(70, 80, 100, 120);
+  const aim = () => w.aim(me, "guerrilla", { tile: at(80, 100) });
+  const all = aim().size;
+  const fire = rageAt(w.game, WorldEventKind.ForestFire, at(72, 100), 14);
+  const some = aim();
+  expect(some.block).toBe(null);
+  expect(some.size).toBeLessThan(all);
+  expect(w.game.closedGround(some.tile!)).toBe(null);
+  fire.radius = 80;
+  expect(aim().block).toBe("closed_ground");
+  fire.endAt = w.game.ticks();
+  expect(aim().size).toBe(all);
 });
 
 test("nothing lost lately, nothing to rise on", () => {

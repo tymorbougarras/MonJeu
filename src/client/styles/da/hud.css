@@ -200,6 +200,11 @@ body.in-game {
     --sov-bar-right: calc(var(--sov-rank-w, 260px) + 28px);
     --sov-rank-bottom: 16px;
   }
+  /* The full leaderboard is too wide for that: over the bar again. */
+  :root:not(.hud-lt1570) body.in-game:has(.sov-rank.is-table) {
+    --sov-bar-right: 14px;
+    --sov-rank-bottom: calc(122px + var(--sov-hint-h, 0px));
+  }
 }
 
 /* -------------------------------------------------------------- surfaces */
@@ -1006,10 +1011,10 @@ sov-ranking .sov-rank-dots {
   color: var(--da-faint);
 }
 
-/* Open, it has two pages: the land, and the bounties. */
+/* Open, it has three pages: the land, the bounties, the full table. */
 sov-ranking .sov-rank-pages {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1.15fr 1fr;
   gap: 3px;
   margin: 0 0 6px;
   padding: 3px;
@@ -1053,6 +1058,41 @@ sov-ranking .sov-rank-hunt {
 sov-ranking .sov-rank-hunt > .sov-rank-row {
   flex: 1;
   min-width: 0;
+}
+/* The full table is as wide as the columns the player chose. */
+sov-ranking .sov-rank.is-table {
+  width: max-content;
+  min-width: 340px;
+  max-width: min(640px, calc(100vw - 28px));
+}
+sov-ranking .sov-rank-table {
+  animation: var(--da-anim-item);
+}
+sov-ranking .sov-rank-tools {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+sov-ranking .sov-rank-tool {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--da-ctl-ink);
+  background: var(--da-ctl-bg);
+  box-shadow: var(--da-ctl-shadow);
+  border-radius: var(--da-radius-ctl);
+  cursor: var(--da-cursor-pointer);
+}
+sov-ranking .sov-rank-tool[aria-pressed="true"] {
+  color: var(--da-sel-ink);
+  background: var(--da-sel-bg);
 }
 sov-ranking .sov-rank-pct[data-none] {
   color: var(--da-faint);
@@ -2449,16 +2489,16 @@ body.in-game .sov-fly-close of-icon {
    tightens for one, as the goal's small bar does, and from two on its rank
    line goes too (the ranking card has it). */
 @media (min-width: 64rem) {
-  :root.hud-lt1500 sov-top-stats .sov-nation:has(> .sov-fx-row) {
+  :root.hud-lt1500 sov-top-stats .sov-nation:has(> .sov-under-row) {
     gap: 10px;
     padding-right: 12px;
   }
-  :root.hud-lt1500 #sov-top-bar:has(.sov-fx-row) .sov-goal-mini {
+  :root.hud-lt1500 #sov-top-bar:has(.sov-under-row) .sov-goal-mini {
     width: 24px;
   }
   :root.hud-lt1500
     sov-top-stats
-    .sov-nation:has(> .sov-fx-row > :nth-child(2)) {
+    .sov-nation:has(> .sov-under-row > :nth-child(2)) {
     .sov-nation-who > span {
       display: none;
     }

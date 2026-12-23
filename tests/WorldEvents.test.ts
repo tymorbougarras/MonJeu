@@ -1,10 +1,12 @@
 import {
+  MessageType,
   PlayerInfo,
   PlayerType,
   UnitType,
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { GameMapType } from "@sovnation/engine-api/game/Maps.gen";
+import { STRIKE_KNOCKOUT_TICKS } from "@sovnation/engine-lib/game/StrikeRules";
 import {
   ActiveWorldEvent,
   WORLD_EVENT_FIRST_SECONDS,
@@ -207,6 +209,34 @@ describe("world events", () => {
     const levels = cities.map((c) => c.level());
     expect(levels.filter((l) => l === 1)).toHaveLength(2);
     expect(cities.every((c) => c.isActive())).toBe(true);
+  });
+
+  test("an earthquake stops what has no level to lose, and its owner knows", () => {
+    vi.spyOn(game.config(), "structureMinDist").mockReturnValue(3);
+    const told = vi.spyOn(game, "displayMessage");
+    const small = me.buildUnit(UnitType.City, game.ref(90, 100), {});
+    const big = me.buildUnit(UnitType.Factory, game.ref(100, 100), {});
+    big.increaseLevel();
+    executeTicks(game, 5);
+    const e = plant(WorldEventKind.Earthquake);
+    runUntil(e.startAt + 2);
+    for (const unit of [small, big]) {
+      expect(unit.isActive()).toBe(true);
+      expect(unit.level()).toBe(1);
+      expect(unit.isUnderConstruction()).toBe(true);
+    }
+    expect(told).toHaveBeenCalledExactlyOnceWith(
+      "events_display.buildings_shaken",
+      MessageType.WORLD_EVENT,
+      "me_id",
+      undefined,
+      { count: 2, broken: 1, seconds: STRIKE_KNOCKOUT_TICKS / 10 },
+      undefined,
+      undefined,
+      expect.any(Number),
+    );
+    executeTicks(game, STRIKE_KNOCKOUT_TICKS + 1);
+    expect(small.isUnderConstruction()).toBe(false);
   });
 
   test("a coup takes at most 2% of the victim's land", () => {

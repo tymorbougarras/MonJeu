@@ -739,6 +739,7 @@ describe("strikes and landings", () => {
       game.addExecution(new AirAssaultExecution(me, goal, 300_000));
       let planes = 0;
       let flying = 0;
+      const told = vi.spyOn(game, "displayMessage");
       for (let i = 0; i < 200; i++) {
         game.executeNextTick();
         const now = me.units(UnitType.TransportPlane).length;
@@ -746,6 +747,15 @@ describe("strikes and landings", () => {
         flying = now;
       }
       expect(planes).toBe(2);
+      // The first says when it drops, the second that there is one already.
+      const mine = told.mock.calls.filter(([, , to]) => to === me.id());
+      expect(mine[0][0]).toBe("events_display.assault_away");
+      expect(mine[0][4]).toEqual({
+        name: them.displayName(),
+        seconds: expect.any(Number),
+      });
+      expect(mine[1][0]).toBe("events_display.assault_under_way");
+      told.mockRestore();
     });
 
     test("across an ocean it takes a carrier", () => {

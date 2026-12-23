@@ -5,10 +5,12 @@ import {
   MERCENARY_NOTICE_TICKS,
   mercenariesAgainst,
 } from "@sovnation/engine-lib/game/InfluenceRules";
+import { WorldEventKind } from "@sovnation/engine-lib/game/WorldEvents";
 import { AttackExecution } from "@sovnation/engine/execution/AttackExecution";
 import { StopInfluenceExecution } from "@sovnation/engine/execution/InfluenceExecution";
 import { returnTroopsAt } from "@sovnation/engine/game/ArmyField";
 import type { Player } from "@sovnation/engine/game/Game";
+import { rageAt } from "../util/Events";
 import {
   expectSameAfterSave,
   linesOf,
@@ -156,6 +158,37 @@ test("not in the middle of a country", () => {
   expect(
     w.aim(author, "mercenaries", { on: prey, tile: at(90, 100) }).block,
   ).toBe("not_a_border");
+});
+
+test("a sandstorm keeps them off, then holds them where they stand", () => {
+  const { game } = w;
+  const order = { on: prey, tile: at(136, 100) };
+  const storm = rageAt(game, WorldEventKind.Sandstorm, at(136, 100), 300);
+  expect(w.aim(author, "mercenaries", order).block).toBe("closed_ground");
+  storm.endAt = game.ticks();
+  // Sand on the nearest spots only: they land beside it.
+  const gust = rageAt(game, WorldEventKind.Sandstorm, at(139, 100), 6);
+  const beside = w.aim(author, "mercenaries", order);
+  expect(beside.block).toBe(null);
+  expect(game.closedGround(beside.tile!)).toBe(null);
+  gust.endAt = game.ticks();
+  w.order(author, "mercenaries", order);
+  w.run(MERCENARY_NOTICE_TICKS + 60);
+  // Their landing is over, and those left hold the foothold.
+  const soldiers = mercenariesAgainst(prey);
+  for (const attack of [...army()!.outgoingAttacks()]) attack.delete();
+  army()!.setTroops(soldiers);
+  const long = rageAt(game, WorldEventKind.Sandstorm, at(136, 100), 300, 150);
+  w.run(20);
+  const held = army()!.numTilesOwned();
+  const paid = shownOf(w, author)!.own[0].paid;
+  w.run(110);
+  expect(game.closedGround(at(136, 100))).not.toBe(null);
+  // They neither fight, nor leave, nor cost anything.
+  expect(army()!.numTilesOwned()).toBeLessThanOrEqual(held);
+  expect(shownOf(w, author)!.own[0].paid).toBe(paid);
+  w.run(long.endAt - game.ticks() + 30);
+  expect(army()!.numTilesOwned()).toBeGreaterThan(held);
 });
 
 test("a save in the middle of it goes on the same", async () => {

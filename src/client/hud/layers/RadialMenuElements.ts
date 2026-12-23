@@ -15,7 +15,7 @@ import { ticksToSeconds } from "../GameTicks";
 import { buyAction, placeOrder, readOrder } from "../MapOrders";
 import { nationAttitude } from "../NationAttitude";
 import { isIslet, reachedOnFoot } from "../Overseas";
-import { giftRefusal, refusalText } from "../Refusal";
+import { closedRefusal, giftRefusal, refusalText } from "../Refusal";
 import {
   airBases,
   lineText,
@@ -360,7 +360,16 @@ function wayIn(p: WheelParams): { way: Way; centre: WheelItem } {
   };
   const way = p.spot?.way ?? firstWay(p, items);
   if (p.spot !== undefined) p.spot.way = way;
-  return { way, centre: items[way]() };
+  const centre = items[way]();
+  // A border under the water or the fire: that is why one doesn't walk in.
+  const closed =
+    way !== "attack" && p.playerActions.canAttack && centre.off === undefined
+      ? closedRefusal(p.game, p.myPlayer, p.tile)
+      : null;
+  if (closed !== null) {
+    centre.detail = `${refusalText(closed)}\n${centre.detail ?? ""}`;
+  }
+  return { way, centre };
 }
 
 function firstWay(p: WheelParams, items: Record<Way, () => WheelItem>): Way {

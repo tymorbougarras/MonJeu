@@ -33,6 +33,8 @@ const STRAYS = 3;
 const KIND = 0x07;
 export const GOING = 0x08;
 export const SETTLED = 0x10;
+/** Under a flood, but dry: a military bridge keeps its way open there. */
+export const KEPT = 0x20;
 /** What a fire finds to burn there, in its upper bits: 0 grass, 7 a wood. */
 export const MOST_FUEL = 7;
 const FUEL_SHIFT = 5;
@@ -66,6 +68,8 @@ export class Soil {
    *  last longer, apart. */
   private readonly unsettled = new Set<number>();
   private readonly alight = new Set<number>();
+  /** The cells no flood covers, whatever lies there. */
+  private kept: ReadonlySet<number> = new Set();
   /** For each square, the frosts of its land: a bit each. Made a few rows at
    *  a time once the first mud is near (chart). */
   private frosts: Uint8Array | null = null;
@@ -140,7 +144,24 @@ export class Soil {
   /** What lies on a cell now. */
   at(cell: number): Laid {
     const byte = this.cells?.[cell * 2] ?? 0;
-    return byte & GOING ? Laid.None : byte & KIND;
+    if (byte & GOING || (byte & KIND) === Laid.None) return Laid.None;
+    const what: Laid = byte & KIND;
+    return what === Laid.Flood && byte & KEPT ? Laid.None : what;
+  }
+
+  /** From now on floods spare these cells, and no other. */
+  keep(cells: ReadonlySet<number>): void {
+    const before = this.kept;
+    this.kept = cells;
+    const bytes = this.cells;
+    if (bytes === null) return;
+    const flip = (cell: number) => {
+      if ((bytes[cell * 2] & KIND) !== Laid.Flood) return;
+      bytes[cell * 2] ^= KEPT;
+      this.touch(cell);
+    };
+    for (const cell of before) if (!cells.has(cell)) flip(cell);
+    for (const cell of cells) if (!before.has(cell)) flip(cell);
   }
 
   /** Something comes over `cells` at this second of the game. `fuel`: how much
@@ -162,7 +183,8 @@ export class Soil {
         this.count(cell, what, 1);
       }
       const burns = what === Laid.Fire ? (fuel?.(cell) ?? MOST_FUEL) : 0;
-      this.set(cell, what | (burns << FUEL_SHIFT), second);
+      const spared = what === Laid.Flood && this.kept.has(cell) ? KEPT : 0;
+      this.set(cell, what | spared | (burns << FUEL_SHIFT), second);
     }
   }
 
