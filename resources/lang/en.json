@@ -2145,6 +2145,7 @@
     "ice_gave_way": "The ice broke under your troops: {troops} lost.",
     "idle_prey": "You have stopped taking land: the nations now see you as prey. Attack, or hold your borders.",
     "ignore": "Ignore",
+    "influence_refused_closed_ground": "A flood, a fire or a sandstorm closes the ground there: nobody was sent.",
     "influence_refused_gold": "Not enough gold left for that.",
     "influence_refused_no_city": "You have no city left to call people from.",
     "influence_refused_no_target": "That country can no longer be aimed at.",
@@ -3285,6 +3286,7 @@
     "put_bounty_on": "Put a bounty on {name}",
     "seen_own": "Everybody sees it on you.",
     "short": {
+      "closed_ground": "Ground closed",
       "no_city": "Needs a city",
       "nothing_lost": "No land lost",
       "peace": "At peace",
@@ -4967,6 +4969,7 @@
     "gift_wait": "You just gave to this country: again in {seconds} s.",
     "gold": "Not enough gold: {missing} short.",
     "impassable": "Nobody can cross this land.",
+    "inf_closed_ground": "A flood, a fire or a sandstorm closes the ground there: wait until it is over.",
     "inf_no_city": "You need a city to call people up.",
     "inf_no_target": "Aim at a country: not a tribe, nor one of your own.",
     "inf_not_a_border": "Click next to one of its borders or coasts.",
