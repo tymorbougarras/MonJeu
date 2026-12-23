@@ -15,7 +15,7 @@ import {
   type PlayerField,
   type Walkers,
 } from "./ArmyField";
-import { contactsOf } from "./Contacts";
+import { CellTouch } from "./CellTouch";
 import type { Game, Player } from "./Game";
 
 /**
@@ -156,26 +156,19 @@ export interface ColumnSave {
   frontMass: number[];
 }
 
-/** Tiles of ours, and those of one other owner's they touch, in pairs. */
-export interface Touch {
-  readonly ours: TileRef[];
-  readonly theirs: TileRef[];
-  /** The cell of each of `ours`. */
-  readonly cells: number[];
-}
-const NO_TOUCH: Touch = { ours: [], theirs: [], cells: [] };
+/** How far (tiles) a cell's tiles lie from its middle, at the most. */
+const CELL_REACH = 6;
 
 export class ArmyColumns {
-  /** touch(): what was read of each country, and when. */
-  private readonly read = new Map<
-    number,
-    { tick: number; by: Map<number, Touch> }
-  >();
+  /** Reads the cells of a front. */
+  readonly touch: CellTouch;
 
   constructor(
     private readonly mg: Game,
     private readonly af: ArmyField,
-  ) {}
+  ) {
+    this.touch = new CellTouch(mg.map(), af.cw);
+  }
 
   // ---- a click ----------------------------------------------------------
 
@@ -403,45 +396,6 @@ export class ArmyColumns {
   // ---- the front ----------------------------------------------------------
 
   /**
-   * Where `p` touches `target`, as it was when first asked this tick: all the
-   * fronts of a country look on the same tick, and read its border once. For
-   * the game's own steps only: a screen that asked between two ticks would
-   * change what they read.
-   */
-  touch(p: Player, target: number): Touch {
-    const tick = this.mg.ticks();
-    let known = this.read.get(p.smallID());
-    if (known?.tick !== tick) {
-      known = { tick, by: this.readTouch(p) };
-      this.read.set(p.smallID(), known);
-    }
-    return known.by.get(target) ?? NO_TOUCH;
-  }
-
-  /** Where `p` touches each country (0: free land), as it is now. */
-  private readTouch(p: Player): Map<number, Touch> {
-    const { mg, af } = this;
-    const map = mg.map();
-    const by = new Map<number, Touch>();
-    const { count, ours, theirs } = contactsOf(mg, p);
-    let last: Touch = NO_TOUCH;
-    let of = -1;
-    for (let i = 0; i < count; i++) {
-      const o = map.ownerID(theirs[i]);
-      if (o !== of) {
-        of = o;
-        const had = by.get(o);
-        last = had ?? { ours: [], theirs: [], cells: [] };
-        if (had === undefined) by.set(o, last);
-      }
-      last.ours.push(ours[i]);
-      last.theirs.push(theirs[i]);
-      last.cells.push(af.cellOf(ours[i]));
-    }
-    return by;
-  }
-
-  /**
    * The stretch of border with `target` around (x, y): the nearest own cells
    * that touch it, as many as the country may use, all of one land. `on`: only
    * on these lands.
@@ -453,48 +407,55 @@ export class ArmyColumns {
     x: number,
     y: number,
     on: ReadonlySet<number> | null,
-    touch: Touch = this.readTouch(p).get(target) ?? NO_TOUCH,
   ): { tile: TileRef; stretch: number[] } | null {
-    const { af, mg } = this;
-    const map = mg.map();
+    const { af, mg, touch } = this;
     const lands = af.components(f);
     const me = p.smallID();
-    const { ours, theirs, cells: at } = touch;
-    const cells = new Set<number>();
+    const { enemy, ally, wild } = af.borderCells(p);
+    let cells = target === 0 ? wild : enemy;
+    if (target !== 0 && ally.length > 0)
+      cells = [...new Set([...cells, ...ally])];
+    if (on !== null) cells = cells.filter((c) => on.has(lands.get(c)!));
+    // Free land counts whole; of a country, only the nearest cells.
+    const most = target === 0 ? Infinity : frontCells(p.numTilesOwned());
+    const order = new NearestFirst(cells, (c) => {
+      const t = af.cellCentre(c);
+      const dx = mg.x(t) - x;
+      const dy = mg.y(t) - y;
+      return dx * dx + dy * dy;
+    });
+    let stretch: number[] = [];
     let tile = -1;
     let least = Infinity;
-    let last = -1;
-    for (let i = 0; i < ours.length; i++) {
-      const t = ours[i];
-      if (t === last) continue;
-      // Since it was read, this tick.
-      if (map.ownerID(t) !== me || map.ownerID(theirs[i]) !== target) continue;
-      last = t;
-      const c = at[i];
-      if (on !== null && !cells.has(c) && !on.has(lands.get(c)!)) continue;
-      cells.add(c);
-      const dx = map.x(t) - x;
-      const dy = map.y(t) - y;
-      const d = dx * dx + dy * dy;
-      if (d < least || (d === least && t < tile)) {
-        least = d;
-        tile = t;
+    // Until no cell further away can have a nearer tile.
+    while (
+      order.size > 0 &&
+      order.least <= (Math.sqrt(least) + CELL_REACH) ** 2
+    ) {
+      const c = order.take();
+      const n = touch.read(c, me, target);
+      if (n === 0) continue;
+      stretch.push(c);
+      for (let i = 0; i < n; i++) {
+        const t = touch.ours[i];
+        const dx = mg.x(t) - x;
+        const dy = mg.y(t) - y;
+        const d = dx * dx + dy * dy;
+        if (d < least || (d === least && t < tile)) {
+          least = d;
+          tile = t;
+        }
       }
     }
     if (tile < 0) return null;
     const land = lands.get(af.cellOf(tile));
-    const stretch = [...cells].filter((c) => lands.get(c) === land);
-    const most = target === 0 ? Infinity : frontCells(p.numTilesOwned());
-    if (stretch.length > most) {
-      const far = (c: number) => {
-        const t = af.cellCentre(c);
-        const dx = mg.x(t) - x;
-        const dy = mg.y(t) - y;
-        return dx * dx + dy * dy;
-      };
-      stretch.sort((a, b) => far(a) - far(b) || a - b);
-      stretch.length = most;
+    stretch = stretch.filter((c) => lands.get(c) === land);
+    while (order.size > 0 && stretch.length < most) {
+      const c = order.take();
+      if (lands.get(c) === land && touch.read(c, me, target) > 0)
+        stretch.push(c);
     }
+    if (stretch.length > most) stretch.length = most;
     stretch.sort((a, b) => a - b);
     return { tile, stretch };
   }
@@ -526,8 +487,7 @@ export class ArmyColumns {
         if (k !== undefined) on.add(k);
       }
     }
-    const touch = this.touch(p, col.target);
-    const seen = this.look(p, f, col.target, x, y, on, touch);
+    const seen = this.look(p, f, col.target, x, y, on);
     col.looks++;
     if (seen !== null && col.target !== 0) {
       const at = af.cellOf(mg.ref(Math.floor(x), Math.floor(y)));
@@ -786,4 +746,51 @@ export class ArmyColumns {
 /** How near its stretch one takes part, in cells. */
 function reachOf(col: Column): number {
   return col.target === 0 ? FREE_REACH : 0;
+}
+
+/** Some cells, the nearest first (then the lowest): as many as asked for. */
+class NearestFirst {
+  size: number;
+  private readonly cells: number[];
+  private readonly far: number[];
+
+  constructor(cells: readonly number[], far: (cell: number) => number) {
+    this.cells = [...cells];
+    this.far = cells.map(far);
+    this.size = cells.length;
+    for (let i = (this.size >> 1) - 1; i >= 0; i--) this.sink(i);
+  }
+
+  /** How far the next one is. */
+  get least(): number {
+    return this.far[0];
+  }
+
+  take(): number {
+    const cell = this.cells[0];
+    this.size--;
+    this.cells[0] = this.cells[this.size];
+    this.far[0] = this.far[this.size];
+    this.sink(0);
+    return cell;
+  }
+
+  private before(i: number, j: number): boolean {
+    const d = this.far[i] - this.far[j];
+    return d < 0 || (d === 0 && this.cells[i] < this.cells[j]);
+  }
+
+  private sink(at: number): void {
+    const { cells, far, size } = this;
+    for (let i = at; ;) {
+      let next = i;
+      const left = 2 * i + 1;
+      if (left < size && this.before(left, next)) next = left;
+      if (left + 1 < size && this.before(left + 1, next)) next = left + 1;
+      if (next === i) return;
+      [cells[i], cells[next]] = [cells[next], cells[i]];
+      [far[i], far[next]] = [far[next], far[i]];
+      i = next;
+    }
+  }
 }

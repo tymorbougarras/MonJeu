@@ -79,6 +79,8 @@ export interface BattleHost {
 
 export class FrontBattle {
   private places: Place[] = [];
+  /** Those whose line moves, as last counted: one in three. */
+  private moving: Place[] = [];
   /** The tiles this attack took, those taken back left out… */
   readonly won = new Set<TileRef>();
   /** …and how many in each cell. */
@@ -97,6 +99,7 @@ export class FrontBattle {
   private readonly me: number;
   private readonly foe: number;
   private readonly nbuf: TileRef[] = [0, 0, 0, 0];
+  private readonly around: TileRef[] = [];
 
   constructor(
     private readonly mg: Game,
@@ -121,6 +124,7 @@ export class FrontBattle {
       p.open = false;
       if (p.speed > 0) p.speed = p.credit = 0;
     }
+    this.moving = this.places.filter((p) => p.speed !== 0);
   }
 
   /**
@@ -173,8 +177,6 @@ export class FrontBattle {
     } else {
       this.looks = -2;
     }
-    const map = this.mg.map();
-    const { af } = this;
     const on = new Set(col?.stretch ?? []);
     const before = this.places;
     const orders = new Map<TileRef, number>();
@@ -183,17 +185,16 @@ export class FrontBattle {
     this.places = [];
     this.closed = false;
     attack.clearBorder();
-    const { ours, theirs, cells } = af.columns.touch(this.owner, this.foe);
-    for (let i = 0; i < theirs.length; i++) {
-      const c = cells[i];
+    const { touch } = this.af.columns;
+    const cells = [...new Set([...on, ...this.wonIn.keys()])];
+    for (const c of cells.sort((a, b) => a - b)) {
       const open = on.has(c);
-      if (!open && !this.wonIn.has(c)) continue;
-      const t = theirs[i];
-      if (map.ownerID(t) !== this.foe || map.ownerID(ours[i]) !== this.me) {
-        continue;
+      const n = touch.read(c, this.me, this.foe);
+      for (let i = 0; i < n; i++) {
+        const t = touch.theirs[i];
+        if (this.host.isShut(t)) this.closed ||= open;
+        else this.add(attack, t, open, orders.get(t));
       }
-      if (this.host.isShut(t)) this.closed ||= open;
-      else this.add(attack, t, open, orders.get(t));
     }
     for (const p of this.places) {
       const old = before.find((x) => x.cell === p.cell);
@@ -325,6 +326,7 @@ export class FrontBattle {
     }
     const fights: number[] = [];
     if (col !== null) col.fights = fights;
+    this.moving = [];
     if (fronts.length === 0) return;
     const mine = af.field(this.owner);
     const theirs = af.field(this.target);
@@ -364,18 +366,23 @@ export class FrontBattle {
       let x = 0;
       let d = 0;
       let tiles = 0;
-      box.around(bank, (i, cell) => {
-        if (ourLands.get(cell) !== ours) return;
+      let n = box.window(bank);
+      for (let k = 0; k < n; k++) {
+        if (ourLands.get(nearCells[k]) !== ours) continue;
+        const i = near[k];
         x += us[i];
         part += own[i];
         if (sent !== null) a += sent[i];
-      });
-      box.around(at, (i, cell) => {
+      }
+      n = box.window(at);
+      for (let k = 0; k < n; k++) {
+        const i = near[k];
+        const cell = nearCells[k];
         if (theirLands.get(cell) === land) {
           d += them[i];
           tiles += theirs.land.get(cell) ?? 0;
         }
-      });
+      }
       const militia = left ? 0 : MILITIA * tiles;
       if (left) d = 0;
       const weight = this.weightOf(tile, this.target);
@@ -388,6 +395,7 @@ export class FrontBattle {
         p.speed = -lineSpeed(p.back);
       }
       if (p.speed === 0 || p.speed * before < 0) p.credit = 0;
+      if (p.speed !== 0) this.moving.push(p);
       fights.push(p.cell, p.ratio, p.back);
       if (!(part > 0)) continue;
       live.push({
@@ -407,22 +415,23 @@ export class FrontBattle {
     // stands in the windows of several is hit by a share of each.
     const ourDead = scratch(2, box.size);
     const theirDead = scratch(3, box.size);
-    const here = new Set(live.map((l) => l.at));
+    const here = scratch(6, box.size);
+    for (const l of live) here[l.at] = 1;
     for (let k = 0; k < live.length; k++) {
       const { at, from, land, ours, a, part, d } = live[k];
+      let n = box.window(at);
       let shared = 0;
-      box.around(at, (i) => {
-        if (here.has(i)) shared++;
-      });
+      for (let w = 0; w < n; w++) shared += here[near[w]];
       const time = COUNT_EVERY / TICKS_PER_SECOND / shared;
       const mine = (losses[k].attacker * time) / a;
       const his = d > 0 ? (losses[k].defender * time * part) / a / d : 0;
-      box.around(from, (i, cell) => {
-        if (ourLands.get(cell) === ours) ourDead[i] += mine;
-      });
-      box.around(at, (i, cell) => {
-        if (theirLands.get(cell) === land) theirDead[i] += his;
-      });
+      for (let w = 0; w < n; w++) {
+        if (theirLands.get(nearCells[w]) === land) theirDead[near[w]] += his;
+      }
+      n = box.window(from);
+      for (let w = 0; w < n; w++) {
+        if (ourLands.get(nearCells[w]) === ours) ourDead[near[w]] += mine;
+      }
     }
     this.kill(col, theirs, box, ourDead, theirDead);
   }
@@ -592,8 +601,7 @@ export class FrontBattle {
 
   /** The line moves where it does. False: the defender is no more. */
   advance(attack: Attack): void {
-    for (const p of [...this.places]) {
-      if (p.speed === 0) continue;
+    for (const p of this.moving) {
       const width = Math.min(p.tiles.length, PLACE_WIDTH);
       p.credit += (width * Math.abs(p.speed)) / TICKS_PER_SECOND;
       const done =
@@ -621,8 +629,8 @@ export class FrontBattle {
       this.keep(tile);
       this.taken.set(cell, (this.taken.get(cell) ?? 0) + 1);
       this.moved = this.mg.ticks();
-      const n = map.neighbors4(tile, this.nbuf);
-      const around = this.nbuf.slice(0, n);
+      const { around } = this;
+      around.length = map.neighbors4(tile, around);
       for (const far of map.crossings(tile)) around.push(far);
       for (const t of around) {
         if (
@@ -647,8 +655,9 @@ export class FrontBattle {
       let most = 0;
       for (const t of p.tiles) {
         if (map.ownerID(t) !== this.foe) continue;
-        const n = map.neighbors4(t, this.nbuf);
-        for (const mine of this.nbuf.slice(0, n)) {
+        const n = map.neighbors4(t, this.around);
+        for (let j = 0; j < n; j++) {
+          const mine = this.around[j];
           if (map.ownerID(mine) !== this.me) continue;
           if (!this.won.has(mine)) continue;
           // Those he holds on several sides first, then in order.
@@ -718,6 +727,7 @@ export class FrontBattle {
       tiles: [...p.tiles],
       order: [...p.order],
     }));
+    this.moving = this.places.filter((p) => p.speed !== 0);
     for (const t of s.won) this.keep(t);
     for (let i = 0; i < s.taken.length; i += 2) {
       this.taken.set(s.taken[i], s.taken[i + 1]);
@@ -733,6 +743,10 @@ const TERRAIN_ORDER: Partial<Record<TerrainType, number>> = {
   [TerrainType.Highland]: 1.5,
   [TerrainType.Mountain]: 2,
 };
+
+/** What Box.window() found. */
+const near = new Int32Array((2 * WINDOW + 1) ** 2);
+const nearCells = new Int32Array(near.length);
 
 /** The cells around some places, numbered row by row. */
 class Box {
@@ -761,8 +775,10 @@ class Box {
     return (this.y0 + (i - x) / this.w) * this.cw + this.x0 + x;
   }
 
-  /** The cells of the window of one that isn't on the edge of the box. */
-  around(at: number, fn: (i: number, cell: number) => void): void {
+  /** The cells around one: their numbers in `near`, themselves in
+   *  `nearCells`. How many. */
+  window(at: number): number {
+    let n = 0;
     const x = at % this.w;
     const y = (at - x) / this.w;
     for (let j = y - WINDOW; j <= y + WINDOW; j++) {
@@ -770,8 +786,19 @@ class Box {
       if (row < 0 || row >= this.size) continue;
       for (let i = x - WINDOW; i <= x + WINDOW; i++) {
         if (i < 0 || i >= this.w) continue;
-        fn(row + i, (this.y0 + j) * this.cw + this.x0 + i);
+        near[n] = row + i;
+        nearCells[n++] = (this.y0 + j) * this.cw + this.x0 + i;
       }
+    }
+    return n;
+  }
+
+  /** The guard of an army, cell by cell. */
+  guard(f: PlayerField, into: Float64Array): void {
+    let i = 0;
+    let row = this.y0 * this.cw + this.x0;
+    for (; i < this.size; row += this.cw) {
+      for (let x = 0; x < this.w; x++) into[i++] = f.rest.get(row + x) ?? 0;
     }
   }
 }
@@ -829,7 +856,7 @@ function countIn(
   k: number,
 ): Float64Array {
   const n = scratch(k, box.size);
-  for (let i = 0; i < box.size; i++) n[i] = f.rest.get(box.cell(i)) ?? 0;
+  box.guard(f, n);
   for (const o of f.orders) put(n, box, o.carried);
   for (const col of f.columns) {
     put(n, box, col.arrived);
