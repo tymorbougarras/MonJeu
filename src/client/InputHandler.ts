@@ -67,6 +67,17 @@ export class UnitSelectionEvent implements GameEvent {
   ) {}
 }
 
+/** A drag begun on the map stays the map's, whatever it passes over. */
+function isOverHud({ buttons, target }: PointerEvent): boolean {
+  return (
+    buttons === 0 &&
+    target instanceof Element &&
+    !(target instanceof HTMLCanvasElement) &&
+    target.id !== "game-input-overlay" &&
+    document.getElementById("game-input-overlay") !== null
+  );
+}
+
 export class MouseDownEvent implements GameEvent {
   constructor(
     public readonly x: number,
@@ -78,6 +89,8 @@ export class MouseMoveEvent implements GameEvent {
   constructor(
     public readonly x: number,
     public readonly y: number,
+    /** Over a panel, where a click is not for the map. */
+    public readonly overHud = false,
   ) {}
 }
 
@@ -1736,7 +1749,9 @@ export class InputHandler {
       this.lastMouseX = event.clientX;
       this.lastMouseY = event.clientY;
       if (event.movementX || event.movementY) {
-        this.eventBus.emit(new MouseMoveEvent(event.clientX, event.clientY));
+        this.eventBus.emit(
+          new MouseMoveEvent(event.clientX, event.clientY, isOverHud(event)),
+        );
       }
     }
 

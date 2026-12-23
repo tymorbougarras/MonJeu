@@ -97,6 +97,21 @@ describe("GameConfigSettings advanced settings", () => {
     expect(picker.showCustomTab).toHaveBeenCalled();
   });
 
+  it("says why the difficulties can't be chosen", async () => {
+    expect(el.textContent).not.toContain("difficulty.no_nations");
+    el.settings = {
+      ...settings,
+      difficulty: { selected: Difficulty.Medium, disabled: true },
+    };
+    await el.updateComplete;
+    expect(el.querySelector(".sn-why")?.textContent).toContain(
+      "difficulty.no_nations",
+    );
+    expect(
+      el.querySelector(".da-card.is-disabled")?.closest("[title]"),
+    ).not.toBeNull();
+  });
+
   it("stops the nations slider at the map's own countries", async () => {
     el.settings = {
       ...settings,

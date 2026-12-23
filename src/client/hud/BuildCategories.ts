@@ -149,6 +149,12 @@ export function influenceIcon(kind: InfluenceKind): OfIconName {
   return `inf-${kind}`;
 }
 
+/** The icon of a `type` the build bar sells. */
+export function unitTypeIcon(type: UnitType): OfIconName | undefined {
+  return BUILD_CATEGORIES.flatMap((c) => c.items).find((i) => i.type === type)
+    ?.icon;
+}
+
 /** What the player calls a `type` the build bar sells. */
 export function unitTypeName(type: UnitType): string {
   const key = unitTypeKey(type);

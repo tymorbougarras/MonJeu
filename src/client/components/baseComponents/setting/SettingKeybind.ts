@@ -18,11 +18,16 @@ export class SettingKeybind extends LitElement {
   }
 
   private listening = false;
+  /** Shift is down while a key is awaited: it goes with the one that comes. */
+  private shiftHeld = false;
+  /** How the last key was received, until its animation is over. */
+  private answer: "" | "is-taken" | "is-refused" = "";
 
   render() {
     const currentValue = this.value === "" ? "" : this.value || this.defaultKey;
     const canReset = this.value !== undefined && this.value !== this.defaultKey;
     const displayValue = this.display || currentValue;
+    const unbound = !displayValue || displayValue === "Null";
     const rainbowClass = this.easter
       ? "bg-[linear-gradient(270deg,#990033,#996600,#336600,#008080,#1c3f99,#5e0099,#990033)] bg-[length:1400%_1400%] text-white hover:bg-[linear-gradient(270deg,#990033,#996600,#336600,#008080,#1c3f99,#5e0099,#990033)]"
       : "";
@@ -42,37 +47,33 @@ export class SettingKeybind extends LitElement {
 
         <div class="flex items-center gap-3 shrink-0">
           <div
-            class="relative h-12 min-w-[80px] px-4 flex items-center justify-center bg-black/60 border border-white/20 rounded-lg text-xl font-bold font-mono shadow-inner hover:border-blue-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/50 transition-all cursor-pointer select-none text-white
-            ${
-              this.listening
-                ? "border-blue-500 text-blue-400 ring-2 ring-blue-500/50"
-                : ""
-            }"
+            class="sn-keycap ${this.listening ? "is-listening" : this.answer}"
             role="button"
             aria-label="${translateText("user_setting.press_a_key")}"
             tabindex="0"
             @keydown=${this.handleKeydown}
+            @keyup=${this.handleKeyup}
             @click=${this.startListening}
             @blur=${this.handleBlur}
+            @animationend=${this.endAnswer}
           >
-            ${this.listening ? "..." : this.displayKey(displayValue)}
+            ${this.renderKeycap(displayValue)}
           </div>
 
           <div class="flex flex-col gap-1">
             <button
-              class="text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-white/20 border border-white/10 px-3 py-1 rounded text-white/60 hover:text-white transition-colors ${
-                canReset
-                  ? ""
-                  : "opacity-50 cursor-not-allowed pointer-events-none"
-              }"
+              type="button"
+              class="da-btn sn-key-act"
               @click=${this.resetToDefault}
               ?disabled=${!canReset}
             >
               ${translateText("user_setting.reset")}
             </button>
             <button
-              class="text-[10px] font-bold uppercase tracking-wider bg-white/5 hover:bg-red-500/20 border border-white/10 hover:border-red-500/50 px-3 py-1 rounded text-white/60 hover:text-red-200 transition-colors"
+              type="button"
+              class="da-btn sn-key-act is-off"
               @click=${this.unbindKey}
+              ?disabled=${unbound}
             >
               ${translateText("user_setting.unbind")}
             </button>
@@ -82,6 +83,14 @@ export class SettingKeybind extends LitElement {
     `;
   }
 
+  private renderKeycap(displayValue: string) {
+    if (!this.listening) return this.displayKey(displayValue);
+    if (this.shiftHeld) return html`${formatKeyForDisplay("Shift+")}…`;
+    return html`<span class="sn-keycap-wait"
+      >${translateText("user_setting.press_a_key")}</span
+    >`;
+  }
+
   private displayKey(key: string): string {
     if (!key || key === "Null") return translateText("common.none");
     return formatKeyForDisplay(key);
@@ -89,18 +98,45 @@ export class SettingKeybind extends LitElement {
 
   private startListening() {
     this.listening = true;
+    this.shiftHeld = false;
+    this.answer = "";
+    this.requestUpdate();
+  }
+
+  private stopListening(answer: "" | "is-taken" | "is-refused" = "") {
+    this.listening = false;
+    this.shiftHeld = false;
+    this.answer = answer;
+    this.requestUpdate();
+  }
+
+  private endAnswer() {
+    if (this.listening || this.answer === "") return;
+    this.answer = "";
+    this.requestUpdate();
+  }
+
+  private handleKeyup(e: KeyboardEvent) {
+    if (!this.shiftHeld || e.shiftKey) return;
+    this.shiftHeld = false;
     this.requestUpdate();
   }
 
   private handleKeydown(e: KeyboardEvent) {
-    if (!this.listening) return;
+    if (!this.listening) {
+      // Reached with Tab: the same keys as any button.
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        this.startListening();
+      }
+      return;
+    }
 
     if (e.key === "Escape") {
       // Cancel listening on Escape without bubbling to close parent modals
       e.preventDefault();
       e.stopPropagation();
-      this.listening = false;
-      this.requestUpdate();
+      this.stopListening();
       return;
     }
 
@@ -120,11 +156,15 @@ export class SettingKeybind extends LitElement {
       e.code === "MetaRight";
 
     if (isModifier && !this.allowModifiers) {
+      this.shiftHeld = e.shiftKey;
+      this.requestUpdate();
       return;
     }
 
     // Prevent default only for keys we're actually capturing
     e.preventDefault();
+    // Still the press that asked for a new key (Enter held a little long).
+    if (e.repeat) return;
 
     const code = isModifier ? e.code : e.shiftKey ? `Shift+${e.code}` : e.code;
     const displayKey = isModifier
@@ -144,28 +184,31 @@ export class SettingKeybind extends LitElement {
     });
     this.dispatchEvent(event);
 
-    // If parent rejects (restores value), this.value will be set back externally
-    // Otherwise, keep the new value
-    this.listening = false;
-    this.requestUpdate();
+    // If the parent rejects the key, it has already put the old value back.
+    this.stopListening(this.value === code ? "is-taken" : "is-refused");
   }
 
   private handleBlur() {
-    this.listening = false;
-    this.requestUpdate();
+    if (this.listening) this.stopListening();
   }
 
   private resetToDefault() {
+    const prevValue = this.value;
     this.value = this.defaultKey;
     this.dispatchEvent(
       new CustomEvent("change", {
         detail: {
           action: this.action,
           value: this.defaultKey,
+          // The default may be taken by now: refused, the key stays as it was.
+          prevValue,
         },
         bubbles: true,
         composed: true,
       }),
+    );
+    this.stopListening(
+      this.value === this.defaultKey ? "is-taken" : "is-refused",
     );
   }
 
@@ -182,6 +225,6 @@ export class SettingKeybind extends LitElement {
         composed: true,
       }),
     );
-    this.requestUpdate();
+    this.stopListening("is-taken");
   }
 }

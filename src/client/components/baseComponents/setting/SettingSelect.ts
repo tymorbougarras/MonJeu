@@ -7,6 +7,8 @@ type SelectOption = {
   label: string;
 };
 
+let made = 0;
+
 @customElement("setting-select")
 export class SettingSelect extends LitElement {
   @property() label = "Setting";
@@ -18,6 +20,9 @@ export class SettingSelect extends LitElement {
   // shell reporting back, so a second change cannot be queued against a value
   // that is still settling.
   @property({ type: Boolean }) disabled = false;
+
+  // One name per list: a page holds several, and a label points at one of them.
+  private readonly listId = `setting-select-${++made}`;
 
   createRenderRoot() {
     return this;
@@ -50,7 +55,7 @@ export class SettingSelect extends LitElement {
         <div class="flex flex-col min-w-0">
           <label
             class="text-white font-bold text-base block mb-1"
-            for="setting-select-input"
+            for=${this.listId}
             >${this.label}</label
           >
           <div class="text-white/50 text-sm leading-snug">
@@ -59,7 +64,7 @@ export class SettingSelect extends LitElement {
         </div>
         <div class="relative w-full">
           <select
-            id="setting-select-input"
+            id=${this.listId}
             class="w-full appearance-none py-2 pl-3 pr-9 border border-white/20 rounded-lg bg-black/40 text-white font-mono text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             .value=${String(this.value)}
             ?disabled=${this.disabled}
@@ -76,7 +81,7 @@ export class SettingSelect extends LitElement {
             )}
           </select>
           <span
-            class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-white/60"
+            class="sn-chevron pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-white/60"
             aria-hidden="true"
           >
             <of-icon name="chevron-down" size="13"></of-icon>

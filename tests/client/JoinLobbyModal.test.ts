@@ -861,7 +861,7 @@ describe("JoinLobbyModal lobby_store test", () => {
 
 describe("JoinLobbyModal opened from a lobby card", () => {
   const PREVIEW = "[data-test-map-preview]";
-  const SPINNER = ".animate-spin";
+  const SPINNER = ".sn-wait";
   const LOBBY = "ABCD1234";
 
   // What a public lobby card hands over: the config and a head count, but no

@@ -1,4 +1,4 @@
-import { html, LitElement } from "lit";
+import { html, LitElement, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import {
   copyToClipboard,
@@ -18,7 +18,10 @@ import { type PcTestResult, pcVerdict } from "./PcTestResult";
 export class SovPcTest extends LitElement {
   @state() secondsLeft: number | null = null;
   @state() result: PcTestResult | null = null;
-  @state() private copied = false;
+  /** What the copy button last did, said on the button itself: this panel
+   *  stands over the toasts. */
+  @state() private copied: "yes" | "failed" | null = null;
+  private forget: number | undefined;
 
   createRenderRoot() {
     return this;
@@ -54,13 +57,38 @@ export class SovPcTest extends LitElement {
           translateText("sovnation.pc_test.copied_head", { verdict }),
           ...lines,
         ].join("\n"),
-        () => (this.copied = true),
-        () => (this.copied = false),
+        () => (this.copied = "yes"),
+        () => (this.copied = null),
       );
     } catch {
       // Refused by the browser: the figures can still be read on screen.
+      this.copied = "failed";
+      window.clearTimeout(this.forget);
+      this.forget = window.setTimeout(() => (this.copied = null), 2500);
     }
   };
+
+  disconnectedCallback(): void {
+    window.clearTimeout(this.forget);
+    super.disconnectedCallback();
+  }
+
+  private renderCopy() {
+    const [icon, text] =
+      this.copied === "yes"
+        ? (["check", "sovnation.pc_test.copied"] as const)
+        : this.copied === "failed"
+          ? (["warning", "common.failed_copy"] as const)
+          : (["share", "sovnation.pc_test.copy"] as const);
+    return html`<button
+      type="button"
+      class="da-btn"
+      data-copied=${this.copied ?? nothing}
+      @click=${this.copy}
+    >
+      ${daIcon(icon, 18)} ${translateText(text)}
+    </button>`;
+  }
 
   private renderRunning() {
     return html`<div class="da-panel da-pc-test-run" role="status">
@@ -106,12 +134,7 @@ export class SovPcTest extends LitElement {
         )}
       </dl>
       <div class="da-pc-test-actions">
-        <button type="button" class="da-btn" @click=${this.copy}>
-          ${daIcon(this.copied ? "check" : "share", 18)}
-          ${translateText(
-            this.copied ? "sovnation.pc_test.copied" : "sovnation.pc_test.copy",
-          )}
-        </button>
+        ${this.renderCopy()}
         <button type="button" class="da-btn is-pri" @click=${exitGame}>
           ${translateText("sovnation.pc_test.back")}
         </button>

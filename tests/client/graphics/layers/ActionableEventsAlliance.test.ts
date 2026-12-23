@@ -39,8 +39,17 @@ describe("ActionableEvents - alliance renewal cleanup (allianceID based)", () =>
     };
   }
 
-  test("removes ONLY renewal events for the broken alliance", () => {
+  /** Nothing is drawn here: no card to see leave. */
+  function makeDisplay() {
     const display = new ActionableEvents();
+    (display as any).game = { isCatchingUp: () => false };
+    (display as any).querySelector = () => null;
+    (display as any).requestUpdate = () => {};
+    return display;
+  }
+
+  test("removes ONLY renewal events for the broken alliance", () => {
+    const display = makeDisplay();
 
     const allianceAB = 1;
     const allianceAC = 2;
@@ -67,7 +76,7 @@ describe("ActionableEvents - alliance renewal cleanup (allianceID based)", () =>
   });
 
   test("does NOT remove renewals just because the same player is involved", () => {
-    const display = new ActionableEvents();
+    const display = makeDisplay();
 
     const allianceAB = 10;
     const allianceAC = 11;
@@ -86,7 +95,7 @@ describe("ActionableEvents - alliance renewal cleanup (allianceID based)", () =>
   });
 
   test("breaking one alliance does not affect renewals between other players", () => {
-    const display = new ActionableEvents();
+    const display = makeDisplay();
 
     const allianceAB = 100;
     const allianceCD = 200;
@@ -105,12 +114,13 @@ describe("ActionableEvents - alliance renewal cleanup (allianceID based)", () =>
   });
 
   test("onAllianceExtensionEvent removes renewal when playerID matches myPlayer", () => {
-    const display = new ActionableEvents();
+    const display = makeDisplay();
 
     const allianceID = 42;
     const mySmallID = 7;
 
     (display as any).game = {
+      isCatchingUp: () => false,
       myPlayer: () => ({ smallID: () => mySmallID }),
     };
     (display as any).requestUpdate = () => {};
@@ -127,13 +137,14 @@ describe("ActionableEvents - alliance renewal cleanup (allianceID based)", () =>
   });
 
   test("onAllianceExtensionEvent keeps renewal when playerID does not match myPlayer", () => {
-    const display = new ActionableEvents();
+    const display = makeDisplay();
 
     const allianceID = 42;
     const mySmallID = 7;
     const otherSmallID = 9;
 
     (display as any).game = {
+      isCatchingUp: () => false,
       myPlayer: () => ({ smallID: () => mySmallID }),
     };
     (display as any).requestUpdate = () => {};
@@ -150,11 +161,12 @@ describe("ActionableEvents - alliance renewal cleanup (allianceID based)", () =>
   });
 
   test("onAllianceExtensionEvent keeps renewal when myPlayer is null", () => {
-    const display = new ActionableEvents();
+    const display = makeDisplay();
 
     const allianceID = 42;
 
     (display as any).game = {
+      isCatchingUp: () => false,
       myPlayer: () => null,
     };
     (display as any).requestUpdate = () => {};
@@ -171,7 +183,7 @@ describe("ActionableEvents - alliance renewal cleanup (allianceID based)", () =>
   });
 
   test("does not affect non-RENEW_ALLIANCE events", () => {
-    const display = new ActionableEvents();
+    const display = makeDisplay();
 
     (display as any).events = [
       {

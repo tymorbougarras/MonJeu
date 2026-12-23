@@ -8,6 +8,7 @@ import { matchRules } from "@sovnation/engine-api/game/MatchRules";
 import type { EventBus } from "@sovnation/shared/EventBus";
 import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import { Controller } from "../../Controller";
 import { AIM_WARNING_EVENT } from "../../controllers/AimWarning";
 import { AlternateViewEvent } from "../../InputHandler";
@@ -20,6 +21,7 @@ import {
 } from "../../Utils";
 import { GameView } from "../../view";
 import { choosingStart } from "../StartPlaces";
+import { ghostLeave } from "./lib/ghostLeave";
 import "../../components/OfIcon";
 
 const COLLUSION_WARNING_CLOSED_KEY = "hasClosedCollusionWarning";
@@ -64,6 +66,8 @@ export class HeadsUpMessage extends LitElement implements Controller {
   @state()
   private aimWarning: string | null = null;
   private toastAction: ToastAction | null = null;
+  /** Counts the messages: the same refusal given twice comes in twice. */
+  private toastTurn = 0;
   private toastTimeout: number | null = null;
   private toastPointerId: number | null = null;
   private toastDragStart = { x: 0, y: 0 };
@@ -112,6 +116,7 @@ export class HeadsUpMessage extends LitElement implements Controller {
       clearTimeout(this.toastTimeout);
       this.toastTimeout = null;
     }
+    ghostLeave(this.querySelector(".sov-flash-card"), "toast");
     this.toastPointerId = null;
     this.toastDragOffset = { x: 0, y: 0 };
     this.toastMessage = null;
@@ -123,6 +128,7 @@ export class HeadsUpMessage extends LitElement implements Controller {
       typeof message === "string" ||
       (message && typeof message.values === "object")
     ) {
+      this.toastTurn++;
       this.toastMessage = message;
       this.toastAction = action ?? null;
       this.toastColor = color === "red" ? "red" : "green";
@@ -179,6 +185,17 @@ export class HeadsUpMessage extends LitElement implements Controller {
     this.toastPointerId = null;
     this.toastDragOffset = { x: 0, y: 0 };
   };
+
+  /** The banner that goes leaves in the direction's way. */
+  willUpdate() {
+    if (!this.game || this.bannerShown()) return;
+    const banner = this.querySelector(".sov-banner");
+    if (banner !== null) ghostLeave(banner);
+  }
+
+  private bannerShown(): boolean {
+    return this.isVisible || this.studied || this.aimWarning !== null;
+  }
 
   init() {
     this.eventBus?.on(AlternateViewEvent, (e) => {
@@ -323,7 +340,8 @@ export class HeadsUpMessage extends LitElement implements Controller {
   render() {
     return html`
       <div style="pointer-events: none;">
-        ${
+        ${keyed(
+          this.toastTurn,
           this.toastMessage
             ? html`
                 <div
@@ -372,21 +390,24 @@ export class HeadsUpMessage extends LitElement implements Controller {
                   </div>
                 </div>
               `
-            : null
-        }
+            : null,
+        )}
         ${
-          this.isVisible || this.studied || this.aimWarning !== null
-            ? html`
-                <!-- Under the top row of the HUD, in the middle. -->
-                <div
-                  class="sov-banner"
-                  data-kind=${this.bannerKind()}
-                  @contextmenu=${(e: MouseEvent) => e.preventDefault()}
-                >
-                  <of-icon name=${this.bannerIcon()} size="16"></of-icon>
-                  <span>${this.getMessage()}</span>
-                </div>
-              `
+          this.bannerShown()
+            ? keyed(
+                this.bannerKind(),
+                html`
+                  <!-- Under the top row of the HUD, in the middle. -->
+                  <div
+                    class="sov-banner"
+                    data-kind=${this.bannerKind()}
+                    @contextmenu=${(e: MouseEvent) => e.preventDefault()}
+                  >
+                    <of-icon name=${this.bannerIcon()} size="16"></of-icon>
+                    <span>${this.getMessage()}</span>
+                  </div>
+                `,
+              )
             : null
         }
         ${
@@ -399,18 +420,15 @@ export class HeadsUpMessage extends LitElement implements Controller {
           !this.hasClosedCollusionWarning
             ? html`
                 <div
-                  class="fixed top-[25%] left-1/2 -translate-x-1/2 z-[799]
-                            inline-flex flex-col items-center justify-center min-h-8 lg:min-h-10
-                            w-fit max-w-[90vw]
-                            bg-amber-500/70 rounded-md lg:rounded-lg
-                            backdrop-blur-xs text-white text-md lg:text-xl px-3 lg:px-4 py-3
-                            text-center break-words"
-                  style="word-wrap: break-word; hyphens: auto; pointer-events: auto;"
+                  class="hud-panel sov-fair"
+                  role="note"
                   @contextmenu=${(e: MouseEvent) => e.preventDefault()}
                 >
-                  <div>${translateText("heads_up_message.ffa_collusion")}</div>
+                  <of-icon name="warning" size="18"></of-icon>
+                  <p>${translateText("heads_up_message.ffa_collusion")}</p>
                   <button
-                    class="mt-2 px-3 py-1 rounded bg-black/20 hover:bg-black/30 text-sm"
+                    type="button"
+                    class="da-btn is-sm"
                     @click=${this.onCloseCollusionWarning}
                   >
                     ${translateText("heads_up_message.dont_show_again")}

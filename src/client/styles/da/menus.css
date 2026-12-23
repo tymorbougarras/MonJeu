@@ -31,27 +31,27 @@
   --color-gray-400: var(--da-sub);
   --color-blue-100: var(--da-ink);
   --color-blue-200: var(--da-ink);
-  --color-blue-300: var(--da-acc);
-  --color-blue-400: var(--da-acc);
+  --color-blue-300: var(--da-acc-text);
+  --color-blue-400: var(--da-acc-text);
   --color-sky-200: var(--da-ink);
-  --color-sky-300: var(--da-acc);
-  --color-sky-400: var(--da-acc);
-  --color-purple-300: var(--da-acc);
-  --color-purple-400: var(--da-acc);
-  --color-red-200: var(--da-bad);
-  --color-red-300: var(--da-bad);
-  --color-red-400: var(--da-bad);
-  --color-green-300: var(--da-good);
-  --color-green-400: var(--da-good);
-  --color-emerald-300: var(--da-good);
-  --color-emerald-400: var(--da-good);
+  --color-sky-300: var(--da-acc-text);
+  --color-sky-400: var(--da-acc-text);
+  --color-purple-300: var(--da-acc-text);
+  --color-purple-400: var(--da-acc-text);
+  --color-red-200: var(--da-bad-text);
+  --color-red-300: var(--da-bad-text);
+  --color-red-400: var(--da-bad-text);
+  --color-green-300: var(--da-good-text);
+  --color-green-400: var(--da-good-text);
+  --color-emerald-300: var(--da-good-text);
+  --color-emerald-400: var(--da-good-text);
   --color-amber-200: var(--da-gold-ink);
   --color-amber-300: var(--da-gold-ink);
-  --color-amber-400: var(--da-warn);
+  --color-amber-400: var(--da-warn-text);
   --color-yellow-300: var(--da-gold-ink);
-  --color-yellow-400: var(--da-warn);
-  --color-orange-300: var(--da-warn);
-  --color-orange-400: var(--da-warn);
+  --color-yellow-400: var(--da-warn-text);
+  --color-orange-300: var(--da-warn-text);
+  --color-orange-400: var(--da-warn-text);
 }
 
 .da-help-key {
@@ -247,7 +247,7 @@ button.sn-obtn-ghost {
 
 /* Section titles with an icon (Carte, Difficulté…). */
 .sn-section-icon {
-  color: var(--da-acc) !important;
+  color: var(--da-acc-text) !important;
   background: var(--da-acc-soft) !important;
   border-radius: var(--da-radius-sm) !important;
 }
@@ -501,7 +501,7 @@ input:disabled + .da-switch {
   display: none;
 }
 .sov-help h3 of-icon {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .sov-help-grid {
   display: grid;
@@ -526,7 +526,7 @@ input:disabled + .da-switch {
 .sov-help-chapter li::marker {
   font-family: var(--da-font-num);
   font-weight: 700;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 .sov-help-chapter > p + p {
   margin-top: 4px;

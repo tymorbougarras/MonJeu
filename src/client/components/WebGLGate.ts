@@ -1,6 +1,7 @@
-import { html, LitElement } from "lit";
+import { html, LitElement, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { desktopQuit, isSteamShell, requestDesktopQuit } from "../DesktopShell";
+import { playDaLeave } from "../sovnation/Da";
 import { translateText } from "../Utils";
 
 export type WebGLGateStatus =
@@ -63,10 +64,39 @@ const DESKTOP_STEP_KEYS = [
 @customElement("webgl-gate")
 export class WebGLGate extends LitElement {
   @property() status: WebGLGateStatus = "software";
+  private leaving = false;
 
   // Render into light DOM so global styles (Tailwind utilities, bg-surface) apply.
   createRenderRoot() {
     return this;
+  }
+
+  /** "Continue anyway": the warning leaves, the game is already behind. A
+   *  second click meanwhile stays on the veil: it would be an order on the
+   *  map. */
+  private goOn = async () => {
+    if (this.leaving) return;
+    this.leaving = true;
+    const card = this.querySelector(".gate-card");
+    this.querySelector(".gate-veil")?.classList.add("is-leaving");
+    if (card !== null) await playDaLeave(card);
+    this.remove();
+  };
+
+  /** The veil and the card, the same for a browser and for the desktop. */
+  private renderCard(content: TemplateResult) {
+    return html`
+      <div class="gate-veil">
+        <div
+          class="gate-card da-panel"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="gate-title"
+        >
+          <div class="gate-scroll">${content}</div>
+        </div>
+      </div>
+    `;
   }
 
   render() {
@@ -82,106 +112,74 @@ export class WebGLGate extends LitElement {
         : STEP_SECTIONS;
     const notesKey = limited ? "limited" : blocked ? "blocked" : "safari";
 
-    return html`
-      <div
-        class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/85 p-5"
-      >
-        <div
-          class="w-full max-w-lg max-h-[85vh] overflow-y-auto p-6 sm:p-8 rounded-xl bg-surface text-white shadow-2xl"
-        >
-          <h2 class="text-xl font-bold mb-3">
-            ${translateText(`webgl_gate.${this.status}.title`)}
-          </h2>
-          <p class="text-sm leading-relaxed text-white/85 mb-5">
-            ${translateText(`webgl_gate.${this.status}.intro`)}
-          </p>
-          ${sections.map(
-            (section) => html`
-              <section class="mb-5">
-                <h3 class="text-sm font-bold text-white mb-1.5">
-                  ${section.name ?? translateText(section.titleKey ?? "")}
-                </h3>
-                <ol
-                  class="pl-5 list-decimal text-sm leading-relaxed text-white/85 space-y-1.5"
-                >
-                  ${Array.from(
-                    { length: section.steps },
-                    (_, i) =>
-                      html`<li>
-                        ${translateText(`webgl_gate.${section.key}.step_${i + 1}`, { host: window.location.hostname })}
-                      </li>`,
-                  )}
-                </ol>
-              </section>
-            `,
-          )}
-          <section class="mb-0">
-            <h3 class="text-sm font-bold text-white mb-1.5">
-              ${notesKey === "safari" ? "Safari" : translateText("webgl_gate.notes")}
-            </h3>
-            <ul
-              class="pl-5 list-disc text-sm leading-relaxed text-white/85 space-y-1.5"
-            >
-              ${[1, 2].map(
-                (n) =>
+    return this.renderCard(html`
+      <h2 id="gate-title" class="da-title">
+        ${translateText(`webgl_gate.${this.status}.title`)}
+      </h2>
+      <p>${translateText(`webgl_gate.${this.status}.intro`)}</p>
+      ${sections.map(
+        (section) => html`
+          <section>
+            <h3>${section.name ?? translateText(section.titleKey ?? "")}</h3>
+            <ol>
+              ${Array.from(
+                { length: section.steps },
+                (_, i) =>
                   html`<li>
-                    ${translateText(`webgl_gate.${notesKey}.note_${n}`)}
+                    ${translateText(`webgl_gate.${section.key}.step_${i + 1}`, { host: window.location.hostname })}
                   </li>`,
               )}
-            </ul>
+            </ol>
           </section>
-          ${
-            limited
-              ? html`
-                  <button
-                    class="mt-5 w-full py-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-bold text-white transition-colors"
-                    @click=${() => this.remove()}
-                  >
-                    ${translateText("webgl_gate.continue")}
-                  </button>
-                `
-              : null
-          }
-        </div>
-      </div>
-    `;
+        `,
+      )}
+      <section>
+        <h3>
+          ${notesKey === "safari" ? "Safari" : translateText("webgl_gate.notes")}
+        </h3>
+        <ul>
+          ${[1, 2].map(
+            (n) =>
+              html`<li>
+                ${translateText(`webgl_gate.${notesKey}.note_${n}`)}
+              </li>`,
+          )}
+        </ul>
+      </section>
+      ${
+        limited
+          ? html`
+              <button type="button" class="da-btn is-pri" @click=${this.goOn}>
+                ${translateText("webgl_gate.continue")}
+              </button>
+            `
+          : null
+      }
+    `);
   }
 
   private renderDesktop() {
-    return html`
-      <div
-        class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/85 p-5"
-      >
-        <div
-          class="w-full max-w-lg max-h-[85vh] overflow-y-auto p-6 sm:p-8 rounded-xl bg-surface text-white shadow-2xl"
-        >
-          <h2 class="text-xl font-bold mb-3">
-            ${translateText("desktop_webgl_gate.title")}
-          </h2>
-          <p class="text-sm leading-relaxed text-white/85 mb-5">
-            ${translateText("desktop_webgl_gate.intro")}
-          </p>
-          <ol
-            class="pl-5 list-decimal text-sm leading-relaxed text-white/85 space-y-1.5"
-          >
-            ${DESKTOP_STEP_KEYS.map(
-              (key) => html`<li>${translateText(key)}</li>`,
-            )}
-          </ol>
-          ${
-            desktopQuit() !== null
-              ? html`
-                  <button
-                    class="mt-5 w-full py-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-bold text-white transition-colors"
-                    @click=${() => requestDesktopQuit()}
-                  >
-                    ${translateText("desktop_webgl_gate.quit")}
-                  </button>
-                `
-              : null
-          }
-        </div>
-      </div>
-    `;
+    return this.renderCard(html`
+      <h2 id="gate-title" class="da-title">
+        ${translateText("desktop_webgl_gate.title")}
+      </h2>
+      <p>${translateText("desktop_webgl_gate.intro")}</p>
+      <ol>
+        ${DESKTOP_STEP_KEYS.map((key) => html`<li>${translateText(key)}</li>`)}
+      </ol>
+      ${
+        desktopQuit() !== null
+          ? html`
+              <button
+                type="button"
+                class="da-btn is-pri"
+                @click=${() => requestDesktopQuit()}
+              >
+                ${translateText("desktop_webgl_gate.quit")}
+              </button>
+            `
+          : null
+      }
+    `);
   }
 }

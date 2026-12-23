@@ -2034,7 +2034,8 @@
     "easy": "Easy",
     "hard": "Hard",
     "impossible": "Impossible",
-    "medium": "Medium"
+    "medium": "Medium",
+    "no_nations": "No nations in this game: set how many in the advanced settings."
   },
   "discord_user_header": {
     "avatar_alt": "Avatar"
@@ -4241,11 +4242,9 @@
     "teams_title": "Teams"
   },
   "multi_tab": {
-    "detected": "Multiple open game tabs detected.",
-    "explanation": "To ensure fair play, only one active game tab is permitted at a time.",
-    "please_wait": "Please wait",
-    "seconds": "seconds",
-    "warning": "Vigilant Mode Warning"
+    "elsewhere": "A game is already open in another tab. You can only play in one at a time.",
+    "play_here": "Play in this tab",
+    "title": "Game open elsewhere"
   },
   "my_card": {
     "owned": "Owned"
@@ -5164,10 +5163,13 @@
     "airlift_on_sea": "Troops land on the ground: click on land.",
     "ally": "This country is your ally.",
     "ally_in_blast": "This bomb would break an alliance: if you mean it, fire it from the build bar.",
+    "ally_too_new": "This alliance is brand new: click again to fire anyway.",
     "army_full": "Its army is full: it cannot take more soldiers.",
     "at_peace": "You are at peace with this country for another {time}.",
     "being_built": "{unit} still being built: {seconds} s left.",
+    "bomb_breaks_alliance": "This bomb would break an alliance.",
     "bomb_hits_you": "This bomb would hit your own land: {tiles} tiles{buildings, plural, =0 {} one {, # building} other {, # buildings}}.",
+    "bomb_makes_traitor": "This bomb would break an alliance: you would become a traitor.",
     "bomb_target": "This bomb can't be fired there.",
     "bomber_full": "Your bases are full: 2 bombers per airport level, 3 per carrier.",
     "bomber_no_base": "Build an airport or a carrier first.",
@@ -5365,6 +5367,7 @@
       "name_not_shareable": "That name can't be shown on a shared game. Rename it first.",
       "not_found": "That saved game no longer exists.",
       "not_singleplayer": "Only singleplayer games can be loaded.",
+      "paste_failed": "The clipboard can't be read here. Paste into the field yourself.",
       "request_failed": "Something went wrong. Try again.",
       "shared_not_found": "This shared game isn't available. It may have been deleted or made private.",
       "unreadable": "This saved game can't be loaded by this version of the game."
@@ -5708,6 +5711,7 @@
   "sovnation": {
     "auto_colors": "Automatic colors",
     "based_on": "Based on OpenFront (AGPL v3)",
+    "country_not_found": "No country has that name.",
     "create_game": "Create a game",
     "da": {
       "atlas_desc": "Light liquid glass, like a modern phone. Everything springs softly.",
@@ -5755,6 +5759,7 @@
     },
     "hud": {
       "build_hint": "Click on your land to place it. Esc closes the list.",
+      "build_hint_bomber": "Click anywhere: it parks at your nearest base with room.",
       "build_hint_bridge": "Click on the water, between your coast and the land across it.",
       "build_hint_influence": "Everybody sees what happens. Nobody knows it was you.",
       "build_hint_nuclear": "The silo goes on your land; bombs are aimed at the enemy.",
@@ -5862,6 +5867,7 @@
     "crowded": "Europe",
     "crowded_why": "Hard: neighbors everywhere",
     "home": "Start: {country}",
+    "no_room": "No room to start there. Pick another place, or click the map.",
     "or_click": "Or click any free land on the map.",
     "roomy": "South America",
     "roomy_why": "Easy: plenty of free land",

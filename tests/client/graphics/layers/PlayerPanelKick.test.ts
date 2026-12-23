@@ -229,6 +229,7 @@ describe("PlayerPanel - report player", () => {
     const eventBus = new EventBus();
     panel.initEventBus(eventBus);
 
+    (panel as any).querySelector = () => null;
     (panel as any).openReport({ stopPropagation: vi.fn() }, other);
     expect((panel as any).reportTarget).toBe(other);
     expect((panel as any).suppressNextHide).toBe(true);

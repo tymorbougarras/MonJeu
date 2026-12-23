@@ -2,7 +2,7 @@ import { UserMeResponse } from "@sovnation/shared/ApiSchemas";
 import { sanitizeClanTag } from "@sovnation/shared/SharedUtil";
 import { html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { translateText } from "../client/Utils";
+import { showToast, translateText } from "../client/Utils";
 import { getUserMe, invalidateUserMe } from "./Api";
 import { checkClanTagOwnership } from "./ClanApi";
 import "./components/OfIcon";
@@ -25,6 +25,8 @@ import {
   type ClaimGrace,
   type ResolvedPlayerName,
 } from "./PlayerName";
+import { playDaLeave } from "./sovnation/Da";
+import { daIcon } from "./sovnation/DaIcons";
 import {
   parseSteamGrantStore,
   STEAM_GRANT_NOTICE_KEY,
@@ -199,6 +201,10 @@ export class UsernameInput extends LitElement {
   private readonly onSteam = steamSDK.isOnSteam();
 
   @property({ type: String }) validationError: string = "";
+  // The error on screen: it stays drawn a moment after the name is put right,
+  // while its bubble leaves.
+  @state() private shownError: string = "";
+  private errorLeaving = false;
   /**
    * SovNation's homepage: just the name and the random-name button, without
    * OpenFront's clan tag picker and verified-name controls (they need its
@@ -891,7 +897,14 @@ export class UsernameInput extends LitElement {
     super.disconnectedCallback();
   }
 
+  protected willUpdate(): void {
+    if (this.validationError !== "") this.shownError = this.validationError;
+  }
+
   protected updated(): void {
+    if (this.validationError === "" && this.shownError !== "") {
+      void this.letErrorLeave();
+    }
     // Re-validate when translations become available or language changes,
     // since initial validation may run before translations are loaded.
     if (this.validationError) {
@@ -906,6 +919,22 @@ export class UsernameInput extends LitElement {
         this.validateAndStore();
       }
     }
+  }
+
+  private async letErrorLeave(): Promise<void> {
+    if (this.errorLeaving) return;
+    this.errorLeaving = true;
+    const bubble = this.querySelector(".sov-name-error");
+    if (bubble !== null) await playDaLeave(bubble);
+    this.errorLeaving = false;
+    // Wrong again before the bubble was gone: it comes back.
+    if (this.validationError !== "") {
+      for (const a of bubble?.getAnimations?.() ?? []) a.cancel();
+      return;
+    }
+    this.shownError = "";
+    // The next one comes in as a new message, not as a click refused again.
+    this.classList.remove("is-refused");
   }
 
   // Where the name is kept (VIVERSE), the account name stands in for a name we
@@ -1004,19 +1033,18 @@ export class UsernameInput extends LitElement {
            countdown the player cannot recover once it lapses. Hiding the
            second behind the first put the time-critical one last. -->
       ${
-        this.validationError ||
+        this.shownError ||
         this.clanTagOwnershipError ||
         this.claimGraceVisible()
-          ? html`<div
-              class="absolute top-full left-0 z-50 w-full sm:w-auto sm:max-w-[calc((100%-1rem)*2/3)] mt-1 flex flex-col gap-1 items-start"
-            >
+          ? html`<div class="sov-name-notes">
               ${
-                this.validationError
+                this.shownError
                   ? html`<div
                       id="username-validation-error"
-                      class="w-full sm:w-auto px-3 py-2 text-sm font-medium border border-red-500/50 rounded-lg bg-red-900/90 text-red-200 backdrop-blur-md shadow-lg"
+                      class="sov-name-error"
+                      role="alert"
                     >
-                      ${this.validationError}
+                      ${daIcon("warning", 15)}<span>${this.shownError}</span>
                     </div>`
                   : this.clanTagOwnershipError
                     ? this.renderClanTagOwnershipError()
@@ -1034,7 +1062,7 @@ export class UsernameInput extends LitElement {
   // who was not at the keyboard when it fired — still sees, every launch,
   // until either they resubscribe or the name is gone.
   //
-  // Amber rather than red: nothing is broken and play is not blocked. It
+  // Gold rather than red: nothing is broken and play is not blocked. It
   // stacks under any validation error rather than replacing it — a player
   // mid-edit on an invalid name is exactly who still needs to know their
   // reserved name is expiring. Positioning lives on the shared wrapper.
@@ -1049,10 +1077,7 @@ export class UsernameInput extends LitElement {
   private renderClaimGrace() {
     const grace = this.claimGrace;
     if (grace === null || !this.claimGraceVisible()) return null;
-    return html`<div
-      id="username-claim-grace"
-      class="flex items-start gap-2 w-full sm:w-auto px-3 py-2 text-sm font-medium border border-amber-500/40 rounded-lg bg-amber-950/90 text-amber-200 backdrop-blur-md shadow-lg"
-    >
+    return html`<div id="username-claim-grace" class="sov-name-error is-notice">
       <span class="flex-1">
         ${translateText(
           grace.atRisk ? "username.claim_at_risk" : "username.claim_reserved",
@@ -1062,7 +1087,7 @@ export class UsernameInput extends LitElement {
       <button
         type="button"
         id="username-claim-grace-close"
-        class="shrink-0 px-1 leading-none text-amber-200/70 hover:text-amber-100 cursor-pointer"
+        class="shrink-0 px-1 leading-none opacity-70 hover:opacity-100 cursor-pointer"
         aria-label=${translateText("common.close")}
         @click=${() => {
           const marker = claimGraceCloseMarker(grace);
@@ -1352,6 +1377,7 @@ export class UsernameInput extends LitElement {
         minlength="${MIN_USERNAME_LENGTH}"
         maxlength="${MAX_USERNAME_LENGTH}"
         aria-label=${translateText("username.enter_username")}
+        aria-invalid=${this.validationError ? "true" : "false"}
         class="text-left text-white placeholder-white/50 transition-colors text-ellipsis hover:bg-white/5 focus:bg-white/5 focus:outline-none focus:ring-2 focus:ring-malibu-blue/60 ${NAME_BOX} ${NAME_TEXT}"
       />
     `;
@@ -1429,8 +1455,7 @@ export class UsernameInput extends LitElement {
     const content = translateText(this.clanTagOwnershipError, {
       tag: this.clanTag,
     });
-    const className =
-      "self-start px-3 py-2 text-sm font-medium border border-red-500/50 rounded-lg bg-red-900/90 text-red-200 backdrop-blur-md shadow-lg lg:whitespace-nowrap";
+    const className = "sov-name-error";
 
     if (this.clanTagOwnershipError !== "username.tag_not_member") {
       return html`<div id="clan-tag-validation-error" class=${className}>
@@ -1442,7 +1467,7 @@ export class UsernameInput extends LitElement {
     return html`<button
       id="clan-tag-validation-error"
       type="button"
-      class="${className} underline decoration-red-200/50 underline-offset-2 hover:bg-red-800/90 focus:outline-none focus:ring-2 focus:ring-red-200/70"
+      class="${className} underline underline-offset-2"
       @click=${() => this.openClanJoinModal(tag)}
     >
       ${content}
@@ -1576,5 +1601,30 @@ export class UsernameInput extends LitElement {
     return (
       this._isValid && this.clanTagOwnershipError !== "username.tag_not_member"
     );
+  }
+
+  // Why canPlay() says no, for the player.
+  private whyCantPlay(): string {
+    return this._isValid
+      ? translateText(this.clanTagOwnershipError, { tag: this.clanTag })
+      : this.validationError;
+  }
+
+  /**
+   * A game was refused because of the name (canPlay() is false): says why and
+   * brings the player back to the field, from whatever page they are on. A
+   * launch button used to do nothing at all.
+   */
+  public refuseLaunch(): void {
+    const why = this.whyCantPlay();
+    if (why) showToast(why, "red");
+    if (document.body.classList.contains("page-open")) {
+      window.showPage?.("page-play");
+    }
+    this.querySelector<HTMLElement>('input[type="text"]')?.focus();
+    // From the start again when it is refused twice.
+    this.classList.remove("is-refused");
+    void this.offsetWidth;
+    this.classList.add("is-refused");
   }
 }

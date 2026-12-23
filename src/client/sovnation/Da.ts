@@ -99,16 +99,16 @@ const LEAVE: Record<Da, DaMotion> = {
       { opacity: 1, transform: "none" },
       { opacity: 0, transform: "translate(-6px, 16px) rotate(-2.2deg)" },
     ],
-    options: { duration: 240, easing: "cubic-bezier(0.5, 0, 0.75, 0)" },
+    options: { duration: 210, easing: "cubic-bezier(0.5, 0, 0.75, 0)" },
   },
   // A screen switched off: folds to a line and blinks out.
   crise: {
     keyframes: [
-      { opacity: 1, clipPath: "inset(0 0 0 0)" },
-      { opacity: 1, clipPath: "inset(46% 0 46% 0)", offset: 0.7 },
-      { opacity: 0, clipPath: "inset(50% 0 50% 0)" },
+      { opacity: 1, clipPath: "inset(-60px)" },
+      { opacity: 1, clipPath: "inset(47% -60px 47% -60px)", offset: 0.7 },
+      { opacity: 0, clipPath: "inset(50% -60px 50% -60px)" },
     ],
-    options: { duration: 220, easing: "cubic-bezier(0.7, 0, 0.84, 0)" },
+    options: { duration: 200, easing: "cubic-bezier(0.7, 0, 0.84, 0)" },
   },
 };
 
@@ -123,22 +123,22 @@ const TOAST_LEAVE: Record<Da, DaMotion> = {
         filter: "blur(6px)",
       },
     ],
-    options: { duration: 240, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+    options: { duration: 210, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
   },
   dossier: {
     keyframes: [
       { opacity: 1, transform: "none" },
       { opacity: 0, transform: "translateX(60px) rotate(4deg)" },
     ],
-    options: { duration: 260, easing: "cubic-bezier(0.5, 0, 0.75, 0)" },
+    options: { duration: 230, easing: "cubic-bezier(0.5, 0, 0.75, 0)" },
   },
   crise: {
     keyframes: [
-      { opacity: 1, clipPath: "inset(0 0 0 0)" },
-      { opacity: 0.8, clipPath: "inset(0 0 0 96%)", offset: 0.8 },
-      { opacity: 0, clipPath: "inset(0 0 0 100%)" },
+      { opacity: 1, clipPath: "inset(-60px)" },
+      { opacity: 0.8, clipPath: "inset(-60px -60px -60px 96%)", offset: 0.8 },
+      { opacity: 0, clipPath: "inset(-60px -60px -60px 100%)" },
     ],
-    options: { duration: 220, easing: "cubic-bezier(0.7, 0, 0.84, 0)" },
+    options: { duration: 200, easing: "cubic-bezier(0.7, 0, 0.84, 0)" },
   },
 };
 
@@ -170,5 +170,5 @@ export async function playDaLeave(
     ...m.options,
     fill: "forwards",
   });
-  await a.finished.catch(() => {});
+  await Promise.resolve(a.finished).catch(() => {});
 }

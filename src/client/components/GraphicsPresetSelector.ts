@@ -131,7 +131,7 @@ export class GraphicsPresetSelector extends LitElement {
       <div class="flex gap-2 items-center">
         <select
           @change=${this.onSelect}
-          class="flex-1 min-w-0 px-2 py-1.5 bg-slate-900 border border-slate-500 rounded-sm text-sm text-white cursor-pointer"
+          class="flex-1 min-w-0 px-3 py-2 text-sm cursor-pointer"
         >
           ${
             selected === CUSTOM_VALUE
@@ -163,10 +163,13 @@ export class GraphicsPresetSelector extends LitElement {
           selected.startsWith("user:")
             ? html`
                 <button
-                  class="grid place-items-center px-2 py-1 text-slate-400 hover:text-white"
+                  type="button"
+                  class="da-btn is-sm sn-trash"
+                  title=${translateText("lobby_config.preset.delete")}
+                  aria-label=${translateText("lobby_config.preset.delete")}
                   @click=${this.onDelete}
                 >
-                  <of-icon name="close" size="13"></of-icon>
+                  <of-icon name="trash" size="14"></of-icon>
                 </button>
               `
             : null

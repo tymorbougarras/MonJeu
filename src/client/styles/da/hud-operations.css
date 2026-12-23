@@ -141,7 +141,7 @@ body.in-game .ops-row-icon {
   color: var(--da-ctl-ink);
   background: var(--da-ctl-bg);
   box-shadow: var(--da-ctl-shadow);
-  border-radius: var(--da-icon-radius, 14px);
+  border-radius: var(--da-icon-radius);
 }
 body.in-game .ops-row-icon > of-icon {
   width: 24px;
@@ -197,10 +197,10 @@ body.in-game .ops-row-price {
   color: var(--da-gold-ink);
 }
 body.in-game .ops-row[data-state="ready"] .ops-row-note {
-  color: var(--da-good);
+  color: var(--da-good-text);
 }
 body.in-game .ops-row[data-state="poor"] .ops-row-note {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 /* What can't be ordered yet steps back; its reason and its button stay. */
 body.in-game .ops-row[data-state="locked"] :is(.ops-row-icon, .ops-row-name) {
@@ -211,7 +211,7 @@ body.in-game .ops-row[data-state="threat"]:hover {
   background: var(--da-bad-soft);
 }
 body.in-game .ops-row[data-state="threat"] .ops-row-note {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 body.in-game .ops-row[data-state="threat"] .ops-row-icon {
   color: var(--da-danger-ink);
@@ -289,7 +289,7 @@ body.in-game .ops-aim-icon {
   color: var(--da-pri-ink);
   background: var(--da-pri-bg);
   box-shadow: var(--da-pri-shadow);
-  border-radius: var(--da-icon-radius, 14px);
+  border-radius: var(--da-icon-radius);
 }
 body.in-game .ops-aim-icon > of-icon {
   width: 24px;
@@ -397,7 +397,7 @@ body.in-game .ops-aim-cancel:hover {
 
 /* What stands in the way is told in the colour of a refusal. */
 body.in-game .ops-aim-text[data-bad] span {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 /* An influence whose country is known goes at once: its button. */
 body.in-game .ops-aim-go {
@@ -438,7 +438,7 @@ body.in-game .ops-landing {
 body.in-game .ops-landing > of-icon {
   width: 20px;
   height: 20px;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
 body.in-game .ops-landing b {
   font-weight: 700;
@@ -448,7 +448,7 @@ body.in-game .ops-landing span {
   font-variant-numeric: tabular-nums;
 }
 body.in-game .ops-landing[data-phase="hold"] > of-icon {
-  color: var(--da-good);
+  color: var(--da-good-text);
 }
 
 /* Hired soldiers at work: what they cost, and the button to end it. */
@@ -543,7 +543,7 @@ heads-up-message .sov-flash-action {
 }
 .sov-aim-tag i {
   font-style: normal;
-  color: var(--da-warn);
+  color: var(--da-warn-text);
 }
 .sov-aim-tag[data-kind="bad"] {
   box-shadow:
@@ -552,7 +552,7 @@ heads-up-message .sov-flash-action {
 }
 .sov-aim-tag[data-kind="bad"] b {
   font-size: 13px;
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 
 /* ------------------------------- the golden arrow that enlarges a building */

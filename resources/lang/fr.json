@@ -1509,6 +1509,7 @@
     "hard": "Difficile",
     "impossible": "Impossible",
     "medium": "Moyen",
+    "no_nations": "Aucune nation dans cette partie : réglez leur nombre dans les réglages avancés.",
     "desc_easy": "Pour apprendre : les nations vous laissent un long répit et n'attaquent jamais à plusieurs.",
     "desc_medium": "La vraie partie : un voisin frappe dès que votre frontière paraît faible.",
     "desc_hard": "Aussi fortes que vous, et prêtes à vous attaquer à deux.",
@@ -2695,11 +2696,9 @@
     "ranked_ffa_title": "Chacun pour soi"
   },
   "multi_tab": {
-    "detected": "Plusieurs onglets de jeu ouverts détectés.",
-    "explanation": "Afin de garantir l’équité des parties, un seul onglet de jeu actif est autorisé à la fois.",
-    "please_wait": "Veuillez patienter",
-    "seconds": "secondes",
-    "warning": "Avertissement du mode Vigilance"
+    "elsewhere": "Une partie est déjà ouverte dans un autre onglet. On ne peut jouer que dans un seul à la fois.",
+    "play_here": "Jouer dans cet onglet",
+    "title": "Partie ouverte ailleurs"
   },
   "nav_account_menu": {
     "account_settings": "Paramètres du compte",
@@ -3351,6 +3350,7 @@
       "name_not_shareable": "Ce nom ne peut pas être montré sur une partie partagée. Commencez par renommer.",
       "not_found": "Cette partie sauvegardée n'existe plus.",
       "not_singleplayer": "Seules les parties solo peuvent être chargées.",
+      "paste_failed": "Le presse-papiers ne peut pas être lu ici. Collez vous-même dans le champ.",
       "request_failed": "Une erreur est survenue. Réessayez.",
       "shared_not_found": "Cette partie partagée n'est pas accessible. Elle a peut-être été supprimée ou rendue privée.",
       "unreadable": "Cette partie sauvegardée ne peut pas être chargée par cette version du jeu."
@@ -4174,6 +4174,7 @@
   },
   "sovnation": {
     "based_on": "Basé sur OpenFront (AGPL v3)",
+    "country_not_found": "Aucun pays ne porte ce nom.",
     "create_game": "Créer une partie",
     "day_night": "Jour et nuit",
     "day_night_cycle": "Cycle",
@@ -4299,6 +4300,7 @@
       "send_attack": "Envoyer à l'attaque",
       "traitor_for": "Traître · {time}",
       "build_hint_bridge": "Cliquez sur l'eau, entre votre côte et la terre d'en face.",
+      "build_hint_bomber": "Cliquez où vous voulez : il rejoint votre base la plus proche qui a de la place.",
       "build_hint_nuclear": "Le silo se pose chez vous ; les bombes se tirent sur l'ennemi.",
       "build_hint_sea": "Cliquez en mer, près d'un de vos ports.",
       "build_hint_influence": "Tout le monde voit ce qui se passe. Personne ne sait que c'est vous.",
@@ -4881,6 +4883,9 @@
     "ai_no_messages": "L'IA dirige ce pays : elle ne lit pas les messages.",
     "ai_not_a_player": "Possible seulement avec un autre joueur : l'IA dirige ce pays.",
     "target_alone": "Cibler un pays demande l'aide d'autres joueurs : il n'y en a pas ici.",
+    "ally_too_new": "Cette alliance est toute récente : cliquez encore pour tirer quand même.",
+    "bomb_breaks_alliance": "Cette bombe romprait une alliance.",
+    "bomb_makes_traitor": "Cette bombe romprait une alliance : vous deviendriez un traître.",
     "ally_in_blast": "Cette bombe romprait une alliance : si c'est voulu, tirez-la depuis la barre de construction.",
     "no_troops": "Vous n'avez plus de troupes à envoyer.",
     "no_attacker": "Aucun pays ne vous attaque.",
@@ -4980,7 +4985,8 @@
     "balanced": "Afrique du Nord",
     "balanced_why": "Moyen : quelques voisins",
     "crowded": "Europe",
-    "crowded_why": "Difficile : des voisins partout"
+    "crowded_why": "Difficile : des voisins partout",
+    "no_room": "Plus de place pour commencer là. Choisissez un autre endroit, ou cliquez sur la carte."
   },
   "small_screen": {
     "title": "Jouable sur ordinateur",

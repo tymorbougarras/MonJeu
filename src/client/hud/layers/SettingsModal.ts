@@ -39,7 +39,7 @@ import { exitGame, translateText } from "../../Utils";
 import type { GameView } from "../../view/GameView";
 import { HUD_LABEL, hudModalHeader, hudSwitch } from "../HudModal";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
-import { ghostLeave } from "./lib/ghostLeave";
+import { ghostLeave, veilLeave } from "./lib/ghostLeave";
 
 const ROW_BASE =
   "flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-1 text-start " +
@@ -217,7 +217,10 @@ export class SettingsModal extends LitElement implements Controller {
   }
 
   public closeModal({ keepPause = false }: { keepPause?: boolean } = {}) {
-    if (this.isVisible) ghostLeave(this.querySelector(".hud-modal"));
+    if (this.isVisible) {
+      veilLeave(this.querySelector(".sov-veil"));
+      ghostLeave(this.querySelector(".hud-modal"));
+    }
     this.isVisible = false;
     this.requestUpdate();
     if (!keepPause) this.pauseGame(false);
@@ -349,6 +352,7 @@ export class SettingsModal extends LitElement implements Controller {
     if (this.game?.myPlayer()?.isAlive()) {
       const isConfirmed = await showInGameConfirm(
         translateText(leaveQuestionKey()),
+        { confirmText: translateText("game_right_sidebar.exit") },
       );
       if (!isConfirmed) return;
       await saveBeforeLeaving();
@@ -711,7 +715,7 @@ export class SettingsModal extends LitElement implements Controller {
 
     return html`
       <div
-        class="modal-overlay fixed inset-0 z-2000 flex items-center justify-center bg-black/60 p-3 backdrop-blur-xs"
+        class="modal-overlay sov-veil is-deep fixed inset-0 z-2000 flex items-center justify-center p-3"
         @contextmenu=${(e: Event) => e.preventDefault()}
       >
         <div

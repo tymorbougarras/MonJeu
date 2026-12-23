@@ -189,7 +189,10 @@ describe("in hand", () => {
       gameView(),
       bus,
       ui as any,
-      { screenToWorldCoordinatesFloat: () => ({ x: 0, y: 0 }) } as any,
+      {
+        screenToWorldCoordinatesFloat: () => ({ x: 0, y: 0 }),
+        worldToScreenCoordinates: () => ({ x: 0, y: 0 }),
+      } as any,
       {
         updateGhostPreview: vi.fn(),
         updateNukeTrajectory: vi.fn(),

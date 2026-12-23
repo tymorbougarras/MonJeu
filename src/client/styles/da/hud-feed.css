@@ -98,7 +98,7 @@
   /* A line that goes leaves the art direction's way, then closes its
      space (EventsDisplay drops it when this ends). */
   body.in-game #sov-feed [data-event-row][data-leaving] {
-    animation: da-row-out-atlas 420ms var(--da-ease) both !important;
+    animation: da-row-out-atlas 280ms var(--da-ease) both !important;
   }
   :root[data-da="dossier"]
     body.in-game
@@ -108,16 +108,18 @@
   }
   :root[data-da="crise"] body.in-game #sov-feed [data-event-row][data-leaving] {
     animation-name: da-row-out-crise !important;
-    animation-duration: 320ms !important;
+    animation-duration: 260ms !important;
   }
 
   /* Alliance requests and renewals: the same cards, with their buttons. */
-  body.in-game #sov-feed [data-event-card] {
+  body.in-game [data-event-card] {
     margin-top: 0 !important;
     margin-bottom: 8px;
     padding: 11px 12px !important;
     color: var(--da-ink) !important;
     border-radius: var(--da-toast-radius, var(--da-radius-md)) !important;
+  }
+  body.in-game [data-event-card]:not(.sov-ghost) {
     animation: var(--da-anim-toast) !important;
   }
   body.in-game #sov-feed actionable-events [data-cards] {
@@ -129,23 +131,25 @@
   }
 }
 
-/* Dossier: telegrams pinned a little askew, each its own way. */
-:root[data-da="dossier"]
-  body.in-game
-  #sov-feed
-  [data-event-row]:nth-child(odd) {
-  --tilt: -0.5deg;
-}
-:root[data-da="dossier"]
-  body.in-game
-  #sov-feed
-  [data-event-row]:nth-child(even) {
-  --tilt: 0.4deg;
-}
+/* Dossier: telegrams pinned a little askew, each its own way: by its own
+   number (EventsDisplay), so none turns when another comes or goes. */
 :root[data-da="dossier"] body.in-game #sov-feed [data-event-row] {
-  rotate: var(--tilt, 0deg);
+  --tilt: -0.5deg;
+  transform: rotate(var(--tilt));
   background: var(--da-hud-card);
   background-size: var(--da-card-size, auto);
+}
+:root[data-da="dossier"]
+  body.in-game
+  #sov-feed
+  [data-event-row][data-lean="1"] {
+  --tilt: 0.4deg;
+}
+:root[data-da="dossier"]
+  body.in-game
+  #sov-feed
+  [data-event-row][data-lean="2"] {
+  --tilt: 0.15deg;
 }
 /* Salle de crise: a journal line with its amber tick on the left. */
 :root[data-da="crise"] body.in-game #sov-feed [data-event-row] {
@@ -231,7 +235,7 @@
 
 /* ------------------------------------------- banner under the top row */
 
-heads-up-message .sov-banner {
+.sov-banner {
   position: fixed;
   top: max(15%, 9.5rem);
   left: 0;
@@ -255,25 +259,25 @@ heads-up-message .sov-banner {
   pointer-events: none;
   animation: var(--da-anim-pop);
 }
-heads-up-message .sov-banner > of-icon {
+.sov-banner > of-icon {
   flex: none;
-  color: var(--da-acc);
+  color: var(--da-acc-text);
 }
-heads-up-message .sov-banner[data-kind="truce-over"],
-heads-up-message .sov-banner[data-kind="aim"],
-heads-up-message .sov-banner[data-kind="overtime"] {
+.sov-banner[data-kind="truce-over"],
+.sov-banner[data-kind="aim"],
+.sov-banner[data-kind="overtime"] {
   font-weight: 700;
 }
-heads-up-message .sov-banner[data-kind="truce-over"] > of-icon,
-heads-up-message .sov-banner[data-kind="aim"] > of-icon,
-heads-up-message .sov-banner[data-kind="overtime"] > of-icon {
-  color: var(--da-bad);
+.sov-banner[data-kind="truce-over"] > of-icon,
+.sov-banner[data-kind="aim"] > of-icon,
+.sov-banner[data-kind="overtime"] > of-icon {
+  color: var(--da-bad-text);
 }
 @media (min-width: 64rem) {
   /* Under the goal button, clear of the build list on the left. */
   /* Centred on the screen, clear of the alerts column on the right
      (354px) and of the build dock on the left. */
-  body.in-game heads-up-message .sov-banner {
+  body.in-game .sov-banner {
     top: calc(84px + env(safe-area-inset-top));
     max-width: min(34rem, calc(100vw - 2 * 368px));
     zoom: var(--hud-scale, 1);
@@ -282,18 +286,21 @@ heads-up-message .sov-banner[data-kind="overtime"] > of-icon {
 @media (min-width: 64rem) {
   /* No room to centre it: in the middle of what the dock and the alerts
      leave. */
-  :root.hud-lt1280 body.in-game heads-up-message .sov-banner {
+  :root.hud-lt1280 body.in-game .sov-banner {
     left: 120px;
     right: 368px;
     max-width: none;
   }
 }
 /* A flash takes the banner's place for its few seconds: the banner waits
-   under it, both stay readable. */
-heads-up-message .sov-flash ~ .sov-banner {
-  margin-top: 54px;
+   under it, both stay readable. It slides there and back. */
+.sov-banner {
+  transition: translate var(--da-t-fast) var(--da-ease);
 }
-:root[data-da="crise"] heads-up-message .sov-banner {
+heads-up-message .sov-flash ~ .sov-banner {
+  translate: 0 54px;
+}
+:root[data-da="crise"] .sov-banner {
   font-family: var(--da-font-num);
   font-size: 13px;
   letter-spacing: 0.02em;
@@ -318,7 +325,7 @@ heads-up-message .sov-flash {
     top: calc(84px + env(safe-area-inset-top));
   }
 }
-heads-up-message .sov-flash-card {
+.sov-flash-card {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -333,12 +340,12 @@ heads-up-message .sov-flash-card {
   border-radius: var(--da-banner-radius, var(--da-radius-md));
   animation: var(--da-anim-toast);
 }
-heads-up-message .sov-flash-card > of-icon {
+.sov-flash-card > of-icon {
   flex: none;
-  color: var(--da-good);
+  color: var(--da-good-text);
 }
-heads-up-message .sov-flash-card.is-red > of-icon {
-  color: var(--da-bad);
+.sov-flash-card.is-red > of-icon {
+  color: var(--da-bad-text);
 }
 
 /* ------------------------------------------- card of what is hovered */
@@ -441,7 +448,7 @@ player-info-overlay .sov-hc-avatar {
   height: 34px;
   overflow: hidden;
   background: var(--nation);
-  border-radius: var(--da-avatar-radius, 11px);
+  border-radius: var(--da-avatar-radius);
   box-shadow:
     inset 0 0 0 1.5px rgb(255 255 255 / 0.55),
     0 2px 6px rgb(0 0 0 / 0.18);
@@ -490,15 +497,15 @@ player-info-overlay .sov-hc-tag.is-me {
 }
 player-info-overlay .sov-hc-tag.is-ally,
 player-info-overlay .sov-hc-tag.is-good {
-  color: var(--da-good);
+  color: var(--da-good-text);
   background: var(--da-good-soft);
 }
 player-info-overlay .sov-hc-tag.is-bad {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
   background: var(--da-bad-soft);
 }
 player-info-overlay .sov-hc-tag.is-warn {
-  color: var(--da-warn);
+  color: var(--da-warn-text);
   background: color-mix(in srgb, var(--da-warn) 15%, transparent);
 }
 /* SovNation rapport de force: why the nation looks at me this way. */
@@ -537,7 +544,7 @@ player-info-overlay .sov-hc-traitor {
   align-items: center;
   gap: 6px;
   font: 600 12.5px/1.2 var(--da-font);
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 player-info-overlay .sov-hc-stats {
   display: flex;
@@ -559,7 +566,7 @@ player-info-overlay .sov-hc-stat small {
   color: var(--da-sub);
 }
 player-info-overlay .sov-hc-stat small.sov-hc-out {
-  color: var(--da-acc);
+  color: var(--da-acc-text);
   font-weight: 700;
 }
 player-info-overlay .sov-hc-stat.is-troops of-icon {
@@ -577,13 +584,14 @@ player-info-overlay .sov-hc-bar {
   height: 5px;
   overflow: hidden;
   background: var(--da-track);
-  border-radius: var(--da-bar-radius, 3px);
+  border-radius: var(--da-bar-radius);
 }
 player-info-overlay .sov-hc-bar i {
-  display: block;
-  height: 100%;
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
   background: var(--nation);
-  transition: width 300ms var(--da-ease);
+  transition: transform 300ms var(--da-ease);
 }
 player-info-overlay .sov-hc-bar i.is-out {
   background: var(--da-acc);
@@ -705,7 +713,7 @@ body.in-game .sov-unit-badge {
   height: 36px;
   color: #fff;
   background: var(--owner);
-  border-radius: var(--da-avatar-radius, 12px);
+  border-radius: var(--da-avatar-radius);
   box-shadow:
     inset 0 0 0 1.5px rgb(255 255 255 / 0.5),
     0 2px 6px rgb(0 0 0 / 0.2);
@@ -779,12 +787,12 @@ body.in-game .sov-unit-tag {
   flex: none;
   padding: 2px 7px;
   font: 700 10.5px/1.2 var(--da-font-label, var(--da-font));
-  color: var(--da-good);
+  color: var(--da-good-text);
   background: var(--da-good-soft);
   border-radius: var(--da-radius-ctl);
 }
 body.in-game .sov-unit-tag.is-war {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
   background: var(--da-bad-soft);
 }
 body.in-game .sov-unit-card[data-relation="you"] .sov-unit-tag {
@@ -801,7 +809,7 @@ body.in-game .sov-unit-health {
   height: 5px;
   overflow: hidden;
   background: var(--da-track);
-  border-radius: var(--da-bar-radius, 3px);
+  border-radius: var(--da-bar-radius);
 }
 body.in-game .sov-unit-health-fill {
   display: block;
@@ -854,13 +862,13 @@ body.in-game .sov-here-left {
   color: var(--da-sub);
 }
 body.in-game .sov-here-line.is-bad > of-icon {
-  color: var(--da-bad);
+  color: var(--da-bad-text);
 }
 body.in-game .sov-here-line.is-warn > of-icon {
-  color: var(--da-warn);
+  color: var(--da-warn-text);
 }
 body.in-game .sov-here-line.is-good > of-icon {
-  color: var(--da-good);
+  color: var(--da-good-text);
 }
 body.in-game .sov-here-line.is-gold > of-icon {
   color: var(--da-gold-ink, var(--da-gold));

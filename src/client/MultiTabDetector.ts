@@ -1,3 +1,11 @@
+type Lock = { owner: string; timestamp: number };
+
+/**
+ * One game at a time in a browser. The tab that plays signs a mark in the
+ * shared storage every second; the others read it there. A tab that closes
+ * takes its mark away, one that dies stops signing it: either way the next
+ * one gets the game back by itself.
+ */
 export class MultiTabDetector {
   private readonly tabId = `${Date.now()}-${Math.random()}`;
   private readonly lockKey = "multi-tab-lock";
@@ -5,19 +13,16 @@ export class MultiTabDetector {
   private readonly staleThresholdMs = 3_000;
 
   private heartbeatTimer: number | null = null;
-  private isPunished = false;
-  private punishmentCount = 0;
-  private startPenaltyCallback: (duration: number) => void = () => {};
-  private readonly storageListener = this.onStorageEvent.bind(this);
-  private readonly beforeUnloadListener = this.onBeforeUnload.bind(this);
+  /** Another tab plays: what was last told. */
+  private elsewhere = false;
+  private onChange: (elsewhere: boolean) => void = () => {};
 
-  constructor() {
-    window.addEventListener("storage", this.storageListener);
-    window.addEventListener("beforeunload", this.beforeUnloadListener);
-  }
-
-  public startMonitoring(startPenalty: (duration: number) => void): void {
-    this.startPenaltyCallback = startPenalty;
+  /** Takes the game, then says each time another tab takes it or frees it. */
+  public startMonitoring(onChange: (elsewhere: boolean) => void): void {
+    this.onChange = onChange;
+    this.elsewhere = false;
+    window.addEventListener("storage", this.onStorageEvent);
+    window.addEventListener("beforeunload", this.dropLock);
     this.writeLock();
     this.heartbeatTimer = window.setInterval(
       () => this.heartbeat(),
@@ -30,76 +35,56 @@ export class MultiTabDetector {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
     }
+    this.dropLock();
+    window.removeEventListener("storage", this.onStorageEvent);
+    window.removeEventListener("beforeunload", this.dropLock);
+  }
 
-    const lock = this.readLock();
-    if (lock?.owner === this.tabId) {
-      localStorage.removeItem(this.lockKey);
-    }
-    window.removeEventListener("storage", this.storageListener);
-    window.removeEventListener("beforeunload", this.beforeUnloadListener);
+  /** The player goes on here: the other tab is the one that waits. */
+  public takeOver(): void {
+    this.writeLock();
+    this.tell(false);
   }
 
   private heartbeat(): void {
-    const now = Date.now();
     const lock = this.readLock();
-
-    if (
-      !lock ||
-      lock.owner === this.tabId ||
-      now - lock.timestamp > this.staleThresholdMs
-    ) {
-      this.writeLock();
-      this.isPunished = false;
-      return;
-    }
-
-    if (!this.isPunished) {
-      this.applyPunishment();
-    }
+    const taken =
+      lock !== null &&
+      lock.owner !== this.tabId &&
+      Date.now() - lock.timestamp <= this.staleThresholdMs;
+    if (!taken) this.writeLock();
+    this.tell(taken);
   }
 
-  private onStorageEvent(e: StorageEvent): void {
-    if (e.key === this.lockKey && e.newValue) {
-      let other: { owner: string; timestamp: number };
-      try {
-        other = JSON.parse(e.newValue);
-      } catch (e) {
-        console.error("Failed to parse lock", e);
-        return;
-      }
-      if (other.owner !== this.tabId && !this.isPunished) {
-        this.applyPunishment();
-      }
-    }
+  private onStorageEvent = (e: StorageEvent): void => {
+    if (e.key !== this.lockKey || !e.newValue) return;
+    const lock = this.parse(e.newValue);
+    if (lock !== null && lock.owner !== this.tabId) this.tell(true);
+  };
+
+  private tell(elsewhere: boolean): void {
+    if (elsewhere === this.elsewhere) return;
+    this.elsewhere = elsewhere;
+    this.onChange(elsewhere);
   }
 
-  private onBeforeUnload(): void {
-    const lock = this.readLock();
-    if (lock?.owner === this.tabId) {
+  private dropLock = (): void => {
+    if (this.readLock()?.owner === this.tabId) {
       localStorage.removeItem(this.lockKey);
     }
-  }
-
-  private applyPunishment(): void {
-    this.isPunished = true;
-    this.punishmentCount++;
-    const delay = 10_000;
-    this.startPenaltyCallback(delay);
-    setTimeout(() => {
-      this.isPunished = false;
-    }, delay);
-  }
+  };
 
   private writeLock(): void {
-    localStorage.setItem(
-      this.lockKey,
-      JSON.stringify({ owner: this.tabId, timestamp: Date.now() }),
-    );
+    const lock: Lock = { owner: this.tabId, timestamp: Date.now() };
+    localStorage.setItem(this.lockKey, JSON.stringify(lock));
   }
 
-  private readLock(): { owner: string; timestamp: number } | null {
+  private readLock(): Lock | null {
     const raw = localStorage.getItem(this.lockKey);
-    if (!raw) return null;
+    return raw ? this.parse(raw) : null;
+  }
+
+  private parse(raw: string): Lock | null {
     try {
       return JSON.parse(raw);
     } catch (e) {

@@ -25,7 +25,7 @@ import { formatKeyForDisplay, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { HUD_LABEL, hudModalHeader } from "../HudModal";
 import { showRefusal } from "../Refusal";
-import { ghostLeave } from "./lib/ghostLeave";
+import { ghostLeave, veilLeave } from "./lib/ghostLeave";
 
 /** Opens the emoji table aimed at a specific player. */
 export class ShowPlayerEmojiMenuEvent implements GameEvent {
@@ -123,7 +123,7 @@ export class EmojiTable extends LitElement {
 
     return html`
       <div
-        class="fixed inset-0 z-10002 flex items-start justify-center bg-black/15 pt-4 backdrop-brightness-110 sm:items-center sm:pt-0"
+        class="sov-veil fixed inset-0 z-10002 flex items-start justify-center bg-black/15 pt-4 backdrop-brightness-110 sm:items-center sm:pt-0"
         @click=${this.handleBackdropClick}
         @dragover=${this.dragOverElsewhere}
         @drop=${this.dropElsewhere}
@@ -316,7 +316,10 @@ export class EmojiTable extends LitElement {
     // come.
     this.dragged = null;
     this.dragOverSlot = null;
-    if (this.isVisible) ghostLeave(this.querySelector(".hud-modal"));
+    if (this.isVisible) {
+      veilLeave(this.querySelector(".sov-veil"));
+      ghostLeave(this.querySelector(".hud-modal"));
+    }
     this.isVisible = false;
     this.eventBus?.emit(new EmojiTableVisibleEvent(false));
     this.requestUpdate();

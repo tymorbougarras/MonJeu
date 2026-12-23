@@ -8,6 +8,7 @@ import { assetUrl } from "@sovnation/shared/AssetUrls";
 import { EventBus } from "@sovnation/shared/EventBus";
 import { LitElement, html, nothing } from "lit";
 import { customElement, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import { repeat } from "lit/directives/repeat.js";
 import "../../components/OfIcon";
 import type { OfIconName } from "../../components/OfIcon";
@@ -16,12 +17,14 @@ import { AlternateViewEvent } from "../../InputHandler";
 import type { StatsTableKind } from "../../StatsConstants";
 import { GoToPlayerEvent } from "../../TransformHandler";
 import type { UIState } from "../../UIState";
-import { renderPercent, translateText } from "../../Utils";
+import { renderPercent, showToast, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
-import { armInfluence, influenceStatus } from "../Influence";
+import { armInfluence, influenceStatus, statusReason } from "../Influence";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
+import { refusalText } from "../Refusal";
 import type { ColumnPicker } from "./ColumnPicker";
 import "./ColumnPicker";
+import { smoothFold } from "./lib/ghostLeave";
 import type { PlayerStats } from "./PlayerStats";
 import "./PlayerStats";
 
@@ -37,7 +40,9 @@ interface Row {
   /** Gold on its head. */
   bounty: number;
   /** Whether I can put some more there. */
-  huntable: boolean;
+  /** Whether a bounty can be put on it: null when it makes no sense (me, my
+   * team), false when the game refuses for now. */
+  huntable: boolean | null;
 }
 
 const FOLDED = 3;
@@ -166,7 +171,10 @@ export class SovRanking extends LitElement implements Controller {
         mine: me !== null && p.id() === me.id(),
         player: p,
         bounty: p.bounty(),
-        huntable: hunting && p !== me && !me.isOnSameTeam(p),
+        huntable:
+          me === null || !me.isAlive() || p === me || me.isOnSameTeam(p)
+            ? null
+            : hunting,
       }));
   }
 
@@ -194,7 +202,7 @@ export class SovRanking extends LitElement implements Controller {
           mine: me !== null && me.team() === team,
           player: null,
           bounty: 0,
-          huntable: false,
+          huntable: null,
         };
       });
   }
@@ -202,8 +210,10 @@ export class SovRanking extends LitElement implements Controller {
   /** The long list or the short one. */
   private setOpen(open: boolean) {
     if (open === this.open) return;
-    this.open = open;
-    this.tick();
+    void smoothFold(this, this.querySelector(".sov-rank"), open, () => {
+      this.open = open;
+      this.tick();
+    });
   }
 
   private turnTo(page: Page) {
@@ -227,6 +237,12 @@ export class SovRanking extends LitElement implements Controller {
   private hunt(r: Row) {
     const { uiState: ui, eventBus } = this;
     if (r.player === null || !ui || !eventBus) return;
+    const me = this.game?.myPlayer();
+    if (r.huntable === false && this.game && me) {
+      const status = influenceStatus(this.game, me, "bounty");
+      showToast(refusalText(statusReason(this.game, me, status)), "red", 2600);
+      return;
+    }
     armInfluence({ ui, eventBus }, "bounty", r.player.id());
   }
 
@@ -288,7 +304,8 @@ export class SovRanking extends LitElement implements Controller {
       <button
         type="button"
         class="sov-rank-add"
-        ?disabled=${!r.huntable}
+        ?data-none=${r.huntable === null}
+        aria-disabled=${r.huntable === false}
         aria-label=${translateText("influence.put_bounty_on", { name: r.name })}
         title=${translateText("influence.put_bounty_on", { name: r.name })}
         @click=${(e: MouseEvent) => {
@@ -396,10 +413,9 @@ export class SovRanking extends LitElement implements Controller {
           aria-expanded=${this.open}
           @click=${(e: MouseEvent) => {
             if (e.detail > 0) (e.currentTarget as HTMLElement).blur();
-            this.setOpen(!this.open);
-            if (this.open) {
-              this.eventBus?.emit(new PanelOpenedEvent("ranking"));
-            }
+            const open = !this.open;
+            this.setOpen(open);
+            if (open) this.eventBus?.emit(new PanelOpenedEvent("ranking"));
           }}
         >
           <span>${translateText("sovnation.hud.ranking")}</span>
@@ -413,7 +429,7 @@ export class SovRanking extends LitElement implements Controller {
           ></of-icon>
         </button>
         ${this.open ? this.renderPages() : nothing}
-        ${table ? this.renderTable() : this.renderList(hunts)}
+        ${keyed(this.page, table ? this.renderTable() : this.renderList(hunts))}
       </section>
     `;
   }

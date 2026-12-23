@@ -31,18 +31,18 @@ export class GraphicsSettingsModal extends BaseModal {
   protected renderHeaderSlot() {
     return html`
       <div
-        class="flex items-center justify-between gap-3 p-3 border-b border-(--da-line)"
+        class="flex items-center justify-between gap-3 ps-4 pe-2.5 py-2.5 border-b border-(--da-line)"
       >
-        <h2 class="text-base font-semibold text-white">
+        <h2 class="da-title text-lg">
           ${translateText("user_setting.tab_graphics")}
         </h2>
         <button
           type="button"
-          class="flex items-center justify-center w-8 h-8 rounded-sm text-(--da-sub) hover:text-(--da-ink) focus-visible:outline-2 focus-visible:outline-blue-400"
+          class="sn-side-x"
           aria-label=${translateText("common.close")}
           @click=${() => this.close()}
         >
-          <of-icon name="close" class="h-5 w-5"></of-icon>
+          <of-icon name="close" size="16"></of-icon>
         </button>
       </div>
     `;
@@ -63,9 +63,7 @@ export class GraphicsSettingsModal extends BaseModal {
           class="flex flex-col"
           .mapLayers=${this.mapLayers}
         ></graphics-advanced-settings>
-        <div
-          class="text-(--da-sub) text-xs font-semibold uppercase tracking-wider pt-4 pb-2"
-        >
+        <div class="da-lab pt-4 pb-2">
           ${translateText("user_setting.graphics_preset_label")}
         </div>
         <graphics-preset-selector></graphics-preset-selector>

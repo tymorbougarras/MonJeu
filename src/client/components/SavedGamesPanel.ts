@@ -1,6 +1,7 @@
 import type { SavedGame } from "@sovnation/shared/ApiSchemas";
 import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { repeat } from "lit/directives/repeat.js";
 import "./OfIcon";
 import { ClientEnv } from "../ClientEnv";
 import { showInGameConfirm } from "../InGameModal";
@@ -12,6 +13,7 @@ import {
   type SavedGameError,
   updateSavedGame,
 } from "../SavedGamesApi";
+import { daLeave, playDaLeave } from "../sovnation/Da";
 import { isSoloOnlyBuild } from "../sovnation/SoloOnly";
 import {
   copyToClipboard,
@@ -72,6 +74,8 @@ export class SavedGamesPanel extends LitElement {
   @property({ type: Boolean }) busy = false;
 
   @state() private expanded = false;
+  /** Folded, its list still drawn while it goes. */
+  @state() private folding = false;
   @state() private saves: (SavedGame | LocalSavedGame)[] | "loading" | "error" =
     "loading";
   @state() private shared: SavedGame | SavedGameError | "loading" | null = null;
@@ -100,13 +104,31 @@ export class SavedGamesPanel extends LitElement {
 
   private expand() {
     if (this.expanded) return;
+    if (this.folding) {
+      // Opened again while it goes: the same list stays.
+      for (const a of this.block?.getAnimations?.() ?? []) a.cancel();
+    }
+    this.folding = false;
     this.expanded = true;
     void this.refresh();
   }
 
   private toggle() {
-    if (this.expanded) this.expanded = false;
+    if (this.expanded) this.fold();
     else this.expand();
+  }
+
+  private get block(): HTMLElement | null {
+    return this.querySelector<HTMLElement>(".saves-block");
+  }
+
+  private fold() {
+    const block = this.block;
+    this.expanded = false;
+    if (block === null || typeof block.animate !== "function") return;
+    if (daLeave() === null) return;
+    this.folding = true;
+    void playDaLeave(block).then(() => (this.folding = false));
   }
 
   /** Loads the player's saves, while the panel is open. */
@@ -174,6 +196,8 @@ export class SavedGamesPanel extends LitElement {
       this.codeInvalid = false;
     } catch (err) {
       console.warn("Failed to read clipboard contents: ", err);
+      showToast(translateText("saved_games.error.paste_failed"), "red");
+      this.querySelector<HTMLElement>("[data-save-code]")?.focus();
     }
   }
 
@@ -242,6 +266,10 @@ export class SavedGamesPanel extends LitElement {
     this.renamingId = save.id;
     this.renameValue = save.name;
     this.rowError = null;
+    // Ready to be typed over.
+    void this.updateComplete.then(() =>
+      this.querySelector<HTMLInputElement>(".saves-field.is-name")?.select(),
+    );
   }
 
   private async submitRename(save: SavedGame) {
@@ -264,6 +292,7 @@ export class SavedGamesPanel extends LitElement {
   private async deleteSave(save: SavedGame) {
     const confirmed = await showInGameConfirm(
       translateText("saved_games.delete_confirm", { name: save.name }),
+      { confirmText: translateText("saved_games.delete") },
     );
     if (!confirmed) return;
     this.pendingId = save.id;
@@ -274,9 +303,7 @@ export class SavedGamesPanel extends LitElement {
         : localSavedGames.remove(save.id));
       // Already gone is as good as deleted.
       if (result === true || result === "not_found") {
-        if (Array.isArray(this.saves)) {
-          this.saves = this.saves.filter((s) => s.id !== save.id);
-        }
+        await this.dropRow(save.id);
         return;
       }
       this.rowError = {
@@ -285,6 +312,30 @@ export class SavedGamesPanel extends LitElement {
       };
     } finally {
       this.pendingId = null;
+    }
+  }
+
+  /** The row leaves, then the ones under it glide up to its place. */
+  private async dropRow(id: string): Promise<void> {
+    const rows = () =>
+      [...this.querySelectorAll<HTMLElement>("[data-save-id]")].map(
+        (row) => [row, row.getBoundingClientRect().top] as const,
+      );
+    const gone = rows().find(([row]) => row.dataset.saveId === id)?.[0];
+    if (gone !== undefined) await playDaLeave(gone, "toast");
+    const before = new Map(rows());
+    if (Array.isArray(this.saves)) {
+      this.saves = this.saves.filter((s) => s.id !== id);
+    }
+    if (daLeave() === null) return;
+    await this.updateComplete;
+    for (const [row, top] of rows()) {
+      const from = (before.get(row) ?? top) - top;
+      if (Math.abs(from) < 1) continue;
+      row.animate?.([{ transform: `translateY(${from}px)` }, {}], {
+        duration: 220,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      });
     }
   }
 
@@ -301,12 +352,9 @@ export class SavedGamesPanel extends LitElement {
     onClick: () => void,
     opts: { primary?: boolean; disabled?: boolean; attr?: string } = {},
   ): TemplateResult {
-    const tone = opts.primary
-      ? "bg-blue-600 hover:bg-blue-500 text-[#fff]"
-      : "bg-white/5 hover:bg-white/10 text-white/80 border border-white/10";
     return html`<button
       type="button"
-      class="px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${tone}"
+      class="da-btn is-sm ${opts.primary ? "is-pri" : ""}"
       data-action=${opts.attr ?? ""}
       ?disabled=${opts.disabled ?? false}
       @click=${onClick}
@@ -320,7 +368,7 @@ export class SavedGamesPanel extends LitElement {
       <div class="flex gap-2">
         <input
           type="text"
-          class="flex-1 min-w-0 px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent font-mono text-sm"
+          class="saves-field flex-1 min-w-0"
           placeholder=${translateText("saved_games.code_placeholder")}
           aria-label=${translateText("saved_games.code_placeholder")}
           data-save-code
@@ -353,7 +401,8 @@ export class SavedGamesPanel extends LitElement {
         this.codeInvalid
           ? html`<div
               id="saved-game-code-error"
-              class="text-xs text-red-400"
+              class="saves-error"
+              role="alert"
               data-code-error
             >
               ${translateText("saved_games.error.code_invalid")}
@@ -368,11 +417,9 @@ export class SavedGamesPanel extends LitElement {
     if (shared === null) return null;
     let body: TemplateResult;
     if (shared === "loading") {
-      body = html`<div class="text-sm text-white/50">
-        ${translateText("saved_games.loading")}
-      </div>`;
+      body = this.renderLoading();
     } else if (typeof shared === "string") {
-      body = html`<div class="text-sm text-red-400" data-shared-error>
+      body = html`<div class="saves-error" data-shared-error>
         ${translateText(
           shared === "not_found"
             ? "saved_games.error.shared_not_found"
@@ -383,7 +430,7 @@ export class SavedGamesPanel extends LitElement {
       body = html`<div class="flex items-center gap-3">
         <div class="flex-1 min-w-0">
           <div class="font-semibold text-white truncate">${shared.name}</div>
-          <div class="text-xs text-white/50">${this.details(shared)}</div>
+          <div class="saves-facts">${this.details(shared)}</div>
         </div>
         ${this.button(
           translateText("saved_games.play"),
@@ -392,13 +439,8 @@ export class SavedGamesPanel extends LitElement {
         )}
       </div>`;
     }
-    return html`<div
-      class="rounded-xl border border-blue-500/30 bg-blue-500/10 p-4"
-      data-shared-save
-    >
-      <div
-        class="mb-2 text-[11px] font-bold uppercase tracking-wider text-blue-300/80"
-      >
+    return html`<div class="saves-row saves-shared p-3" data-shared-save>
+      <div class="da-lab mb-2">
         ${translateText("saved_games.shared_title")}
       </div>
       ${body}
@@ -410,7 +452,7 @@ export class SavedGamesPanel extends LitElement {
     const renaming = this.renamingId === save.id;
     const error = this.rowError?.id === save.id ? this.rowError.message : null;
     return html`<li
-      class="flex flex-col gap-2 rounded-lg bg-white/5 border border-white/10 p-3"
+      class="saves-row flex flex-col gap-2 p-3"
       data-save-id=${save.id}
     >
       <div class="flex items-center gap-3">
@@ -418,7 +460,7 @@ export class SavedGamesPanel extends LitElement {
           ${
             renaming
               ? html`<input
-                  class="w-full rounded-md bg-black/30 border border-white/20 px-2 py-1 text-sm text-white"
+                  class="saves-field is-name w-full"
                   maxlength="64"
                   aria-label=${translateText("saved_games.rename")}
                   .value=${this.renameValue}
@@ -438,24 +480,21 @@ export class SavedGamesPanel extends LitElement {
                   >
                   ${
                     "auto" in save && save.auto
-                      ? html`<span
-                          class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-white/10 text-white/70"
-                          data-auto-save
+                      ? html`<span class="saves-badge" data-auto-save
                           >${translateText("saved_games.auto_badge")}</span
                         >`
                       : null
                   }
                   ${
                     save.public
-                      ? html`<span
-                          class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-green-500/20 text-green-300"
+                      ? html`<span class="saves-badge is-shared"
                           >${translateText("saved_games.shared_badge")}</span
                         >`
                       : null
                   }
                 </div>`
           }
-          <div class="text-xs text-white/50">${this.details(save)}</div>
+          <div class="saves-facts">${this.details(save)}</div>
         </div>
         ${this.button(
           translateText("saved_games.play"),
@@ -510,7 +549,7 @@ export class SavedGamesPanel extends LitElement {
       </div>
       ${
         error !== null
-          ? html`<div class="text-xs text-red-400" data-row-error>
+          ? html`<div class="saves-error" role="alert" data-row-error>
               ${error}
             </div>`
           : null
@@ -518,24 +557,32 @@ export class SavedGamesPanel extends LitElement {
     </li>`;
   }
 
+  private renderLoading(): TemplateResult {
+    return html`<div class="saves-note is-loading">
+      ${translateText("saved_games.loading")}
+    </div>`;
+  }
+
   private renderOwn(): TemplateResult {
     const saves = this.saves;
     let body: TemplateResult;
     if (saves === "loading") {
-      body = html`<div class="text-sm text-white/50">
-        ${translateText("saved_games.loading")}
-      </div>`;
+      body = this.renderLoading();
     } else if (saves === "error") {
-      body = html`<div class="text-sm text-red-400">
+      body = html`<div class="saves-error">
         ${translateText("saved_games.error.list_failed")}
       </div>`;
     } else if (saves.length === 0) {
-      body = html`<div class="text-sm text-white/50" data-saves-empty>
+      body = html`<div class="saves-note" data-saves-empty>
         ${translateText("saved_games.empty")}
       </div>`;
     } else {
       body = html`<ul class="flex flex-col gap-2">
-        ${saves.map((s) => this.renderRow(s))}
+        ${repeat(
+          saves,
+          (s) => s.id,
+          (s) => this.renderRow(s),
+        )}
       </ul>`;
     }
     return html`<div data-own-saves>${body}</div>`;
@@ -563,8 +610,11 @@ export class SavedGamesPanel extends LitElement {
         ${translateText("saved_games.title")}
       </button>
       ${
-        expanded
-          ? html`<div class="mt-4 flex flex-col gap-4">
+        expanded || this.folding
+          ? html`<div
+              class="saves-block mt-4 flex flex-col gap-4"
+              ?inert=${!expanded}
+            >
               ${
                 // The Solo-only site has no API to open a shared save from.
                 isSoloOnlyBuild() ? null : this.renderCodeForm()

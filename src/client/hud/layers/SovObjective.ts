@@ -13,6 +13,7 @@ import { renderDecimal, renderPercent, translateText } from "../../Utils";
 import { GameView, PlayerView } from "../../view";
 import { foldForOthers, PanelOpenedEvent } from "../OnePanel";
 import { TutorialHighlightEvent } from "../Tutorial";
+import { ghostLeave } from "./lib/ghostLeave";
 
 interface Standing {
   name: string;
@@ -49,7 +50,7 @@ export class SovObjective extends LitElement implements Controller {
   @state() private leadNeeded = 0;
 
   private onDocKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape" && this.open) this.open = false;
+    if (e.key === "Escape") this.close();
   };
 
   createRenderRoot() {
@@ -68,7 +69,7 @@ export class SovObjective extends LitElement implements Controller {
 
   init() {
     if (this.eventBus === undefined) return;
-    foldForOthers(this.eventBus, "goal", () => (this.open = false));
+    foldForOthers(this.eventBus, "goal", () => this.close());
     this.eventBus.on(
       TutorialHighlightEvent,
       (e) => (this.highlighted = e.target === "goal"),
@@ -186,8 +187,17 @@ export class SovObjective extends LitElement implements Controller {
   }
 
   private toggle() {
-    this.open = !this.open;
-    if (this.open) this.eventBus?.emit(new PanelOpenedEvent("goal"));
+    if (this.open) {
+      this.close();
+      return;
+    }
+    this.open = true;
+    this.eventBus?.emit(new PanelOpenedEvent("goal"));
+  }
+
+  private close() {
+    if (this.open) ghostLeave(this.querySelector(".sov-goal-panel"));
+    this.open = false;
   }
 
   render() {
