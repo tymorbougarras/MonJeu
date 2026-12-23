@@ -1371,3 +1371,165 @@ sov-da-chooser.is-leaving {
     transform: scale(1.35);
   }
 }
+
+/* ------------------------------------------ a phone, or no graphics card */
+
+/* The page a phone gets (SmallScreenNote.ts): the ground of its direction. It
+   was drawn on plain white, grey in Salle de crise. */
+.sov-small-screen {
+  background: linear-gradient(170deg, #f3f8fd, #d5e4f5 60%, #bfd6ef);
+}
+:root[data-da="dossier"] .sov-small-screen {
+  background: var(--da-surface);
+  background-size: var(--da-surface-size);
+}
+:root[data-da="crise"] .sov-small-screen {
+  background:
+    linear-gradient(rgb(170 210 255 / 0.05) 1px, transparent 1px) 0 0 / 46px
+      46px,
+    linear-gradient(90deg, rgb(170 210 255 / 0.05) 1px, transparent 1px) 0 0 /
+      46px 46px,
+    radial-gradient(circle at 50% 42%, #131b29, var(--da-page-bg) 70%);
+}
+:root:not(.reduce-motion) .sov-small-screen {
+  animation: da-fade 200ms ease-out backwards;
+}
+:root:not(.reduce-motion) .sov-small-screen > * {
+  animation: var(--da-anim-item);
+}
+:root:not(.reduce-motion) .sov-small-screen > :nth-child(2) {
+  animation-delay: 70ms;
+}
+:root:not(.reduce-motion) .sov-small-screen > :nth-child(3) {
+  animation-delay: 130ms;
+}
+:root:not(.reduce-motion) .sov-small-screen > :nth-child(4) {
+  animation-delay: 190ms;
+}
+/* Its target: a ripple, a wax seal, a lock that blinks twice. */
+.sov-small-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: var(--da-acc);
+}
+:root[data-da="atlas"]:not(.reduce-motion) .sov-small-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--da-acc);
+  border-radius: 50%;
+  opacity: 0;
+  animation: onb-ripple 900ms 300ms ease-out 2 backwards;
+}
+:root[data-da="dossier"]:not(.reduce-motion) .sov-small-mark {
+  --tilt: -6deg;
+  transform: rotate(var(--tilt));
+  animation: var(--da-anim-stamp);
+  animation-delay: 160ms;
+}
+:root[data-da="crise"]:not(.reduce-motion) .sov-small-mark svg {
+  animation: da-crise-blink 260ms steps(2) 240ms 2;
+}
+
+/* What to do when the browser keeps the game from the graphics card
+   (components/WebGLGate.ts). */
+.gate-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  /* No blur: without a graphics card it would be drawn by the processor. */
+  background: var(--da-ask-veil);
+  transition: opacity 200ms ease-out;
+  animation: da-fade 200ms ease-out backwards;
+}
+.gate-veil.is-leaving {
+  opacity: 0;
+}
+.gate-card.da-panel {
+  width: 100%;
+  max-width: 512px;
+  background: var(--da-surface-solid);
+  background-size: var(--da-surface-size);
+  border-radius: var(--da-radius-lg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: var(--da-anim-panel);
+}
+/* It scrolls inside: the corner brackets stay on the card. */
+.gate-scroll {
+  max-height: 85vh;
+  padding: 32px;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.625;
+  /* A long list fades at the edges: there is more. */
+  mask-image: linear-gradient(
+    transparent,
+    #000 20px calc(100% - 24px),
+    transparent
+  );
+}
+@media (max-width: 639px) {
+  .gate-scroll {
+    padding: 24px;
+  }
+}
+.gate-scroll h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  line-height: 28px;
+}
+.gate-scroll p {
+  margin: 0 0 20px;
+}
+.gate-scroll section {
+  margin-bottom: 20px;
+  animation: var(--da-anim-item);
+  animation-delay: 160ms;
+}
+.gate-scroll section + section {
+  animation-delay: 230ms;
+}
+.gate-scroll section + section + section {
+  animation-delay: 300ms;
+}
+.gate-scroll section:last-of-type {
+  margin-bottom: 0;
+}
+.gate-scroll h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.gate-scroll :is(ol, ul) {
+  margin: 0;
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+.gate-scroll ol {
+  list-style: decimal;
+}
+.gate-scroll li + li {
+  margin-top: 6px;
+}
+.gate-scroll li {
+  overflow-wrap: anywhere;
+}
+.gate-scroll li::marker {
+  font-family: var(--da-font-num);
+  font-weight: 700;
+  color: var(--home-mark, var(--da-acc));
+}
+:root[data-da="atlas"] .gate-scroll {
+  --home-mark: #0060cc;
+}
+.gate-scroll .da-btn {
+  width: 100%;
+  margin-top: 20px;
+}
