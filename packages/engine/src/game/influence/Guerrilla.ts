@@ -139,6 +139,17 @@ export const guerrillaKind: InfluenceRules<"guerrilla"> = {
     const invader = mg.playerBySmallID(guerrilla.target) as Player;
     const author = mg.playerBySmallID(guerrilla.author) as Player;
     const { tile } = guerrilla;
+    if (broken && author.isAlive() && landOnceRisen(guerrilla) === 0) {
+      // Nobody was beaten: a peace sent them home, or the land they rose on
+      // is no longer the invader's.
+      if (guerrilla.groups.length === 0) {
+        say(mg, author, "guerrilla_peace", {}, invader, tile);
+        say(mg, invader, "guerrilla_peace", {}, author, tile);
+      } else if (mg.owner(guerrilla.tile) !== author) {
+        say(mg, author, "guerrilla_land_gone", {}, invader, tile);
+      }
+      return;
+    }
     if (broken || !author.isAlive()) {
       say(mg, author, "guerrilla_broken", {}, invader, tile);
       say(mg, invader, "guerrilla_chased", {}, author, tile);
@@ -289,6 +300,11 @@ function byGroup(mg: Game, tiles: readonly TileRef[]) {
     hunted: 0,
     chased: false,
   }));
+}
+
+/** The land of all who rose, those that soldiers chased off included. */
+function landOnceRisen(guerrilla: InfluenceOf<"guerrilla">): number {
+  return guerrilla.groups.reduce((sum, g) => sum + g.tiles.length, 0);
 }
 
 function landOf(guerrilla: InfluenceOf<"guerrilla">): number {

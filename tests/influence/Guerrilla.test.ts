@@ -156,9 +156,49 @@ test("a peace holds: nobody rises, and those who did go home", () => {
   w.run(20);
   const events = w.news.map((n) => n.event).filter((e) => e !== "running");
   expect(events).toEqual(["began", "broken"]);
+  // Nobody was driven off, and nobody reads it.
+  for (const side of [me, invader]) {
+    expect(linesOf(w, side)).toContain("guerrilla_peace");
+  }
+  expect(linesOf(w, me)).not.toContain("guerrilla_broken");
+  expect(linesOf(w, invader)).not.toContain("guerrilla_chased");
   invade(70, 120, 100, 150);
   w.run(700);
   expect(["peace", "sheltered"]).toContain(w.aim(me, "guerrilla").block);
+});
+
+test("land that changes hands under them is no defeat", async () => {
+  const told = () => linesOf(w, me).filter((l) => l !== "guerrilla_peace");
+  const retake = (by: Player) => {
+    for (let x = 70; x < 100; x++) {
+      for (let y = 80; y < 120; y++) by.conquer(at(x, y));
+    }
+    w.run(20);
+  };
+  // My own army got there first: I know.
+  invade(70, 80, 100, 120);
+  w.order(me, "guerrilla", { tile: at(80, 100) });
+  w.run(20);
+  retake(me);
+  expect(w.news[w.news.length - 1].event).toBe("broken");
+  expect(told()).not.toContain("guerrilla_broken");
+  expect(told()).not.toContain("guerrilla_land_gone");
+  expect(linesOf(w, invader)).not.toContain("guerrilla_chased");
+
+  // Somebody else's: that has to be said.
+  w = await world([
+    ["me", Human, 100],
+    ["invader", Human, 60],
+    ["third", Human, 40],
+  ]);
+  [me, invader] = w.players;
+  invade(70, 80, 100, 120);
+  w.order(me, "guerrilla", { tile: at(80, 100) });
+  w.run(20);
+  retake(w.players[2]);
+  expect(told()).toContain("guerrilla_land_gone");
+  expect(told()).not.toContain("guerrilla_broken");
+  expect(linesOf(w, invader)).not.toContain("guerrilla_chased");
 });
 
 test("a save in the middle of it goes on the same", async () => {
