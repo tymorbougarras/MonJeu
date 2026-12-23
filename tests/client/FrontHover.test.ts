@@ -127,6 +127,7 @@ test("a tool of the test panel in hand: a click attacks nobody, nothing lights u
   new FrontHoverController(
     Object.assign(Object.create(game), {
       myPlayer: () => a,
+      worldEvents: { all: () => [] },
       worker: { armyFront: async () => ({ mine: 1, theirs: 1 }) },
     }) as GameView,
     eventBus,
