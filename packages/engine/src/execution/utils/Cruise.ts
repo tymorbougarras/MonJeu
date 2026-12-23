@@ -58,7 +58,7 @@ export class Cruise {
 
   /** It stops, fights, or breaks ice: it has to gather way again. */
   slow(): void {
-    this.pace = seaPace(this.ship.type()).fight;
+    this.pace = this.top = seaPace(this.ship.type()).fight;
     this.lookAt = 0;
   }
 

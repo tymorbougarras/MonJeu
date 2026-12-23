@@ -13,6 +13,7 @@ import {
   CARRIER_MAX_HEALTH,
   CARRIER_REPAIR_PER_TICK,
   CARRIER_SINK_SECONDS,
+  WARSHIP_SONAR_RANGE,
 } from "@sovnation/engine-lib/game/Balance";
 import { AircraftCarrierExecution } from "@sovnation/engine/execution/air/AircraftCarrierExecution";
 import { CargoPlaneExecution } from "@sovnation/engine/execution/air/CargoPlaneExecution";
@@ -136,7 +137,7 @@ describe("ships spread out", () => {
     // Each its own place in the formation, all on water.
     const stations = ships.map((s) => s.warshipState().patrolTile!);
     expect(new Set(stations).size).toBe(3);
-    expect(stations[0]).toBe(game.ref(12, 8));
+    expect(stations).toContain(game.ref(12, 8));
     for (const t of stations) expect(game.isWater(t)).toBe(true);
     // Their own random streams: never all on one tile again.
     let stacked = 0;
@@ -163,7 +164,7 @@ describe("ships spread out", () => {
     );
     executeTicks(game, 1);
     const stations = ships.map((s) => s.warshipState().patrolTile!);
-    expect(stations[0]).toBe(spot);
+    expect(stations).toContain(spot);
     expect(new Set(stations).size).toBe(3);
     for (const t of stations) expect(game.isWater(t)).toBe(true);
   });
@@ -444,17 +445,17 @@ describe("submarines", () => {
     runUntil(80, () => !boat.isActive());
     expect(boat.isActive()).toBe(false);
 
-    const [hunter] = warship(them, at(0, 25));
+    warship(them, at(0, 25));
     executeTicks(game, 6);
-    const d0 = game.euclideanDistSquared(sub.tile(), hunter.tile());
     executeTicks(game, 40);
     // Well away from its station, out of the warship's way.
     expect(game.euclideanDistSquared(sub.tile(), at(0))).toBeGreaterThan(
       10 * 10,
     );
     expect(game.euclideanDistSquared(sub.tile(), at(0, 25))).toBeGreaterThan(
-      d0,
+      WARSHIP_SONAR_RANGE ** 2,
     );
+    expect(sub.isActive()).toBe(true);
   });
 });
 

@@ -461,7 +461,8 @@ describe("a drought", () => {
       game.executeNextTick();
       closest = Math.min(closest, game.manhattanDist(stuck.tile(), gulf));
     }
-    expect(game.manhattanDist(carrier.tile(), gulf)).toBeLessThan(3);
+    // Beside the post of the ship that lies there already.
+    expect(game.manhattanDist(carrier.tile(), gulf)).toBeLessThan(10);
     expect(closest).toBeLessThan(20);
   });
 

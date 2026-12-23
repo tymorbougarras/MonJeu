@@ -2,7 +2,7 @@ import { TileRef } from "@sovnation/engine-api/game/GameMap";
 import { MessageType, UnitType } from "@sovnation/engine-api/game/GameTypes";
 import { zNum, zPlayerRef } from "@sovnation/engine-lib/snapshot/SnapshotType";
 import { z } from "zod";
-import { Execution, Game, Player } from "../game/Game";
+import { Execution, Game, Player, Unit } from "../game/Game";
 import { isGrounded } from "../game/influence/Embargo";
 import { execSnapshotType } from "../snapshot/ExecutionSnapshot";
 import type {
@@ -10,7 +10,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
-import { formationSpacing, formationTile } from "./utils/NavalFormation";
+import { fleetPosts } from "./utils/FleetPlaces";
 
 export class MoveWarshipExecution implements Execution {
   constructor(
@@ -32,10 +32,8 @@ export class MoveWarshipExecution implements Execution {
         .units(UnitType.Warship, UnitType.AircraftCarrier, UnitType.Submarine)
         .map((u) => [u.id(), u]),
     );
-    // Deduplicate ids so each warship is only moved once. SovNation: a
-    // group fans out in formation around the spot (the first ship takes the
-    // spot itself) instead of piling onto one tile.
-    let slot = 0;
+    // Deduplicate ids so each warship is only moved once.
+    const fleet: Unit[] = [];
     let elsewhere = false;
     for (const unitId of new Set(this.unitIds)) {
       const warship = warshipMap.get(unitId);
@@ -57,18 +55,18 @@ export class MoveWarshipExecution implements Execution {
         elsewhere = true;
         continue;
       }
-      const patrolTile = formationTile(
-        mg,
-        this.position,
-        slot++,
-        formationSpacing(warship.type()),
-      );
-      warship.updateWarshipState({ patrolTile });
-      warship.noteOrder();
-      warship.setTargetTile(undefined);
+      fleet.push(warship);
     }
+    // SovNation: a group takes post in line across its way, each ship clear of
+    // the others, instead of piling onto one tile.
+    const posts = fleetPosts(mg, this.owner, fleet, this.position);
+    fleet.forEach((ship, i) => {
+      ship.updateWarshipState({ patrolTile: posts[i] });
+      ship.noteOrder();
+      ship.setTargetTile(undefined);
+    });
     // SovNation: the order stands, for when there is fuel again.
-    if (slot > 0 && isGrounded(mg, this.owner)) {
+    if (fleet.length > 0 && isGrounded(mg, this.owner)) {
       mg.displayMessage(
         "events_display.grounded_fleet",
         MessageType.ATTACK_FAILED,
@@ -76,7 +74,7 @@ export class MoveWarshipExecution implements Execution {
       );
     }
     // A lake, a closed sea: nobody leaves, so say why.
-    if (slot === 0 && elsewhere) {
+    if (fleet.length === 0 && elsewhere) {
       mg.displayMessage(
         "events_display.ships_no_way",
         MessageType.ATTACK_FAILED,

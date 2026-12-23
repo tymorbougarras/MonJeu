@@ -177,7 +177,7 @@ describe("nations answer an enemy carrier", () => {
     behavior().answerCarriers();
     executeTicks(game, 1);
     for (const w of pack) {
-      expect(dist(w.warshipState().patrolTile!, rearmost)).toBeLessThan(20);
+      expect(dist(w.warshipState().patrolTile!, rearmost)).toBeLessThan(40);
     }
 
     // Gathered at about the same distance: all sent at the carrier at once.
@@ -188,7 +188,7 @@ describe("nations answer an enemy carrier", () => {
     executeTicks(game, 1);
     for (const w of pack) {
       expect(dist(w.warshipState().patrolTile!, carrier.tile())).toBeLessThan(
-        20,
+        40,
       );
     }
   });
