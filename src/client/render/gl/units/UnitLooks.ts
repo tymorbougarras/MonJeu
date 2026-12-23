@@ -50,15 +50,18 @@ const look = (size: number, least: number, lift: number, medal = 0): Look => ({
   medal,
 });
 
+/** In the place of a medal: it only trades, and the study view leaves it out. */
+const TRADES = -1;
+
 /** TrainEngine/TrainCarriage/TrainCarriageLoaded are synthetic names: Train
  *  is resolved in updateUnits() via trainType + loaded fields. */
 export const UNIT_LOOKS = {
   [UT_TRANSPORT]: look(0.6, 7, 0.1),
-  [UT_TRADE_SHIP]: look(0.52, 5.5, 0.1),
+  [UT_TRADE_SHIP]: look(0.52, 5.5, 0.1, TRADES),
   [UT_WARSHIP]: look(1.15, 14, 0.1, 1),
   [UT_AIRCRAFT_CARRIER]: look(1.9, 24, 0.08, 1.3),
   [UT_SUBMARINE]: look(0.95, 13, 0.05, 1),
-  [UT_CARGO_PLANE]: look(0.45, 5.5, 0.9),
+  [UT_CARGO_PLANE]: look(0.45, 5.5, 0.9, TRADES),
   [UT_FIGHTER_JET]: look(0.48, 7, 0.9),
   [UT_BOMBER]: look(0.95, 13, 0.8, 1),
   [UT_TRANSPORT_PLANE]: look(0.95, 13, 0.8, 1),
@@ -71,9 +74,9 @@ export const UNIT_LOOKS = {
   [UT_SHELL]: look(0.5, 4, 0.5),
   [UT_MIRV_WARHEAD]: look(0.36, 6, 1.5),
   [UT_ARMY]: look(1, 16, 0.08),
-  TrainEngine: look(0.42, 5, 0.08),
-  TrainCarriage: look(0.42, 5, 0.08),
-  TrainCarriageLoaded: look(0.42, 5, 0.08),
+  TrainEngine: look(0.42, 5, 0.08, TRADES),
+  TrainCarriage: look(0.42, 5, 0.08, TRADES),
+  TrainCarriageLoaded: look(0.42, 5, 0.08, TRADES),
 } as const satisfies Record<string, Look>;
 
 /** Tiles a unit of size 1 measures. */

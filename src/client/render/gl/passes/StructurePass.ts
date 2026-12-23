@@ -18,7 +18,9 @@ import { buildingsOf } from "../../frame/UnitStates";
 import type { GhostPreviewData, RendererConfig, UnitState } from "../../types";
 import { DynamicInstanceBuffer } from "../DynamicBuffer";
 import { HANG, type Hang, type Pins } from "../places/Pins";
+import { stageOf } from "../places/Stages";
 import type { RenderSettings } from "../RenderSettings";
+import type { Building } from "../study/PinLayout";
 import {
   getPaletteSize,
   MAX_TRAIL_COLORS,
@@ -330,6 +332,23 @@ export class StructurePass {
     this.burning = burning;
   }
   private burning = (_x: number, _y: number) => false;
+
+  /** The icons of the buildings, one column a kind (STRUCTURE_ORDER). */
+  get icons(): WebGLTexture {
+    return this.atlasTex;
+  }
+
+  /** Every building there is, for the study view. */
+  buildings(): Building[] {
+    const d = this.instanceBuf.float32;
+    return Array.from({ length: this.instanceCount }, (_, slot) => {
+      const off = slot * FLOATS_PER_INSTANCE;
+      return {
+        ...{ x: d[off], y: d[off + 1], owner: d[off + 2], state: d[off + 3] },
+        ...{ kind: d[off + 4], stage: stageOf(d[off + 6]) },
+      };
+    });
+  }
 
   /** Which building each place in the buffer holds. */
   private ids: number[] = [];

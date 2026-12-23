@@ -143,10 +143,6 @@ const TERRITORY_ALPHA_MIN = 0;
 const TERRITORY_ALPHA_MAX = 1;
 const TERRITORY_ALPHA_STEP = 0.01;
 
-const ALT_VIEW_FILL_ALPHA_MIN = 0;
-const ALT_VIEW_FILL_ALPHA_MAX = 1;
-const ALT_VIEW_FILL_ALPHA_STEP = 0.01;
-
 const COORDINATE_GRID_OPACITY_MIN = 0;
 const COORDINATE_GRID_OPACITY_MAX = 1;
 const COORDINATE_GRID_OPACITY_STEP = 0.01;
@@ -343,15 +339,6 @@ export class GraphicsAdvancedSettings extends LitElement {
     this.writeOverrides({
       ...current,
       mapOverlay: { ...current.mapOverlay, ...patch },
-    });
-    this.requestUpdate();
-  }
-
-  private patchAltView(patch: Partial<GraphicsOverrides["altView"]>) {
-    const current = this.userSettings.graphicsOverrides();
-    this.writeOverrides({
-      ...current,
-      altView: { ...current.altView, ...patch },
     });
     this.requestUpdate();
   }
@@ -613,13 +600,6 @@ export class GraphicsAdvancedSettings extends LitElement {
     );
   }
 
-  private currentAltViewFillAlpha(): number {
-    return (
-      this.userSettings.graphicsOverrides().altView?.fillAlpha ??
-      renderDefaults.altView.fillAlpha
-    );
-  }
-
   private currentCoordinateGridOpacity(): number {
     return (
       this.userSettings.graphicsOverrides().mapOverlay?.coordinateGridOpacity ??
@@ -669,12 +649,6 @@ export class GraphicsAdvancedSettings extends LitElement {
     const value = sliderValue(event);
     if (value === null) return;
     this.patchMapOverlay({ territoryAlpha: value });
-  }
-
-  private onAltViewFillAlphaChange(event: Event) {
-    const value = sliderValue(event);
-    if (value === null) return;
-    this.patchAltView({ fillAlpha: value });
   }
 
   private onCoordinateGridOpacityChange(event: Event) {
@@ -1293,21 +1267,6 @@ export class GraphicsAdvancedSettings extends LitElement {
         .formatValue=${twoDecimals}
         .value=${this.currentTerritoryAlpha()}
         @change=${this.onTerritoryAlphaChange}
-      ></setting-slider>
-
-      <setting-slider
-        label=${translateText("graphics_setting.alt_view_fill_alpha_label")}
-        description=${translateText(
-          "graphics_setting.alt_view_fill_alpha_desc",
-        )}
-        id="alt-view-fill-alpha-slider"
-        min=${ALT_VIEW_FILL_ALPHA_MIN}
-        max=${ALT_VIEW_FILL_ALPHA_MAX}
-        step=${ALT_VIEW_FILL_ALPHA_STEP}
-        unit=""
-        .formatValue=${twoDecimals}
-        .value=${this.currentAltViewFillAlpha()}
-        @change=${this.onAltViewFillAlphaChange}
       ></setting-slider>
 
       <setting-slider

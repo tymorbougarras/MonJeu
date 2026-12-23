@@ -322,6 +322,8 @@ export class WebGLFrameBuilder {
     this.syncWonders(gameView);
     const influences = this.influences.next(gameView);
     if (influences !== null) this.view.setInfluences(influences);
+    const wars = gameView.myPlayer()?.diplomacy()?.wars;
+    this.view.setWars(new Set(wars ?? []));
     this.syncArmyField(gameView);
     this.resolveDeadUnitExplosions(gameView);
   }

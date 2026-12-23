@@ -2552,8 +2552,6 @@
   "graphics_setting": {
     "advanced_desc": "Fine-tune individual graphics options.",
     "advanced_label": "Advanced settings",
-    "alt_view_fill_alpha_desc": "How opaque the relation-colored territory fill is while holding the alt-view key (Space)",
-    "alt_view_fill_alpha_label": "Alt-view fill opacity",
     "background_color_desc": "Color of the area outside the map and impassable terrain.",
     "background_color_label": "Background color",
     "classic_bot_colors_desc": "Give each bot its own shade, instead of the same gray for all",
@@ -2685,6 +2683,7 @@
     "random_spawn": "Random spawn is enabled. Selecting starting location for you...",
     "random_spawn_spectator": "Random spawn is enabled",
     "singleplayer_game_paused": "Game paused. Orders you give now leave when it resumes.",
+    "study_view": "Country view: all that each one owns. {key} to go back.",
     "truce_over": "The truce is over: countries can now attack each other."
   },
   "help_modal": {
@@ -2759,7 +2758,7 @@
       "right": "Right click",
       "ships": "Select all your warships",
       "speed": "Slower or faster",
-      "view": "See the terrain without the countries",
+      "view": "Study the countries and all they own; press once to stay, hold to look",
       "zoom": "Zoom out or in"
     },
     "nations": {
@@ -6393,9 +6392,9 @@
     "target_player": "Target Player",
     "target_player_desc": "Mark the player whose tile is under your cursor as a target for you and your allies.",
     "title": "Settings",
-    "toggle_terrain": "Toggle Terrain",
-    "toggle_view": "Toggle View",
-    "toggle_view_desc": "Alternate view (terrain/countries).",
+    "toggle_terrain": "Country view",
+    "toggle_view": "Country view",
+    "toggle_view_desc": "Each country in its color with all it owns. Hold the key to look, press it once to stay.",
     "toggle_visibility": "Toggle Visibility",
     "unbind": "Unbind",
     "view_options": "View Options",

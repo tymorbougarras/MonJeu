@@ -197,6 +197,7 @@ export class MapRenderer {
     this.renderer.setRavages(this.ravages);
     this.renderer.onLightning(this.thunder);
     this.renderer.setSeeAll(this.seeAll);
+    this.renderer.setAltView(this.altView);
     if (this.armyTint !== null) this.renderer.setArmyTint(this.armyTint);
     for (const [layer, squares] of this.litGuns) {
       this.renderer.updateGunWaters(layer, [...squares.values()]);
@@ -488,6 +489,10 @@ export class MapRenderer {
   updateRelations(data: Uint8Array, size: number): void {
     this.renderer?.updateRelations(data, size);
   }
+  setWars(wars: ReadonlySet<number>): void {
+    this.renderer?.setWars(wars);
+  }
+
   updateStructures(units: Map<number, UnitState>): void {
     this.renderer?.updateStructures(units);
   }
@@ -563,6 +568,7 @@ export class MapRenderer {
   }
 
   private seeAll = false;
+  private altView = false;
 
   /** SovNation: everybody's submarines show (the solo test panel). */
   setSeeAll(on: boolean): void {
@@ -956,6 +962,7 @@ export class MapRenderer {
     this.renderer?.setLocalRailColor(r, g, b);
   }
   setAltView(active: boolean): void {
+    this.altView = active;
     this.renderer?.setAltView(active);
   }
   setGridView(active: boolean): void {

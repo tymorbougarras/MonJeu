@@ -72,6 +72,28 @@ const NAME_MAX_SCREEN = 0.04;
 /** Most boxes `covered` gives: two a name (COVERED in token.glsl). */
 export const MAX_COVERED = 48;
 
+interface View {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/** A name as it is drawn, with the troops under it; tiles. */
+export interface Plate {
+  owner: number;
+  /** The middle of the name, its flag left out. */
+  x: number;
+  y: number;
+  left: number;
+  right: number;
+  /** Under the troops. */
+  bottom: number;
+  /** How tall the name is. */
+  line: number;
+  halfTroops: number;
+}
+
 export class NamePass {
   private gl: WebGL2RenderingContext;
   private settings: RenderSettings;
@@ -952,20 +974,31 @@ export class NamePass {
    * troops: middle x and y, half width and half height, in tiles, one after
    * the other. Not the one the cursor is on: it fades to show what is there.
    */
-  covered(
-    cameraMatrix: Float32Array,
-    view: { minX: number; minY: number; maxX: number; maxY: number },
-  ): Float32Array {
-    const ns = this.settings.name;
-    const now = performance.now() / 1000;
+  covered(cameraMatrix: Float32Array, view: View): Float32Array {
     const cameraScale = Math.hypot(cameraMatrix[0], cameraMatrix[3]);
     let count = 0;
     const add = (x: number, y: number, halfW: number, halfH: number) => {
       if (count < MAX_COVERED) this.boxes.set([x, y, halfW, halfH], count * 4);
       count++;
     };
+    for (const p of this.plates(cameraScale, view)) {
+      if (count >= MAX_COVERED) break;
+      const { mouseWorldX: mx, mouseWorldY: my } = this;
+      const over = mx >= p.left && mx <= p.right;
+      if (over && my >= p.y - p.line * 0.5 && my <= p.bottom) continue;
+      add((p.left + p.right) / 2, p.y, (p.right - p.left) / 2, p.line * 0.5);
+      const troops = p.line * this.settings.name.troopSizeMultiplier * 0.5;
+      add(p.x, p.y + p.line * 1.1, p.halfTroops, troops);
+    }
+    return this.boxes.subarray(0, Math.min(count, MAX_COVERED) * 4);
+  }
+
+  /** The names drawn in that part of the map, as large as they are there. */
+  *plates(cameraScale: number, view: View): Generator<Plate> {
+    const ns = this.settings.name;
+    const now = performance.now() / 1000;
     for (const slot of this.slots.values()) {
-      if (!slot.alive || count >= MAX_COVERED) continue;
+      if (!slot.alive) continue;
       const t = Math.min(
         1 - Math.exp(-ns.lerpSpeed * (now - slot.startTime)),
         1,
@@ -982,19 +1015,15 @@ export class NamePass {
       const line = this.fontBase * scale;
       const half = slot.nameHalfWidth * scale;
       const flag = slot.flagLayerIdx >= 0 ? line * 1.2 * FLAG_ASPECT : 0;
-      const left = x - half - flag;
-      const top = y - line * 0.5;
+      const [left, right] = [x - half - flag, x + half];
       const bottom = y + line * (1.1 + 0.5 * ns.troopSizeMultiplier);
-      if (left > view.maxX || x + half < view.minX) continue;
-      if (top > view.maxY || bottom < view.minY) continue;
-      const { mouseWorldX: mx, mouseWorldY: my } = this;
-      if (mx >= left && mx <= x + half && my >= top && my <= bottom) continue;
-      add(x - flag / 2, y, half + flag / 2, line * 0.5);
-      const small = scale * ns.troopSizeMultiplier;
-      const halfTroops = slot.troopHalfWidth * small;
-      add(x, y + line * 1.1, halfTroops, this.fontBase * small * 0.5);
+      if (left > view.maxX || right < view.minX) continue;
+      if (y - line * 0.5 > view.maxY || bottom < view.minY) continue;
+      yield {
+        ...{ owner: slot.static.smallID, x, y, left, right, bottom, line },
+        halfTroops: slot.troopHalfWidth * scale * ns.troopSizeMultiplier,
+      };
     }
-    return this.boxes.subarray(0, Math.min(count, MAX_COVERED) * 4);
   }
 
   /**
@@ -1009,7 +1038,8 @@ export class NamePass {
     return (nameSize * nameScale) / this.fontSize;
   }
 
-  draw(cameraMatrix: Float32Array, ambient: number): void {
+  /** `steady`: a name under the cursor does not fade. */
+  draw(cameraMatrix: Float32Array, ambient: number, steady = false): void {
     if (!this.textProgram.ready) return;
     if (this.slots.size === 0) return;
 
@@ -1060,10 +1090,9 @@ export class NamePass {
       this.playerDataDirty = false;
     }
 
-    const fadeOwnerID = this.hitTestNamePlate(
-      performance.now() / 1000,
-      cameraMatrix,
-    );
+    const fadeOwnerID = steady
+      ? 0
+      : this.hitTestNamePlate(performance.now() / 1000, cameraMatrix);
 
     // Rows past the last slot in use hold no name: don't draw them.
     this.textProgram.draw(

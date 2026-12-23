@@ -1888,8 +1888,6 @@
   "graphics_setting": {
     "advanced_desc": "Réglez individuellement chaque option graphique",
     "advanced_label": "Paramètres avancés",
-    "alt_view_fill_alpha_desc": "Définit l'opacité de la mise en valeur territoire survolé lors de la vue alternative (barre espace)",
-    "alt_view_fill_alpha_label": "Opacité des territoires de la vue alternative",
     "background_color_desc": "Couleur de l'arrière-plan et du terrain infranchissable.",
     "background_color_label": "Couleur de l'arrière-plan",
     "classic_bot_colors_desc": "Donne à chaque tribu sa propre nuance de couleur, au lieu du même gris pour toutes",
@@ -2022,6 +2020,7 @@
     "random_spawn_spectator": "Apparition aléatoire activée",
     "singleplayer_game_paused": "Partie en pause. Les ordres donnés maintenant partiront à la reprise.",
     "catching_up": "Rattrapage...",
+    "study_view": "Vue des pays : tout ce que chacun possède. {key} pour revenir.",
     "truce_over": "La trêve est finie : les pays peuvent maintenant s'attaquer."
   },
   "help_modal": {
@@ -2135,7 +2134,7 @@
       "zoom": "Dézoomer ou zoomer",
       "pause": "Mettre en pause",
       "speed": "Ralentir ou accélérer",
-      "view": "Voir le relief sans les pays",
+      "view": "Étudier les pays et tout ce qu'ils possèdent ; un appui bref pour rester, maintenue pour regarder",
       "esc": "Tout fermer, poser l'outil"
     },
     "trouble": {
@@ -3905,9 +3904,9 @@
     "target_player": "Cibler le joueur",
     "target_player_desc": "Marque le joueur en dessous de votre curseur pour vous et vos alliés.",
     "title": "Paramètres",
-    "toggle_terrain": "Activer/désactiver le terrain",
-    "toggle_view": "Activer/désactiver l'affichage",
-    "toggle_view_desc": "Vue alternative (terrain/pays)",
+    "toggle_terrain": "Vue des pays",
+    "toggle_view": "Vue des pays",
+    "toggle_view_desc": "Chaque pays dans sa couleur, avec tout ce qu'il possède. Maintenez la touche pour regarder, un appui bref pour rester.",
     "toggle_visibility": "Changer la visibilité",
     "unbind": "Détacher",
     "view_options": "Options d'affichage",

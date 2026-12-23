@@ -5,11 +5,19 @@ import {
 } from "@sovnation/engine-api/game/GameTypes";
 import { GameUpdateType } from "@sovnation/engine-api/game/GameUpdates";
 import { matchRules } from "@sovnation/engine-api/game/MatchRules";
+import type { EventBus } from "@sovnation/shared/EventBus";
 import { LitElement, html } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { Controller } from "../../Controller";
 import { AIM_WARNING_EVENT } from "../../controllers/AimWarning";
-import { type ToastAction, translateText } from "../../Utils";
+import { AlternateViewEvent } from "../../InputHandler";
+import { Platform } from "../../Platform";
+import { UserSettings } from "../../UserSettings";
+import {
+  formatKeyForDisplay,
+  type ToastAction,
+  translateText,
+} from "../../Utils";
 import { GameView } from "../../view";
 import { choosingStart } from "../StartPlaces";
 import "../../components/OfIcon";
@@ -19,6 +27,7 @@ const COLLUSION_WARNING_CLOSED_KEY = "hasClosedCollusionWarning";
 @customElement("heads-up-message")
 export class HeadsUpMessage extends LitElement implements Controller {
   public game: GameView;
+  public eventBus: EventBus | null = null;
 
   @state()
   private isVisible = false;
@@ -48,6 +57,9 @@ export class HeadsUpMessage extends LitElement implements Controller {
   private toastMessage: string | import("lit").TemplateResult | null = null;
   @state()
   private toastColor: "green" | "red" = "green";
+  /** The study view stays open: how to leave it. */
+  @state()
+  private studied = false;
   /** My own land under the bomb being aimed (BuildPreviewController). */
   @state()
   private aimWarning: string | null = null;
@@ -169,6 +181,9 @@ export class HeadsUpMessage extends LitElement implements Controller {
   };
 
   init() {
+    this.eventBus?.on(AlternateViewEvent, (e) => {
+      this.studied = e.alternateView;
+    });
     this.isVisible = true;
     this.requestUpdate();
   }
@@ -229,6 +244,7 @@ export class HeadsUpMessage extends LitElement implements Controller {
   /** What the banner is about, for its look (styles/da/hud.css). */
   private bannerKind(): string {
     if (this.aimWarning !== null) return "aim";
+    if (this.studied) return "study";
     if (this.isPaused) return "paused";
     if (this.isImmunityActive) return "truce";
     if (this.isTruceOver) return "truce-over";
@@ -241,6 +257,7 @@ export class HeadsUpMessage extends LitElement implements Controller {
     | "shield"
     | "sword"
     | "target"
+    | "terrain"
     | "warning" {
     switch (this.bannerKind()) {
       case "paused":
@@ -249,6 +266,8 @@ export class HeadsUpMessage extends LitElement implements Controller {
         return "shield";
       case "aim":
         return "warning";
+      case "study":
+        return "terrain";
       case "truce-over":
       case "overtime":
         return "sword";
@@ -259,6 +278,11 @@ export class HeadsUpMessage extends LitElement implements Controller {
 
   private getMessage(): string {
     if (this.aimWarning !== null) return this.aimWarning;
+    if (this.studied) {
+      const code = new UserSettings().keybinds(Platform.isMac).toggleView;
+      const key = formatKeyForDisplay(code);
+      return translateText("heads_up_message.study_view", { key });
+    }
     if (this.isPaused) {
       if (this.game.config().gameConfig().gameType === GameType.Singleplayer) {
         return translateText("heads_up_message.singleplayer_game_paused");
@@ -351,7 +375,7 @@ export class HeadsUpMessage extends LitElement implements Controller {
             : null
         }
         ${
-          this.isVisible || this.aimWarning !== null
+          this.isVisible || this.studied || this.aimWarning !== null
             ? html`
                 <!-- Under the top row of the HUD, in the middle. -->
                 <div
