@@ -2082,6 +2082,8 @@
     "boat_target_friendly": "{name} is your ally: your troops wait on the coast.",
     "boat_target_peace": "You are at peace with {name}: your troops wait on the coast.",
     "boat_target_protected": "{name} is still under start protection: your troops wait on the coast.",
+    "boat_through_hurricane": "Your boat is sailing into the hurricane: some of your troops will drown.",
+    "boat_through_storm": "Your boat is sailing into the storm: some of your troops will drown.",
     "boat_troops_marching": "{troops} troops are marching to the coast. Their boat sails once they are all there.",
     "boat_waits_hurricane": "Your boat is waiting for the hurricane to pass: it would drown your troops.",
     "boat_waits_storm": "Your boat is waiting for the storm to pass: it would drown your troops.",

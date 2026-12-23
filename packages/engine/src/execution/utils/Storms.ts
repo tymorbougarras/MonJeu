@@ -13,7 +13,7 @@ import {
 } from "@sovnation/engine-lib/game/WorldEvents";
 import { underCoastalGuns } from "../../game/CoastalToll";
 import { missionOf } from "../../game/Fleet";
-import type { Game, Unit } from "../../game/Game";
+import type { Game, Player, Unit } from "../../game/Game";
 import { worldEvents } from "../../game/WorldEventState";
 import type { WaterPathFinder } from "../../pathfinding/PathFinder";
 import { waterClearOf } from "./Seamanship";
@@ -24,7 +24,8 @@ import { waterClearOf } from "./Seamanship";
  * announced. A ship whose way will meet it, there and then, weighs once:
  * - the way round, on either side of where the storm WILL be, in one wide
  *   curve taken early;
- * - lying still short of it until the worst has passed;
+ * - lying still short of it until the worst has passed, or not sailing yet: a
+ *   merchant in its port and a boat on its beach are sheltered;
  * - going through.
  * All three are counted in time: what the sea would take (a merchant sunk
  * with its cargo, soldiers drowned, a hull to mend) is worth so many ticks,
@@ -107,6 +108,15 @@ const forecasts = new WeakMap<
   { tick: number; last: ActiveWorldEvent; storms: readonly Storm[] }
 >();
 
+/** A merchant in its port or a boat on its beach: no storm harms it there. */
+export function isSheltered(mg: Game, ship: Unit): boolean {
+  return (
+    (ship.type() === UnitType.TradeShip ||
+      ship.type() === UnitType.TransportShip) &&
+    mg.isLand(ship.tile())
+  );
+}
+
 /** Those announced or raging: none most of the time. */
 export function stormsAtSea(mg: Game): readonly Storm[] {
   const events = worldEvents(mg);
@@ -182,6 +192,8 @@ export interface Voyage {
   pace: number;
   /** A person sent it there: it neither waits nor is told to. */
   ordered?: boolean;
+  /** As in WaterPathFinder.next(). */
+  avoidTollsOf?: Player | null;
 }
 
 /** What it did about them: null when there was nothing new to weigh. */
@@ -202,6 +214,9 @@ interface Wait {
 }
 
 class Captain {
+  /** How long the voyage of a merchant is (tiles). */
+  private trip = 0;
+
   constructor(
     private readonly mg: Game,
     private readonly ship: Unit,
@@ -268,11 +283,7 @@ class Captain {
     const { ship } = this;
     const lost = 1 - left;
     if (ship.type() === UnitType.TradeShip) {
-      return priced(
-        late,
-        lost * CAUTION * (ship.voyage() + MERCHANT_LOST),
-        lost,
-      );
+      return priced(late, lost * CAUTION * (this.trip + MERCHANT_LOST), lost);
     }
     if (ship.type() === UnitType.TransportShip) {
       const full = ship.troops() / Math.max(1, ship.owner().troops());
@@ -317,6 +328,8 @@ class Captain {
     const { way, ship, storms } = this;
     const { ordered = false } = this.voyage;
     const known = lastOf(storms);
+    // Never told in a game saved long ago: what is left of it, then.
+    this.trip = Math.max(ship.voyage(), route.length);
     const through = this.reckon(route);
     if (through.toll === 0) {
       way.weatherStorms(dst, known);
@@ -346,6 +359,7 @@ class Captain {
     const sails = round ?? route;
     way.weatherStorms(dst, known, round === null ? {} : { route: round });
     if (ordered) this.warnOf(this.reckon(sails, 0, null, true));
+    else if (ship.type() === UnitType.TransportShip) this.warnOf(best);
     return round === null ? "through" : "round";
   }
 
@@ -548,11 +562,18 @@ class Captain {
     }
     if (first === Infinity) return null;
     const isSafe = (i: number) =>
-      !underCoastalGuns(mg, this.ship.owner(), route[i]) &&
-      storms.every(
-        (s) =>
-          !sweeps(s, mg.x(route[i]), mg.y(route[i]), now + i / pace, SEA_ROOM),
-      );
+      (i === 0 && isSheltered(mg, this.ship)) ||
+      (!underCoastalGuns(mg, this.ship.owner(), route[i]) &&
+        storms.every(
+          (s) =>
+            !sweeps(
+              s,
+              mg.x(route[i]),
+              mg.y(route[i]),
+              now + i / pace,
+              SEA_ROOM,
+            ),
+        ));
     let i = first;
     while (i > 0 && !isSafe(i)) i = Math.max(0, i - LOOK_TILES);
     if (!isSafe(i)) return null;
@@ -573,7 +594,9 @@ class Captain {
 
   /** Obeyed all the same, a person knows what their order costs. */
   private warnOf({ lost }: Reckoning): void {
-    if (lost >= WORTH_WARNING) this.tell("ship_through");
+    if (lost < WORTH_WARNING) return;
+    const isBoat = this.ship.type() === UnitType.TransportShip;
+    this.tell(isBoat ? "boat_through" : "ship_through");
   }
 
   private tell(news: News): void {
@@ -628,6 +651,10 @@ const NEWS = {
     "events_display.ships_aside_storm",
     "events_display.ships_aside_hurricane",
   ],
+  boat_through: [
+    "events_display.boat_through_storm",
+    "events_display.boat_through_hurricane",
+  ],
   boat_waits: [
     "events_display.boat_waits_storm",
     "events_display.boat_waits_hurricane",
@@ -677,7 +704,12 @@ export function weighStorms(
 ): Course {
   const storms = stormsAtSea(mg);
   if (storms.length === 0 || way.lastStorm(dst) >= lastOf(storms)) return null;
-  const route = way.routeAhead(here, dst);
+  let route = way.routeAhead(here, dst);
+  if (route === null && isSheltered(mg, ship)) {
+    // Before it leaves, while it can still stay.
+    way.setOut(here, dst, voyage.avoidTollsOf);
+    route = way.routeAhead(here, dst);
+  }
   if (route === null) return null;
   return new Captain(mg, ship, way, storms, voyage).weigh(here, dst, route);
 }

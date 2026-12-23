@@ -56,6 +56,7 @@ import type {
   SnapshotReader,
   SnapshotWriter,
 } from "../snapshot/SnapshotContext";
+import { isSheltered } from "./utils/Storms";
 
 /** Ships the sea hurts. */
 const WARSHIPS = [
@@ -457,6 +458,7 @@ export class WorldEventsExecution implements Execution {
         e.radius,
         UnitType.TransportShip,
       )) {
+        if (isSheltered(mg, unit)) continue;
         const lost = Math.floor(unit.troops() * info.transportLoss);
         if (lost > 0) unit.setTroops(unit.troops() - lost);
       }
@@ -465,6 +467,7 @@ export class WorldEventsExecution implements Execution {
       const ships = mg
         .nearbyUnits(centre, e.radius, UnitType.TradeShip)
         .map(({ unit }) => unit)
+        .filter((unit) => !isSheltered(mg, unit))
         .sort((a, b) => a.id() - b.id());
       for (const ship of ships) {
         if (this.random.chance(info.tradeShipLossOdds)) ship.delete(false);

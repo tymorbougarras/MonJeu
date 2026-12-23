@@ -427,7 +427,8 @@ export class TransportShipExecution implements Execution {
 
     // SovNation: round a storm, or no further until it has passed.
     const { mg, boat, pathFinder, dst } = this;
-    const sails = { pace: 1 / this.ticksPerMove };
+    const avoidTollsOf = this.tollAvoider();
+    const sails = { pace: 1 / this.ticksPerMove, avoidTollsOf };
     if (
       weighStorms(mg, boat, pathFinder, boat.tile(), dst, sails) === "round"
     ) {
@@ -442,7 +443,7 @@ export class TransportShipExecution implements Execution {
       this.boat.tile(),
       this.dst,
       undefined,
-      this.tollAvoider(),
+      avoidTollsOf,
     );
     switch (result.status) {
       case PathStatus.COMPLETE: {

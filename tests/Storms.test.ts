@@ -195,6 +195,19 @@ describe("a merchant", () => {
     const { still } = follow(ship);
     expect(still).toBeLessThan(5);
   });
+
+  test("stays in its port while a storm is over it, and none is lost", () => {
+    storm(WorldEventKind.SeaStorm, MARSEILLE);
+    executeTicks(game, 60);
+    const ship = merchant(MARSEILLE, HAIFA);
+    const quay = ship.tile();
+    executeTicks(game, 200);
+    expect(ship.isActive()).toBe(true);
+    expect(ship.tile()).toBe(quay);
+    const { ticks, wake } = follow(ship);
+    expect(game.isOceanShore(wake[wake.length - 1])).toBe(true);
+    expect(ticks).toBeLessThan(1500);
+  });
 });
 
 describe("a boat full of soldiers", () => {
@@ -215,6 +228,15 @@ describe("a boat full of soldiers", () => {
     expect(inside).toBe(0);
     expect(still).toBeLessThan(5);
     expect(boat.troops()).toBe(men);
+  });
+
+  test("sent over a short crossing, it goes, and its owner knows the price", () => {
+    storm(WorldEventKind.SeaStorm, [9, 40]);
+    executeTicks(game, 60);
+    const boat = barge([9.8, 41.2], [9.3, 41.5]);
+    const { heard, ticks } = follow(boat, 900);
+    expect(ticks).toBeLessThan(400);
+    expect(heard).not.toContain("events_display.boat_waits_storm");
   });
 
   test("waits where there is no way round, and its owner knows", () => {

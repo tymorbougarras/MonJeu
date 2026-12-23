@@ -172,7 +172,7 @@ export class TradeShipExecution implements Execution {
     const dst = this._dstPort.tile();
     // SovNation: round a storm, or no further until it has passed.
     const { mg, tradeShip, pathFinder } = this;
-    const sails = { pace: 1 };
+    const sails = { pace: 1, avoidTollsOf: tradeShipOwner };
     if (
       weighStorms(mg, tradeShip, pathFinder, curTile, dst, sails) === "round"
     ) {

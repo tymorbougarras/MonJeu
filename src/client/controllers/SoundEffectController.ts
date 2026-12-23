@@ -309,6 +309,8 @@ export const NEWS: Readonly<Record<string, SoundEffect>> = {
   warship_kept_back: "alert/bad-news",
   ships_icebound: "ice/caught",
   boat_sea_frozen: "ice/caught",
+  boat_through_hurricane: "alert/bad-news",
+  boat_through_storm: "alert/bad-news",
   boat_waits_hurricane: "alert/notice",
   boat_waits_storm: "alert/notice",
   ship_through_hurricane: "alert/bad-news",
